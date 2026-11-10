@@ -7,11 +7,12 @@ import { BarList } from '@/components/ui/BarList';
 import { useStickyState } from '@/lib/stickyState';
 import { SpfPanel } from './GapViews';
 import { ErrorBox, Loading, Panel, useJSON } from './shared';
-import { Chip, pct, sign, Source, Tile } from './StandardViews';
+import { Chip, Source, Tile, pct, sign } from './StandardViews';
+import { fixedDp } from '@/lib/format';
 
-const rate = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v.toFixed(d)}%`);
+const rate = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${fixedDp(v, d)}%`);
 const bp = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
-const num = (v: number | null | undefined, d = 1) => (v == null ? '—' : v.toFixed(d));
+const num = (v: number | null | undefined, d = 1) => (v == null ? '—' : fixedDp(v, d));
 const REGION: Record<string, string> = { americas: 'Americas', europe: 'Europe', mea: 'Middle East & Africa', apac: 'Asia-Pacific' };
 
 // ── FWCV ─────────────────────────────────────────────────────────────────────
@@ -43,7 +44,7 @@ export function FwcvView() {
       </Panel>
       <Panel title={`${c.name}: the 1-year rate the curve implies in each future year`}>
         <div className="mkt-chart-surface"><LineChart rows={c.one_year.map((p: any) => ({ x: `${p.start}y`, fwd: p.rate, spot: p.spot }))} x="x" height={240} controls={false}
-          fmt={(v) => `${v.toFixed(2)}%`} lines={[{ key: 'fwd', label: '1-year forward', color: 'rgb(var(--c-bloomberg))' }, { key: 'spot', label: 'Spot curve', color: 'rgb(var(--c-text-tertiary))' }]} /></div>
+          fmt={(v) => `${fixedDp(v, 2)}%`} lines={[{ key: 'fwd', label: '1-year forward', color: 'rgb(var(--c-bloomberg))' }, { key: 'spot', label: 'Spot curve', color: 'rgb(var(--c-text-tertiary))' }]} /></div>
       </Panel>
       <Source>{d.note} {d.source}</Source>
     </div>
@@ -90,7 +91,7 @@ export function EcfcView({ onGo }: { onGo: (fn: string, s?: string) => void }) {
                 <td className={cn('text-right px-1', sign(r.gdp_growth_next))}>{rate(r.gdp_growth_next, 1)}</td>
                 <td className="text-right px-1">{rate(r.inflation, 1)}</td><td className="text-right px-1">{rate(r.inflation_next, 1)}</td>
                 <td className="text-right px-1" title={r.cpi_month ?? ''}>{rate(r.cpi_latest, 1)}</td>
-                <td className={cn('text-right px-1', gap == null ? '' : gap > 0.5 ? 'text-red' : gap < -0.5 ? 'text-green' : '')}>{gap == null ? '—' : `${gap > 0 ? '+' : ''}${gap.toFixed(1)}`}</td>
+                <td className={cn('text-right px-1', gap == null ? '' : gap > 0.5 ? 'text-red' : gap < -0.5 ? 'text-green' : '')}>{gap == null ? '—' : `${gap > 0 ? '+' : ''}${fixedDp(gap, 1)}`}</td>
                 <td className="text-right px-1 text-text-secondary">{rate(r.unemployment, 1)}</td>
                 <td className={cn('text-right px-1', sign(r.current_account))}>{rate(r.current_account, 1)}</td>
                 <td className="text-right px-1 text-text-secondary">{r.gov_debt != null ? `${Math.round(r.gov_debt)}%` : '—'}</td>
@@ -146,16 +147,16 @@ export function FomcView() {
               <tr key={k} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-secondary">{v.label}</td>
                 {(ff?.years ?? []).map((y: any) => {
                   const c = v.years.find((x: any) => x.year === y.year);
-                  return <td key={y.year} className="text-right px-1" title={c && c.low != null ? `range ${c.low}–${c.high}` : ''}>{c ? c.median.toFixed(1) : '—'}
-                    {c && c.low != null && <span className="block text-[9px] text-text-tertiary">{c.low}–{c.high}</span>}</td>;
+                  return <td key={y.year} className="text-right px-1" title={c?.low != null ? `range ${c.low}–${c.high}` : ''}>{c ? fixedDp(c.median, 1) : '—'}
+                    {c?.low != null && <span className="block text-[9px] text-text-tertiary">{c.low}–{c.high}</span>}</td>;
                 })}
-                <td className="text-right px-1">{v.longer_run != null ? v.longer_run.toFixed(1) : '—'}</td></tr>))}</tbody>
+                <td className="text-right px-1">{v.longer_run != null ? fixedDp(v.longer_run, 1) : '—'}</td></tr>))}</tbody>
           </table>
         </Panel>
         <Panel title="Market-implied rate after each meeting">
           {d.market?.path?.length ? (
             <div className="mkt-chart-surface"><LineChart rows={d.market.path.map((m: any) => ({ meeting: m.meeting, implied: m.implied_rate }))} x="meeting" height={220} controls={false}
-              fmt={(v) => `${v.toFixed(2)}%`} refs={(ff?.years ?? []).slice(0, 2).map((y: any) => ({ value: y.median, label: `${y.year} dot` }))}
+              fmt={(v) => `${fixedDp(v, 2)}%`} refs={(ff?.years ?? []).slice(0, 2).map((y: any) => ({ value: y.median, label: `${y.year} dot` }))}
               lines={[{ key: 'implied', label: 'Futures-implied', color: 'rgb(var(--c-bloomberg))' }]} /></div>
           ) : <p className="text-xs text-text-tertiary">Fed funds futures unavailable right now.</p>}
         </Panel>
@@ -197,8 +198,8 @@ function FedWatch() {
         right={<button onClick={() => setFull(!full)} className="text-2xs text-text-secondary hover:text-bloomberg">{full ? 'Changes only' : 'Full statement'}</button>}>
         <div className="flex flex-wrap gap-2 mb-2">
           <Tile label="Words changed" value={String(w.words_changed ?? 0)} sub={`of ${w.latest.tone?.words ?? '—'}`} />
-          <Tile label="Tone (hawkish +)" value={w.latest.tone ? w.latest.tone.score.toFixed(1) : '—'} cls={tone(w.latest.tone?.score)}
-            sub={chg == null ? w.latest.tone?.label : `${chg > 0 ? '+' : ''}${chg.toFixed(1)} vs last · ${chg > 2 ? 'more hawkish' : chg < -2 ? 'more dovish' : 'about the same'}`} />
+          <Tile label="Tone (hawkish +)" value={w.latest.tone ? fixedDp(w.latest.tone.score, 1) : '—'} cls={tone(w.latest.tone?.score)}
+            sub={chg == null ? w.latest.tone?.label : `${chg > 0 ? '+' : ''}${fixedDp(chg, 1)} vs last · ${chg > 2 ? 'more hawkish' : chg < -2 ? 'more dovish' : 'about the same'}`} />
           <Tile label="Dissents" value={String(w.latest.dissents ?? 0)} cls={w.latest.dissents ? 'text-amber' : ''}
             sub={w.latest.vote ? `vote ${w.latest.vote}` : w.latest.dissents ? 'see below' : 'unanimous'} />
         </div>
@@ -210,7 +211,7 @@ function FedWatch() {
       </Panel>
       <div className="space-y-3">
         <Panel title="Statement tone by meeting">
-          <BarList diverging fmt={(v) => v.toFixed(1)} labelWidth="5.5rem"
+          <BarList diverging fmt={(v) => fixedDp(v, 1)} labelWidth="5.5rem"
             data={(w.statements ?? []).map((s: any) => ({ label: s.date, value: s.score, sub: s.dissents ? `${s.dissents} dissent${s.dissents > 1 ? 's' : ''}` : undefined,
               note: `${s.label}${s.dissent ? ' · with dissent' : ''}` }))} />
         </Panel>
@@ -221,7 +222,7 @@ function FedWatch() {
               <a href={s.link} target="_blank" rel="noreferrer noopener" className="min-w-0 flex-1 hover:text-bloomberg" title={s.title}>
                 <span className="text-text-primary">{s.speaker}</span> <span className="text-text-secondary truncate">— {s.title}</span></a>
               <span className={cn('font-mono shrink-0', tone(s.tone?.score))} title={s.tone ? `hawkish: ${Object.keys(s.tone.hawkish).join(', ') || 'none'} · dovish: ${Object.keys(s.tone.dovish).join(', ') || 'none'}` : ''}>
-                {s.tone ? s.tone.score.toFixed(1) : '—'}</span></li>))}</ul>
+                {s.tone ? fixedDp(s.tone.score, 1) : '—'}</span></li>))}</ul>
         </Panel>
         <Source>{w.method} {w.source}.</Source>
       </div>
@@ -236,7 +237,7 @@ export function EmView({ symbol }: { symbol: string }) {
   if (loading && !d) return <Loading label="Reading quarterly results from SEC filings…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const fmt = (v: number | null | undefined) => (v == null ? '—' : field === 'eps' ? v.toFixed(2) : v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : `${(v / 1e6).toFixed(0)}M`);
+  const fmt = (v: number | null | undefined) => (v == null ? '—' : field === 'eps' ? fixedDp(v, 2) : v >= 1e9 ? `${fixedDp((v / 1e9), 2)}B` : `${fixedDp((v / 1e6), 0)}M`);
   const cell = (v: number | null | undefined, g: number | null | undefined) => (
     <><div className={cn(v != null && v < 0 && 'text-red')}>{fmt(v)}</div><div className={cn('text-[10px]', sign(g))}>{g == null ? '' : pct(g, 0)}</div></>
   );
@@ -245,7 +246,7 @@ export function EmView({ symbol }: { symbol: string }) {
       <div className="flex flex-wrap items-center gap-1">
         <Chip on={field === 'eps'} onClick={() => setField('eps')}>Diluted EPS</Chip>
         <Chip on={field === 'revenue'} onClick={() => setField('revenue')}>Revenue</Chip>
-        <span className="ml-auto text-[11px] text-text-tertiary">last 4 quarters: EPS {d.ttm_eps != null ? d.ttm_eps.toFixed(2) : '—'} · revenue {d.ttm_revenue != null ? `${(d.ttm_revenue / 1e9).toFixed(1)}B` : '—'}</span>
+        <span className="ml-auto text-[11px] text-text-tertiary">last 4 quarters: EPS {d.ttm_eps != null ? fixedDp(d.ttm_eps, 2) : '—'} · revenue {d.ttm_revenue != null ? `${fixedDp((d.ttm_revenue / 1e9), 1)}B` : '—'}</span>
       </div>
       <Panel title={`${d.name ?? symbol} — ${field === 'eps' ? 'diluted EPS' : 'revenue'} by fiscal quarter (growth on a year earlier below)`}>
         <div className="overflow-x-auto"><table className="w-full text-2xs font-mono tabular-nums">
@@ -290,8 +291,8 @@ export function EaView({ onOpen }: { onOpen: (s: string) => void }) {
         <tbody>{rows.map((r) => (
           <tr key={r.symbol + r.datetime} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" title={r.name}>
             <td className="py-1 font-sans whitespace-nowrap"><span className="text-text-primary">{r.symbol}</span> <span className="text-text-tertiary">{r.datetime.slice(5, 10)}</span></td>
-            <td className="text-right text-text-secondary">{r.eps_reported?.toFixed(2)} / {r.eps_estimate?.toFixed(2)}</td>
-            <td className={cn('text-right', sign(r.surprise_pct), metric === 'surprise' && 'font-semibold')}>{r.surprise_pct != null ? `${r.surprise_pct > 0 ? '+' : ''}${r.surprise_pct.toFixed(1)}%` : '—'}</td>
+            <td className="text-right text-text-secondary">{fixedDp(r.eps_reported, 2)} / {fixedDp(r.eps_estimate, 2)}</td>
+            <td className={cn('text-right', sign(r.surprise_pct), metric === 'surprise' && 'font-semibold')}>{r.surprise_pct != null ? `${r.surprise_pct > 0 ? '+' : ''}${fixedDp(r.surprise_pct, 1)}%` : '—'}</td>
             <td className={cn('text-right', sign(r.reaction), metric === 'reaction' && 'font-semibold')}>{pct(r.reaction)}</td></tr>))}</tbody>
       </table>
     </Panel>
@@ -302,12 +303,12 @@ export function EaView({ onOpen }: { onOpen: (s: string) => void }) {
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <Tile label="Reported" value={`${d.reported} of ${d.members}`} sub={d.reported_weight != null ? `${Math.round(d.reported_weight * 100)}% of index weight` : `last ${d.window_days} days`} />
         <Tile label="Beat estimates" value={`${Math.round(d.beat_rate * 100)}%`} sub={`${Math.round(d.miss_rate * 100)}% missed · ${Math.round(d.in_line_rate * 100)}% in line`} />
-        <Tile label="Median surprise" value={d.median_surprise != null ? `${d.median_surprise > 0 ? '+' : ''}${d.median_surprise.toFixed(1)}%` : '—'} cls={sign(d.median_surprise)} />
+        <Tile label="Median surprise" value={d.median_surprise != null ? `${d.median_surprise > 0 ? '+' : ''}${fixedDp(d.median_surprise, 1)}%` : '—'} cls={sign(d.median_surprise)} />
         <Tile label="Reaction to beats / misses" value={<><span className={sign(d.avg_reaction_beat)}>{pct(d.avg_reaction_beat)}</span> / <span className={sign(d.avg_reaction_miss)}>{pct(d.avg_reaction_miss)}</span></>} sub="average next-session move" />
         <Tile label="Beat but fell" value={d.beat_and_fell} sub={`${d.missed_and_rose} missed but rose`} />
       </div>
       <Panel title="By sector (beat rate)">
-        <BarList data={d.sectors.map((s: any) => ({ label: `${s.sector} (${s.reported}/${s.members})`, value: s.beat_rate * 100 }))} fmt={(v) => `${v.toFixed(0)}%`} labelWidth="16rem" />
+        <BarList data={d.sectors.map((s: any) => ({ label: `${s.sector} (${s.reported}/${s.members})`, value: s.beat_rate * 100 }))} fmt={(v) => `${fixedDp(v, 0)}%`} labelWidth="16rem" />
       </Panel>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
         <List title="Biggest beats" rows={d.biggest_beats} metric="surprise" />

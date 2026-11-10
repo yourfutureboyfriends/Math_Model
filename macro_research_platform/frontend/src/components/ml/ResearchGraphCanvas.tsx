@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import type {ResearchNode,ResearchEdge} from './researchGraph';
+import type {ResearchEdge,ResearchNode} from './researchGraph';
+import { fixedDp } from '@/lib/format';
 
 /** The evidence pipeline, left to right (or top to bottom on a narrow pane). */
 export const STAGES:{label:string;kinds:string[]}[]=[
@@ -59,7 +60,7 @@ export function ResearchGraphCanvas({nodes,edges,selected,onSelect,colors}:{node
      return <g key={e.id} opacity={related?1:.07}><path d={d} fill="none" stroke={stroke} strokeWidth={w} strokeDasharray={e.observed?undefined:'4 4'} opacity={e.observed?.45:.3}><title>{e.relation.replace(/_/g,' ')}: {e.detail}</title></path>
       {related&&<path d={d} fill="none" stroke={stroke} strokeWidth={w+.8} strokeLinecap="round" className="ml-link-flow" data-observed={e.observed} opacity={.9} pointerEvents="none"/>}</g>;})}
     {[...scene.positions.values()].map(n=>{const active=n.id===selected,visible=!selected||active||adjacent.has(n.id),fill=colors[n.kind]??'rgb(var(--c-blue))',r=active?11:['model','forecast'].includes(n.kind)?9:6.5;
-     const raw=n.kind==='observation'?'Raw '+((n.value??0)*100).toFixed(1)+'%':n.label,label=raw.length>n.chars?raw.slice(0,n.chars-1)+'…':raw;
+     const raw=n.kind==='observation'?'Raw '+fixedDp(((n.value??0)*100), 1)+'%':n.label,label=raw.length>n.chars?raw.slice(0,n.chars-1)+'…':raw;
      return <g key={n.id} data-node={n.id} role="button" tabIndex={0} aria-label={`Inspect ${n.label}`} onClick={()=>onSelect(n.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(n.id);}}} style={{cursor:'pointer',opacity:visible?1:.25,transition:'opacity .2s'}}><title>{n.label}: {n.detail}</title>
       {(active||['model','forecast'].includes(n.kind))&&<circle cx={n.x} cy={n.y} r={r} fill="none" stroke={fill} strokeWidth={2} className="ml-node-halo" pointerEvents="none"/>}
       <circle cx={n.x} cy={n.y} r={r} fill={fill} stroke={active?'var(--text-primary)':'var(--surface-1)'} strokeWidth={active?2.5:2} filter="url(#ml-glow)"/>

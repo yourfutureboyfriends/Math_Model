@@ -1,8 +1,9 @@
 // Phase 10 — Model Portfolio Section (Macro Terminal Signal)
 // Portfolio holdings analysis with terminal aesthetic
 
-import { PieChart, TrendingUp, TrendingDown, Target, Scale, Calendar, Activity } from 'lucide-react';
+import { Activity, Calendar, PieChart, Scale, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import type { PortfolioAnalytics, PortfolioSimulationData } from '@/types';
+import { fixedDp } from '@/lib/format';
 
 interface PortfolioAnalyserSectionProps {
   data?: PortfolioAnalytics;
@@ -27,9 +28,9 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
   }
 
   const formatCurrency = (val: number) => {
-    if (Math.abs(val) >= 1e9) return `$${(val / 1e9).toFixed(2)}B`;
-    if (Math.abs(val) >= 1e6) return `$${(val / 1e6).toFixed(2)}M`;
-    return `$${val.toFixed(0)}K`;
+    if (Math.abs(val) >= 1e9) return `$${fixedDp((val / 1e9), 2)}B`;
+    if (Math.abs(val) >= 1e6) return `$${fixedDp((val / 1e6), 2)}M`;
+    return `$${fixedDp(val, 0)}K`;
   };
 
   const getAlignmentTag = (alignment: string) => {
@@ -65,7 +66,7 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
     const safeBenchmark6040 = benchmark6040 || { totalReturn: null, annReturn: null, sharpe: null, maxDrawdown: null, winRate: null };
     const safeSpy = spy || { totalReturn: null, annReturn: null, sharpe: null, maxDrawdown: null, winRate: null };
     const fmt = (v: number | null, decimals = 1, pct = true) =>
-      v === null || v === undefined ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(decimals)}${pct ? '%' : ''}`;
+      v === null || v === undefined ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, decimals)}${pct ? '%' : ''}`;
 
     return (
       <div className="terminal-section">
@@ -139,17 +140,17 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                   <td className="py-2 px-3 text-2xs text-text-secondary">Sharpe</td>
                   <td className="py-2 px-3 text-right">
                     <span className={`font-mono text-sm ${safeTerminal.sharpe === null ? 'text-text-tertiary' : safeTerminal.sharpe > 1 ? 'text-green' : safeTerminal.sharpe > 0 ? 'text-amber' : 'text-red'}`}>
-                      {safeTerminal.sharpe === null ? '—' : safeTerminal.sharpe.toFixed(2)}
+                      {safeTerminal.sharpe === null ? '—' : fixedDp(safeTerminal.sharpe, 2)}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-right">
                     <span className="font-mono text-sm text-text-primary">
-                      {safeBenchmark6040.sharpe === null ? '—' : safeBenchmark6040.sharpe.toFixed(2)}
+                      {safeBenchmark6040.sharpe === null ? '—' : fixedDp(safeBenchmark6040.sharpe, 2)}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-right">
                     <span className="font-mono text-sm text-text-primary">
-                      {safeSpy.sharpe === null ? '—' : safeSpy.sharpe.toFixed(2)}
+                      {safeSpy.sharpe === null ? '—' : fixedDp(safeSpy.sharpe, 2)}
                     </span>
                   </td>
                 </tr>
@@ -157,17 +158,17 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                   <td className="py-2 px-3 text-2xs text-text-secondary">Max Drawdown</td>
                   <td className="py-2 px-3 text-right">
                     <span className="font-mono text-sm text-red">
-                      {safeTerminal.maxDrawdown === null ? '—' : `${safeTerminal.maxDrawdown.toFixed(1)}%`}
+                      {safeTerminal.maxDrawdown === null ? '—' : `${fixedDp(safeTerminal.maxDrawdown, 1)}%`}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-right">
                     <span className="font-mono text-sm text-red">
-                      {safeBenchmark6040.maxDrawdown === null ? '—' : `${safeBenchmark6040.maxDrawdown.toFixed(1)}%`}
+                      {safeBenchmark6040.maxDrawdown === null ? '—' : `${fixedDp(safeBenchmark6040.maxDrawdown, 1)}%`}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-right">
                     <span className="font-mono text-sm text-red">
-                      {safeSpy.maxDrawdown === null ? '—' : `${safeSpy.maxDrawdown.toFixed(1)}%`}
+                      {safeSpy.maxDrawdown === null ? '—' : `${fixedDp(safeSpy.maxDrawdown, 1)}%`}
                     </span>
                   </td>
                 </tr>
@@ -175,7 +176,7 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                   <td className="py-2 px-3 text-2xs text-text-secondary">Win Rate</td>
                   <td className="py-2 px-3 text-right">
                     <span className="font-mono text-sm text-text-primary">
-                      {safeTerminal.winRate !== null ? `${safeTerminal.winRate.toFixed(0)}%` : '—'}
+                      {safeTerminal.winRate !== null ? `${fixedDp(safeTerminal.winRate, 0)}%` : '—'}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-right">
@@ -218,12 +219,12 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                     </td>
                     <td className="py-2 px-3 text-right">
                       <span className="font-mono text-sm text-text-primary">
-                        {item.weight.toFixed(0)}%
+                        {fixedDp(item.weight, 0)}%
                       </span>
                     </td>
                     <td className="py-2 px-3 text-right">
                       <span className={`font-mono text-sm ${item.pnlPct >= 0 ? 'text-green' : 'text-red'}`}>
-                        {item.pnlPct >= 0 ? '+' : ''}{item.pnlPct.toFixed(1)}%
+                        {item.pnlPct >= 0 ? '+' : ''}{fixedDp(item.pnlPct, 1)}%
                       </span>
                     </td>
                     <td className="py-2 px-3 text-right">
@@ -274,7 +275,7 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
               <span className="text-2xs text-text-tertiary uppercase">Day P&L</span>
             </div>
             <div className={`text-base font-mono font-bold ${data?.dayPnl == null ? 'text-text-secondary' : data.dayPnl >= 0 ? 'text-green' : 'text-red'}`}>
-              {data?.dayPnl != null ? `${data.dayPnl >= 0 ? '+' : ''}${data.dayPnl.toFixed(2)}%` : '—'}
+              {data?.dayPnl != null ? `${data.dayPnl >= 0 ? '+' : ''}${fixedDp(data.dayPnl, 2)}%` : '—'}
             </div>
           </div>
           <div className="p-2 bg-surface-1 border border-border">
@@ -283,7 +284,7 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
               <span className="text-2xs text-text-tertiary uppercase">Total Return</span>
             </div>
             <div className={`text-base font-mono font-bold ${data?.totalReturn == null ? 'text-text-secondary' : data.totalReturn >= 0 ? 'text-green' : 'text-red'}`}>
-              {data?.totalReturn != null ? `${data.totalReturn >= 0 ? '+' : ''}${(data.totalReturn * 100).toFixed(1)}%` : '—'}
+              {data?.totalReturn != null ? `${data.totalReturn >= 0 ? '+' : ''}${fixedDp((data.totalReturn * 100), 1)}%` : '—'}
             </div>
           </div>
           <div className="p-2 bg-surface-1 border border-border">
@@ -292,7 +293,7 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
               <span className="text-2xs text-text-tertiary uppercase">Sharpe</span>
             </div>
             <div className={`text-base font-mono font-bold ${data?.sharpe == null ? 'text-text-secondary' : data.sharpe > 1 ? 'text-green' : data.sharpe > 0 ? 'text-amber' : 'text-red'}`}>
-              {data?.sharpe != null ? data.sharpe.toFixed(2) : '—'}
+              {data?.sharpe != null ? fixedDp(data.sharpe, 2) : '—'}
             </div>
           </div>
         </div>
@@ -305,19 +306,19 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div className="text-center">
               <div className="text-2xs text-text-tertiary mb-0.5">Volatility</div>
-              <div className="text-sm font-mono font-bold text-text-primary">{data?.volatility != null ? `${(data.volatility * 100).toFixed(1)}%` : '—'}</div>
+              <div className="text-sm font-mono font-bold text-text-primary">{data?.volatility != null ? `${fixedDp((data.volatility * 100), 1)}%` : '—'}</div>
             </div>
             <div className="text-center">
               <div className="text-2xs text-text-tertiary mb-0.5">Max Drawdown</div>
-              <div className="text-sm font-mono font-bold text-red">{data?.maxDrawdown != null ? `${(data.maxDrawdown * 100).toFixed(1)}%` : '—'}</div>
+              <div className="text-sm font-mono font-bold text-red">{data?.maxDrawdown != null ? `${fixedDp((data.maxDrawdown * 100), 1)}%` : '—'}</div>
             </div>
             <div className="text-center">
               <div className="text-2xs text-text-tertiary mb-0.5">Beta</div>
-              <div className="text-sm font-mono font-bold text-text-primary">{data?.beta != null ? data.beta.toFixed(2) : '—'}</div>
+              <div className="text-sm font-mono font-bold text-text-primary">{data?.beta != null ? fixedDp(data.beta, 2) : '—'}</div>
             </div>
             <div className="text-center">
               <div className="text-2xs text-text-tertiary mb-0.5">Corr</div>
-              <div className="text-sm font-mono font-bold text-text-primary">{data?.correlationToBenchmark != null ? `${(data.correlationToBenchmark * 100).toFixed(0)}%` : '—'}</div>
+              <div className="text-sm font-mono font-bold text-text-primary">{data?.correlationToBenchmark != null ? `${fixedDp((data.correlationToBenchmark * 100), 0)}%` : '—'}</div>
             </div>
           </div>
         </div>
@@ -352,12 +353,12 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                   </td>
                   <td className="py-2 px-2 text-right">
                     <span className="font-mono text-sm text-text-primary">
-                      {(item.currentWeight * 100).toFixed(1)}%
+                      {fixedDp((item.currentWeight * 100), 1)}%
                     </span>
                   </td>
                   <td className="py-2 px-2 text-right">
                     <span className="font-mono text-2xs text-text-secondary">
-                      {(item.targetWeight * 100).toFixed(1)}%
+                      {fixedDp((item.targetWeight * 100), 1)}%
                     </span>
                   </td>
                   <td className="py-2 px-2 text-right">
@@ -373,13 +374,13 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                         <div className="absolute top-0 bottom-0 left-1/2 w-px bg-text-tertiary/30" />
                       </div>
                       <span className={`font-mono text-2xs ${Math.abs(item.drift) > 0.05 ? 'text-amber' : 'text-green'}`}>
-                        {item.drift > 0 ? '+' : ''}{(item.drift * 100).toFixed(1)}%
+                        {item.drift > 0 ? '+' : ''}{fixedDp((item.drift * 100), 1)}%
                       </span>
                     </div>
                   </td>
                   <td className="py-2 px-2 text-right">
                     <span className={`font-mono text-sm ${item.pnl >= 0 ? 'text-green' : 'text-red'}`}>
-                      {item.pnl >= 0 ? '+' : ''}{(item.pnl * 100).toFixed(1)}%
+                      {item.pnl >= 0 ? '+' : ''}{fixedDp((item.pnl * 100), 1)}%
                     </span>
                   </td>
                   <td className="py-2 px-2 text-center">
@@ -413,7 +414,7 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                         <div className="absolute top-0 bottom-0 left-1/2 w-px bg-text-tertiary/30" />
                       </div>
                       <span className={`font-mono text-2xs ${exposure > 0.3 ? 'text-green' : exposure < -0.3 ? 'text-red' : 'text-text-secondary'}`}>
-                        {exposure > 0 ? '+' : ''}{exposure.toFixed(2)}
+                        {exposure > 0 ? '+' : ''}{fixedDp(exposure, 2)}
                       </span>
                     </div>
                   </div>
@@ -438,7 +439,7 @@ export function PortfolioAnalyserSection({ data, simulationData }: PortfolioAnal
                           />
                         </div>
                         <span className="font-mono text-2xs text-text-primary">
-                          {(exposure * 100).toFixed(1)}%
+                          {fixedDp((exposure * 100), 1)}%
                         </span>
                       </div>
                     </div>

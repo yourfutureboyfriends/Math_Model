@@ -5,7 +5,7 @@ import { Activity } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AnimatedValue } from '@/components/ui';
 import { useMacroStore } from '@/store/macroStore';
-import { fmtSignal, fmtConviction } from '@/utils/format';
+import { fmtConviction, fmtSignal } from '@/utils/format';
 import type { EnsembleSignalData } from '@/types';
 
 interface MasterSignalSectionProps {
@@ -79,7 +79,7 @@ export function MasterSignalSection({ data }: MasterSignalSectionProps) {
     signal: m.signal,
     color: m.signal.includes('Bullish') || m.signal.includes('Risk-On') ? 'green' :
            m.signal.includes('Bearish') || m.signal.includes('Risk-Off') ? 'red' : 'neutral'
-  })) || [];
+  })) ?? [];
 
   // Get conviction display
   const convictionDisplay = fmtConviction(conviction);

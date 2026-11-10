@@ -16,10 +16,11 @@ import { openChart } from '@/components/ui/ChartModal';
 import { goMarkets } from '@/lib/marketsRoute';
 import { getHubMode, isDashboardMode } from '@/lib/hubMode';
 import { openPanel } from '@/lib/commands';
-import { fmtPulseChange, SHORT, useMarketPulse, type PulseRow } from '@/lib/marketPulse';
-import { dismissPopup, KIND_LABEL, pushPopup, seenBefore, setKindEnabled, setPopupsEnabled, togglePanel, usePopups,
-  type Popup, type PopupKind } from '@/lib/popups';
+import { type PulseRow, SHORT, fmtPulseChange, useMarketPulse } from '@/lib/marketPulse';
+import { KIND_LABEL, type Popup, type PopupKind, dismissPopup, pushPopup, seenBefore, setKindEnabled, setPopupsEnabled,
+  togglePanel, usePopups } from '@/lib/popups';
 import { cn } from '@/lib/utils';
+import { fixedDp } from '@/lib/format';
 
 const NEWS_MS = 120_000, ECO_MS = 300_000, REGIME_MS = 30 * 60_000, LIFE_MS = 12_000;
 
@@ -179,7 +180,7 @@ function useEcoReleases() {
           pushPopup({ id: `eco-act:${name}:${e.date}`, kind: 'eco', tone: s == null || s === 0 ? 'neutral' : s > 0 ? 'up' : 'down',
             title: `${name}: ${e.actual}${unit}`,
             body: [e.forecast && `vs consensus ${e.forecast}`, e.previous && `previous ${e.previous}`,
-              s != null && `surprise ${s > 0 ? '+' : ''}${+s.toFixed(3)}${unit}`].filter(Boolean).join(' · '),
+              s != null && `surprise ${s > 0 ? '+' : ''}${+fixedDp(s, 3)}${unit}`].filter(Boolean).join(' · '),
             action: { label: 'Calendar', run: open } });
         }
       }

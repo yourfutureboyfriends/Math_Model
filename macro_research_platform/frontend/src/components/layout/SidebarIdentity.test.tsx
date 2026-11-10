@@ -1,4 +1,4 @@
-import { act } from 'react';import { createRoot } from 'react-dom/client';import { it,expect,vi } from 'vitest';import { SidebarIdentity } from './SidebarIdentity';
+import { act } from 'react';import { createRoot } from 'react-dom/client';import { expect,it,vi } from 'vitest';import { SidebarIdentity } from './SidebarIdentity';
 const state=vi.hoisted(()=>({name:'Moriah Capital Partners'}));
 vi.mock('@/lib/fundBrand',()=>({useCurrentFund:()=>({name:state.name,logo_masks:true,brand:{mark_fill:'gradient',tagline:'Investment research'}})}));
 vi.mock('@/lib/fundLogo',()=>({useFundShape:()=>({url:'/test-brand-mask.svg',ratio:2}),useFundLogo:()=>null}));

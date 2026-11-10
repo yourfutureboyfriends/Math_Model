@@ -1,8 +1,8 @@
 // Command Palette — keyboard-driven navigation with per-session favorites and recent history.
 
 import { panelLabel } from '@/lib/panels';
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { Search, CornerDownLeft, Star, Clock, Zap, TrendingUp, AlertTriangle, Target } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Clock, CornerDownLeft, Search, Star, Target, TrendingUp, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface CommandItem {

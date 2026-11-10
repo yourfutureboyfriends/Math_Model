@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { beforeEach,afterEach,it,expect,vi } from 'vitest';
+import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { LoginScreen } from './LoginScreen';
 const mocks=vi.hoisted(()=>({login:vi.fn().mockResolvedValue(undefined)}));
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({login:mocks.login})}));

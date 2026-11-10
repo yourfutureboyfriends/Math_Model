@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EChart, alpha, color, useChartTheme } from '@/components/charts/EChart';
 import { Activity, RefreshCw } from 'lucide-react';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 import { setHubMode } from '@/lib/hubMode';
 import { setMlTab, setMlTask } from '@/components/ml/mlShared';
 
@@ -26,7 +26,7 @@ function Sparkline({ points, unit = '', zero = false }: { points: Point[]; unit?
       animation: false, legend: { show: false }, toolbox: { show: false },
       grid: { left: 2, right: 2, top: 4, bottom: 2 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.mutedText, type: 'dashed' } }, position: (pt: number[]) => [pt[0] + 8, 0],
-        formatter: (ps: any[]) => `${points[ps[0].dataIndex].date} · <b>${points[ps[0].dataIndex].value.toFixed(2)}${unit}</b>` },
+        formatter: (ps: any[]) => `${points[ps[0].dataIndex].date} · <b>${fixedDp(points[ps[0].dataIndex].value, 2)}${unit}</b>` },
       xAxis: { type: 'category', data: points.map((p) => p.date), show: false, boundaryGap: false },
       yAxis: { type: 'value', show: false, scale: !zero, min: zero ? (v: any) => Math.min(0, v.min) : undefined, max: zero ? (v: any) => Math.max(0, v.max) : undefined },
       series: [{ type: 'line', data: points.map((p) => p.value), showSymbol: false, symbol: 'circle', symbolSize: 5, lineStyle: { color: accent, width: 1.5 }, itemStyle: { color: accent },
@@ -60,7 +60,7 @@ function RecessionRecord() {
   const [r, setR] = useState<any>(null);
   useEffect(() => { fetch('/api/recession').then((x) => (x.ok ? x.json() : null)).then(setR).catch(() => setR(null)); }, []);
   const ev = r?.evaluation;
-  if (!r || r.probability == null) return null;
+  if (r?.probability == null) return null;
   const rows: [string, any, any][] = ev ? [
     ['Headline (ensemble, recalibrated)', ev.models?.ensemble_calibrated ?? ev.models?.ensemble, ev.since_2005?.ensemble_calibrated ?? ev.since_2005?.ensemble],
     ...(ev.models?.ensemble_calibrated ? [['Ensemble before recalibration', ev.models?.ensemble, ev.since_2005?.ensemble] as [string, any, any]] : []),
@@ -68,7 +68,7 @@ function RecessionRecord() {
     ['10Y–3M spread only', ev.models?.term_spread_only, ev.since_2005?.term_spread_only],
     ['Base rate (always the average)', ev.models?.base_rate, null],
   ] : [];
-  const skill = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}%`);
+  const skill = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), 0)}%`);
   return (
     <div className="p-3 bg-surface-1 border border-border space-y-2" aria-label="Recession model record">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -140,7 +140,7 @@ function ChallengerPanel() {
               <div className="h-1.5 bg-surface-3 relative">
                 <div className={`absolute inset-y-0 ${v >= 0 ? 'left-1/2 bg-red/70' : 'right-1/2 bg-green/70'}`} style={{ width: `${(Math.abs(v) / maxAbs) * 50}%` }} />
               </div>
-              <span className="font-mono text-right">{v > 0 ? '+' : ''}{(v * 100).toFixed(1)}</span>
+              <span className="font-mono text-right">{v > 0 ? '+' : ''}{fixedDp((v * 100), 1)}</span>
             </div>))}
         </div>
         <div>
@@ -208,7 +208,7 @@ export function CycleRiskSection() {
               {n?.available ? <>
                 <div className="flex items-baseline gap-2">
                   <span className={`text-lg font-mono font-bold ${n.value_pp < 0 ? 'text-red' : 'text-text-primary'}`}>
-                    {n.value_pp > 0 ? '+' : ''}{n.value_pp.toFixed(2)}pp
+                    {n.value_pp > 0 ? '+' : ''}{fixedDp(n.value_pp, 2)}pp
                   </span>
                   <span className="text-2xs text-text-tertiary">{n.as_of}</span>
                 </div>
@@ -225,7 +225,7 @@ export function CycleRiskSection() {
               {e?.available ? <>
                 <div className="flex items-baseline gap-2">
                   <span className={`text-lg font-mono font-bold ${e.ebp_pp > 0.5 ? 'text-red' : 'text-text-primary'}`}>
-                    {e.ebp_pp > 0 ? '+' : ''}{e.ebp_pp.toFixed(2)}pp
+                    {e.ebp_pp > 0 ? '+' : ''}{fixedDp(e.ebp_pp, 2)}pp
                   </span>
                   <span className="text-2xs text-text-tertiary">{e.as_of} · {e.ebp_percentile}th pct</span>
                 </div>
@@ -233,7 +233,7 @@ export function CycleRiskSection() {
                 <div className="text-2xs text-text-tertiary">
                   <span title="The Federal Reserve's own EBP-based model, published with the series. The headline above is this platform's ensemble.">
                     Fed's EBP-only model: <span className="text-text-primary font-mono">{pct(e.fed_recession_probability_12m)}</span></span>
-                  {e.ebp_change_12m_pp != null && <> · 12M change {e.ebp_change_12m_pp > 0 ? '+' : ''}{e.ebp_change_12m_pp.toFixed(2)}pp</>}
+                  {e.ebp_change_12m_pp != null && <> · 12M change {e.ebp_change_12m_pp > 0 ? '+' : ''}{fixedDp(e.ebp_change_12m_pp, 2)}pp</>}
                 </div>
                 <Sparkline points={(e.history ?? []).map((h: any) => ({ date: h.date, value: h.ebp }))} unit="pp" zero />
               </> : <div className="text-2xs text-text-tertiary">{e?.reason ?? 'Unavailable'}</div>}
@@ -242,7 +242,7 @@ export function CycleRiskSection() {
             <Card title="Financial turbulence" source="Kritzman & Li (2010) · 10 cross-asset ETFs">
               {t?.available ? <>
                 <div className="flex items-baseline gap-2">
-                  <span className={`text-lg font-mono font-bold ${t.turbulent ? 'text-red' : 'text-text-primary'}`}>{t.avg_20d.toFixed(1)}</span>
+                  <span className={`text-lg font-mono font-bold ${t.turbulent ? 'text-red' : 'text-text-primary'}`}>{fixedDp(t.avg_20d, 1)}</span>
                   <span className="text-2xs text-text-tertiary">20-day avg · {t.percentile_20d_avg}th pct</span>
                 </div>
                 <div className="text-xs text-text-secondary">
@@ -255,7 +255,7 @@ export function CycleRiskSection() {
             <Card title="Absorption ratio" source="Kritzman, Li, Page & Rigobon (2011) · US sectors">
               {a?.available ? <>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-lg font-mono font-bold text-text-primary">{a.value.toFixed(3)}</span>
+                  <span className="text-lg font-mono font-bold text-text-primary">{fixedDp(a.value, 3)}</span>
                   <span className="text-2xs text-text-tertiary">{a.percentile}th pct · shift {a.standardized_shift ?? '—'}σ</span>
                 </div>
                 <div className={`text-xs ${a.signal.startsWith('Fragile') ? 'text-red' : 'text-text-secondary'}`}>{a.signal}</div>
@@ -270,7 +270,7 @@ export function CycleRiskSection() {
               <div className="flex flex-wrap items-baseline gap-2 mb-2">
                 <span className="text-2xs text-text-tertiary uppercase tracking-wider">Environmental balance</span>
                 {env.book?.balance_score != null && (
-                  <span className="text-xs font-mono text-text-primary">book balance score {env.book.balance_score.toFixed(2)} (1 = equal risk in each environment)</span>
+                  <span className="text-xs font-mono text-text-primary">book balance score {fixedDp(env.book.balance_score, 2)} (1 = equal risk in each environment)</span>
                 )}
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -278,10 +278,10 @@ export function CycleRiskSection() {
                   {env.environments.map((name: string) => {
                     const share = env.book?.risk_by_environment?.[name];
                     return (
-                      <div key={name} title={share != null ? `${name}: ${(share * 100).toFixed(1)}% of book risk (target 25%)` : name}>
+                      <div key={name} title={share != null ? `${name}: ${fixedDp((share * 100), 1)}% of book risk (target 25%)` : name}>
                         <div className="flex justify-between text-2xs">
                           <span className="text-text-secondary">{name}</span>
-                          <span className="font-mono text-text-primary">{share != null ? `${(share * 100).toFixed(1)}%` : '—'}</span>
+                          <span className="font-mono text-text-primary">{share != null ? `${fixedDp((share * 100), 1)}%` : '—'}</span>
                         </div>
                         <div className="relative h-1.5 bg-surface-3 mt-0.5">
                           <div className="h-1.5 bg-bloomberg" style={{ width: `${Math.min(100, (share ?? 0) * 100 * 2)}%` }} />

@@ -30,7 +30,7 @@ import logging
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from fastapi import Query, APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)

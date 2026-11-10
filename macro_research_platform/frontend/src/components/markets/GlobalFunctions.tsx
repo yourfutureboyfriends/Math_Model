@@ -8,11 +8,12 @@ import { PriceChart } from '@/components/ui/PriceChart';
 import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { CATEGORICAL } from '@/lib/chartPalette';
 import { EChart, axisStyle, color, inkOn, over, useChartTheme } from '@/components/charts/EChart';
-import { Chg, ErrorBox, fmtBig, fmtPct, fmtPrice, Loading, Panel, Spark, useJSON, useSort } from './shared';
+import { Chg, ErrorBox, Loading, Panel, Spark, fmtBig, fmtPct, fmtPrice, useJSON, useSort } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const Bp = ({ v }: { v: number | null | undefined }) => (
   <span className={cn('font-mono', v == null ? 'text-text-tertiary' : v > 0 ? 'text-red' : v < 0 ? 'text-green' : 'text-text-secondary')}>
-    {v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(0)}bp`}</span>);
+    {v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, 0)}bp`}</span>);
 const sel = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary';
 
 // ── EVTS ─────────────────────────────────────────────────────────────────────
@@ -42,9 +43,9 @@ export function EvtsView({ onOpen }: { onOpen: (s: string) => void }) {
                 title={r.home_symbol ? `${r.symbol} trades over the counter in the US; opens the home listing ${r.home_symbol}` : undefined} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                 <td className="py-1 w-24 font-mono text-text-primary">{r.home_symbol ?? r.symbol}</td><td className="text-text-secondary truncate max-w-[18rem]">{r.company}</td>
                 <td className="w-28 text-text-tertiary">{r.timing}</td><td className="w-24 text-right font-mono">{fmtBig(r.market_cap)}</td>
-                <td className="w-24 text-right font-mono">{r.eps_estimate != null ? `est ${r.eps_estimate.toFixed(2)}` : ''}</td>
+                <td className="w-24 text-right font-mono">{r.eps_estimate != null ? `est ${fixedDp(r.eps_estimate, 2)}` : ''}</td>
                 <td className="w-28 text-right font-mono text-text-tertiary" title="Revenue estimate → reported (FMP)">{r.revenue_estimate != null ? <>rev {fmtBig(r.revenue_estimate)}{r.revenue_reported != null ? <> → <span className={r.revenue_reported >= r.revenue_estimate ? 'text-green' : 'text-red'}>{fmtBig(r.revenue_reported)}</span></> : null}</> : ''}</td>
-                <td className="w-40 text-right font-mono">{r.eps_reported != null ? <>act {r.eps_reported.toFixed(2)} <Chg v={r.surprise_pct != null ? r.surprise_pct / 100 : null} d={1} /></> : ''}</td>
+                <td className="w-40 text-right font-mono">{r.eps_reported != null ? <>act {fixedDp(r.eps_reported, 2)} <Chg v={r.surprise_pct != null ? r.surprise_pct / 100 : null} d={1} /></> : ''}</td>
               </tr>))}</tbody></table></div>
           </Panel>)))}
     </div>
@@ -59,7 +60,7 @@ export function WcrsView({ onOpen }: { onOpen: (s: string) => void }) {
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
   const cs: string[] = data.currencies;
-  const fmt = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toFixed(5));
+  const fmt = (v: number) => (v >= 100 ? fixedDp(v, 2) : v >= 1 ? fixedDp(v, 4) : fixedDp(v, 5));
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_260px] gap-3">
@@ -75,7 +76,7 @@ export function WcrsView({ onOpen }: { onOpen: (s: string) => void }) {
                   return b === q ? <td key={q} className="px-2 text-center text-text-tertiary bg-surface-2">—</td> :
                     <td key={q} onClick={() => onOpen(b === 'USD' ? `${q}=X` : `${b}${q}=X`)} title={`${b}/${q} — open chart`}
                       className={cn('px-2 text-right cursor-pointer hover:bg-surface-3', view === 'chg' && (v > 0 ? 'text-green' : v < 0 ? 'text-red' : ''))}>
-                      {view === 'rate' ? fmt(v) : `${(v * 100).toFixed(2)}`}</td>;
+                      {view === 'rate' ? fmt(v) : `${fixedDp((v * 100), 2)}`}</td>;
                 })}</tr>))}</tbody>
           </table></div>
         </Panel>
@@ -108,7 +109,7 @@ export function BtmmView() {
               <th className="text-right font-normal">1W</th><th className="text-right font-normal">1M</th><th className="text-right font-normal">3M</th><th className="text-right font-normal">1Y</th><th className="text-right font-normal hidden md:table-cell">90d</th></tr></thead>
               <tbody>{g.rows.map((r: any) => (
                 <tr key={r.series} className="border-t border-border-subtle" title={`FRED ${r.series}${r.date ? ` · ${r.date}` : ''}`}>
-                  <td className="py-1 text-text-primary">{r.name}</td><td className="text-right font-mono text-text-primary">{r.value == null ? '—' : `${r.value.toFixed(2)}%`}</td>
+                  <td className="py-1 text-text-primary">{r.name}</td><td className="text-right font-mono text-text-primary">{r.value == null ? '—' : `${fixedDp(r.value, 2)}%`}</td>
                   <td className="text-right"><Bp v={r.change_1w_bp} /></td><td className="text-right"><Bp v={r.change_1m_bp} /></td><td className="text-right"><Bp v={r.change_3m_bp} /></td><td className="text-right"><Bp v={r.change_1y_bp} /></td>
                   <td className="text-right hidden md:table-cell"><Spark values={r.spark} /></td></tr>))}</tbody></table></div>
           </Panel>))}
@@ -130,7 +131,7 @@ function MarketTreemap({ data, period, country, onOpen }: { data: any; period: '
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
   const option = useMemo(() => {
-    const pctTxt = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
+    const pctTxt = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`);
     const total = data.rows.reduce((a: number, r: any) => a + (r.market_cap_usd || 0), 0) || 1;
     const tree = data.sectors.filter((s: any) => s.market_cap_usd).map((s: any) => ({
       name: s.sector, value: s.market_cap_usd, sector: s,
@@ -297,7 +298,7 @@ export function CmdtyView({ onOpen }: { onOpen: (s: string) => void }) {
 }
 
 // ── GC ───────────────────────────────────────────────────────────────────────
-const tenorLabel = (t: number) => (t < 1 ? `${Math.round(t * 12)}M` : `${+t.toFixed(1)}Y`);
+const tenorLabel = (t: number) => (t < 1 ? `${Math.round(t * 12)}M` : `${+fixedDp(t, 1)}Y`);
 
 /** Government curves on a true maturity axis (square-root scale: the short end gets room, 30Y
  *  still fits). Each country plots only the tenors it has, so sparse curves stay correct. */
@@ -315,11 +316,11 @@ function CurveChart({ curves, codes, colors, overlay }: { curves: Record<string,
     return {
       legend: { top: 0, left: 0 }, toolbox: { show: false },
       grid: { left: 8, right: 16, top: 30, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'item', formatter: (q: any) => `${q.marker}<b>${q.seriesName}</b> ${tenorLabel(q.data.tenor)}: ${q.data.value[1].toFixed(3)}%` },
+      tooltip: { trigger: 'item', formatter: (q: any) => `${q.marker}<b>${q.seriesName}</b> ${tenorLabel(q.data.tenor)}: ${fixedDp(q.data.value[1], 3)}%` },
       xAxis: { type: 'value', min: 0, max: Math.sqrt(tmax), ...ax, splitLine: { show: false },
-        axisLabel: { ...ax.axisLabel, fontFamily: t.mono, customValues: ticks.map(Math.sqrt), formatter: (v: number) => tenorLabel(+(v * v).toFixed(2)) },
+        axisLabel: { ...ax.axisLabel, fontFamily: t.mono, customValues: ticks.map(Math.sqrt), formatter: (v: number) => tenorLabel(+fixedDp((v * v), 2)) },
         axisTick: { show: true, customValues: ticks.map(Math.sqrt), lineStyle: { color: t.border } } },
-      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${v.toFixed(1)}%` } },
+      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${fixedDp(v, 1)}%` } },
       series: [
         ...(overlay && extra.length > 1 ? [{ name: `${overlay.code} ${overlay.which === 'week_ago' ? '1 week' : '1 month'} ago`, type: 'line', data: extra.map(pt), showSymbol: false,
           lineStyle: { color: color(colors[overlay.code]), width: 1.5, type: [5, 4], opacity: 0.75 }, itemStyle: { color: color(colors[overlay.code]) } }] : []),
@@ -355,7 +356,7 @@ export function GcView() {
         </select></span>}>
         {shown.length ? <CurveChart curves={data.curves} codes={shown} colors={colors} overlay={overlay} /> : <div className="text-2xs text-text-tertiary">Pick a country.</div>}
         <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[10px] text-text-tertiary">{order.map((c) => (
-          <span key={c}><span style={{ color: colors[c] }}>■</span> {data.curves[c].name} · {data.curves[c].date}{data.curves[c].slope_2s10s_bp != null ? ` · 2s10s ${data.curves[c].slope_2s10s_bp > 0 ? '+' : ''}${data.curves[c].slope_2s10s_bp.toFixed(0)}bp` : ''}</span>))}</div>
+          <span key={c}><span style={{ color: colors[c] }}>■</span> {data.curves[c].name} · {data.curves[c].date}{data.curves[c].slope_2s10s_bp != null ? ` · 2s10s ${data.curves[c].slope_2s10s_bp > 0 ? '+' : ''}${fixedDp(data.curves[c].slope_2s10s_bp, 0)}bp` : ''}</span>))}</div>
       </Panel>
       <Panel title="Yields by tenor (%) — change over 1 week / 1 month in bp">
         <div className="overflow-x-auto"><table className="w-full text-2xs font-mono">
@@ -363,7 +364,7 @@ export function GcView() {
           <tbody>{tenors.map((t) => (
             <tr key={t} className="border-t border-border-subtle"><td className="py-0.5 text-text-secondary">{tenorLabel(t)}</td>
               {order.map((c) => { const p = at(c, t); return (
-                <td key={c} className="text-right px-2 whitespace-nowrap">{p ? <>{p.yield.toFixed(2)} <span className="text-[10px]"><Bp v={p.change_1w_bp} /> <Bp v={p.change_1m_bp} /></span></> : <span className="text-text-tertiary">—</span>}</td>); })}
+                <td key={c} className="text-right px-2 whitespace-nowrap">{p ? <>{fixedDp(p.yield, 2)} <span className="text-[10px]"><Bp v={p.change_1w_bp} /> <Bp v={p.change_1m_bp} /></span></> : <span className="text-text-tertiary">—</span>}</td>); })}
             </tr>))}</tbody>
         </table></div>
         <div className="text-[10px] text-text-tertiary mt-2">— = tenor not published by that issuer. Rising yields red (prices fall).</div>
@@ -459,7 +460,7 @@ export function CompView({ seed }: { seed?: string }) {
       {loading && !data ? <Loading /> : error ? <ErrorBox msg={error} /> : data && (
         <>
           <Panel title={`Growth of 1 since ${data.start} (total return)`}>
-            <div className="mkt-chart-surface"><LineChart rows={data.curve} x="date" height={300} log baseline={1} fmt={(v) => `${v.toFixed(2)}×`}
+            <div className="mkt-chart-surface"><LineChart rows={data.curve} x="date" height={300} log baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`}
               lines={data.symbols.map((s: string, i: number) => ({ key: s, label: s, color: CATEGORICAL[i % CATEGORICAL.length] }))} /></div>
           </Panel>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
@@ -467,8 +468,8 @@ export function CompView({ seed }: { seed?: string }) {
               <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Symbol</th><th className="text-right font-normal">Total</th>
                 <th className="text-right font-normal">Per year</th><th className="text-right font-normal">Volatility</th><th className="text-right font-normal" title="Arithmetic mean return divided by volatility; assumes zero cash rate">Sharpe (rf 0)</th><th className="text-right font-normal">Max drawdown</th><th className="text-right font-normal" title="Valid daily returns used for risk metrics">Risk samples</th></tr></thead>
                 <tbody>{data.stats.map((s: any) => (<tr key={s.symbol} className="border-t border-border-subtle"><td className="text-text-primary py-0.5">{s.symbol}</td>
-                  <td className="text-right"><Chg v={s.total_return} d={0} /></td><td className="text-right"><Chg v={s.cagr} d={1} /></td><td className="text-right">{s.vol != null ? `${(s.vol * 100).toFixed(1)}%` : '—'}</td>
-                  <td className="text-right">{s.sharpe != null ? s.sharpe.toFixed(2) : '—'}</td><td className="text-right text-red">{(s.max_drawdown * 100).toFixed(0)}%</td><td className="text-right text-text-tertiary" title={`${s.annualization ?? 'Unknown'} periods per year`}>{s.observations ?? '—'}</td></tr>))}</tbody></table></div>
+                  <td className="text-right"><Chg v={s.total_return} d={0} /></td><td className="text-right"><Chg v={s.cagr} d={1} /></td><td className="text-right">{s.vol != null ? `${fixedDp((s.vol * 100), 1)}%` : '—'}</td>
+                  <td className="text-right">{s.sharpe != null ? fixedDp(s.sharpe, 2) : '—'}</td><td className="text-right text-red">{fixedDp((s.max_drawdown * 100), 0)}%</td><td className="text-right text-text-tertiary" title={`${s.annualization ?? 'Unknown'} periods per year`}>{s.observations ?? '—'}</td></tr>))}</tbody></table></div>
               {data.missing.length > 0 && <div className="text-[10px] text-amber mt-1">No data for: {data.missing.join(', ')}</div>}
             </Panel>
             <Panel title="Correlation of daily returns">

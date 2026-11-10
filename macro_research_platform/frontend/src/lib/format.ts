@@ -11,3 +11,6 @@ export const signedPct = (v: number | null | undefined, d = 1): string =>
 /** A number with up to `d` decimals and thousands separators. */
 export const num = (v?: number | null, d = 2): string =>
   (bad(v) ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: d }));
+
+/** `v.toFixed(d)` that never throws: a missing or non-finite value shows "—" instead of crashing or printing "NaN". */
+export const fixedDp = (v: number | null | undefined, d = 0): string => (bad(v) ? '—' : v.toFixed(d));

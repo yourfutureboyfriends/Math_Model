@@ -9,9 +9,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarChart3, RefreshCw } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
-const pct = (v: number | null | undefined, dp = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(dp)}%`);
+const pct = (v: number | null | undefined, dp = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), dp)}%`);
 
 export function PerformanceAttributionSection() {
   useBaseCurrency();

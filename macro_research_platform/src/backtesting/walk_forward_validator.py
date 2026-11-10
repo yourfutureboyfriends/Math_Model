@@ -13,7 +13,7 @@ Key principle:
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple, Callable
+from typing import Dict, List, Optional, Callable
 
 import numpy as np
 import pandas as pd
@@ -143,7 +143,6 @@ class WalkForwardValidator:
         current_idx = start_idx
 
         while current_idx < end_idx:
-            test_end = min(current_idx + self.test_window, end_idx)
 
             # Get data up to current_idx
             if mode == "realistic":

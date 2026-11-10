@@ -3,8 +3,9 @@
 
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { useState, useEffect } from 'react';
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 interface PortfolioFitMetrics {
   totalReturn: number;
@@ -85,26 +86,26 @@ export function PortfolioFitSection({ data }: Props) {
                 <div className="flex items-center gap-1">
                   {getTrendIcon(metrics.totalReturn)}
                   <span className={`text-lg font-mono font-bold ${metrics.totalReturn >= 0 ? 'text-green' : 'text-red'}`}>
-                    {metrics.totalReturn > 0 ? '+' : ''}{metrics.totalReturn.toFixed(1)}%
+                    {metrics.totalReturn > 0 ? '+' : ''}{fixedDp(metrics.totalReturn, 1)}%
                   </span>
                 </div>
               </div>
               <div className="p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary uppercase">Sharpe Ratio</div>
                 <div className="text-lg font-mono font-bold text-text-primary">
-                  {metrics.sharpeRatio.toFixed(2)}
+                  {fixedDp(metrics.sharpeRatio, 2)}
                 </div>
               </div>
               <div className="p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary uppercase">Max Drawdown</div>
                 <div className="text-lg font-mono font-bold text-red">
-                  {metrics.maxDrawdown.toFixed(1)}%
+                  {fixedDp(metrics.maxDrawdown, 1)}%
                 </div>
               </div>
               <div className="p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary uppercase">Volatility</div>
                 <div className="text-lg font-mono font-bold text-text-primary">
-                  {metrics.volatility.toFixed(1)}%
+                  {fixedDp(metrics.volatility, 1)}%
                 </div>
               </div>
             </div>
@@ -120,25 +121,25 @@ export function PortfolioFitSection({ data }: Props) {
               <div className="p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary uppercase">Beta</div>
                 <div className="text-lg font-mono font-bold text-text-primary">
-                  {metrics.beta.toFixed(2)}
+                  {fixedDp(metrics.beta, 2)}
                 </div>
               </div>
               <div className="p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary uppercase">Alpha</div>
                 <div className={`text-lg font-mono font-bold ${metrics.alpha >= 0 ? 'text-green' : 'text-red'}`}>
-                  {metrics.alpha > 0 ? '+' : ''}{metrics.alpha.toFixed(1)}%
+                  {metrics.alpha > 0 ? '+' : ''}{fixedDp(metrics.alpha, 1)}%
                 </div>
               </div>
               <div className="p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary uppercase">Info Ratio</div>
                 <div className="text-lg font-mono font-bold text-text-primary">
-                  {metrics.informationRatio.toFixed(2)}
+                  {fixedDp(metrics.informationRatio, 2)}
                 </div>
               </div>
               <div className="p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary uppercase">Tracking Error</div>
                 <div className="text-lg font-mono font-bold text-text-primary">
-                  {metrics.trackingError.toFixed(1)}%
+                  {fixedDp(metrics.trackingError, 1)}%
                 </div>
               </div>
             </div>
@@ -155,19 +156,19 @@ export function PortfolioFitSection({ data }: Props) {
             <div>
               <div className="text-2xs text-text-tertiary uppercase">Portfolio</div>
               <div className={`text-xl font-mono font-bold ${benchmark.portfolioReturn >= 0 ? 'text-green' : 'text-red'}`}>
-                {benchmark.portfolioReturn > 0 ? '+' : ''}{benchmark.portfolioReturn.toFixed(1)}%
+                {benchmark.portfolioReturn > 0 ? '+' : ''}{fixedDp(benchmark.portfolioReturn, 1)}%
               </div>
             </div>
             <div>
               <div className="text-2xs text-text-tertiary uppercase">Benchmark</div>
               <div className="text-xl font-mono font-bold text-text-primary">
-                {benchmark.benchmarkReturn > 0 ? '+' : ''}{benchmark.benchmarkReturn.toFixed(1)}%
+                {benchmark.benchmarkReturn > 0 ? '+' : ''}{fixedDp(benchmark.benchmarkReturn, 1)}%
               </div>
             </div>
             <div>
               <div className="text-2xs text-text-tertiary uppercase">Excess Return</div>
               <div className={`text-xl font-mono font-bold ${benchmark.excessReturn >= 0 ? 'text-green' : 'text-red'}`}>
-                {benchmark.excessReturn > 0 ? '+' : ''}{benchmark.excessReturn.toFixed(1)}%
+                {benchmark.excessReturn > 0 ? '+' : ''}{fixedDp(benchmark.excessReturn, 1)}%
               </div>
             </div>
             <div>

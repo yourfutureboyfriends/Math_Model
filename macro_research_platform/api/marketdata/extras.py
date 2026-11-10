@@ -499,7 +499,6 @@ def thirteen_f(cik: str = "0001067983") -> Dict[str, Any]:
         A, B = agg(cur), agg(prev)
         # Filing-date convention changed on 3 January 2023, including reports for Q4 2022.
         # Do not infer units from portfolio size or silently repair a filer's reporting error.
-        raw_total = sum(v["value"] for v in A.values())
         scale = 1000 if cur_filed < "2023-01-03" else 1
         total = sum(v["value"] for v in A.values()) * scale
         tick = _cusip_tickers([v["cusip"] for v in sorted(A.values(), key=lambda v: -v["value"])[:60]])

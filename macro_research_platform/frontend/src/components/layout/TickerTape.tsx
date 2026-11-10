@@ -6,7 +6,7 @@
 // Data: the shared market feed (lib/marketPulse — Yahoo Finance, delayed, polled once a minute).
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { openChart } from '@/components/ui/ChartModal';
-import { fmtPulseChange, fmtPulsePrice, SHORT, TAPE_SECTIONS, useMarketPulse, type PulseRow } from '@/lib/marketPulse';
+import { type PulseRow, SHORT, TAPE_SECTIONS, fmtPulseChange, fmtPulsePrice, useMarketPulse } from '@/lib/marketPulse';
 import { cn } from '@/lib/utils';
 import { MiniChart } from '@/components/charts/MiniChart';
 

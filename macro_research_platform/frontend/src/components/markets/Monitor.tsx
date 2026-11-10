@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { toTerminal } from './bbg';
-import { Chg, Flash, fmtPrice, Spark, useJSON } from './shared';
+import { Chg, Flash, Spark, fmtPrice, useJSON } from './shared';
 import { MarketClock } from './MarketClock';
+import { fixedDp } from '@/lib/format';
 
 function Pane({ title, code, onCode, children, className, style }: { title: string; code?: string; onCode?: () => void; children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
   return (
@@ -22,7 +23,7 @@ const th = 'px-1.5 font-normal text-text-tertiary';
 const td = 'px-1.5 py-[1px] whitespace-nowrap';
 
 function Bp({ v }: { v?: number | null }) {
-  return <span className={cn('font-mono', v == null ? 'text-text-tertiary' : v > 0 ? 'text-red' : v < 0 ? 'text-green' : 'text-text-secondary')}>{v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}`}</span>;
+  return <span className={cn('font-mono', v == null ? 'text-text-tertiary' : v > 0 ? 'text-red' : v < 0 ? 'text-green' : 'text-text-secondary')}>{v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, 1)}`}</span>;
 }
 
 function GroupTable({ g, onOpen }: { g: any; onOpen: (s: string) => void }) {
@@ -35,7 +36,7 @@ function GroupTable({ g, onOpen }: { g: any; onOpen: (s: string) => void }) {
       <tbody>{g.rows.map((r: any) => (
         <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="cursor-pointer hover:bg-surface-3 odd:bg-surface-2/40" title={`${r.name} — ${r.symbol}`} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
           <td className={cn(td, 'text-text-primary max-w-[11rem] truncate')}>{r.name}<span className="ml-1 text-text-tertiary">{toTerminal(r.symbol)}</span></td>
-          <td className={cn(td, 'text-right font-mono text-text-primary')}><Flash value={r.price}>{r.price == null ? '—' : r.is_yield ? `${r.price.toFixed(3)}%` : fmtPrice(r.price, fx ? 'FX' : undefined)}</Flash></td>
+          <td className={cn(td, 'text-right font-mono text-text-primary')}><Flash value={r.price}>{r.price == null ? '—' : r.is_yield ? `${fixedDp(r.price, 3)}%` : fmtPrice(r.price, fx ? 'FX' : undefined)}</Flash></td>
           <td className={cn(td, 'text-right')}>{r.is_yield ? <Bp v={r.change_1d_bp} /> : <Chg v={r.change_1d} />}</td>
           <td className={cn(td, 'text-right hidden sm:table-cell')}>{r.is_yield ? <Bp v={r.change_ytd_bp} /> : <Chg v={r.change_ytd} d={1} />}</td>
           <td className={cn(td, 'hidden md:table-cell w-16')}><Spark values={r.spark} /></td>
@@ -65,7 +66,7 @@ function Movers({ kind, onOpen }: { kind: 'active' | 'gainers' | 'losers'; onOpe
 function compact(v?: number | null) {
   if (v == null) return '—';
   const a = Math.abs(v);
-  return a >= 1e12 ? `${(v / 1e12).toFixed(2)}T` : a >= 1e9 ? `${(v / 1e9).toFixed(1)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : String(v);
+  return a >= 1e12 ? `${fixedDp((v / 1e12), 2)}T` : a >= 1e9 ? `${fixedDp((v / 1e9), 1)}B` : a >= 1e6 ? `${fixedDp((v / 1e6), 1)}M` : a >= 1e3 ? `${fixedDp((v / 1e3), 0)}K` : String(v);
 }
 
 function TopNews() {

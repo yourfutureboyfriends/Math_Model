@@ -1,7 +1,7 @@
 import { TrackingCoverage } from './TrackingCoverage';
 import { VesselEvents } from './VesselEvents';
 import { recentFix } from './trackerQuality';
-import { parseVessels, selectMaritimeLayer, observedTrack, type VesselReport } from './shipEvidence';
+import { type VesselReport, observedTrack, parseVessels, selectMaritimeLayer } from './shipEvidence';
 // SHIP — every vessel the live AIS network hears, worldwide, on one map: colour by kind, filter
 // by kind and by underway / at anchor / moored, click for identity, dimensions, destination, ETA,
 // flag and the last 8 hours of track; registry owners and port calls from Global Fishing Watch.
@@ -14,6 +14,7 @@ import { ErrorBox, Loading, Panel, useJSON } from './shared';
 import { Photos } from './Photos';
 import { LiveMap, type LiveMapHandle, type MapBounds, type MapLine, type MapMarker, type MapPoint } from './LiveMap';
 import { useFollow } from './follow';
+import { fixedDp } from '@/lib/format';
 
 const TYPE_COL: Record<string, string> = {
   Cargo: 'rgb(var(--c-blue))', Tanker: 'rgb(var(--c-red))', Passenger: 'rgb(var(--c-green))', Fishing: 'rgb(var(--c-amber))',
@@ -235,7 +236,7 @@ function ViewPanel({ stats, inView, now, hidden, onType, onPick }: { stats: { t:
             <tr key={s.mmsi} onClick={() => onPick(s)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
               <td className="px-1.5 py-0.5 text-text-primary truncate max-w-[10rem]">{s.tag && <span className="inline-block w-1.5 h-1.5 rounded-full mr-1 align-middle" style={{ background: tagColor(s.tag) }} />}{s.name}</td>
               <td className="px-1.5" style={{ color: TYPE_COL[s.type] }}>{s.type}</td>
-              <td className="text-right px-1.5 font-mono">{s.phase === 'underway' ? s.speed?.toFixed(1) ?? '' : s.phase === 'anchored' ? '⚓' : s.phase === 'moored' ? '·' : ''}</td>
+              <td className="text-right px-1.5 font-mono">{s.phase === 'underway' ? fixedDp(s.speed, 1) ?? '' : s.phase === 'anchored' ? '⚓' : s.phase === 'moored' ? '·' : ''}</td>
               <td className={cn('text-right px-1.5 font-mono', s.sat ? 'text-text-tertiary' : s.t && now - s.t > 1200 ? 'text-amber' : 'text-text-secondary')}>{s.t ? ageText(now - s.t) : s.sat ? 'sat' : ''}</td></tr>))}</tbody>
         </table>
         <p className="p-2 text-[10px] text-text-tertiary">Showing {list.length} of {matches.length} matching reports · capped at 300 rows</p>
@@ -288,7 +289,7 @@ function ShipCard({ mmsi, ship, det, loading, error, onClose, onRegistry, follow
         {[['Reported speed', v(d.speed ?? ship?.speed, ' kn')], ['Course', v(d.course != null ? Math.round(d.course) : null, '°')], ['Heading', v(d.heading, '°')],
           ['Destination', v(d.destination)], ['Crew ETA (UTC, year unspecified)', v(d.eta)], ['Draught', v(d.draught, ' m')],
           ['Length', v(d.length_m, ' m')], ['Beam', v(d.beam_m, ' m')], ['Callsign', v(d.callsign)],
-          ['MMSI', String(mmsi)], ['IMO', v(d.imo)], [historical?'Historical cell centre':'Reported position', d.lat != null ? `${d.lat.toFixed(d.satellite?1:3)}, ${d.lon.toFixed(d.satellite?1:3)}` : ship ? `${ship.lat.toFixed(ship.sat?1:3)}, ${ship.lon.toFixed(ship.sat?1:3)}` : '—']].map(([k, x]) => (
+          ['MMSI', String(mmsi)], ['IMO', v(d.imo)], [historical?'Historical cell centre':'Reported position', d.lat != null ? `${fixedDp(d.lat, d.satellite?1:3)}, ${fixedDp(d.lon, d.satellite?1:3)}` : ship ? `${fixedDp(ship.lat, ship.sat?1:3)}, ${fixedDp(ship.lon, ship.sat?1:3)}` : '—']].map(([k, x]) => (
           <div key={k}><div className="text-text-tertiary">{k}</div><div className="font-mono text-text-primary truncate" title={String(x)}>{x}</div></div>))}
       </div>
       <div className="border-t border-border-subtle pt-2 space-y-1">
@@ -316,8 +317,8 @@ function ShipCard({ mmsi, ship, det, loading, error, onClose, onRegistry, follow
           {d.cargo_inference.text}<div className="text-[10px] text-text-tertiary">Inferred from the {d.cargo_inference.basis} — manifests aren't public.</div></div>}
         {pf.laden_note && <div className="text-[10px] text-text-tertiary">{pf.laden_note}.</div>}
       </div>
-      {hours > 0.2 && <div className="text-[11px] text-text-secondary border-t border-border-subtle pt-2">Connected track intervals {hours.toFixed(1)} h: {Math.round(trackKm).toLocaleString()} km
-        {trackKm > 1 ? ` at ${(trackKm / 1.852 / hours).toFixed(1)} kn on average` : ' — stationary'} over connected observations only · {track.breaks} gap/jump breaks. Lines connect sampled fixes; the path between them is unknown.</div>}
+      {hours > 0.2 && <div className="text-[11px] text-text-secondary border-t border-border-subtle pt-2">Connected track intervals {fixedDp(hours, 1)} h: {Math.round(trackKm).toLocaleString()} km
+        {trackKm > 1 ? ` at ${fixedDp((trackKm / 1.852 / hours), 1)} kn on average` : ' — stationary'} over connected observations only · {track.breaks} gap/jump breaks. Lines connect sampled fixes; the path between them is unknown.</div>}
       <button onClick={() => onRegistry(d.imo ? String(d.imo) : String(mmsi))} className="w-full py-1.5 border border-border text-[11px] text-text-secondary hover:text-bloomberg hover:border-bloomberg">
         Registry, owners & port calls (Global Fishing Watch)</button>
     </div>

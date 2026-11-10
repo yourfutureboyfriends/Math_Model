@@ -5,8 +5,9 @@ import { Card } from '@/components/ui/Card';
 import { RangePlot } from '@/components/ui/RangePlot';
 import { Donut } from '@/components/ui/Donut';
 import { Badge } from '@/components/ui/Badge';
-import { TrendingUp, TrendingDown, Minus, AlertTriangle, Target } from 'lucide-react';
+import { AlertTriangle, Minus, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { useApiData } from '@/hooks/useApiData';
+import { fixedDp } from '@/lib/format';
 
 interface Scenario {
   scenario: string;
@@ -34,7 +35,7 @@ interface Props {
 export function ScenarioAnalysisSection({ data }: Props) {
   const { data: _apiData } = useApiData<any>("/api/business/scenario");
   if (!data) data = _apiData as any;
-  if (!data || !data.scenarios || data.scenarios.length === 0) {
+  if (!data?.scenarios || data.scenarios.length === 0) {
     return (
       <section id="scenarios" className="terminal-section">
         <div className="section-header">
@@ -88,7 +89,7 @@ export function ScenarioAnalysisSection({ data }: Props) {
           <div>
             <div className="text-2xs text-text-tertiary uppercase mb-1">Probability-Weighted Expected Return</div>
             <div className={`text-2xl font-mono font-bold ${getReturnColor(weightedReturn)}`}>
-              {weightedReturn > 0 ? '+' : ''}{(weightedReturn * 100).toFixed(1)}%
+              {weightedReturn > 0 ? '+' : ''}{fixedDp((weightedReturn * 100), 1)}%
             </div>
           </div>
           <div className="text-right">
@@ -102,15 +103,15 @@ export function ScenarioAnalysisSection({ data }: Props) {
       <div className="grid gap-3 lg:grid-cols-3 mb-4">
         <div className="p-3 bg-surface-1 border border-border lg:col-span-2">
           <RangePlot title="Expected return and 95% interval by scenario" labelWidth="10rem"
-            fmt={(v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`}
+            fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`}
             data={[...scenarios].sort((a, b) => b.expectedReturn - a.expectedReturn).map((sc) => ({
               label: sc.scenario, value: sc.expectedReturn, lo: sc.confidenceInterval[0], hi: sc.confidenceInterval[1],
-              note: `${(sc.probability * 100).toFixed(0)}% probability — ${sc.description}`,
+              note: `${fixedDp((sc.probability * 100), 0)}% probability — ${sc.description}`,
             }))} />
         </div>
         <div className="p-3 bg-surface-1 border border-border">
-          <Donut title="Scenario probabilities" fmt={(v) => `${(v * 100).toFixed(0)}%`}
-            centerValue={`${weightedReturn > 0 ? '+' : ''}${(weightedReturn * 100).toFixed(1)}%`} centerLabel="weighted"
+          <Donut title="Scenario probabilities" fmt={(v) => `${fixedDp((v * 100), 0)}%`}
+            centerValue={`${weightedReturn > 0 ? '+' : ''}${fixedDp((weightedReturn * 100), 1)}%`} centerLabel="weighted"
             data={scenarios.map((sc) => ({ label: sc.scenario, value: sc.probability }))} />
         </div>
       </div>
@@ -131,7 +132,7 @@ export function ScenarioAnalysisSection({ data }: Props) {
                 <div className="flex items-center gap-2">
                   <span className="text-2xs text-text-tertiary">Probability:</span>
                   <span className="text-sm font-mono font-bold text-bloomberg">
-                    {(scenario.probability * 100).toFixed(0)}%
+                    {fixedDp((scenario.probability * 100), 0)}%
                   </span>
                   {scenario.fromMonths != null && (
                     <span className="text-2xs text-text-tertiary font-mono" title="Transitions counted: months that moved here out of all months in the current quadrant (FRED since 1985)">
@@ -147,10 +148,10 @@ export function ScenarioAnalysisSection({ data }: Props) {
             <div className="mb-3">
               <div className="text-2xs text-text-tertiary uppercase mb-1">Expected Return</div>
               <div className={`text-xl font-mono font-bold ${getReturnColor(scenario.expectedReturn)}`}>
-                {scenario.expectedReturn > 0 ? '+' : ''}{(scenario.expectedReturn * 100).toFixed(1)}%
+                {scenario.expectedReturn > 0 ? '+' : ''}{fixedDp((scenario.expectedReturn * 100), 1)}%
               </div>
               <div className="text-2xs text-text-tertiary mt-1">
-                95% CI: [{(scenario.confidenceInterval[0] * 100).toFixed(1)}%, {(scenario.confidenceInterval[1] * 100).toFixed(1)}%]
+                95% CI: [{fixedDp((scenario.confidenceInterval[0] * 100), 1)}%, {fixedDp((scenario.confidenceInterval[1] * 100), 1)}%]
                 {scenario.returnMonths != null && <> · {scenario.returnMonths} months of returns</>}
               </div>
             </div>

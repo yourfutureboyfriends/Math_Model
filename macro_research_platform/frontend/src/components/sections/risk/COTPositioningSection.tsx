@@ -1,12 +1,13 @@
 // COT Positioning Section — CFTC Commitments of Traders analysis + Phase 2 Format Library
 // Shows speculative positioning extremes with contrarian signals
 
-import { TrendingUp, TrendingDown, Minus, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { BarList } from '@/components/ui/BarList';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
 import { fmtPriceInt } from '@/utils/format';
+import { fixedDp } from '@/lib/format';
 
 interface COTContract {
   name?: string;
@@ -58,7 +59,7 @@ export function COTPositioningSection() {
     );
   }
 
-  if (error || !data || !data.contracts || data.contracts.length === 0) {
+  if ((error ?? !data?.contracts) || data.contracts.length === 0) {
     return (
       <div id="cot-positioning" className="terminal-section">
         <div className="section-header mb-3">
@@ -118,7 +119,7 @@ export function COTPositioningSection() {
     extreme_short: c.extreme_short || (c.positioning === 'NET_SHORT' && c.extreme) || false,
     net_speculative_pct: c.net_speculative_pct ?? null,
     percentile_rank: c.percentile_rank ?? null,
-    contrarian_signal: c.contrarian_signal || 'NEUTRAL',
+    contrarian_signal: c.contrarian_signal ?? 'NEUTRAL',
   }));
 
   // Get contrarian signals summary
@@ -165,7 +166,7 @@ export function COTPositioningSection() {
         {normalizedContracts.some((c) => c.net_speculative_pct != null) && (
           <div className="p-3 bg-surface-1 border border-border">
             <BarList title="Speculators' net position, % of open interest (extremes flagged)" diverging labelWidth="9rem"
-              fmt={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`}
+              fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 1)}%`}
               data={[...normalizedContracts].sort((a, b) => (b.net_speculative_pct ?? -1e9) - (a.net_speculative_pct ?? -1e9))
                 .map((c) => ({ label: c.contract, value: c.net_speculative_pct,
                                sub: c.extreme_long || c.extreme_short ? 'extreme' : undefined,

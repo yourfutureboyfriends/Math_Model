@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmtPulseChange, fmtPulsePrice, SHORT, STRIP_SYMBOLS, TAPE_SECTIONS } from '@/lib/marketPulse';
+import { SHORT, STRIP_SYMBOLS, TAPE_SECTIONS, fmtPulseChange, fmtPulsePrice } from '@/lib/marketPulse';
 
 describe('world market feed formatting', () => {
   it('quotes yields in % with bp changes, FX to 4 dp, indices without decimals', () => {

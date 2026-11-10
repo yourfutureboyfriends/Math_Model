@@ -45,7 +45,7 @@ def expectations(inp,valuation,overrides=None,normalized_erp=.05,implied_growth=
     kw=dict(overrides or {});kw.pop('growth',None)
     allowed={'years','terminal_growth','target_margin','sales_to_capital','ronic','discount','beta','erp','tax','include_leases','mid_year','method','fade_years','ke_method','working_capital_ratio'}
     kw={k:v for k,v in kw.items() if k in allowed and v is not None}
-    price=inp.get('price');a=valuation.get('assumptions') or {};rows=valuation.get('projection') or []
+    price=inp.get('price');a=valuation.get('assumptions') or {}
     findings=[]
     if inp.get('erp_implied_fallback'):findings.append('Market-implied ERP is unavailable; its comparison uses a fallback and is not an observed market premium.')
     if inp.get('discount_override'):findings.append('The manual discount rate overrides the selected premium basis in the primary valuation.')

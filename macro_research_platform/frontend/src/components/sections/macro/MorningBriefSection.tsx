@@ -2,10 +2,11 @@
 // First thing a PM reads - actionable priorities, risks, conviction trades
 // Fetches data from backend API - no hardcoded data
 
-import { useState, useEffect } from 'react';
-import { AlertTriangle, Target, Calendar, TrendingUp, Shield } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Calendar, Shield, Target, TrendingUp } from 'lucide-react';
 import { fmtProbability } from '@/utils/format';
 import { api } from '@/lib/apiClient';
+import { fixedDp } from '@/lib/format';
 
 interface Priority {
   type: string;
@@ -202,7 +203,7 @@ export function MorningBriefSection() {
           </div>
           {(typeof position_modifier === 'number' && isFinite(position_modifier) && position_modifier < 1.0) && (
             <div className="text-2xs text-amber bg-amber-dim px-2 py-1 rounded">
-              Risk budget {position_modifier.toFixed(2)}× (composite model)
+              Risk budget {fixedDp(position_modifier, 2)}× (composite model)
             </div>
           )}
         </div>
@@ -309,7 +310,7 @@ export function MorningBriefSection() {
                   </div>
                   {trade.rr && (
                     <div className="text-xs text-text-secondary">
-                      R/R {trade.rr != null ? trade.rr.toFixed(1) : '--'}x
+                      R/R {trade.rr != null ? fixedDp(trade.rr, 1) : '--'}x
                     </div>
                   )}
                   {trade.entry && trade.target && (
@@ -346,7 +347,7 @@ function BriefFacts({ raw }: { raw: any }) {
             {moves.map((m) => (
               <div key={m.ticker} className="flex justify-between py-0.5" title={`${m.ticker}, ${m.as_of}; σ = vs its last 60 daily moves`}>
                 <span className="text-text-secondary">{m.name}</span>
-                <span className={`font-mono ${tone(m.change)}`}>{m.change > 0 ? '+' : ''}{m.change.toFixed(2)}{m.unit === 'bp' ? 'bp' : '%'}
+                <span className={`font-mono ${tone(m.change)}`}>{m.change > 0 ? '+' : ''}{fixedDp(m.change, 2)}{m.unit === 'bp' ? 'bp' : '%'}
                   {m.sigma != null && Math.abs(m.sigma) >= 1.5 && <span className="text-amber"> {m.sigma > 0 ? '+' : ''}{m.sigma}σ</span>}</span>
               </div>))}
           </div>

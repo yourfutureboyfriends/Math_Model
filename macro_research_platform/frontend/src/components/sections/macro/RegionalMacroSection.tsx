@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarList } from '@/components/ui/BarList';
 import { useApiData } from '@/hooks/useApiData';
 import { Globe, RefreshCw } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 type Cell = { value: number | null; period: string | null; source: string; state: string; status: string;
               next_expected_release?: string | null; qoq?: number | null };
@@ -39,9 +40,9 @@ const QUAD_TONE: Record<string, string> = {
 const STALE_DOT: Record<string, string> = { LATE: 'bg-amber', MISSING_PERIODS: 'bg-red' };
 
 const num = (v: number | null | undefined, d = 2, suffix = '') =>
-  v == null || !Number.isFinite(v) ? '—' : `${v.toFixed(d)}${suffix}`;
+  v == null || !Number.isFinite(v) ? '—' : `${fixedDp(v, d)}${suffix}`;
 const signed = (v: number | null | undefined, d = 1, suffix = '%') =>
-  v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}${suffix}`;
+  v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, d)}${suffix}`;
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
 
 function V({ c, d = 1, suffix = '%' }: { c: Cell; d?: number; suffix?: string }) {
@@ -141,13 +142,13 @@ export function RegionalMacroSection() {
             <div className="grid gap-2 lg:grid-cols-2">
               <div className="p-3 bg-surface-1 border border-border">
                 <BarList title="Real policy rate (policy − CPI): positive = restrictive" diverging labelWidth="7.5rem"
-                  fmt={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`}
+                  fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}%`}
                   data={rows.filter((e) => e.real_policy_rate != null).sort((a, b) => (b.real_policy_rate ?? 0) - (a.real_policy_rate ?? 0))
                     .map((e) => ({ label: e.name, value: e.real_policy_rate, sub: e.cb }))} />
               </div>
               <div className="p-3 bg-surface-1 border border-border">
                 <BarList title="Inflation vs target (CPI − target): positive = above target" diverging labelWidth="7.5rem"
-                  posColor="#e66767" negColor="#3987e5" fmt={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}pp`}
+                  posColor="#e66767" negColor="#3987e5" fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 1)}pp`}
                   data={rows.filter((e) => e.inflation_gap != null).sort((a, b) => (b.inflation_gap ?? 0) - (a.inflation_gap ?? 0))
                     .map((e) => ({ label: e.name, value: e.inflation_gap }))} />
               </div>

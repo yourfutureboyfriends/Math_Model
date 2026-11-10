@@ -3,11 +3,12 @@
 
 import { cn } from '@/lib/utils';
 import { ComputedTag } from '@/components/ui/ComputedTag';
-import { Shield, AlertTriangle, Globe } from 'lucide-react';
+import { AlertTriangle, Globe, Shield } from 'lucide-react';
 import { AnimatedValue, SkeletonCard } from '@/components/ui';
-import type { RiskIndicatorsData, GeopoliticalRiskData } from '@/types';
+import type { GeopoliticalRiskData, RiskIndicatorsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
+import { fixedDp } from '@/lib/format';
 
 interface RiskIndicatorsSectionProps {
   data?: RiskIndicatorsData;
@@ -72,11 +73,11 @@ export function RiskIndicatorsSection({ data, geopoliticalData }: RiskIndicators
   };
   const regimeLabel = anyData.regime ?? anyData.riskState ?? 'Unknown';
   const indicators = (anyData.indicators?.length ? anyData.indicators : [
-    anyData.vix != null && { name: 'VIX', value: Number(anyData.vix).toFixed(1),
+    anyData.vix != null && { name: 'VIX', value: fixedDp(Number(anyData.vix), 1),
       level: /extreme/i.test(anyData.vixState) ? 'extreme' : /high|elevated/i.test(anyData.vixState) ? 'high' : /low/i.test(anyData.vixState) ? 'low' : 'medium' },
-    anyData.yieldSpread != null && { name: 'Yield Spread (10Y-2Y)', value: `${Number(anyData.yieldSpread).toFixed(2)}%`,
+    anyData.yieldSpread != null && { name: 'Yield Spread (10Y-2Y)', value: `${fixedDp(Number(anyData.yieldSpread), 2)}%`,
       level: anyData.yieldSpread < 0 ? 'high' : anyData.yieldSpread < 0.5 ? 'medium' : 'low' },
-    anyData.creditSpread != null && { name: 'Credit Spread', value: `${Number(anyData.creditSpread).toFixed(2)}%`,
+    anyData.creditSpread != null && { name: 'Credit Spread', value: `${fixedDp(Number(anyData.creditSpread), 2)}%`,
       level: anyData.creditSpread > 4 ? 'high' : anyData.creditSpread > 2.5 ? 'medium' : 'low' },
   ].filter(Boolean)) as Array<{ name: string; value: any; level: string }>;
 
@@ -128,7 +129,7 @@ export function RiskIndicatorsSection({ data, geopoliticalData }: RiskIndicators
                 return (
                   <div key={k} className="flex items-center justify-between text-2xs" title={`${c.series}${c.asOf ? ` · as of ${c.asOf}` : ''}`}>
                     <span className="text-text-tertiary">{label}</span>
-                    <span className="font-mono text-text-secondary">{c.zscore >= 0 ? '+' : ''}{c.zscore.toFixed(2)}σ · {c.trend.toLowerCase()}</span>
+                    <span className="font-mono text-text-secondary">{c.zscore >= 0 ? '+' : ''}{fixedDp(c.zscore, 2)}σ · {c.trend.toLowerCase()}</span>
                   </div>
                 );
               })}
@@ -136,7 +137,7 @@ export function RiskIndicatorsSection({ data, geopoliticalData }: RiskIndicators
             {geopoliticalData.interpretation && <div className="mt-2 text-2xs text-text-secondary">{geopoliticalData.interpretation}</div>}
             {geopoliticalData.confidenceAdjustment > 1.0 && (
               <div className="mt-2 text-2xs text-amber">
-                Confidence widened by {((geopoliticalData.confidenceAdjustment - 1) * 100).toFixed(0)}%
+                Confidence widened by {fixedDp(((geopoliticalData.confidenceAdjustment - 1) * 100), 0)}%
               </div>
             )}
           </div>

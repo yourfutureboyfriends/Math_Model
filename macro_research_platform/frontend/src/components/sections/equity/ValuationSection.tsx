@@ -1,10 +1,11 @@
 // Phase 8 — Valuation Filter Section (Redesigned)
 // Valuation metrics with terminal aesthetic
 
-import { Scale, ArrowUp, ArrowDown, Minus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Minus, Scale } from 'lucide-react';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { ValuationFilterData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface ValuationSectionProps {
   data?: ValuationFilterData;
@@ -40,7 +41,7 @@ export function ValuationSection({ data }: ValuationSectionProps) {
     ?? (scored.length >= 2 ? scored.reduce((s: number, m: any) => s + m.zScore, 0) / scored.length : null);
   const regime = anyData.regime ?? (compositeScore == null ? (scored.length === 1 ? 'Single input' : 'N/A')
     : compositeScore > 1 ? 'Expensive' : compositeScore < -1 ? 'Cheap' : 'Fair');
-  const num = (v: any, d = 2) => (typeof v === 'number' && isFinite(v) ? v.toFixed(d) : '—');
+  const num = (v: any, d = 2) => (typeof v === 'number' && isFinite(v) ? fixedDp(v, d) : '—');
 
   const getSignalIcon = (signal: string) => {
     switch (signal.toLowerCase()) {
@@ -99,7 +100,7 @@ export function ValuationSection({ data }: ValuationSectionProps) {
             <div>
               <div className="text-2xs text-text-tertiary">Composite Z-Score</div>
               <div className={`text-xl font-mono font-bold text-text-primary`}>
-                {compositeScore == null ? '—' : `${compositeScore >= 0 ? '+' : ''}${compositeScore.toFixed(2)}σ`}
+                {compositeScore == null ? '—' : `${compositeScore >= 0 ? '+' : ''}${fixedDp(compositeScore, 2)}σ`}
               </div>
             </div>
           </div>
@@ -143,7 +144,7 @@ export function ValuationSection({ data }: ValuationSectionProps) {
                   <div className="flex-1 h-1 bg-surface-4">
                     <div className={`h-full ${getPercentileColor(metric.percentile)}`} style={{ width: `${metric.percentile}%` }} />
                   </div>
-                  <span className="text-2xs font-mono text-text-secondary w-8 text-right">{metric.percentile.toFixed(0)}%</span>
+                  <span className="text-2xs font-mono text-text-secondary w-8 text-right">{fixedDp(metric.percentile, 0)}%</span>
                 </div>
               )}
 
@@ -161,7 +162,7 @@ export function ValuationSection({ data }: ValuationSectionProps) {
               <div key={asset} className="text-center p-2 bg-surface-2">
                 <div className="text-2xs text-text-tertiary capitalize">{asset}</div>
                 <div className={`font-mono text-sm font-medium ${ret != null && ret >= 5 ? 'text-green' : ret != null && ret >= 3 ? 'text-text-primary' : 'text-amber'}`}>
-                  {ret != null ? `${ret.toFixed(1)}%` : '—'}
+                  {ret != null ? `${fixedDp(ret, 1)}%` : '—'}
                 </div>
               </div>
             ))}

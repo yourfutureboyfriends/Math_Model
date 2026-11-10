@@ -2,6 +2,7 @@
 // Counting animation for numeric values
 
 import { useEffect, useRef, useState } from 'react'
+import { fixedDp } from '@/lib/format';
 
 interface UseAnimatedNumberOptions {
   duration?: number
@@ -75,7 +76,7 @@ export function useAnimatedNumber(
 
   // Ensure displayed is always a valid number before calling toFixed
   const safeDisplayed = normalizeNumericInput(displayed, 0)
-  return `${prefix}${safeDisplayed.toFixed(decimals)}${suffix}`
+  return `${prefix}${fixedDp(safeDisplayed, decimals)}${suffix}`
 }
 
 // Hook for flashing on value change

@@ -2,17 +2,18 @@
 // Business outputs with terminal aesthetic using useBusinessLayer
 // Wrapped with React.memo for performance optimization
 
-import { useState, memo } from 'react';
-import { FileText, ChevronDown, ChevronRight, TrendingUp, TrendingDown, Minus, AlertTriangle, CheckCircle, Lightbulb, Target } from 'lucide-react';
+import { memo, useState } from 'react';
+import { AlertTriangle, CheckCircle, ChevronDown, ChevronRight, FileText, Lightbulb, Minus, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { useBusinessLayer } from '@/hooks/useBusinessLayer';
 import { LoadingState } from '@/components/ui';
 import { fmtChange } from '@/utils/format';
 import {
-  normalizeRecommendations,
+  type BackendSummary,
   normalizeExpectedReturns,
   normalizePositionSizing,
-  type BackendSummary,
+  normalizeRecommendations,
 } from '@/lib/businessAdapter';
+import { fixedDp } from '@/lib/format';
 
 // Type definitions matching API response
 interface DecisionLogItem {
@@ -66,10 +67,10 @@ export const BusinessLayerSection = memo(function BusinessLayerSection() {
 
   // Normalize data using adapter layer
   // Backend returns objects, frontend components expect normalized arrays
-  const expectedReturns = normalizeExpectedReturns(recommendations?.expected_returns || []);
-  const positionSizing = normalizePositionSizing(recommendations?.position_sizing || []);
-  const signalScorecard = recommendations?.signal_scorecard || [];
-  const decisionEntries: DecisionLogItem[] = decisionLog?.entries || [];
+  const expectedReturns = normalizeExpectedReturns(recommendations?.expected_returns ?? []);
+  const positionSizing = normalizePositionSizing(recommendations?.position_sizing ?? []);
+  const signalScorecard = recommendations?.signal_scorecard ?? [];
+  const decisionEntries: DecisionLogItem[] = decisionLog?.entries ?? [];
 
   // summary can be string (legacy), object (current), or null
   const summary = recommendations?.summary as BackendSummary | string | null | undefined;
@@ -234,7 +235,7 @@ export const BusinessLayerSection = memo(function BusinessLayerSection() {
                         <div>
                           <span className="text-2xs text-text-tertiary block">Sharpe</span>
                           <div className={`font-mono ${(item.sharpe_estimate || 0) > 0 ? 'text-green' : (item.sharpe_estimate || 0) < 0 ? 'text-red' : 'text-text-secondary'}`}>
-                            {item.sharpe_estimate != null ? item.sharpe_estimate.toFixed(2) : '--'}
+                            {item.sharpe_estimate != null ? fixedDp(item.sharpe_estimate, 2) : '--'}
                           </div>
                         </div>
                       </div>

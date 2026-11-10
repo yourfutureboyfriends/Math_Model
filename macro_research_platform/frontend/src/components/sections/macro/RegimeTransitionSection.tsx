@@ -1,9 +1,10 @@
 // Phase 8 — Regime Transition Matrix Section (Redesigned)
 // Historical regime transition analysis with terminal aesthetic
 
-import { Shuffle, ArrowRight, BarChart3, Target } from 'lucide-react';
+import { ArrowRight, BarChart3, Shuffle, Target } from 'lucide-react';
 import { HeatGrid } from '@/components/ui/HeatGrid';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface RegimeTransitionSectionProps {
   data?: any;
@@ -108,7 +109,7 @@ export function RegimeTransitionSection({ data: dataProp }: RegimeTransitionSect
                       />
                     </div>
                     <span className="font-mono text-xs w-10 text-right">
-                      {(t.probability * 100).toFixed(0)}%
+                      {fixedDp((t.probability * 100), 0)}%
                     </span>
                   </div>
                 </div>
@@ -123,7 +124,7 @@ export function RegimeTransitionSection({ data: dataProp }: RegimeTransitionSect
               Next Regime Probability
             </div>
             <div className="text-2xl font-mono font-bold text-bloomberg">
-              {nextRegimeProbability == null ? '—' : `${(nextRegimeProbability * 100).toFixed(0)}%`}
+              {nextRegimeProbability == null ? '—' : `${fixedDp((nextRegimeProbability * 100), 0)}%`}
             </div>
             <div className="text-xs text-text-secondary mt-1">{mostLikelyNext}</div>
           </div>
@@ -162,7 +163,7 @@ function TransitionMatrixGrid({ matrix, current }: TransitionMatrixGridProps) {
   // Rows = from, columns = to; probability per cell (one hue, intensity ∝ probability).
   return (
     <HeatGrid columns={regimes.map((r) => `→ ${r}`)} scale={1} labelWidth="8rem"
-      fmt={(v) => `${(v * 100).toFixed(0)}%`}
+      fmt={(v) => `${fixedDp((v * 100), 0)}%`}
       rows={regimes.map((from) => ({
         label: from, sub: from === current ? 'current' : undefined, highlight: from === current,
         values: regimes.map((to) => (typeof matrix[from]?.[to] === 'number' ? matrix[from][to] : null)),

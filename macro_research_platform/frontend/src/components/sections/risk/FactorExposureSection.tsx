@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, RefreshCw } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 interface FactorRow {
   factor: string; label: string; proxy: string;
@@ -92,10 +93,10 @@ export function FactorExposureSection() {
                     />
                   </div>
                   <span className={`w-16 text-right font-mono ${mode === 'exposure' ? (pos ? 'text-green' : 'text-red') : 'text-text-primary'}`}>
-                    {mode === 'exposure' ? `${pos ? '+' : ''}${val.toFixed(2)}` : `${(val * 100).toFixed(0)}%`}
+                    {mode === 'exposure' ? `${pos ? '+' : ''}${fixedDp(val, 2)}` : `${fixedDp((val * 100), 0)}%`}
                   </span>
                   <span className="w-20 text-right font-mono text-2xs text-text-tertiary" title="Return impact of a 1σ (annual) move in the factor">
-                    {mode === 'exposure' && f.factor_vol_annual ? `${(f.exposure * f.factor_vol_annual * 100) >= 0 ? '+' : ''}${(f.exposure * f.factor_vol_annual * 100).toFixed(1)}%/σ` : ''}
+                    {mode === 'exposure' && f.factor_vol_annual ? `${(f.exposure * f.factor_vol_annual * 100) >= 0 ? '+' : ''}${fixedDp((f.exposure * f.factor_vol_annual * 100), 1)}%/σ` : ''}
                   </span>
                 </div>
               );
@@ -129,11 +130,11 @@ export function FactorExposureSection() {
                     <tr key={p.symbol} className="border-b border-border-subtle last:border-0">
                       <td className="py-2 px-3 text-sm text-text-primary">{p.symbol}
                         {!p.estimated && <span className="ml-1 text-2xs text-amber">no fit</span>}</td>
-                      <td className={`py-2 px-3 text-right font-mono text-xs ${p.net_weight >= 0 ? 'text-green' : 'text-red'}`}>{(p.net_weight * 100).toFixed(1)}%</td>
-                      <td className="py-2 px-3 text-right font-mono text-xs text-text-secondary">{p.r_squared.toFixed(2)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-xs text-text-primary">{p.loadings.equity?.toFixed(2) ?? '—'}</td>
-                      <td className="py-2 px-3 text-right font-mono text-xs text-text-primary">{p.loadings.rates?.toFixed(2) ?? '—'}</td>
-                      <td className="py-2 px-3 text-right font-mono text-xs text-text-primary">{p.loadings.credit?.toFixed(2) ?? '—'}</td>
+                      <td className={`py-2 px-3 text-right font-mono text-xs ${p.net_weight >= 0 ? 'text-green' : 'text-red'}`}>{fixedDp((p.net_weight * 100), 1)}%</td>
+                      <td className="py-2 px-3 text-right font-mono text-xs text-text-secondary">{fixedDp(p.r_squared, 2)}</td>
+                      <td className="py-2 px-3 text-right font-mono text-xs text-text-primary">{fixedDp(p.loadings.equity, 2) ?? '—'}</td>
+                      <td className="py-2 px-3 text-right font-mono text-xs text-text-primary">{fixedDp(p.loadings.rates, 2) ?? '—'}</td>
+                      <td className="py-2 px-3 text-right font-mono text-xs text-text-primary">{fixedDp(p.loadings.credit, 2) ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>

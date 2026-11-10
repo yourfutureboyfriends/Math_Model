@@ -964,7 +964,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `ChartModal.tsx` | Click-to-chart: any panel can open the full interactive PriceChart for an instrument by |
 | `ComputedTag.tsx` | ComputedTag — data-trust provenance tag for dashboard-computed panels. |
 | `ConfirmDialog.tsx` | In-app confirmation (and optional single input) — replaces window.confirm / window.prompt, which some |
-| `CorrelationHeatmap.tsx` | CorrelationHeatmap — reusable cross-asset correlation matrix (Phase 4). |
+| `CorrelationHeatmap.tsx` | — |
 | `CsvButton.tsx` | CsvButton — compact "export this table to CSV" action for a panel header. |
 | `DataLineagePopover.tsx` | DataLineagePopover — Phase 1A ground-truth traceability. |
 | `Donut.tsx` | Donut chart for part-to-whole (allocations, sector / country mix, exit mix), drawn with Apache ECharts. |
@@ -1023,6 +1023,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `commands.ts` | The command language shared by both modes' <GO> lines — one resolver, so the same words work everywhere: |
 | `contentDensity.ts` | — |
 | `cryptoStream.ts` | Live crypto ticks streamed straight from Coinbase's free public WebSocket (no key, no server hop): every trade moves |
+| `devLog.ts` | Diagnostic logging that only prints in development builds (connection and fetch chatter stays out of production consoles). |
 | `earningsInsights.ts` | Changes use absolute prior EPS so negative estimates retain a meaningful direction. |
 | `fetchDeadline.ts` | Bound both response headers and body reading, including unresponsive local proxies. |
 | `focusMode.ts` | Workspaces: which dashboard panels are shown. 'all', 'focus' (the signed-in role's panels: |
@@ -1049,7 +1050,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `tableActions.ts` | Hover any data table to copy it (pastes into Excel as columns) or download it as CSV. One floating control lives on |
 | `tableData.ts` | — |
 | `theme.ts` | Colour theme: 'auto' (light 07:00–19:00 local time, dark otherwise — re-checked every |
-| `topo.ts` | Minimal TopoJSON → SVG path rendering with the Equal Earth projection (Šavrič, Patterson |
+| `topo.ts` | — |
 | `truncationTitles.ts` | Truncated text, readable on hover — app-wide. When the pointer rests on an element whose text is cut off (an |
 | `usageTracker.ts` | Screen usage (api/usage.py): which dashboard panels and Markets functions are actually read, so screens can be |
 | `utils.ts` | Small UI utilities: class merging (cn), percent / score / date formats, signal colours. |
@@ -1096,7 +1097,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `csv.ts` | CSV export helpers (data-trust / reporting). |
 | `format.ts` | Format Library — Single Source of Truth for Number Formatting |
 
-## Files without a description (51)
+## Files without a description (53)
 
 - `frontend/src/components/layout/SidebarIdentity.tsx`
 - `frontend/src/components/layout/TableExplorer.tsx`
@@ -1142,10 +1143,12 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 - `frontend/src/components/pe/Workbench.tsx`
 - `frontend/src/components/pe/useInputHistory.ts`
 - `frontend/src/components/sections/model/MacroDataQuality.tsx`
+- `frontend/src/components/ui/CorrelationHeatmap.tsx`
 - `frontend/src/hooks/useTabNavigation.ts`
 - `frontend/src/lib/contentDensity.ts`
 - `frontend/src/lib/researchArchive.ts`
 - `frontend/src/lib/serverResearch.ts`
 - `frontend/src/lib/tableData.ts`
+- `frontend/src/lib/topo.ts`
 - `frontend/src/lib/workspaceState.ts`
 - `frontend/src/pages/MarketsPage.tsx`

@@ -5,10 +5,10 @@
 
 import type { components } from '@/types/api-generated';
 import {
+  ValidationError,
   validateAndNormalizeDashboard,
-  validateSignalsData,
   validateRecessionData,
-  ValidationError
+  validateSignalsData
 } from './apiValidation';
 
 // Type aliases for easier use

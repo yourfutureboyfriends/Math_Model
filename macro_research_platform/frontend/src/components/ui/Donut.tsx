@@ -11,7 +11,8 @@
 
 import { useMemo, useState } from 'react';
 import { CATEGORICAL, OTHER_GRAY } from '@/lib/chartPalette';
-import { EChart, color, useChartTheme, type ECharts } from '@/components/charts/EChart';
+import { EChart, type ECharts, color, useChartTheme } from '@/components/charts/EChart';
+import { fixedDp } from '@/lib/format';
 
 export interface DonutDatum { label: string; value: number; sub?: string }
 
@@ -76,11 +77,11 @@ export function Donut({ data, title, centerValue, centerLabel, size = 132, maxSl
     <div className="flex items-center gap-3 min-w-0">
       <div className="relative shrink-0" style={{ width: size, height: size }}>
         <EChart option={option} height={size} onReady={onReady}
-          ariaLabel={`${title ?? 'Composition'}: ${slices.map((s) => `${s.label} ${(s.share * 100).toFixed(0)}%`).join(', ')}`} />
+          ariaLabel={`${title ?? 'Composition'}: ${slices.map((s) => `${s.label} ${fixedDp((s.share * 100), 0)}%`).join(', ')}`} />
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-3">
           {h ? (
             <>
-              <div className="font-mono text-xs text-text-primary">{(h.share * 100).toFixed(1)}%</div>
+              <div className="font-mono text-xs text-text-primary">{fixedDp((h.share * 100), 1)}%</div>
               <div className="text-[10px] text-text-secondary leading-tight line-clamp-2">{h.label}</div>
               <div className="text-[10px] text-text-tertiary font-mono">{fmt(h.value)}</div>
             </>
@@ -100,7 +101,7 @@ export function Donut({ data, title, centerValue, centerLabel, size = 132, maxSl
               className={`flex items-center gap-1.5 text-2xs ${hover === i ? 'text-text-primary' : 'text-text-secondary'}`}>
               <span className="inline-block w-2 h-2 rounded-sm shrink-0" style={{ background: s.color }} />
               <span className="truncate" title={s.sub ? `${s.label} — ${s.sub}` : s.label}>{s.label}</span>
-              <span className="ml-auto font-mono tabular-nums text-text-primary">{(s.share * 100).toFixed(1)}%</span>
+              <span className="ml-auto font-mono tabular-nums text-text-primary">{fixedDp((s.share * 100), 1)}%</span>
             </li>
           ))}
         </ul>

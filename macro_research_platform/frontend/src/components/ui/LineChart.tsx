@@ -4,7 +4,8 @@
 // and typed date ranges above the plot.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EChart, alpha, axisStyle, color, inkOn, useChartTheme, type ECharts } from '@/components/charts/EChart';
+import { EChart, type ECharts, alpha, axisStyle, color, inkOn, useChartTheme } from '@/components/charts/EChart';
+import { fixedDp } from '@/lib/format';
 
 export interface ChartLine { key: string; label: string; color: string }
 
@@ -129,7 +130,7 @@ export function LineChart(props: Props & { controls?: boolean; defaultRange?: st
           {custom && <button onClick={() => setCustom(null)} className="px-1.5 py-0.5 border border-border text-text-secondary hover:text-text-primary">Reset</button>}
         </div>
         <span className="text-[10px] text-text-tertiary">{custom ? `${custom.from} → ${custom.to}` : 'drag on the chart to zoom'}</span>
-        {baseline === 1 && (custom || range !== 'all') && <span className="text-[10px] text-text-tertiary">· re-based to 1 at the start</span>}
+        {baseline === 1 && (custom ?? range !== 'all') && <span className="text-[10px] text-text-tertiary">· re-based to 1 at the start</span>}
       </div>
       {view.length > 1 ? <LineChartCore {...props} rows={view}
           onZoom={(a, b) => setCustom({ from: a.slice(0, monthly ? 7 : 10), to: b.slice(0, monthly ? 7 : 10) })} onReset={() => setCustom(null)} />
@@ -138,7 +139,7 @@ export function LineChart(props: Props & { controls?: boolean; defaultRange?: st
   );
 }
 
-function LineChartCore({ rows, x, lines, height = 180, fmt = (v) => v.toFixed(2), axisFmt, log = false, baseline, refs = NO_REFS, onZoom, onReset }:
+function LineChartCore({ rows, x, lines, height = 180, fmt = (v) => fixedDp(v, 2), axisFmt, log = false, baseline, refs = NO_REFS, onZoom, onReset }:
   Props & { onZoom?: (from: string, to: string) => void; onReset?: () => void }) {
   const t = useChartTheme();
   const chart = useRef<ECharts | null>(null);

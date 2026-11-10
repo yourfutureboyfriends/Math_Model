@@ -225,8 +225,6 @@ class ReleaseCalendar:
     ) -> datetime:
         """Estimate release date for quarterly data."""
         # Quarter end
-        quarter = (observation_date.month - 1) // 3 + 1
-        quarter_end_month = quarter * 3
 
         # Advance estimate: ~30 days after quarter end
         # Second estimate: ~60 days after

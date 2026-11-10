@@ -7,8 +7,9 @@
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fixedDp } from '@/lib/format';
 
-const f = (v: number | null | undefined, d = 2) => (v == null ? '—' : v.toFixed(d));
+const f = (v: number | null | undefined, d = 2) => (v == null ? '—' : fixedDp(v, d));
 const sel = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary outline-none';
 
 export function EventDatasetSection() {

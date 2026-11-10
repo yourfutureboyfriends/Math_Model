@@ -5,11 +5,12 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { BarList } from '@/components/ui/BarList';
 import { ErrorBox, Loading, Panel, useJSON } from './shared';
-import { Chip, pct, sign, Source, Tile } from './StandardViews';
+import { Chip, Source, Tile, pct, sign } from './StandardViews';
 import { useStickyState } from '@/lib/stickyState';
+import { fixedDp } from '@/lib/format';
 
-const big = (v: number | null | undefined) => (v == null ? '—' : v >= 1e9 ? `${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : v.toFixed(0));
-const fee = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(v < 10 ? 2 : 1)}%`);
+const big = (v: number | null | undefined) => (v == null ? '—' : v >= 1e9 ? `${fixedDp((v / 1e9), 1)}B` : v >= 1e6 ? `${fixedDp((v / 1e6), 1)}M` : v >= 1e3 ? `${fixedDp((v / 1e3), 0)}K` : fixedDp(v, 0));
+const fee = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp(v, v < 10 ? 2 : 1)}%`);
 
 // ── BORROW: the board, and a card for one stock (used inside SI) ──────────────
 export function BorrowCard({ symbol }: { symbol: string }) {
@@ -85,7 +86,7 @@ export function DarkView({ symbol }: { symbol: string }) {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Panel title="Share of volume traded away from exchanges, by week">
           <div className="mkt-chart-surface"><LineChart rows={d.weeks.map((w: any) => ({ week: w.week, off: w.off_exchange_share != null ? w.off_exchange_share * 100 : null, ats: w.ats_share != null ? w.ats_share * 100 : null }))}
-            x="week" height={230} controls={false} fmt={(v) => `${v.toFixed(1)}%`}
+            x="week" height={230} controls={false} fmt={(v) => `${fixedDp(v, 1)}%`}
             lines={[{ key: 'off', label: 'All off-exchange', color: 'rgb(var(--c-bloomberg))' }, { key: 'ats', label: 'Dark pools', color: 'rgb(var(--c-blue))' }]} /></div>
         </Panel>
         <Panel title="Venues that traded most (all weeks)">
@@ -120,7 +121,7 @@ export function ProbView({ symbol }: { symbol: string }) {
   if (loading && !d) return <Loading label="Reading the option chain…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const p = d.percentiles, px = (v: number) => v.toFixed(2);
+  const p = d.percentiles, px = (v: number) => fixedDp(v, 2);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -128,19 +129,19 @@ export function ProbView({ symbol }: { symbol: string }) {
         <select aria-label="Option expiry" value={d.expiry} onChange={(e) => setExpiry(e.target.value)} className="bg-surface-1 border border-border rounded-sm px-2 py-1 text-xs text-text-primary">
           {d.expirations.map((e: string) => <option key={e} value={e}>{e}</option>)}
         </select>
-        <span className="text-[11px] text-text-tertiary">{d.days} days · spot {px(d.spot)} · at-the-money vol {(d.atm_iv * 100).toFixed(1)}%</span>
+        <span className="text-[11px] text-text-tertiary">{d.days} days · spot {px(d.spot)} · at-the-money vol {fixedDp((d.atm_iv * 100), 1)}%</span>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <Tile label="Chance it finishes higher" value={`${Math.round(d.p_up * 100)}%`} sub={`than ${px(d.spot)} on ${d.expiry}`} />
-        <Tile label="Expected move (±1σ)" value={`±${px(d.expected_move)}`} sub={`±${((d.expected_move / d.spot) * 100).toFixed(1)}%`} />
+        <Tile label="Expected move (±1σ)" value={`±${px(d.expected_move)}`} sub={`±${fixedDp(((d.expected_move / d.spot) * 100), 1)}%`} />
         <Tile label="Middle 50%" value={`${px(p['25'])} – ${px(p['75'])}`} sub="25th to 75th percentile" />
         <Tile label="90% range" value={`${px(p['5'])} – ${px(p['95'])}`} sub="5th to 95th percentile" />
-        <Tile label="Crash risk vs lognormal" value={`${d.left_tail_vs_lognormal.toFixed(1)}×`} sub="chance of a 15% fall, market vs plain model" />
+        <Tile label="Crash risk vs lognormal" value={`${fixedDp(d.left_tail_vs_lognormal, 1)}×`} sub="chance of a 15% fall, market vs plain model" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3">
         <Panel title="Implied distribution of the price at expiry — chance of finishing in each 1% price band">
-          <div className="mkt-chart-surface"><LineChart rows={d.curve.map((c: any) => ({ price: c.price.toFixed(2), market: c.density * c.price, lognormal: c.lognormal * c.price }))}
-            x="price" height={250} controls={false} fmt={(v) => `${v.toFixed(2)}%`}
+          <div className="mkt-chart-surface"><LineChart rows={d.curve.map((c: any) => ({ price: fixedDp(c.price, 2), market: c.density * c.price, lognormal: c.lognormal * c.price }))}
+            x="price" height={250} controls={false} fmt={(v) => `${fixedDp(v, 2)}%`}
             lines={[{ key: 'market', label: 'Market-implied', color: 'rgb(var(--c-bloomberg))' }, { key: 'lognormal', label: 'Lognormal (ATM vol)', color: 'rgb(var(--c-text-tertiary))' }]} /></div>
         </Panel>
         <Panel title="Probability of finishing above / below">
@@ -149,13 +150,13 @@ export function ProbView({ symbol }: { symbol: string }) {
               <th className="text-right font-normal">Below</th><th className="text-right font-normal">Above</th><th className="text-right font-normal">Above (lognormal)</th></tr></thead>
             <tbody>{d.levels.map((l: any) => (
               <tr key={l.level} className="border-t border-border-subtle"><td className="py-1">{px(l.level)}</td><td className={cn('text-right', sign(l.move))}>{pct(l.move, 0)}</td>
-                <td className="text-right">{(l.p_below * 100).toFixed(1)}%</td><td className="text-right">{(l.p_above * 100).toFixed(1)}%</td>
-                <td className="text-right text-text-tertiary">{(l.p_above_lognormal * 100).toFixed(1)}%</td></tr>))}</tbody>
+                <td className="text-right">{fixedDp((l.p_below * 100), 1)}%</td><td className="text-right">{fixedDp((l.p_above * 100), 1)}%</td>
+                <td className="text-right text-text-tertiary">{fixedDp((l.p_above_lognormal * 100), 1)}%</td></tr>))}</tbody>
           </table>
           <form className="flex items-center gap-2 mt-3" onSubmit={(e) => e.preventDefault()}>
             <input value={level} onChange={(e) => setLevel(e.target.value)} inputMode="decimal" placeholder="Any price…" aria-label="Price level"
               className="bg-surface-1 border border-border rounded-sm px-2 py-1 text-xs w-28 text-text-primary" />
-            {custom && <span className="text-xs text-text-secondary">{(custom.above * 100).toFixed(1)}% above · {((1 - custom.above) * 100).toFixed(1)}% below</span>}
+            {custom && <span className="text-xs text-text-secondary">{fixedDp((custom.above * 100), 1)}% above · {fixedDp(((1 - custom.above) * 100), 1)}% below</span>}
           </form>
         </Panel>
       </div>
@@ -170,7 +171,7 @@ export function CrprView({ symbol }: { symbol: string }) {
   if (loading && !d) return <Loading label="Scoring credit from SEC filings…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const x = (v: number | null | undefined, s = '×') => (v == null ? '—' : `${v.toFixed(1)}${s}`);
+  const x = (v: number | null | undefined, s = '×') => (v == null ? '—' : `${fixedDp(v, 1)}${s}`);
   const zone = { safe: 'text-green', grey: 'text-amber', distress: 'text-red' } as Record<string, string>;
   const igLine = ['AAA', 'AA', 'A+', 'A', 'A-', 'BBB'].includes(d.synthetic_rating);
   return (
@@ -179,8 +180,8 @@ export function CrprView({ symbol }: { symbol: string }) {
         <Tile label="Synthetic rating" value={d.synthetic_rating} cls={igLine ? 'text-green' : 'text-red'} sub={igLine ? 'investment grade equivalent' : 'high-yield equivalent'} />
         <Tile label="Interest coverage" value={x(d.interest_coverage)}
           sub={d.interest_basis && d.interest_basis !== 'reported' ? `operating income ÷ interest (${d.interest_basis})` : 'operating income ÷ interest, last 4 quarters'} />
-        <Tile label="Default spread" value={`${(d.default_spread * 100).toFixed(2)}%`} sub={d.cost_of_debt != null ? `pre-tax cost of debt ≈ ${(d.cost_of_debt * 100).toFixed(2)}%` : ''} />
-        <Tile label="Altman Z" value={d.altman_z != null ? d.altman_z.toFixed(2) : '—'} cls={zone[d.altman_zone] ?? ''} sub={d.altman_zone ? `${d.altman_zone} zone` : 'not enough data'} />
+        <Tile label="Default spread" value={`${fixedDp((d.default_spread * 100), 2)}%`} sub={d.cost_of_debt != null ? `pre-tax cost of debt ≈ ${fixedDp((d.cost_of_debt * 100), 2)}%` : ''} />
+        <Tile label="Altman Z" value={d.altman_z != null ? fixedDp(d.altman_z, 2) : '—'} cls={zone[d.altman_zone] ?? ''} sub={d.altman_zone ? `${d.altman_zone} zone` : 'not enough data'} />
         <Tile label="Piotroski F" value={d.piotroski != null ? `${d.piotroski} / 9` : '—'} cls={d.piotroski >= 7 ? 'text-green' : d.piotroski != null && d.piotroski <= 3 ? 'text-red' : ''} sub="financial-strength tests passed" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
@@ -263,9 +264,9 @@ export function SpfPanel() {
         <tbody>{series.map(([k, s]) => (
           <tr key={k} className="border-t border-border-subtle align-top"><td className="py-1 font-sans text-text-secondary">{s.label}</td>
             {periods.map((p) => { const q = s.quarters.find((x: any) => x.period === p); const c = q ? chg(q.median, q.previous_survey) : null;
-              return <td key={p} className="text-right px-1">{q?.median != null ? q.median.toFixed(1) : '—'}{c != null && <span className={cn('block text-[9px]', Math.abs(c) < 0.05 ? 'text-text-tertiary' : c > 0 ? 'text-red' : 'text-green')}>{c > 0 ? '+' : ''}{c.toFixed(1)}</span>}</td>; })}
+              return <td key={p} className="text-right px-1">{q?.median != null ? fixedDp(q.median, 1) : '—'}{c != null && <span className={cn('block text-[9px]', Math.abs(c) < 0.05 ? 'text-text-tertiary' : c > 0 ? 'text-red' : 'text-green')}>{c > 0 ? '+' : ''}{fixedDp(c, 1)}</span>}</td>; })}
             {years.map((y) => { const a = s.annual.find((x: any) => x.year === y); const c = a ? chg(a.median, a.previous_survey) : null;
-              return <td key={y} className="text-right px-1 font-semibold">{a?.median != null ? a.median.toFixed(1) : '—'}{c != null && <span className={cn('block text-[9px] font-normal', Math.abs(c) < 0.05 ? 'text-text-tertiary' : c > 0 ? 'text-red' : 'text-green')}>{c > 0 ? '+' : ''}{c.toFixed(1)}</span>}</td>; })}
+              return <td key={y} className="text-right px-1 font-semibold">{a?.median != null ? fixedDp(a.median, 1) : '—'}{c != null && <span className={cn('block text-[9px] font-normal', Math.abs(c) < 0.05 ? 'text-text-tertiary' : c > 0 ? 'text-red' : 'text-green')}>{c > 0 ? '+' : ''}{fixedDp(c, 1)}</span>}</td>; })}
           </tr>))}</tbody>
       </table></div>
       <p className="text-[10px] text-text-tertiary mt-2">{d.note} {d.source}</p>

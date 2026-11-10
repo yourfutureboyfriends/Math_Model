@@ -3,9 +3,10 @@
  * Shows backend health, API status, data freshness
  */
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useMacroStore } from '@/store/macroStore';
 import { api } from '@/lib/apiClient';
+import { fixedDp } from '@/lib/format';
 
 interface HealthStatus {
   status: string;
@@ -91,7 +92,7 @@ export function DiagnosticsPanel() {
           <div className="pt-2 border-t border-gray-700 mt-2">
             <div className="text-gray-400 mb-1">Regime:</div>
             <div className="text-green-400">{regime.current}</div>
-            <div className="text-gray-500">Confidence: {regime.confidence?.toFixed(2)}</div>
+            <div className="text-gray-500">Confidence: {fixedDp(regime.confidence, 2)}</div>
           </div>
         )}
 
@@ -101,19 +102,19 @@ export function DiagnosticsPanel() {
             <div className="grid grid-cols-4 gap-2 text-center">
               <div>
                 <div className="text-gray-500">Growth</div>
-                <div className="text-green-400">{signals.growth.score.toFixed(2)}</div>
+                <div className="text-green-400">{fixedDp(signals.growth.score, 2)}</div>
               </div>
               <div>
                 <div className="text-gray-500">Inflation</div>
-                <div className="text-yellow-400">{signals.inflation.score?.toFixed(2) ?? '-'}</div>
+                <div className="text-yellow-400">{fixedDp(signals.inflation.score, 2) ?? '-'}</div>
               </div>
               <div>
                 <div className="text-gray-500">Liquidity</div>
-                <div className="text-blue-400">{signals.liquidity.score?.toFixed(2) ?? '-'}</div>
+                <div className="text-blue-400">{fixedDp(signals.liquidity.score, 2) ?? '-'}</div>
               </div>
               <div>
                 <div className="text-gray-500">Risk</div>
-                <div className="text-red-400">{signals.risk.score?.toFixed(2) ?? '-'}</div>
+                <div className="text-red-400">{fixedDp(signals.risk.score, 2) ?? '-'}</div>
               </div>
             </div>
           </div>

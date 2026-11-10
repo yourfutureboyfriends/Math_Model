@@ -4,18 +4,19 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { ErrorBox, Loading, Panel, useJSON } from './shared';
-import { Chip, pct, sign, Source, Tile } from './StandardViews';
+import { Chip, Source, Tile, pct, sign } from './StandardViews';
 import { useStickyState } from '@/lib/stickyState';
+import { fixedDp } from '@/lib/format';
 
 const SHORT: Record<string, string> = { momentum: 'Mom', reversal: 'Rev', low_vol: 'LowVol', value: 'Value', profitability: 'Prof', investment: 'Inv',
   earnings: 'EPS surp', high52: '52w hi', resid_mom: 'ResMom', industry_mom: 'IndMom' };
 const COMP_SHORT: Record<string, string> = { fixed: 'Pre-reg.', adaptive: 'Adaptive' };
-const num = (v: number | null | undefined, d = 3) => (v == null ? '—' : v.toFixed(d));
+const num = (v: number | null | undefined, d = 3) => (v == null ? '—' : fixedDp(v, d));
 
 function IcCell({ v }: { v: number | null | undefined }) {
   if (v == null) return <span className="text-text-tertiary">—</span>;
   const a = Math.min(1, Math.abs(v) / 0.06);
-  return <span className="inline-block w-full text-center rounded-sm font-mono" style={{ background: v >= 0 ? `rgba(63,211,162,${0.12 + a * 0.5})` : `rgba(217,83,74,${0.12 + a * 0.5})` }}>{(v * 100).toFixed(1)}</span>;
+  return <span className="inline-block w-full text-center rounded-sm font-mono" style={{ background: v >= 0 ? `rgba(63,211,162,${0.12 + a * 0.5})` : `rgba(217,83,74,${0.12 + a * 0.5})` }}>{fixedDp((v * 100), 1)}</span>;
 }
 
 export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
@@ -56,7 +57,7 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
       {d.edge && <div className={cn('alpha-verdict', d.edge.level)} role="status"><b>{d.edge.level === 'significant' ? 'Edge found' : d.edge.level === 'weak' ? 'Weak evidence' : 'No reliable edge'}</b> {d.edge.text}
         <span className="block text-[10px] opacity-80 mt-0.5">Ideas below come from the {c.name.toLowerCase()} — the composite with the stronger out-of-sample record.</span></div>}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        <Tile label="Composite rank IC" value={c.ic_mean != null ? (c.ic_mean * 100).toFixed(2) : '—'} sub={`t = ${num(c.ic_t, 1)} · positive in ${c.ic_hit_rate != null ? Math.round(c.ic_hit_rate * 100) : '—'}% of months`} />
+        <Tile label="Composite rank IC" value={c.ic_mean != null ? fixedDp((c.ic_mean * 100), 2) : '—'} sub={`t = ${num(c.ic_t, 1)} · positive in ${c.ic_hit_rate != null ? Math.round(c.ic_hit_rate * 100) : '—'}% of months`} />
         <Tile label="Top fifth vs index (net)" value={pct(c.excess_vs_universe_ann, 1)} cls={sign(c.excess_vs_universe_ann)} sub="a year, after 10bp per turnover" />
         <Tile label="Top fifth return" value={pct(c.top_quintile_net.ann_return, 1)} sub={`Sharpe ${num(c.top_quintile_net.sharpe, 2)} · max DD ${pct(c.top_quintile_net.max_drawdown, 0)}`} />
         <Tile label="Long-short (top − bottom fifth)" value={pct(c.long_short.ann_return, 1)} cls={sign(c.long_short.ann_return)} sub={`Sharpe ${num(c.long_short.sharpe, 2)} · before borrow`} />
@@ -72,12 +73,12 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
           <tbody>{[...d.signals, ...comps].map((s: any) => (
             <tr key={s.id} className={cn(COMP_SHORT[s.id] && 'font-semibold border-t border-border')}>
               <td className="py-1 font-sans text-text-primary whitespace-nowrap">{s.name}</td>
-              <td className={cn('text-right px-1', sign(s.ic_mean))}>{s.ic_mean != null ? (s.ic_mean * 100).toFixed(2) : '—'}</td>
+              <td className={cn('text-right px-1', sign(s.ic_mean))}>{s.ic_mean != null ? fixedDp((s.ic_mean * 100), 2) : '—'}</td>
               <td className={cn('text-right px-1', s.ic_t != null && Math.abs(s.ic_t) >= 2 ? (s.ic_t > 0 ? 'text-green' : 'text-red') : 'text-text-secondary')}>{num(s.ic_t, 1)}</td>
               <td className="text-right px-1">{s.ic_hit_rate != null ? `${Math.round(s.ic_hit_rate * 100)}%` : '—'}</td>
-              <td className={cn('text-right px-1', sign(s.ic_last_36m))}>{s.ic_last_36m != null ? (s.ic_last_36m * 100).toFixed(2) : '—'}</td>
-              <td className="text-right px-1 text-text-secondary">{s.decay?.['3m'] != null ? (s.decay['3m'] * 100).toFixed(1) : '—'}</td>
-              <td className="text-right px-1 text-text-secondary">{s.decay?.['12m'] != null ? (s.decay['12m'] * 100).toFixed(1) : '—'}</td>
+              <td className={cn('text-right px-1', sign(s.ic_last_36m))}>{s.ic_last_36m != null ? fixedDp((s.ic_last_36m * 100), 2) : '—'}</td>
+              <td className="text-right px-1 text-text-secondary">{s.decay?.['3m'] != null ? fixedDp((s.decay['3m'] * 100), 1) : '—'}</td>
+              <td className="text-right px-1 text-text-secondary">{s.decay?.['12m'] != null ? fixedDp((s.decay['12m'] * 100), 1) : '—'}</td>
               <td className={cn('text-right px-1', sign(s.long_short.ann_return))}>{pct(s.long_short.ann_return, 1)}</td>
               <td className="text-right px-1">{num(s.long_short.sharpe, 2)}</td>
               <td className={cn('text-right px-1', sign(s.excess_vs_universe_ann))}>{pct(s.excess_vs_universe_ann, 1)}</td>
@@ -89,7 +90,7 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Panel title="Growth of $1 — composite top fifth vs the index, equal weight (net of costs)">
-          <div className="mkt-chart-surface"><LineChart rows={d.curve} x="month" height={250} controls={false} fmt={(v) => `$${v.toFixed(2)}`} log
+          <div className="mkt-chart-surface"><LineChart rows={d.curve} x="month" height={250} controls={false} fmt={(v) => `$${fixedDp(v, 2)}`} log
             lines={[{ key: 'composite_top_quintile', label: 'Composite top fifth', color: 'rgb(var(--c-bloomberg))' },
               { key: 'universe_equal_weight', label: 'S&P 500 members, equal weight', color: 'rgb(var(--c-text-tertiary))' },
               { key: 'composite_long_short', label: 'Long-short', color: 'rgb(var(--c-blue))' }]} /></div>
@@ -115,10 +116,10 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
             <tr key={x.symbol} onClick={() => onOpen(x.symbol)} className="cursor-pointer hover:bg-surface-2">
               <td className="py-1 font-sans whitespace-nowrap"><span className="text-text-primary">{x.symbol}</span> <span className="text-text-tertiary">{(x.name ?? '').slice(0, 22)}</span></td>
               <td className="font-sans text-text-tertiary whitespace-nowrap max-w-[9rem] truncate">{x.sector ?? ''}</td>
-              <td className={cn('text-right px-1 font-semibold', sign(x.score))}>{x.score.toFixed(2)}</td>
-              <td className="text-right px-1">{(x.weight * 100).toFixed(1)}%</td>
+              <td className={cn('text-right px-1 font-semibold', sign(x.score))}>{fixedDp(x.score, 2)}</td>
+              <td className="text-right px-1">{fixedDp((x.weight * 100), 1)}%</td>
               <td className="text-right px-1 text-text-secondary">{x.vol != null ? `${Math.round(x.vol * 100)}%` : '—'}</td>
-              {side === 'short' && <td className={cn('text-right px-1', (x.borrow_fee ?? 0) >= 5 && 'text-red')}>{x.borrow_fee != null ? `${x.borrow_fee.toFixed(2)}%` : '—'}</td>}
+              {side === 'short' && <td className={cn('text-right px-1', (x.borrow_fee ?? 0) >= 5 && 'text-red')}>{x.borrow_fee != null ? `${fixedDp(x.borrow_fee, 2)}%` : '—'}</td>}
               {Object.keys(SHORT).map((k) => <td key={k} className="px-0.5"><IcCell v={x.signals[k] != null ? x.signals[k] / 30 : null} /></td>)}
             </tr>))}</tbody>
         </table></div>
@@ -145,7 +146,7 @@ function SignalHealth() {
   const { data: h, error } = useJSON<any>('/api/v1/quant/decay', 3_600_000);
   if (error && !h) return <ErrorBox msg={error} />;
   if (!h?.signals?.length) return null;
-  const ic = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(3)}`);
+  const ic = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, 3)}`);
   return (
     <Panel title="Signal health — is each signal's edge holding up?"
       right={<span className="text-2xs text-text-tertiary">{Object.entries(h.counts??{}).filter(([, n]) => (n as number) > 0).map(([k, n]) => `${n} ${k}`).join(' · ')}</span>}>

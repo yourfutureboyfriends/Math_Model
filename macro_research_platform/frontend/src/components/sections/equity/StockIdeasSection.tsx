@@ -8,11 +8,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Lightbulb, Loader2, RefreshCw, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { marketTag, marketTitle } from '@/lib/marketTag';
+import { fixedDp } from '@/lib/format';
 
 const px = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
-const pct = (v: number | null | undefined, d = 0) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
-const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
-const usdM = (v: number | null | undefined) => (v == null ? '—' : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : `$${Math.round(v / 1e3)}K`);
+const pct = (v: number | null | undefined, d = 0) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
+const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
+const usdM = (v: number | null | undefined) => (v == null ? '—' : v >= 1e6 ? `$${fixedDp((v / 1e6), 2)}M` : `$${Math.round(v / 1e3)}K`);
 const CLASSES = ['All', 'Developed', 'Emerging', 'Frontier', 'Standalone'];
 const CLASS_TONE: Record<string, string> = {
   Developed: 'border-[#3987e5]/50 text-[#3987e5]', Emerging: 'border-[#c98500]/50 text-[#c98500]',
@@ -150,7 +151,7 @@ export function StockIdeasSection() {
                 <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-text-tertiary text-left font-sans"><th className="font-normal">Strongest markets</th><th className="font-normal text-right">Stocks</th><th className="font-normal text-right">&gt; 200d</th><th className="font-normal text-right">Avg set-up</th></tr></thead>
                   <tbody>{(data.by_country ?? []).filter((g: any) => g.names >= 8).slice(0, 10).map((g: any) => (
                     <tr key={g.key} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" onClick={() => { setCls('All'); setRegion('All'); setCountry(g.key); }} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
-                      <td className="font-sans text-text-secondary">{g.name}</td><td className="text-right">{g.names}</td><td className="text-right">{pct(g.above_200d)}</td><td className="text-right">{g.avg_setup == null ? '—' : g.avg_setup.toFixed(2)}</td></tr>))}</tbody></table></div>
+                      <td className="font-sans text-text-secondary">{g.name}</td><td className="text-right">{g.names}</td><td className="text-right">{pct(g.above_200d)}</td><td className="text-right">{g.avg_setup == null ? '—' : fixedDp(g.avg_setup, 2)}</td></tr>))}</tbody></table></div>
               </div>
             )}
           </div>
@@ -173,7 +174,7 @@ export function StockIdeasSection() {
                       {r.watchlist && <Star className="w-3 h-3 text-amber" fill="currentColor" aria-label="On your watchlist" />}
                       <span className="ml-auto text-[10px] text-text-tertiary">set-up</span>
                       <div className="w-14 h-1.5 bg-surface-3"><div className="h-1.5 bg-green/70" style={{ width: `${Math.max(0, r.setup_score) * 100}%` }} /></div>
-                      <span className="font-mono text-2xs">{r.setup_score?.toFixed(2)}</span>
+                      <span className="font-mono text-2xs">{fixedDp(r.setup_score, 2)}</span>
                     </div>
                     <div className="flex flex-wrap gap-1 mt-2">
                       {(r.rationale ?? []).map((x: string) => <span key={x} className="px-1.5 py-0.5 text-[10px] bg-surface-3 text-text-secondary">{x}</span>)}
@@ -209,7 +210,7 @@ export function StockIdeasSection() {
                           <td className="py-1"><span className="text-text-primary">{r.symbol}</span> <span className="font-sans text-[10px] text-text-tertiary">{(r.name ?? '').slice(0, 26)}</span></td>
                           <td><MarketTag r={r} /></td>
                           <td className="font-sans text-2xs text-amber">{String(r.verdict_label).replace('Buy candidate — ', '')}</td>
-                          <td className="text-right">{r.setup_score?.toFixed(2)}</td>
+                          <td className="text-right">{fixedDp(r.setup_score, 2)}</td>
                           <td className="text-right">{px(r.price)} <span className="text-[10px] text-text-tertiary">{r.currency}</span></td>
                           <td className="text-right">{px(r.entry_low)}–{px(r.entry_high)}</td>
                           <td className="text-right text-text-secondary">{spct(away)}</td>

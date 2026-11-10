@@ -1,7 +1,7 @@
 // Phase 8 — Horizon Tension Analysis Section (Three-Horizon Model) + Phase 2 Format Library
 // Short (1-5d) | Medium (1-4wk) | Long (3-12m) with tension detection
 
-import { Clock, Zap, TrendingUp, Minus, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Clock, Minus, TrendingUp, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
@@ -49,7 +49,7 @@ export function HorizonTensionSection() {
     );
   }
 
-  if (error || !data) {
+  if (error ?? !data) {
     return (
       <div className="terminal-section">
         <div className="section-header mb-3">

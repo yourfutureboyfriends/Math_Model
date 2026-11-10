@@ -1,5 +1,5 @@
-import { act } from 'react';import { createRoot } from 'react-dom/client';import { beforeEach,afterEach,it,expect,vi } from 'vitest';
-import { FUNCTIONS } from './functions';import { MarketBody,SecurityBody,MarketsPage } from '@/pages/MarketsPage';
+import { act } from 'react';import { createRoot } from 'react-dom/client';import { afterEach,beforeEach,expect,it,vi } from 'vitest';
+import { FUNCTIONS } from './functions';import { MarketBody,MarketsPage,SecurityBody } from '@/pages/MarketsPage';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'audit',role:'viewer'}})}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{

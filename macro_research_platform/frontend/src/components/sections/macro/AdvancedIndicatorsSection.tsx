@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { AdvancedIndicatorsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface AdvancedIndicatorsSectionProps {
   data?: AdvancedIndicatorsData;
@@ -111,7 +112,7 @@ export function AdvancedIndicatorsSection({ data }: AdvancedIndicatorsSectionPro
 
             <div className="flex items-baseline gap-2 mb-1">
               <span className="text-lg font-mono font-bold text-text-primary">
-                {typeof indicator.value === 'number' ? indicator.value.toFixed(2) : indicator.value}
+                {typeof indicator.value === 'number' ? fixedDp(indicator.value, 2) : indicator.value}
               </span>
               <span className={cn('text-sm', getTrendColor(indicator.trend))}>
                 {getTrendSymbol(indicator.trend)}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ensemble, forward, sigmoid, type Weights } from './mlShared';
+import { type Weights, ensemble, forward, sigmoid } from './mlShared';
 
 // one input, two hidden units: h = tanh(z·W1 + b1), p = sigmoid(h·W2 + b2), z = (x − mu) / sd
 const w: Weights = { mu: [1], sd: [2], nets: [

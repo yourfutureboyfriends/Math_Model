@@ -1,10 +1,11 @@
 // Phase 8 — International Macro Section (Redesigned)
 // Global macro regime comparison with terminal aesthetic
 
-import { Globe, AlertTriangle, ArrowRightLeft, Activity } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRightLeft, Globe } from 'lucide-react';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { InternationalMacroData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface InternationalMacroSectionProps {
   data?: InternationalMacroData;
@@ -68,7 +69,7 @@ export function InternationalMacroSection({ data }: InternationalMacroSectionPro
             <span className="text-2xs text-text-tertiary uppercase tracking-wider">
               Cross-market sync (avg 60d equity corr)
             </span>
-            <span className="font-mono text-sm text-text-primary">{globalSync.toFixed(2)}</span>
+            <span className="font-mono text-sm text-text-primary">{fixedDp(globalSync, 2)}</span>
           </div>
         )}
 
@@ -83,7 +84,7 @@ export function InternationalMacroSection({ data }: InternationalMacroSectionPro
                   Global Liquidity
                 </div>
                 <div className="text-xl font-mono font-bold text-text-primary">
-                  {globalLiquidity != null ? globalLiquidity.toFixed(1) : 'N/A'}
+                  {globalLiquidity != null ? fixedDp(globalLiquidity, 1) : 'N/A'}
                 </div>
               </div>
             </div>
@@ -136,7 +137,7 @@ export function InternationalMacroSection({ data }: InternationalMacroSectionPro
                     <div className="flex items-center justify-between">
                       <span className="text-2xs text-text-tertiary">Growth</span>
                       <span className={`font-mono text-xs ${region.growth > 0 ? 'text-green' : 'text-red'}`}>
-                        {region.growth > 0 ? '+' : ''}{region.growth.toFixed(1)}%
+                        {region.growth > 0 ? '+' : ''}{fixedDp(region.growth, 1)}%
                       </span>
                     </div>
                   )}
@@ -145,7 +146,7 @@ export function InternationalMacroSection({ data }: InternationalMacroSectionPro
                     <div className="flex items-center justify-between">
                       <span className="text-2xs text-text-tertiary">Inflation</span>
                       <span className="font-mono text-xs text-text-primary">
-                        {region.inflation.toFixed(1)}%
+                        {fixedDp(region.inflation, 1)}%
                       </span>
                     </div>
                   )}
@@ -154,7 +155,7 @@ export function InternationalMacroSection({ data }: InternationalMacroSectionPro
                     <div className="flex items-center justify-between">
                       <span className="text-2xs text-text-tertiary">Divergence</span>
                       <span className="font-mono text-xs text-text-primary">
-                        {region.divergence.toFixed(2)}
+                        {fixedDp(region.divergence, 2)}
                       </span>
                     </div>
                   )}

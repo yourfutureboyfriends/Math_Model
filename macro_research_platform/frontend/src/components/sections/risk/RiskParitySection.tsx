@@ -5,6 +5,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Donut } from '@/components/ui/Donut';
 import { BarList } from '@/components/ui/BarList';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface RiskParitySectionProps {
   data?: any;
@@ -18,7 +19,7 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
 
   // Missing values render as '—' (no default vol / leverage is assumed).
   const formatPercent = (val: number | null | undefined) =>
-    typeof val === 'number' && isFinite(val) ? `${(val * 100).toFixed(1)}%` : '—';
+    typeof val === 'number' && isFinite(val) ? `${fixedDp((val * 100), 1)}%` : '—';
 
   // Handle both old and new data formats
   const holdings = data.holdings || data.assets || [];
@@ -59,9 +60,9 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
           <div className="p-2 bg-surface-1 border border-border">
             <div className="text-2xs text-text-tertiary uppercase mb-0.5">Leverage</div>
             <div className="text-base font-mono font-bold text-text-primary">
-              {leverage != null ? `${leverage.toFixed(2)}x` : '—'}
+              {leverage != null ? `${fixedDp(leverage, 2)}x` : '—'}
             </div>
-            {leverage != null && <div className="text-2xs text-text-tertiary">gross {(leverage * 100).toFixed(0)}% to reach the vol target</div>}
+            {leverage != null && <div className="text-2xs text-text-tertiary">gross {fixedDp((leverage * 100), 0)}% to reach the vol target</div>}
           </div>
           <div className="p-2 bg-surface-1 border border-border">
             <div className="text-2xs text-text-tertiary uppercase mb-0.5">Status</div>
@@ -87,13 +88,13 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
         {holdings.length > 1 && (
           <div className="grid gap-2 md:grid-cols-2">
             <div className="p-3 bg-surface-1 border border-border">
-              <Donut title="Target allocation" fmt={(v) => `${v.toFixed(1)}%`}
+              <Donut title="Target allocation" fmt={(v) => `${fixedDp(v, 1)}%`}
                 centerValue={formatPercent(portfolioVolatility)} centerLabel="portfolio vol"
                 data={holdings.map((h: any) => ({ label: h.ticker || h.asset, value: h.targetAllocationPct ?? (h.adjustedWeight ?? 0) * 100 }))} />
             </div>
             <div className="p-3 bg-surface-1 border border-border">
               <BarList title="Annualised volatility — the higher, the smaller the weight" color="#c98500" labelWidth="4.5rem"
-                fmt={(v) => `${(v * 100).toFixed(1)}%`}
+                fmt={(v) => `${fixedDp((v * 100), 1)}%`}
                 data={[...holdings].sort((a: any, b: any) => (b.annualisedVol ?? b.volatility ?? 0) - (a.annualisedVol ?? a.volatility ?? 0))
                   .map((h: any) => ({ label: h.ticker || h.asset, value: h.annualisedVol ?? h.volatility ?? null }))} />
             </div>
@@ -138,11 +139,11 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
                       </span>
                     </td>
                     <td className="py-2 px-3 text-right font-mono text-xs text-bloomberg">
-                      {item.targetAllocationPct != null ? `${item.targetAllocationPct.toFixed(1)}%` : item.adjustedWeight != null ? `${(item.adjustedWeight * 100).toFixed(1)}%` : '—'}
+                      {item.targetAllocationPct != null ? `${fixedDp(item.targetAllocationPct, 1)}%` : item.adjustedWeight != null ? `${fixedDp((item.adjustedWeight * 100), 1)}%` : '—'}
                     </td>
                     <td className="py-2 px-3 text-right font-mono text-xs text-text-secondary">
                       {leverage != null && (item.targetAllocationPct != null || item.adjustedWeight != null)
-                        ? `${((item.targetAllocationPct ?? item.adjustedWeight * 100) * leverage).toFixed(1)}%` : '—'}
+                        ? `${fixedDp(((item.targetAllocationPct ?? item.adjustedWeight * 100) * leverage), 1)}%` : '—'}
                     </td>
                   </tr>
                 ))}
@@ -158,7 +159,7 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
               Diversification Ratio
             </div>
             <div className="text-lg font-mono font-bold text-text-primary">
-              {data.diversificationRatio.toFixed(2)}
+              {fixedDp(data.diversificationRatio, 2)}
             </div>
             <p className="text-xs text-text-secondary mt-1">
               Higher ratio indicates better risk diversification

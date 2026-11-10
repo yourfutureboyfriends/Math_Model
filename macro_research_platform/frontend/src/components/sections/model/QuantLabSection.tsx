@@ -15,7 +15,7 @@ import { OptionsEngine } from './quant/OptionsEngine';
 import { OptionsResearch } from './quant/OptionsResearch';
 import { RelValue } from './quant/RelValue';
 import { Runs } from './quant/Runs';
-import { api, ErrorNote } from './quant/shared';
+import { ErrorNote, api } from './quant/shared';
 
 const TABS = [
   ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],

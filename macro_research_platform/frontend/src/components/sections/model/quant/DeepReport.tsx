@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, Microscope } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { api, ErrorNote, num, pct, Pills, spct } from './shared';
+import { ErrorNote, Pills, api, num, pct, spct } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const MLAB = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
@@ -83,15 +84,15 @@ export function DeepReport({ d }: { d: any }) {
         </div>}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
           <Box title="Growth of 1 (log) and underwater curve">
-            <div className="workspace-chart"><LineChart rows={d.underwater} x="date" height={170} log controls={false} fmt={(v) => `${v.toFixed(2)}×`}
+            <div className="workspace-chart"><LineChart rows={d.underwater} x="date" height={170} log controls={false} fmt={(v) => `${fixedDp(v, 2)}×`}
               lines={[{ key: 'equity', label: d.label, color: 'rgb(var(--c-blue))' }, ...(d.benchmark_label ? [{ key: 'benchmark_equity', label: d.benchmark_label, color: 'rgb(var(--c-text-tertiary))' }] : [])]} /></div>
-            <div className="workspace-chart"><LineChart rows={d.underwater} x="date" height={110} controls={false} fmt={(v) => `${(v * 100).toFixed(0)}%`}
+            <div className="workspace-chart"><LineChart rows={d.underwater} x="date" height={110} controls={false} fmt={(v) => `${fixedDp((v * 100), 0)}%`}
               lines={[{ key: 'drawdown', label: 'Drawdown', color: 'rgb(var(--c-red))' }, ...(d.benchmark_label ? [{ key: 'benchmark_drawdown', label: `${d.benchmark_label} drawdown`, color: 'rgb(var(--c-text-tertiary))' }] : [])]} /></div>
           </Box>
           <Box title="Rolling 12 months">
-            <div className="workspace-chart"><LineChart rows={d.rolling} x="date" height={140} controls={false} fmt={(v) => v.toFixed(2)} baseline={0}
+            <div className="workspace-chart"><LineChart rows={d.rolling} x="date" height={140} controls={false} fmt={(v) => fixedDp(v, 2)} baseline={0}
               lines={[{ key: 'sharpe_12m', label: 'Sharpe', color: 'rgb(var(--c-blue))' }, ...(rel ? [{ key: 'beta_24m', label: 'Beta (24m)', color: 'rgb(var(--c-amber))' }, { key: 'corr_24m', label: 'Correlation (24m)', color: 'rgb(168 85 247)' }] : [])]} /></div>
-            <div className="workspace-chart"><LineChart rows={d.rolling.map((x: any) => ({ ...x, r: x.return_12m != null ? x.return_12m * 100 : null, v: x.vol_12m != null ? x.vol_12m * 100 : null }))} x="date" height={120} controls={false} fmt={(v) => `${v.toFixed(0)}%`} baseline={0}
+            <div className="workspace-chart"><LineChart rows={d.rolling.map((x: any) => ({ ...x, r: x.return_12m != null ? x.return_12m * 100 : null, v: x.vol_12m != null ? x.vol_12m * 100 : null }))} x="date" height={120} controls={false} fmt={(v) => `${fixedDp(v, 0)}%`} baseline={0}
               lines={[{ key: 'r', label: '12-month return', color: 'rgb(var(--c-green))' }, { key: 'v', label: '12-month volatility', color: 'rgb(var(--c-red))' }]} /></div>
           </Box>
         </div>
@@ -113,8 +114,8 @@ export function DeepReport({ d }: { d: any }) {
         <div className="overflow-x-auto"><table className="w-full font-mono tabular-nums"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Year</th>{MLAB.map((m) => <th key={m} className="text-right font-normal px-1">{m}</th>)}<th className="text-right font-normal px-1">Year</th>{d.benchmark_label && <th className="text-right font-normal px-1">Bench</th>}</tr></thead>
           <tbody>{[...d.calendar].reverse().map((y: any) => (
             <tr key={y.year} className="border-t border-border-subtle"><td className="py-0.5 text-text-secondary">{y.year}</td>
-              {MLAB.map((_, i) => { const v = y.months[i + 1]; return <td key={i} className="text-right px-1" style={{ background: heat(v) }}>{v != null ? (v * 100).toFixed(1) : ''}</td>; })}
-              <td className={cn('text-right px-1 font-semibold', tone(y.total))}>{(y.total * 100).toFixed(1)}</td>{d.benchmark_label && <td className="text-right px-1 text-text-tertiary">{y.benchmark != null ? (y.benchmark * 100).toFixed(1) : ''}</td>}</tr>))}</tbody></table></div>
+              {MLAB.map((_, i) => { const v = y.months[i + 1]; return <td key={i} className="text-right px-1" style={{ background: heat(v) }}>{v != null ? fixedDp((v * 100), 1) : ''}</td>; })}
+              <td className={cn('text-right px-1 font-semibold', tone(y.total))}>{fixedDp((y.total * 100), 1)}</td>{d.benchmark_label && <td className="text-right px-1 text-text-tertiary">{y.benchmark != null ? fixedDp((y.benchmark * 100), 1) : ''}</td>}</tr>))}</tbody></table></div>
       </Box>}
 
       {tab === 'drawdowns' && <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">

@@ -103,7 +103,7 @@ export function DataHealthIndicator(): React.ReactElement {
         <span className={`text-xs font-mono font-bold ${textColor(errored ? 'down' : data?.overall ?? 'loading')}`}>{label}</span>
       </button>
 
-      {open && (data || errored) && (
+      {open && (data ?? errored) && (
         <div className="absolute top-full right-0 mt-2 z-50 min-w-[280px] p-3 bg-surface-1 border border-border-subtle shadow-lg rounded text-xs">
           <div className="flex items-center justify-between border-b border-border-subtle pb-1 mb-2">
             <span className="font-medium text-text-primary">Data Feed Health</span>

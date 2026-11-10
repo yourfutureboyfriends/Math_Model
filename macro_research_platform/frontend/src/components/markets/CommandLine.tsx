@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { FUNCTIONS, MARKET_FUNCTIONS, parseCommand, SECURITY_FUNCTIONS, type MktFunction } from './functions';
+import { FUNCTIONS, MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, parseCommand } from './functions';
 import { TYPE_COLOR, useJSON } from './shared';
 import { resolveCommands } from '@/lib/commands';
 

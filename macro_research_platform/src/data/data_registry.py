@@ -6,8 +6,8 @@ Provides data freshness indicators for every section.
 """
 
 import logging
-from dataclasses import dataclass, field, asdict
-from datetime import datetime, timedelta
+from dataclasses import dataclass, asdict
+from datetime import datetime
 from typing import Dict, List, Optional, Any
 from enum import Enum
 

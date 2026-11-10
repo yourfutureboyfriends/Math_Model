@@ -1,9 +1,10 @@
 // Phase 8 — Performance Tracking Section (Redesigned)
 // Model accuracy metrics with terminal aesthetic
 
-import { TrendingUp, RotateCcw, Target, Clock } from 'lucide-react';
+import { Clock, RotateCcw, Target, TrendingUp } from 'lucide-react';
 import type { PerformanceTrackingData, WeightAdaptation } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface PerformanceTrackingSectionProps {
   data?: PerformanceTrackingData;
@@ -77,7 +78,7 @@ export function PerformanceTrackingSection({ data: dataProp }: PerformanceTracki
             </div>
             <div className="flex items-baseline gap-2">
               <span className={`text-sm font-mono ${data.regimeAccuracy !== null ? 'text-text-primary' : 'text-text-secondary'}`}>
-                {data.regimeAccuracy !== null ? `${(data.regimeAccuracy * 100).toFixed(1)}%` : 'N/A'}
+                {data.regimeAccuracy !== null ? `${fixedDp((data.regimeAccuracy * 100), 1)}%` : 'N/A'}
               </span>
               {data.regimeAccuracy !== null && (
                 <span className={getAccuracyTag(data.regimeAccuracy)}>
@@ -95,7 +96,7 @@ export function PerformanceTrackingSection({ data: dataProp }: PerformanceTracki
               <div className="text-2xs text-text-tertiary uppercase mb-1">Risk-On Acc</div>
               <div className="text-lg font-mono text-text-primary">
                 {data.ensembleCalibration.riskOnAccuracy !== null
-                  ? `${(data.ensembleCalibration.riskOnAccuracy * 100).toFixed(1)}%`
+                  ? `${fixedDp((data.ensembleCalibration.riskOnAccuracy * 100), 1)}%`
                   : 'N/A'}
               </div>
             </div>
@@ -103,7 +104,7 @@ export function PerformanceTrackingSection({ data: dataProp }: PerformanceTracki
               <div className="text-2xs text-text-tertiary uppercase mb-1">Risk-Off Acc</div>
               <div className="text-lg font-mono text-text-primary">
                 {data.ensembleCalibration.riskOffAccuracy !== null
-                  ? `${(data.ensembleCalibration.riskOffAccuracy * 100).toFixed(1)}%`
+                  ? `${fixedDp((data.ensembleCalibration.riskOffAccuracy * 100), 1)}%`
                   : 'N/A'}
               </div>
             </div>
@@ -125,7 +126,7 @@ export function PerformanceTrackingSection({ data: dataProp }: PerformanceTracki
                       <div className={`h-full ${item.colorClass.replace('text-', 'bg-')}`} style={{ width: `${Math.min(100, item.accuracy ?? 0)}%` }} />
                     </div>
                     <span className={`font-mono text-xs w-12 text-right ${item.colorClass}`}>
-                      {item.accuracy == null ? '—' : `${item.accuracy.toFixed(0)}%`}
+                      {item.accuracy == null ? '—' : `${fixedDp(item.accuracy, 0)}%`}
                     </span>
                   </div>
                 </div>
@@ -147,10 +148,10 @@ export function PerformanceTrackingSection({ data: dataProp }: PerformanceTracki
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-medium text-text-primary">{adaptation.model}</span>
                     <div className="flex items-center gap-1 text-xs">
-                      <span className="text-text-tertiary">{(adaptation.oldWeight * 100).toFixed(1)}%</span>
+                      <span className="text-text-tertiary">{fixedDp((adaptation.oldWeight * 100), 1)}%</span>
                       <TrendingUp className="w-3 h-3 text-text-tertiary" />
                       <span className={`font-mono ${adaptation.newWeight > adaptation.oldWeight ? 'text-green' : 'text-red'}`}>
-                        {(adaptation.newWeight * 100).toFixed(1)}%
+                        {fixedDp((adaptation.newWeight * 100), 1)}%
                       </span>
                     </div>
                   </div>

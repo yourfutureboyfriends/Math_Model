@@ -12,10 +12,11 @@
 import { TeamNotes } from '@/components/markets/MyTools';
 import { ArrowRight, CheckCircle2, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { useDesk, type Desk, type DeskLimit, type DeskPrint } from '@/hooks/useDesk';
+import { type Desk, type DeskLimit, type DeskPrint, useDesk } from '@/hooks/useDesk';
 import { FREQ_LABEL } from '@/hooks/useFreshness';
 import { fmtPct } from '@/utils/format';
 import { panelLabel } from '@/lib/panels';
+import { fixedDp } from '@/lib/format';
 
 const PRIORITY_DOT: Record<string, string> = { high: 'bg-red', medium: 'bg-amber', info: 'bg-text-tertiary' };
 const STATUS_TONE: Record<string, string> = { OK: 'text-green', WARN: 'text-amber', BREACH: 'text-red' };
@@ -23,8 +24,8 @@ const STATUS_TONE: Record<string, string> = { OK: 'text-green', WARN: 'text-ambe
 const money = (v: number | null | undefined, ccy = 'USD') => {
   if (v == null || !Number.isFinite(v)) return '—';
   const abs = Math.abs(v);
-  const s = abs >= 1e9 ? `${(abs / 1e9).toFixed(2)}B` : abs >= 1e6 ? `${(abs / 1e6).toFixed(2)}M`
-    : abs >= 1e3 ? `${(abs / 1e3).toFixed(1)}K` : abs.toFixed(0);
+  const s = abs >= 1e9 ? `${fixedDp((abs / 1e9), 2)}B` : abs >= 1e6 ? `${fixedDp((abs / 1e6), 2)}M`
+    : abs >= 1e3 ? `${fixedDp((abs / 1e3), 1)}K` : fixedDp(abs, 0);
   return `${v < 0 ? '-' : ''}${ccy === 'USD' ? '$' : `${ccy} `}${s}`;
 };
 const signedMoney = (v: number | null | undefined, ccy?: string) =>
@@ -48,7 +49,7 @@ function Tile({ label, value, sub, className = '' }: { label: string; value: str
 
 function fmtLimit(v: number | null, unit: string) {
   if (v == null) return '—';
-  return unit === 'days' ? `${v.toFixed(1)}d` : `${(v * 100).toFixed(1)}%`;
+  return unit === 'days' ? `${fixedDp(v, 1)}d` : `${fixedDp((v * 100), 1)}%`;
 }
 
 function LimitBars({ rows }: { rows: DeskLimit[] }) {
@@ -79,9 +80,9 @@ function LimitBars({ rows }: { rows: DeskLimit[] }) {
 function fmtPrint(p: DeskPrint) {
   const v = p.latest_value;
   if (v == null) return '—';
-  if (p.unit === 'claims') return `${(v / 1000).toFixed(0)}k`;
-  if (p.unit === 'k jobs m/m') return `${v > 0 ? '+' : ''}${v.toFixed(0)}k`;
-  return `${v.toFixed(2)}${p.unit?.startsWith('%') ? '%' : ''}`;
+  if (p.unit === 'claims') return `${fixedDp((v / 1000), 0)}k`;
+  if (p.unit === 'k jobs m/m') return `${v > 0 ? '+' : ''}${fixedDp(v, 0)}k`;
+  return `${fixedDp(v, 2)}${p.unit?.startsWith('%') ? '%' : ''}`;
 }
 
 const STATE_LABEL: Record<string, [string, string]> = {
@@ -131,14 +132,14 @@ function MacroTiles({ d }: { d: Desk }) {
         sub={m.model_regime
           ? `Model: ${m.model_regime} ${fmtPct(m.model_regime_probability ?? null, 0)}`
           : m.regime_months != null ? `${m.regime_months} months · ${fmtPct(m.regime_confidence ?? null, 0)} conf.` : undefined} />
-      <Tile label="Ensemble" value={m.ensemble_score != null ? m.ensemble_score.toFixed(2) : '—'}
-        sub={m.conviction ? `${m.conviction} conviction · risk budget ${m.risk_budget?.toFixed(2) ?? '—'}` : undefined}
+      <Tile label="Ensemble" value={m.ensemble_score != null ? fixedDp(m.ensemble_score, 2) : '—'}
+        sub={m.conviction ? `${m.conviction} conviction · risk budget ${fixedDp(m.risk_budget, 2) ?? '—'}` : undefined}
         className={tone(m.ensemble_score)} />
       <div title={(m.recession_models?.models ?? []).map((r) => `${r.model}: ${fmtPct(r.probability, 1)} — ${r.basis}`).join('\n')}>
         <Tile label="Recession 12M (composite)" value={fmtPct(m.recession_probability ?? null, 1)}
           sub={m.recession_models?.models?.length && m.recession_models.min != null
             ? `single indicators ${fmtPct(m.recession_models.min, 0)}–${fmtPct(m.recession_models.max ?? null, 0)}`
-            : m.sahm != null ? `Sahm ${m.sahm.toFixed(2)}pp` : undefined}
+            : m.sahm != null ? `Sahm ${fixedDp(m.sahm, 2)}pp` : undefined}
           className={(m.recession_probability ?? 0) > 0.3 ? 'text-red' : ''} />
       </div>
     </>
@@ -162,7 +163,7 @@ function BookTiles({ d }: { d: Desk }) {
       <Tile label="Limits" value={f.limits?.overall ?? '—'} className={STATUS_TONE[f.limits?.overall ?? ''] ?? ''}
         sub={`${f.limits?.breaches.length ?? 0} breach · ${f.limits?.warnings.length ?? 0} warn`} />
       {tr?.available && (
-        <Tile label={tr.label && tr.label !== 'Track record' ? 'Simulated record' : 'Track record'} value={tr.sharpe == null ? `${tr.observations ?? 0} days` : `Sharpe ${tr.sharpe.toFixed(2)}`}
+        <Tile label={tr.label && tr.label !== 'Track record' ? 'Simulated record' : 'Track record'} value={tr.sharpe == null ? `${tr.observations ?? 0} days` : `Sharpe ${fixedDp(tr.sharpe, 2)}`}
           sub={`${fmtPct(tr.total_return ?? null, 2)} total · max DD ${fmtPct(tr.max_drawdown ?? null, 2)}${tr.sharpe == null ? ' · ratios from 60 days' : ''}`} />
       )}
     </>

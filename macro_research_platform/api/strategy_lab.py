@@ -252,7 +252,6 @@ def findings(r: Dict[str, Any]) -> List[Dict[str, str]]:
     yrs = tr.get("years") or {}
     for y in ("2008", "2022"):
         if y in yrs:
-            spy = None
             out.append({"tone": "good" if yrs[y] > 0 else "neutral", "title": f"Trend in {y}",
                         "text": f"Cross-asset trend returned {yrs[y]:+.1%} in {y} — the crisis-alpha property (Hurst et al. 2017)."})
             break

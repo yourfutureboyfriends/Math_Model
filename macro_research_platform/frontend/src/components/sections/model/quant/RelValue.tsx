@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { KpiStrip } from '@/components/ui/KpiStrip';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { api, ErrorNote, Field, inputCls, num, pct, Pills, spct, tone, usd } from './shared';
+import { ErrorNote, Field, Pills, api, inputCls, num, pct, spct, tone, usd } from './shared';
+import { fixedDp } from '@/lib/format';
 type Meta = { universes: { id: string; label: string }[] };
 
 type Sub = 'pairs' | 'mm';
@@ -101,7 +102,7 @@ function Pairs({ meta }: { meta: Meta }) {
                       <td className="px-1.5">{num(r.hedge_ratio, 3)}</td>
                       <td className="px-1.5">{num(r.adf)}</td>
                       <td className={cn('px-1.5', r.significant_after_bonferroni ? 'text-green' : r.p_value < 0.05 ? 'text-text-primary' : 'text-text-tertiary')}>
-                        {r.p_value.toFixed(4)}{r.significant_after_bonferroni && ' ✓'}
+                        {fixedDp(r.p_value, 4)}{r.significant_after_bonferroni && ' ✓'}
                       </td>
                       <td className="px-1.5">{r.half_life_days ?? '—'}</td>
                       <td className={cn('px-1.5', Math.abs(r.z_now ?? 0) >= 2 ? 'text-amber' : '')}>{num(r.z_now)}</td>
@@ -156,12 +157,12 @@ function PairResult({ r }: { r: any }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
         <div>
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Growth of $1 — {r.a} / {r.b}, {r.period.start} → {r.period.end}</div>
-          <div className="workspace-chart"><LineChart rows={r.curve} x="date" height={200} baseline={1} fmt={(v) => v.toFixed(3)}
+          <div className="workspace-chart"><LineChart rows={r.curve} x="date" height={200} baseline={1} fmt={(v) => fixedDp(v, 3)}
             lines={[{ key: 'equity', label: 'Pair strategy (net)', color: CATEGORICAL[0] }]} /></div>
         </div>
         <div>
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Spread z-score (rolling)</div>
-          <div className="workspace-chart"><LineChart rows={r.curve} x="date" height={200} baseline={0} fmt={(v) => v.toFixed(2)}
+          <div className="workspace-chart"><LineChart rows={r.curve} x="date" height={200} baseline={0} fmt={(v) => fixedDp(v, 2)}
             refs={[{ value: r.params.entry, label: `+${r.params.entry}` }, { value: -r.params.entry, label: `−${r.params.entry}` }]}
             lines={[{ key: 'z', label: 'z-score', color: CATEGORICAL[1] }]} /></div>
         </div>
@@ -276,7 +277,7 @@ function MMResult({ r }: { r: any }) {
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Inventory (lots)</div>
-            <div className="workspace-chart"><LineChart rows={r.path} x="t" height={130} baseline={0} fmt={(v) => v.toFixed(0)}
+            <div className="workspace-chart"><LineChart rows={r.path} x="t" height={130} baseline={0} fmt={(v) => fixedDp(v, 0)}
               lines={[{ key: 'inv_as', label: 'Avellaneda–Stoikov', color: CATEGORICAL[0] }, { key: 'inv_sym', label: 'Symmetric', color: CATEGORICAL[1] }]} /></div>
           </div>
         </div>

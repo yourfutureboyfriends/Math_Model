@@ -9,10 +9,9 @@ Section B: International Macro Coverage
 
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any, Tuple
-from zoneinfo import ZoneInfo
+from typing import Dict, List, Optional, Any
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -397,7 +396,6 @@ class CountryMacroMatrix:
         Returns:
             Dictionary with country data, CB data, and divergence analysis.
         """
-        import os  # Import here for FRED calls
 
         if self._is_cache_valid() and self._cache:
             return self._cache

@@ -11,7 +11,8 @@ import { AlertTriangle, Target } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtChange, fmtPriceInt } from '@/utils/format';
 import { useApiData } from '@/hooks/useApiData';
-import { Ratio, Beta, Correlation } from '@/components/ui/FormattedNumber';
+import { Beta, Correlation, Ratio } from '@/components/ui/FormattedNumber';
+import { fixedDp } from '@/lib/format';
 
 interface DrawdownMetrics {
   currentDrawdown?: number;
@@ -108,7 +109,7 @@ export function RiskAnalyticsSection() {
     );
   }
 
-  if (error || !data) {
+  if (error ?? !data) {
     return (
       <div className="terminal-section">
         <Card title="RISK ANALYTICS">
@@ -179,7 +180,7 @@ export function RiskAnalyticsSection() {
         <div className="p-3 border border-border-subtle bg-surface-2">
           <div className="text-2xs text-text-tertiary uppercase">Annual volatility</div>
           <div className="font-mono text-lg">
-            {(data?.riskAdjustedReturns as any)?.annualVolatility != null ? `${(data!.riskAdjustedReturns as any).annualVolatility.toFixed(1)}%` : '--'}
+            {(data?.riskAdjustedReturns as any)?.annualVolatility != null ? `${fixedDp((data!.riskAdjustedReturns as any).annualVolatility, 1)}%` : '--'}
           </div>
         </div>
         <div className="p-3 border border-border-subtle bg-surface-2">
@@ -476,7 +477,7 @@ export function RiskAnalyticsSection() {
 
   // Position-Level Risk Contribution
   const renderPositionsTab = () => {
-    const positions = data?.positions || [];
+    const positions = data?.positions ?? [];
     const totalVar: number | null = data?.totalPortfolioVar ?? null;
 
     if (positions.length === 0) {

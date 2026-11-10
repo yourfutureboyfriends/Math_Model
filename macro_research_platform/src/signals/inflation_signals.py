@@ -9,7 +9,7 @@ Research backing:
 """
 
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -187,7 +187,7 @@ class InflationExpectationsSignal(Signal):
         else:
             direction = SignalDirection.NEUTRAL
             strength = 0.5
-            rationale = f"Inflation expectations aligned with realized"
+            rationale = "Inflation expectations aligned with realized"
 
         return SignalOutput(
             timestamp=pd.Timestamp.now(),

@@ -1,4 +1,4 @@
-import {it,expect,afterEach} from 'vitest';
+import {afterEach,expect,it} from 'vitest';
 import {compareNumbers,lookThrough,parseExposures,readArchive,saveObservation} from './researchArchive';
 afterEach(()=>localStorage.clear());
 it('combines direct and fund exposures without renormalizing missing holdings',()=>{

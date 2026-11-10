@@ -1,5 +1,5 @@
 import { expect,it } from 'vitest';
-import { parseVessels,selectMaritimeLayer,observedTrack } from './shipEvidence';
+import { observedTrack,parseVessels,selectMaritimeLayer } from './shipEvidence';
 const now=1800000000;
 it('separates clocks, expires missing times, and deduplicates by latest report',()=>{
  const data={cols:['mmsi','lat','lon','t','name'],rows:[[1,1,2,now-30,'Recent'],[1,1,2,now-60,'Older'],[2,1,2,now-1000,'Stale'],[3,1,2,null,'Undated']]};

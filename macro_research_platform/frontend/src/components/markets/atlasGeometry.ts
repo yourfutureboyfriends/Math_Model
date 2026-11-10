@@ -1,7 +1,7 @@
 /** Fixed projection and cached paths: pointer motion and resize never rebuild country geometry. */
-import { geoEqualEarth, geoPath, geoGraticule10 } from 'd3-geo';
+import { geoEqualEarth, geoGraticule10, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
-import { equalEarth, type Topology } from '@/lib/topo';
+import { type Topology, equalEarth } from '@/lib/topo';
 export const ATLAS_WIDTH=1100;
 export const ATLAS_HEIGHT=ATLAS_WIDTH*equalEarth(0,90)[1]/equalEarth(180,0)[0];
 export type AtlasCountry={id:string;name:string;path:string;centroid:[number,number];area:number};

@@ -103,7 +103,7 @@ class OrderManager:
             # Check market is open (warn but don't block in mock mode)
             if not self.client.is_market_open():
                 if not self.client.mock_mode:
-                    logger.warning(f"[ORDER] Market closed - order may be queued")
+                    logger.warning("[ORDER] Market closed - order may be queued")
 
             # Place order
             order = self.client.submit_order(

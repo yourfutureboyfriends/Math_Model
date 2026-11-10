@@ -1,11 +1,12 @@
 // Phase 8 — Liquidity Conditions Section (Redesigned)
 // Liquidity conditions with terminal aesthetic
 
-import { Droplets, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Droplets, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { Donut } from '@/components/ui/Donut';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { LiquidityConditionsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface LiquiditySectionProps {
   data?: LiquidityConditionsData;
@@ -78,7 +79,7 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
               <div>
                 <div className="text-2xs text-text-tertiary">Model score (0–1)</div>
                 <div className={`text-xl font-mono font-bold ${compositeScore == null ? 'text-text-tertiary' : compositeScore > 0 ? 'text-green' : compositeScore < 0 ? 'text-red' : 'text-text-secondary'}`}>
-                  {compositeScore == null ? '—' : Number(compositeScore).toFixed(2)}
+                  {compositeScore == null ? '—' : fixedDp(Number(compositeScore), 2)}
                 </div>
               </div>
             </div>
@@ -91,7 +92,7 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
         {/* Indicators Grid */}
         {indicators.filter((x: any) => x.weight != null).length > 1 && (
           <div className="p-3 bg-surface-1 border border-border mb-2">
-            <Donut title="What drives the liquidity score (component weights)" fmt={(v) => `${(v * 100).toFixed(0)}%`}
+            <Donut title="What drives the liquidity score (component weights)" fmt={(v) => `${fixedDp((v * 100), 0)}%`}
               data={indicators.filter((x: any) => x.weight != null).map((x: any) => ({ label: x.name, value: Math.abs(x.weight), sub: x.formatted }))} />
           </div>
         )}
@@ -106,7 +107,7 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
                 <span className="text-base font-mono font-bold text-text-primary">{indicator.formatted}</span>
                 {indicator.zScore != null && (
                   <span className={`text-2xs font-mono ${indicator.zScore > 0 ? 'text-green' : indicator.zScore < 0 ? 'text-red' : 'text-text-tertiary'}`}>
-                    ({indicator.zScore >= 0 ? '+' : ''}{indicator.zScore.toFixed(2)}σ)
+                    ({indicator.zScore >= 0 ? '+' : ''}{fixedDp(indicator.zScore, 2)}σ)
                   </span>
                 )}
                 <span className="text-2xs font-mono text-text-tertiary">
@@ -129,7 +130,7 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
                 </div>
                 {anyData.fedLastMove && (
                   <div className="text-2xs text-text-tertiary font-mono">
-                    Target upper {anyData.fedTargetUpper?.toFixed(2)}% · last move {anyData.fedLastMove.bp > 0 ? '+' : ''}{anyData.fedLastMove.bp}bp on {anyData.fedLastMove.date}
+                    Target upper {fixedDp(anyData.fedTargetUpper, 2)}% · last move {anyData.fedLastMove.bp > 0 ? '+' : ''}{anyData.fedLastMove.bp}bp on {anyData.fedLastMove.date}
                   </div>
                 )}
               </div>
@@ -140,7 +141,7 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
                 <div className={`text-sm font-medium ${creditAvailability === 'Tight' ? 'text-red' : creditAvailability === 'Ample' ? 'text-green' : 'text-text-primary'}`}>
                   {creditAvailability}
                 </div>
-                {anyData.hyOas != null && <div className="text-2xs text-text-tertiary font-mono">US HY OAS {anyData.hyOas.toFixed(2)}%</div>}
+                {anyData.hyOas != null && <div className="text-2xs text-text-tertiary font-mono">US HY OAS {fixedDp(anyData.hyOas, 2)}%</div>}
               </div>
             )}
           </div>

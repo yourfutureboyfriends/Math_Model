@@ -1,10 +1,11 @@
 // Phase 8 — Correlation Regime Adjustment Section (Redesigned)
 // Correlation regime monitor with terminal aesthetic
 
-import { GitBranch, AlertTriangle, Link2, Unlink } from 'lucide-react';
+import { AlertTriangle, GitBranch, Link2, Unlink } from 'lucide-react';
 import { BarList } from '@/components/ui/BarList';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 export function CorrelationRegimeSection() {
   // Get correlation data from store
@@ -80,7 +81,7 @@ export function CorrelationRegimeSection() {
             <div className="text-right">
               <div className="text-2xs text-text-tertiary">Equity-Bond ρ</div>
               <div className={`text-base font-mono ${equityBondCorrelation == null ? 'text-text-tertiary' : getCorrelationColor(equityBondCorrelation)}`}>
-                {equityBondCorrelation == null ? '—' : equityBondCorrelation.toFixed(3)}
+                {equityBondCorrelation == null ? '—' : fixedDp(equityBondCorrelation, 3)}
               </div>
             </div>
           </div>
@@ -100,7 +101,7 @@ export function CorrelationRegimeSection() {
           </div>
           {correlations.filter((c: any) => typeof c?.correlation60d === 'number').length > 1 && (
             <div className="p-2 border-b border-border-subtle">
-              <BarList title="60-day correlation by pair, ranked" diverging max={1} labelWidth="8rem" fmt={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`}
+              <BarList title="60-day correlation by pair, ranked" diverging max={1} labelWidth="8rem" fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}`}
                 data={correlations.filter((c: any) => typeof c?.correlation60d === 'number')
                   .sort((a: any, b: any) => b.correlation60d - a.correlation60d)
                   .map((c: any) => ({ label: c.assetPair, value: c.correlation60d, note: c.regime }))} />
@@ -115,7 +116,7 @@ export function CorrelationRegimeSection() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-base font-mono font-bold ${corr?.correlation60d == null ? 'text-text-tertiary' : getCorrelationColor(corr.correlation60d)}`}>
-                    {corr?.correlation60d == null ? '—' : `${corr.correlation60d > 0 ? '+' : ''}${corr.correlation60d.toFixed(3)}`}
+                    {corr?.correlation60d == null ? '—' : `${corr.correlation60d > 0 ? '+' : ''}${fixedDp(corr.correlation60d, 3)}`}
                   </span>
                   <span className={getRegimeTag(corr?.regime ?? 'neutral')}>
                     {corr?.regime ?? 'n/a'}
@@ -138,7 +139,7 @@ export function CorrelationRegimeSection() {
                 {Object.entries(normalWeights).map(([asset, weight]) => (
                   <div key={asset} className="flex items-center justify-between text-xs">
                     <span className="text-text-secondary capitalize">{asset}</span>
-                    <span className="font-mono text-text-primary">{weight != null ? `${((weight as number) * 100).toFixed(0)}%` : '—'}</span>
+                    <span className="font-mono text-text-primary">{weight != null ? `${fixedDp(((weight as number) * 100), 0)}%` : '—'}</span>
                   </div>
                 ))}
               </div>
@@ -151,7 +152,7 @@ export function CorrelationRegimeSection() {
                   <div key={asset} className="flex items-center justify-between text-xs">
                     <span className="text-text-secondary capitalize">{asset}</span>
                     <span className={`font-mono ${switchTriggered && weight !== normalWeights[asset] ? 'text-amber' : 'text-text-primary'}`}>
-                      {weight != null ? `${((weight as number) * 100).toFixed(0)}%` : '—'}
+                      {weight != null ? `${fixedDp(((weight as number) * 100), 0)}%` : '—'}
                     </span>
                   </div>
                 ))}

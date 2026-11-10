@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ArrowUp, Bookmark, PanelLeft, Search } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { TableExplorer } from './TableExplorer';
-import { preference, savedViews, type SavedView } from '@/lib/workspaceState';
+import { type SavedView, preference, savedViews } from '@/lib/workspaceState';
 import { currentFund } from '@/lib/fund';
 import { setWorkspace, useWorkspace } from '@/lib/focusMode';
 import { HUB_MODES, isDashboardMode, setHubMode, useHubMode } from '@/lib/hubMode';
@@ -41,7 +41,7 @@ export function WorkspaceTools({ onCommand, onHelp, onSidebar, refreshing }: {
     mode, label: `${area} · ${suffix || 'Workspace'}`, workspace, hash: mode === 'markets' ? hash : undefined, pe };
   useEffect(() => {
     setRecent(previous => { const next = [view, ...previous.filter(v => v.id !== view.id)].slice(0, 12); write(`${scope}:recent`, next); return next; });
-  }, [view.id, scope]);
+  }, [view.id, scope]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the view's id; its label follows from the same fields
   useEffect(() => {
     document.documentElement.classList.toggle('terminal-readable', comfortable);
     document.documentElement.classList.toggle('terminal-reduce-motion', quietMotion);

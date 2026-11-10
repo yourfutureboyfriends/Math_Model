@@ -7,10 +7,11 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { BarList } from '@/components/ui/BarList';
-import { CalendarClock, RefreshCw, TrendingUp, TrendingDown } from 'lucide-react';
+import { CalendarClock, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
+import { fixedDp } from '@/lib/format';
 
-const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+const pct = (v: number) => `${fixedDp((v * 100), 1)}%`;
 
 export function EventVolSection() {
   const [data, setData] = useState<any>(null);

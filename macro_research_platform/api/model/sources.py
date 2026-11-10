@@ -24,7 +24,7 @@ import csv
 import io
 import logging
 import time
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List
 
 import numpy as np
 import pandas as pd

@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, RotateCcw } from 'lucide-react';
 import { cn, localToday } from '@/lib/utils';
-import { EChart, alpha, axisStyle, color, useChartTheme, type ECharts } from '@/components/charts/EChart';
+import { EChart, type ECharts, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
+import { fixedDp } from '@/lib/format';
 
 export interface Bar { t: string; o: number; h: number; l: number; c: number; v: number }
 export interface PriceRef { value: number; label: string; color?: string }
@@ -49,7 +50,7 @@ function fmtPx(v: number): string {
   return v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
 }
 function fmtVol(v: number): string {
-  return v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : String(Math.round(v));
+  return v >= 1e9 ? `${fixedDp((v / 1e9), 2)}B` : v >= 1e6 ? `${fixedDp((v / 1e6), 2)}M` : v >= 1e3 ? `${fixedDp((v / 1e3), 1)}K` : String(Math.round(v));
 }
 function parseT(t: string): Date { return new Date(t.length === 10 ? `${t}T00:00:00` : t); }
 function fmtTime(t: string, interval: string, full = false): string {
@@ -94,7 +95,7 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
     let cancelled = false;const controller=new AbortController();
     setData(null);setMeta(null);setHover(null);setLoading(true);setErr(null);
     fetch(`/api/v1/market/bars?${new URLSearchParams({ ...(range ? { symbol, interval, start: range.start, end: range.end } : { symbol, interval, period }),
-      ...(WARM.has(interval) && (range || period !== 'max') ? { warmup: '200' } : {}) })}`,{signal:controller.signal})
+      ...(WARM.has(interval) && (range ?? period !== 'max') ? { warmup: '200' } : {}) })}`,{signal:controller.signal})
       .then(async (r) => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : j?.detail?.message || `HTTP ${r.status}`);
@@ -246,9 +247,9 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
             <span><span className="text-text-tertiary">H</span> {fmtPx(hb.h)}</span>
             <span><span className="text-text-tertiary">L</span> {fmtPx(hb.l)}</span>
             <span><span className="text-text-tertiary">C</span> <span className="text-text-primary">{fmtPx(hb.c)}</span></span>
-            {chg != null && <span className={chg >= 0 ? 'text-green' : 'text-red'}>{chg >= 0 ? '+' : ''}{(chg * 100).toFixed(2)}%</span>}
+            {chg != null && <span className={chg >= 0 ? 'text-green' : 'text-red'}>{chg >= 0 ? '+' : ''}{fixedDp((chg * 100), 2)}%</span>}
             {hb.v > 0 && <span><span className="text-text-tertiary">Vol</span> {fmtVol(hb.v)}</span>}
-            {rangeChg != null && hover == null && <span className="text-text-tertiary">· view {rangeChg >= 0 ? '+' : ''}{(rangeChg * 100).toFixed(1)}%</span>}
+            {rangeChg != null && hover == null && <span className="text-text-tertiary">· view {rangeChg >= 0 ? '+' : ''}{fixedDp((rangeChg * 100), 1)}%</span>}
             {meta?.currency && <span className="text-text-tertiary ml-auto">{meta.currency}{meta.timezone ? ` · ${meta.timezone}` : ''}</span>}
           </>
         )}

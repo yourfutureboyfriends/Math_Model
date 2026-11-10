@@ -37,7 +37,7 @@ import pandas as pd
 
 # Avoid direct imports from HMM to handle optional dependency
 try:
-    from api.models_ml.regime_hmm import MacroRegimeHMM, get_regime_hmm
+    from api.models_ml.regime_hmm import MacroRegimeHMM, get_regime_hmm  # noqa: F401 — availability probe
     HMM_AVAILABLE = True
 except ImportError:
     HMM_AVAILABLE = False

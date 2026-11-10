@@ -11,8 +11,9 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import { getWebSocketUrl } from '@/lib/network';
-import { api, type DashboardData } from '@/lib/apiClient';
+import { type DashboardData, api } from '@/lib/apiClient';
 import type { DashboardData as FullDashboardData } from '@/types';
+import { devLog } from '@/lib/devLog';
 
 // Types
 interface Prices {
@@ -263,7 +264,7 @@ export const useMacroStore = create<MacroState>()(
 
       try {
         // Use typed API client with validation
-        console.log('[MacroStore] Fetching dashboard...');
+        devLog('[MacroStore] Fetching dashboard...');
         const data: DashboardData = await api.dashboard.get('live');
         clearTimeout(timeoutId);
 
@@ -362,7 +363,7 @@ export const useMacroStore = create<MacroState>()(
           },
         });
 
-        console.log('[MacroStore] Dashboard fetched and validated successfully');
+        devLog('[MacroStore] Dashboard fetched and validated successfully');
       } catch (e) {
         clearTimeout(timeoutId);
         console.error('[MacroStore] Dashboard fetch failed:', e);
@@ -377,11 +378,11 @@ export const useMacroStore = create<MacroState>()(
     startWebSocket: () => {
       // Prevent multiple connections or if already connecting
       if (ws?.readyState === WebSocket.OPEN) {
-        console.log('[MacroStore] WebSocket already connected');
+        devLog('[MacroStore] WebSocket already connected');
         return;
       }
       if (ws?.readyState === WebSocket.CONNECTING) {
-        console.log('[MacroStore] WebSocket already connecting');
+        devLog('[MacroStore] WebSocket already connecting');
         return;
       }
 
@@ -391,12 +392,12 @@ export const useMacroStore = create<MacroState>()(
       const connect = () => {
         try {
           const wsUrl = getWebSocketUrl('/ws/prices');
-          console.log('[MacroStore] Connecting WebSocket:', wsUrl);
+          devLog('[MacroStore] Connecting WebSocket:', wsUrl);
 
           ws = new WebSocket(wsUrl);
 
           ws.onopen = () => {
-            console.log('[MacroStore] WebSocket connected');
+            devLog('[MacroStore] WebSocket connected');
             reconnectAttempts = 0;
             set({
               wsConnected: true,
@@ -445,7 +446,7 @@ export const useMacroStore = create<MacroState>()(
           };
 
           ws.onclose = (event) => {
-            console.log('[MacroStore] WebSocket disconnected:', {
+            devLog('[MacroStore] WebSocket disconnected:', {
               code: event.code,
               reason: event.reason,
               wasClean: event.wasClean,
@@ -476,7 +477,7 @@ export const useMacroStore = create<MacroState>()(
             // handled by onclose's reconnect/backoff, so log at debug level to avoid
             // alarming red console errors during normal reconnect cycles. A genuine
             // give-up is surfaced as an error by the onclose handler.
-            console.debug('[MacroStore] WebSocket transient error (will reconnect):', error);
+            devLog('[MacroStore] WebSocket transient error (will reconnect):', error);
           };
         } catch (e) {
           console.error('[MacroStore] WebSocket setup error:', e);

@@ -464,10 +464,6 @@ async def regime_optimize_threshold(
 
     # Create minimal DataFrame for optimization
     # In production, this would use historical macro data
-    df = pd.DataFrame({
-        'growth_score': [metrics.get('growth', 0)],
-        'inflation_score': [metrics.get('inflation', 0)],
-    })
 
     # For now, return the optimization structure without full historical data
     return {

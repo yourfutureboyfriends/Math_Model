@@ -9,12 +9,12 @@ Provides access to:
 """
 
 import os
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
 
 import pandas as pd
 
-from .base_client import BaseDataClient, SeriesMetadata, DataFreshness, logger
+from .base_client import BaseDataClient, SeriesMetadata, logger
 
 
 class FredClient(BaseDataClient):

@@ -3,9 +3,10 @@
 
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { TrendingUp, TrendingDown, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Clock, TrendingDown, TrendingUp } from 'lucide-react';
 import type { TradeIdeasData } from '@/types';
 import { useApiData } from '@/hooks/useApiData';
+import { fixedDp } from '@/lib/format';
 
 interface Props {
   data?: TradeIdeasData | null;
@@ -125,37 +126,37 @@ export function TradeIdeasSection({ data }: Props) {
                   {idea.entry && (
                     <div>
                       <div className="text-2xs text-text-tertiary uppercase">Entry</div>
-                      <div className="font-mono font-medium">${(typeof idea.entry === 'number' && isFinite(idea.entry)) ? idea.entry.toFixed(2) : '—'}</div>
+                      <div className="font-mono font-medium">${(typeof idea.entry === 'number' && isFinite(idea.entry)) ? fixedDp(idea.entry, 2) : '—'}</div>
                     </div>
                   )}
                   {idea.target && (
                     <div>
                       <div className="text-2xs text-text-tertiary uppercase">Target</div>
-                      <div className="font-mono font-medium text-green">${(typeof idea.target === 'number' && isFinite(idea.target)) ? idea.target.toFixed(2) : '—'}</div>
+                      <div className="font-mono font-medium text-green">${(typeof idea.target === 'number' && isFinite(idea.target)) ? fixedDp(idea.target, 2) : '—'}</div>
                     </div>
                   )}
                   {idea.stop && (
                     <div>
                       <div className="text-2xs text-text-tertiary uppercase">Stop</div>
-                      <div className="font-mono font-medium text-red">${(typeof idea.stop === 'number' && isFinite(idea.stop)) ? idea.stop.toFixed(2) : '—'}</div>
+                      <div className="font-mono font-medium text-red">${(typeof idea.stop === 'number' && isFinite(idea.stop)) ? fixedDp(idea.stop, 2) : '—'}</div>
                     </div>
                   )}
                   {idea.rr && idea.rr > 0 && (
                     <div>
                       <div className="text-2xs text-text-tertiary uppercase">R:R</div>
-                      <div className="font-mono font-bold text-text-primary">{(typeof idea.rr === 'number' && isFinite(idea.rr)) ? idea.rr.toFixed(1) : '—'}x</div>
+                      <div className="font-mono font-bold text-text-primary">{(typeof idea.rr === 'number' && isFinite(idea.rr)) ? fixedDp(idea.rr, 1) : '—'}x</div>
                     </div>
                   )}
                   {idea.kelly_size && idea.kelly_size > 0 && (
                     <div>
                       <div className="text-2xs text-text-tertiary uppercase">Kelly</div>
-                      <div className="font-mono text-text-primary">{(typeof idea.kelly_size === 'number' && isFinite(idea.kelly_size)) ? Math.min(100, idea.kelly_size > 1 ? idea.kelly_size : idea.kelly_size * 100).toFixed(1) : '—'}%</div>
+                      <div className="font-mono text-text-primary">{(typeof idea.kelly_size === 'number' && isFinite(idea.kelly_size)) ? fixedDp(Math.min(100, idea.kelly_size > 1 ? idea.kelly_size : idea.kelly_size * 100), 1) : '—'}%</div>
                     </div>
                   )}
                   {idea.suggested_size && idea.suggested_size > 0 && (
                     <div>
                       <div className="text-2xs text-text-tertiary uppercase">Suggested</div>
-                      <div className="font-mono font-bold text-bloomberg">{(typeof idea.suggested_size === 'number' && isFinite(idea.suggested_size)) ? Math.min(100, idea.suggested_size > 1 ? idea.suggested_size : idea.suggested_size * 100).toFixed(1) : '—'}%</div>
+                      <div className="font-mono font-bold text-bloomberg">{(typeof idea.suggested_size === 'number' && isFinite(idea.suggested_size)) ? fixedDp(Math.min(100, idea.suggested_size > 1 ? idea.suggested_size : idea.suggested_size * 100), 1) : '—'}%</div>
                     </div>
                   )}
                 </div>
@@ -187,7 +188,7 @@ export function TradeIdeasSection({ data }: Props) {
                   {idea.days_open != null && <span>{idea.days_open}d open</span>}
                   {idea.pnl_pct != null && idea.pnl_pct !== 0 && (
                     <span className={idea.pnl_pct >= 0 ? 'text-green' : 'text-red'}>
-                      {idea.pnl_pct >= 0 ? '+' : ''}{(typeof idea.pnl_pct === 'number' && isFinite(idea.pnl_pct)) ? idea.pnl_pct.toFixed(1) : '—'}%
+                      {idea.pnl_pct >= 0 ? '+' : ''}{(typeof idea.pnl_pct === 'number' && isFinite(idea.pnl_pct)) ? fixedDp(idea.pnl_pct, 1) : '—'}%
                     </span>
                   )}
                 </div>

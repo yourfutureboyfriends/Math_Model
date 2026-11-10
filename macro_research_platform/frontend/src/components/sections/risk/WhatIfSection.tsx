@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fixedDp } from '@/lib/format';
 
 type Sliders = { equity_pct: number; rates_bp: number; credit_bp: number; commodities_pct: number; usd_pct: number; vix_pts: number };
 const ZERO: Sliders = { equity_pct: 0, rates_bp: 0, credit_bp: 0, commodities_pct: 0, usd_pct: 0, vix_pts: 0 };
@@ -16,7 +17,7 @@ const SLIDERS: { key: keyof Sliders; label: string; min: number; max: number; st
   { key: 'rates_bp', label: '10-year yield', min: -250, max: 250, step: 5, fmt: (v) => `${v > 0 ? '+' : ''}${v}bp` },
   { key: 'credit_bp', label: 'High-yield spread', min: -200, max: 700, step: 10, fmt: (v) => `${v > 0 ? '+' : ''}${v}bp` },
   { key: 'commodities_pct', label: 'Commodities', min: -0.5, max: 0.5, step: 0.01, fmt: (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%` },
-  { key: 'usd_pct', label: 'US dollar', min: -0.15, max: 0.15, step: 0.005, fmt: (v) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%` },
+  { key: 'usd_pct', label: 'US dollar', min: -0.15, max: 0.15, step: 0.005, fmt: (v) => `${v > 0 ? '+' : ''}${fixedDp((v * 100), 1)}%` },
   { key: 'vix_pts', label: 'VIX', min: -15, max: 50, step: 1, fmt: (v) => `${v > 0 ? '+' : ''}${v} pts` },
 ];
 
@@ -28,7 +29,7 @@ const PRESETS: { label: string; s: Sliders; note: string }[] = [
   { label: 'Soft landing', note: 'a benign illustration', s: { equity_pct: 0.1, rates_bp: -50, credit_bp: -50, commodities_pct: 0, usd_pct: -0.03, vix_pts: -5 } },
 ];
 
-const pctS = (v?: number | null, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
+const pctS = (v?: number | null, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
 const money = (v?: number | null) => (v == null ? '—' : `${v < 0 ? '−' : '+'}${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 })}`);
 const tone = (v?: number | null) => (v == null ? 'text-text-tertiary' : v > 0.0005 ? 'text-green' : v < -0.0005 ? 'text-red' : 'text-text-secondary');
 
@@ -111,7 +112,7 @@ export function WhatIfSection() {
                   // the ranges are asymmetric (a crash is bigger than a rally), so zero sits at a different place on each
                   // track: mark it, and fill from zero to the value, so every slider reads the same way
                   const at = (v: number) => (v - d.min) / (d.max - d.min);
-                  const x = (p: number) => `calc(6.5px + ${(p * 100).toFixed(2)}% - ${(p * 13).toFixed(2)}px)`;   // 13px thumb
+                  const x = (p: number) => `calc(6.5px + ${fixedDp((p * 100), 2)}% - ${fixedDp((p * 13), 2)}px)`;   // 13px thumb
                   const z = at(0), v = at(s[d.key]), lo = Math.min(z, v), hi = Math.max(z, v);
                   return (
                     <span className="relative block mt-1">
@@ -175,7 +176,7 @@ export function WhatIfSection() {
                     {!m.available ? <div className="text-2xs text-text-tertiary mt-1">Model not available yet.</div> : (
                       <div className="mt-2">
                         <Bars scale={scale} rows={m[port].by_asset.map((a: any) => ({ label: a.asset, value: a.move,
-                          sub: `${a.instrument}: ${pctS(a.move)} × weight ${(a.weight * 100).toFixed(0)}% = ${pctS(a.contribution, 2)} of the portfolio` }))} />
+                          sub: `${a.instrument}: ${pctS(a.move)} × weight ${fixedDp((a.weight * 100), 0)}% = ${pctS(a.contribution, 2)} of the portfolio` }))} />
                         <div className="mt-1 text-[10px] text-text-tertiary">Bars: each asset's move; hover for its contribution at the {port} weight.</div>
                       </div>
                     )}

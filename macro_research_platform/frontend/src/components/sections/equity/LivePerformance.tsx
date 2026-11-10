@@ -8,7 +8,7 @@ import { Loader2, Radio } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { api, Pills, spct } from '@/components/sections/model/quant/shared';
+import { Pills, api, spct } from '@/components/sections/model/quant/shared';
 
 type Book = 'macro' | 'fundamental' | 'technical';
 

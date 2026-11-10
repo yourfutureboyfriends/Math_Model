@@ -1,6 +1,5 @@
 """Actual application feature/target adapter. Historical seed != operational PIT history."""
 from __future__ import annotations
-from dataclasses import asdict
 from datetime import datetime,timezone
 import hashlib
 import io
@@ -9,8 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
-from api.ml.institutional.lineage import digest,file_digest
-from api.ml.institutional.model import ModelConfig
+from api.ml.institutional.lineage import digest
 
 TASK_NAMES=('recession_12m','spx_drawdown_6m','yields_up_3m','inflation_up_3m','oil_up_3m','unemployment_up_6m')
 HORIZONS=(1,3,6,12)

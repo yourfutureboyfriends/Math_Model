@@ -6,7 +6,7 @@
 import { modelForDeploy } from '@/lib/governedDeploy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { Loader2, Play, Rocket, Save, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react';
+import { Loader2, Play, Rocket, Save, ShieldAlert, ShieldCheck, Terminal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { KpiStrip } from '@/components/ui/KpiStrip';
@@ -16,7 +16,8 @@ import { DeepReport } from './DeepReport';
 import { LeanOptimizer } from './LeanOptimizer';
 import { TEMPLATES } from './templates';
 import { Attribution, Capacity, Charts, Heatmap, Risk, Signal, Trades, Validation } from './ResearchPanels';
-import { api, ErrorNote, Field, inputCls, money, num, pct, spct, tone, usd } from './shared';
+import { ErrorNote, Field, api, inputCls, money, num, pct, spct, tone, usd } from './shared';
+import { fixedDp } from '@/lib/format';
 
 export const STARTER = `# Global configured equities; USD valuations/FX and venue costs supplied by Macro Terminal.
 # Server-job strategy. Account sessions use ACWI's observed calendar.
@@ -726,8 +727,8 @@ function curve(dates: string[], rets: number[], bench?: number[] | null, gross?:
   const rows: any[] = [];
   for (let i = 0; i < n; i++) {
     e *= 1 + rets[i]; if (gross) g *= 1 + gross[i]; if (bench) b *= 1 + (bench[i] || 0); if (base) q *= 1 + (base[i] || 0);
-    if (i % step === 0 || i === n - 1) rows.push({ date: dates[i], net: +e.toFixed(4), ...(gross ? { gross: +g.toFixed(4) } : {}),
-      ...(bench ? { bench: +b.toFixed(4) } : {}), ...(base ? { base: +q.toFixed(4) } : {}) });
+    if (i % step === 0 || i === n - 1) rows.push({ date: dates[i], net: +fixedDp(e, 4), ...(gross ? { gross: +fixedDp(g, 4) } : {}),
+      ...(bench ? { bench: +fixedDp(b, 4) } : {}), ...(base ? { base: +fixedDp(q, 4) } : {}) });
   }
   return rows;
 }
@@ -766,14 +767,14 @@ export function CodeResults({ r, a }: { r: any; a: any | null }) {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
         <div className="xl:col-span-2">
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Growth of {r.account_currency && r.account_currency !== 'USD' ? `1 ${r.account_currency}` : '$1'} — net of all costs{r.gross ? ', before costs' : ''}{r.baseline_returns ? ', equal-weight universe (same costs)' : ''}{r.benchmark ? `, and ${r.benchmark_label || 'benchmark'}` : ''}</div>
-          <div className="workspace-chart"><LineChart rows={rows} x="date" height={260} log baseline={1} fmt={(v) => `${v.toFixed(2)}×`}
+          <div className="workspace-chart"><LineChart rows={rows} x="date" height={260} log baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`}
             lines={[{ key: 'net', label: 'Net', color: CATEGORICAL[0] }, ...(r.gross ? [{ key: 'gross', label: 'Before costs', color: CATEGORICAL[3] }] : []),
               ...(r.baseline_returns ? [{ key: 'base', label: 'Equal-weight universe', color: CATEGORICAL[2] }] : []),
               ...(r.benchmark ? [{ key: 'bench', label: `${r.benchmark_label || 'Benchmark'} (frictionless)`, color: CATEGORICAL[6] }] : [])]} /></div>
         </div>
         {c ? (
           <div className="space-y-2">
-            <BarList title="Average cost per year (% of capital)" fmt={(v) => `${(v * 100).toFixed(2)}%`}
+            <BarList title="Average cost per year (% of capital)" fmt={(v) => `${fixedDp((v * 100), 2)}%`}
               data={[{ label: 'Market impact', value: c.impact }, { label: 'Spread', value: c.spread }, { label: 'Commission', value: c.commission },
                 { label: 'Fees, taxes & FX', value: c.fees, note: 'SEC fee on US sales, stamp duties and transaction taxes by listing country, FX conversion on cross-currency trades' }, { label: 'Borrow', value: c.borrow },
                 ...(c.dividend_tax ? [{ label: 'Dividend withholding', value: c.dividend_tax, note: 'Tax withheld at source on foreign dividends' }] : []),
@@ -781,22 +782,22 @@ export function CodeResults({ r, a }: { r: any; a: any | null }) {
                 { label: 'Financing (net)', value: -c.financing_net, note: 'Positive = paid; negative = interest earned on cash' }]} />
             <div className="text-[10px] text-text-tertiary">Average long {pct(c.avg_long, 0)} · short {pct(c.avg_short, 0)} of capital.</div>
             {r.weights_last && Object.keys(r.weights_last).length > 0 && (
-              <BarList title="Latest target (what the model wants)" diverging fmt={(v) => `${(v * 100).toFixed(1)}%`}
+              <BarList title="Latest target (what the model wants)" diverging fmt={(v) => `${fixedDp((v * 100), 1)}%`}
                 data={Object.entries(r.weights_last).sort((x: any, y: any) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 12).map(([k, v]) => {
                   const isOpt = !!r.provenance?.market_rules?.options?.[k];
                   return { label: isOpt ? `${k} (notional)` : k, value: v as number,
-                    sub: r.holdings_last ? `held ${((r.holdings_last[k] ?? 0) * 100).toFixed(1)}%${isOpt ? ' in premium' : ''}` : undefined };
+                    sub: r.holdings_last ? `held ${fixedDp(((r.holdings_last[k] ?? 0) * 100), 1)}%${isOpt ? ' in premium' : ''}` : undefined };
                 })} />)}
             {r.holdings_last && <div className="text-[10px] text-text-tertiary">“held” is the simulated account after drift and unfilled orders — a target is not a position.</div>}
             {r.exposure?.currency && Object.keys(r.exposure.currency).length > 1 && (
-              <BarList title={`Currency exposure (account ${r.account_currency ?? 'USD'})`} diverging fmt={(v) => `${(v * 100).toFixed(1)}%`}
+              <BarList title={`Currency exposure (account ${r.account_currency ?? 'USD'})`} diverging fmt={(v) => `${fixedDp((v * 100), 1)}%`}
                 data={Object.entries(r.exposure.currency).slice(0, 10).map(([k, v]) => ({ label: k, value: v as number }))} />)}
             {r.exposure?.country && Object.keys(r.exposure.country).length > 1 && (
-              <BarList title="Holdings by listing country" diverging fmt={(v) => `${(v * 100).toFixed(1)}%`}
+              <BarList title="Holdings by listing country" diverging fmt={(v) => `${fixedDp((v * 100), 1)}%`}
                 data={Object.entries(r.exposure.country).slice(0, 10).map(([k, v]) => ({ label: k, value: v as number }))} />)}
           </div>
         ) : r.weights_last && (
-          <BarList title="Current allocation" fmt={(v) => `${(v * 100).toFixed(1)}%`}
+          <BarList title="Current allocation" fmt={(v) => `${fixedDp((v * 100), 1)}%`}
             data={Object.entries(r.weights_last).map(([k, v]) => ({ label: k, value: v as number }))} />)}
       </div>
       <RecordPanel r={r} prov={prov} ex={ex} reg={reg} />
@@ -994,7 +995,7 @@ function MonteCarlo({ mc }: { mc: any }) {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
         <div className="xl:col-span-2">
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Growth of $1 — percentiles across simulated futures</div>
-          <div className="workspace-chart"><LineChart rows={mc.fan} x="year" height={220} log baseline={1} fmt={(v) => `${v.toFixed(2)}×`}
+          <div className="workspace-chart"><LineChart rows={mc.fan} x="year" height={220} log baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`}
             lines={[{ key: 'p95', label: '95th', color: CATEGORICAL[2] }, { key: 'p75', label: '75th', color: CATEGORICAL[5] }, { key: 'p50', label: 'Median', color: CATEGORICAL[0] },
               { key: 'p25', label: '25th', color: CATEGORICAL[3] }, { key: 'p5', label: '5th', color: CATEGORICAL[7] }]} /></div>
         </div>

@@ -1,10 +1,11 @@
 // Phase 8 — News Sentiment Section (Redesigned)
 // NLP-based sentiment scoring with terminal aesthetic
 
-import { Newspaper, TrendingUp, TrendingDown, Minus, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, Minus, Newspaper, TrendingDown, TrendingUp } from 'lucide-react';
 import { useState } from 'react';
 import type { NewsSentimentData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface NewsSentimentSectionProps {
   data?: NewsSentimentData;
@@ -92,7 +93,7 @@ export function NewsSentimentSection({ data: dataProp }: NewsSentimentSectionPro
           <div className="flex items-center justify-between">
             <div className="flex items-baseline gap-2">
               <span className={`text-xl font-bold font-mono ${overallScore == null ? 'text-text-secondary' : getSentimentColor(overallScore)}`}>
-                {overallScore == null ? '—' : overallScore.toFixed(1)}
+                {overallScore == null ? '—' : fixedDp(overallScore, 1)}
               </span>
               <span className={getSentimentTag(data.overall?.label || 'Neutral')}>
                 {data.overall?.label}
@@ -113,7 +114,7 @@ export function NewsSentimentSection({ data: dataProp }: NewsSentimentSectionPro
               <div key={k} className="p-2 bg-surface-1 border border-border text-center">
                 <div className="text-2xs text-text-tertiary mb-1 capitalize">{k === 'fed' ? 'Fed' : k}</div>
                 <div className={`text-base font-bold font-mono ${t.score == null ? 'text-text-tertiary' : getSentimentColor(t.score)}`}>
-                  {t.score == null ? '—' : t.score.toFixed(1)}
+                  {t.score == null ? '—' : fixedDp(t.score, 1)}
                 </div>
                 <span className={t.score == null ? 'signal-tag neutral' : getSentimentTag(t.label)}>
                   {t.label.replace('Slightly ', 'S-')}
@@ -162,7 +163,7 @@ export function NewsSentimentSection({ data: dataProp }: NewsSentimentSectionPro
                     <div className="text-xs text-text-secondary mb-0.5">{headline.headline}</div>
                     <div className="flex items-center justify-between text-2xs">
                       <span className="text-text-tertiary">{headline.source}</span>
-                      <span className="font-mono text-red">{headline.score.toFixed(0)}</span>
+                      <span className="font-mono text-red">{fixedDp(headline.score, 0)}</span>
                     </div>
                   </div>
                 ))
@@ -190,7 +191,7 @@ export function NewsSentimentSection({ data: dataProp }: NewsSentimentSectionPro
                     <div className="text-xs text-text-secondary mb-0.5">{headline.headline}</div>
                     <div className="flex items-center justify-between text-2xs">
                       <span className="text-text-tertiary">{headline.source}</span>
-                      <span className="font-mono text-green">{headline.score > 0 ? "+" : ""}{headline.score.toFixed(0)}</span>
+                      <span className="font-mono text-green">{headline.score > 0 ? "+" : ""}{fixedDp(headline.score, 0)}</span>
                     </div>
                   </div>
                 ))

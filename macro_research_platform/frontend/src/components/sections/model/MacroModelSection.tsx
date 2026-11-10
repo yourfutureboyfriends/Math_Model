@@ -9,11 +9,11 @@
  * Reads /api/v1/model?economy=, /api/v1/model/world, /api/v1/model/params, /api/v1/model/run, /api/v1/model/orders/*.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Cpu, History, RefreshCw, Settings2, Send } from 'lucide-react';
+import { Cpu, History, RefreshCw, Send, Settings2 } from 'lucide-react';
 import { LineChart } from '@/components/ui/LineChart';
 import { useAuth } from '@/context/AuthContext';
 import { useMacroStore } from '@/store/macroStore';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 import { MacroDataQuality } from './MacroDataQuality';
 import { TimeMachine } from './TimeMachine';
 import { EvidenceResults } from '@/components/markets/EvidenceResults';
@@ -21,7 +21,7 @@ import { EvidenceResults } from '@/components/markets/EvidenceResults';
 // Categorical slots validated on the dark surface (#0d1117): fixed order, never cycled.
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500'];
 
-const sgn = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}`);
+const sgn = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, d)}`);
 
 type Economy = 'us' | 'ea' | 'row';
 const ECONOMIES: { id: Economy; label: string; short: string }[] = [
@@ -145,7 +145,7 @@ export function MacroModelSection() {
     } catch (e: any) { if (sequence === loadSequence.current) setError(e?.message || 'Model unavailable'); }
     finally { if (sequence === loadSequence.current) setBusy(false); }
   }, [economy]);
-  useEffect(() => { setData(null); load(); return () => { loadSequence.current++; }; }, [load]);
+  useEffect(() => { setData(null); load(); return () => { loadSequence.current++; }; }, [load]); // eslint-disable-line react-hooks/exhaustive-deps -- loadSequence is a request counter, not a DOM node
   useEffect(() => {
     if (!data?.snapshot) return;
     let alive = true, pending = false;
@@ -260,7 +260,7 @@ export function MacroModelSection() {
                   <span className="text-2xs text-text-tertiary"> · 3M {sgn(data.state.inflation_change_3m)}</span></div>
               </div>
               <div className="workspace-chart"><LineChart rows={data.state.history.slice(-60)} x="month" height={170} baseline={0}
-                fmt={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}σ`} axisFmt={(v) => `${v.toFixed(1)}σ`}
+                fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}σ`} axisFmt={(v) => `${fixedDp(v, 1)}σ`}
                 lines={[{ key: 'growth', label: 'Growth', color: SERIES[0] }, { key: 'inflation', label: 'Inflation', color: SERIES[1] }]} /></div>
               <div className="text-[10px] text-text-tertiary">{data.methodology.factors}{' '}
                 {series.length > 0 && <button onClick={() => setShowInputs((v) => !v)} className="text-bloomberg hover:underline">
@@ -279,7 +279,7 @@ export function MacroModelSection() {
                           title={c.used ? `${c.key} · ${c.transform}` : `${c.key}: ${c.exclusion_reason ?? 'not used'}`}>
                           <td className="px-1.5 py-0.5 text-text-secondary">{c.label}{!c.used && <span className="ml-1 text-amber">excluded</span>}</td>
                           <td className="text-text-tertiary">{c.block}</td>
-                          <td className="text-right font-mono text-text-primary">{load != null ? load.toFixed(2) : '—'}</td>
+                          <td className="text-right font-mono text-text-primary">{load != null ? fixedDp(load, 2) : '—'}</td>
                           <td className="text-right font-mono text-text-tertiary">{c.first ?? '—'}</td>
                           <td className="text-right font-mono text-text-secondary">{c.last ?? '—'}</td>
                           <td className="text-right font-mono text-text-secondary">{c.available_month ?? '—'}</td>
@@ -373,7 +373,7 @@ export function MacroModelSection() {
 
           {bt?.available && (
             <Step n={4} title={`Walk-forward backtest ${bt.start} → ${bt.end}`} right={<span className="text-2xs text-text-tertiary">{bt.returns_are}</span>}>
-              <div className="workspace-chart"><LineChart rows={bt.equity_curve} x="month" height={220} log baseline={1} fmt={(v) => `${v.toFixed(2)}×`} axisFmt={(v) => `${v >= 1 ? v.toFixed(0) : v.toFixed(1)}×`}
+              <div className="workspace-chart"><LineChart rows={bt.equity_curve} x="month" height={220} log baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`} axisFmt={(v) => `${v >= 1 ? fixedDp(v, 0) : fixedDp(v, 1)}×`}
                 lines={[{ key: 'model', label: 'Tactical', color: SERIES[0] }, { key: 'strategic', label: 'Strategic', color: SERIES[1] },
                         { key: 'sixty_forty', label: bt.sixty_forty ? `60/40 (${bt.sixty_forty.equity} / ${bt.sixty_forty.bonds})` : '60/40', color: SERIES[2] }, { key: 'risk_parity', label: 'Risk parity', color: SERIES[3] }]} /></div>
               <div className="overflow-x-auto mt-2">

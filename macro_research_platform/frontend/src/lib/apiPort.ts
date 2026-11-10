@@ -11,6 +11,8 @@
 // Only the default backend port. Vite proxies /api to the backend in dev and prod
 // uses same-origin, so probing extra dead ports (8001/8002/8080/9000) just fired
 // four failed requests on every load.
+import { devLog } from '@/lib/devLog';
+
 const PROBE_PORTS = [8000];
 const PROBE_TIMEOUT = 1500; // ms per probe
 const CACHE_KEY = "__macro_api_port__";
@@ -75,7 +77,7 @@ export async function resolveApiBase(): Promise<string> {
     if (await probePort(port)) {
       const base = `http://localhost:${port}`;
       (window as any)[CACHE_KEY] = base;
-      console.info(`[Macro OS] API discovered on port ${port}`);
+      devLog(`[Macro OS] API discovered on port ${port}`);
       return base;
     }
   }

@@ -1,4 +1,4 @@
-import { recentFix, validPosition, shipPhase } from './trackerQuality';
+import { recentFix, shipPhase, validPosition } from './trackerQuality';
 export type VesselReport={mmsi:number;lat:number;lon:number;speed:number|null;heading:number|null;type:string;status:number|null;name:string;phase:ReturnType<typeof shipPhase>;sat:boolean;tag:string;t:number|null;timeBasis:string;source?:string;collectionType?:string};
 const number=(x:unknown):number|null=>typeof x==='number'&&Number.isFinite(x)?x:null;
 /** Compact feed schemas are provider data, not trusted application state. */

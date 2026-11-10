@@ -1,4 +1,4 @@
-import {it,expect} from 'vitest';
+import {expect,it} from 'vitest';
 import {countryFlowValues,flowEndpoints} from './flowModel';
 it('never mixes pressure scores into a dollar flow layer',()=>{
  const etf={rows:[{iso2:'US',flows:{week_usd:100},mf_1m:.7},{iso2:'JP',mf_1m:-.4}]};

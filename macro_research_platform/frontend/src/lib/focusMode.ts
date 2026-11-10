@@ -6,7 +6,7 @@
  * Collapsed panels: a per-browser set of panel ids whose content is folded to the header.
  */
 import { useEffect, useState } from 'react';
-import { areaOf, areaPanels, navigationFor, type AreaId } from '@/lib/navigation';
+import { type AreaId, areaOf, areaPanels, navigationFor } from '@/lib/navigation';
 import { getHubMode, isDashboardMode, setHubMode } from '@/lib/hubMode';
 
 const KEY = 'macro_workspace';                 // per area: macro_workspace:<area> (the bare key is the old, shared one)

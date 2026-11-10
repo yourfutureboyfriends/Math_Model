@@ -1,7 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import math
-from .schema import DataError
 
 @dataclass(frozen=True)
 class RiskDecision:
@@ -37,7 +36,6 @@ def size(op,book,snapshot,provider,config,provisional=()):
     per_delta=abs(op.delta)*op.feature["spot"]*fx
     per_vega=abs(op.vega)*fx
     per_gamma=abs(op.gamma)*(op.feature["spot"]*.01)**2*.5*fx
-    reserved=sum(e["margin"] for e in exposures)
     available=max(0.0,min(book.cash-book.collateral(snapshot),snapshot.buying_power if snapshot.buying_power is not None else book.cash-book.collateral(snapshot)))
     provisional_margin=sum(e["margin"] for e in provisional)
     limits=[p.max_contracts,p.max_position_loss*nav/op.max_loss,(p.max_aggregate_loss*nav-total)/op.max_loss,

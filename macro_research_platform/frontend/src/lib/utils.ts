@@ -1,18 +1,19 @@
 // Small UI utilities: class merging (cn), percent / score / date formats, signal colours.
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { fixedDp } from '@/lib/format';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
 export function formatPercent(value: number, decimals = 1): string {
-  return `${value.toFixed(decimals)}%`;
+  return `${fixedDp(value, decimals)}%`;
 }
 
 export function formatScore(value: number, decimals = 2): string {
   const sign = value >= 0 ? '+' : '';
-  return `${sign}${value.toFixed(decimals)}`;
+  return `${sign}${fixedDp(value, decimals)}`;
 }
 
 export function formatDate(date: string | Date): string {
@@ -88,7 +89,7 @@ export function safeVal(
     return fallback;
   }
 
-  return `${prefix}${num.toFixed(decimals)}${unit}`;
+  return `${prefix}${fixedDp(num, decimals)}${unit}`;
 }
 
 // FIXED: Safe display with tooltip for unavailable data

@@ -6,13 +6,14 @@
  */
 
 import {
-  fmtProbability,
-  fmtPrice,
   fmtChange,
+  fmtMagnitude,
+  fmtPrice,
+  fmtProbability,
   fmtRate,
   fmtSigma,
-  fmtMagnitude,
 } from '@/utils/format';
+import { fixedDp } from '@/lib/format';
 
 type FormatType =
   | 'probability'    // 4 decimal places (0.7532)
@@ -68,7 +69,7 @@ export function FormattedNumber({
       formatted = fmtMagnitude(value, decimals);
       break;
     case 'custom':
-      formatted = value.toFixed(decimals ?? 2);
+      formatted = fixedDp(value, decimals ?? 2);
       break;
     default:
       formatted = value.toString();

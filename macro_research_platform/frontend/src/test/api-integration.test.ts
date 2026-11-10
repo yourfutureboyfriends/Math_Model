@@ -8,9 +8,9 @@
  */
 
 import { request } from 'node:http';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/apiClient';
-import { validateDashboardData, ValidationError } from '@/lib/apiValidation';
+import { ValidationError, validateDashboardData } from '@/lib/apiValidation';
 
 // Live backend: a request can land while the server rebuilds a cold cache (startup, or just
 // after the data pipeline invalidated it), which takes longer than vitest's 5s default.

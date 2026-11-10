@@ -1,6 +1,6 @@
-import { describe,it,expect } from 'vitest';
+import { describe,expect,it } from 'vitest';
 import topology from '../../../public/world-atlas/countries-50m.json';
-import { atlasGeometry,globeCountries,zoomCamera,constrainCamera,HOME,ATLAS_WIDTH,ATLAS_HEIGHT } from './atlasGeometry';
+import { ATLAS_HEIGHT,ATLAS_WIDTH,HOME,atlasGeometry,constrainCamera,globeCountries,zoomCamera } from './atlasGeometry';
 import { geoArea,geoContains } from 'd3-geo';
 import type { Topology } from '@/lib/topo';
 const topo=topology as unknown as Topology;

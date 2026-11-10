@@ -273,7 +273,6 @@ def probability(symbol: str, expiry: Optional[str] = None) -> Dict[str, Any]:
         vol = np.clip(np.polyval(coef, gx), 0.03, 4.0)
         C = _bs_call(S, grid, T, r, q, vol)
         dk = np.gradient(grid)
-        cdf_above = np.clip(-np.exp(r * T) * np.gradient(C, grid), 0, 1)      # P(S_T > K)
         dens = np.clip(np.exp(r * T) * np.gradient(np.gradient(C, grid), grid), 0, None)
         mass = float((dens * dk).sum())
         if mass <= 0:

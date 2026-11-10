@@ -8,7 +8,6 @@ from dataclasses import asdict
 from datetime import datetime,timezone,date
 import copy
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
@@ -17,9 +16,8 @@ import time
 import numpy as np
 import pandas as pd
 import torch
-from torch import nn
 from api.ml.institutional import application_data as D
-from api.ml.institutional.continual import Experience,ReplayBuffer,EWC,daily_fine_tune,FineTuneConfig
+from api.ml.institutional.continual import Experience,EWC
 from api.ml.institutional.advanced_continual import EWCDRLoss,StratifiedRegimeReplayBuffer,continual_training_step
 from api.ml.institutional.data import utc,Observation,PointInTimeFeatureStore,FeatureSpec
 from api.ml.institutional.graph import DynamicEventGraph
@@ -65,7 +63,6 @@ class ExistingProviderExtractor:
         self.version=self.config['provider']+':'+str(self.config['model'])+':macro-events-v1'
 
     def invoke(self,messages):
-        import requests
         if self.throttled:raise RuntimeError('AI provider rate-limited; retry next scheduled run')
         return EventBatch.model_validate(self.invoke_json(EventBatch.model_json_schema(),messages))
 
@@ -562,7 +559,6 @@ def build_application(root=ROOT):
 
 def _run_application(manual=False):
     """Real scheduled job. Manual initialization uses actual clock, never a fake close."""
-    from api.ml.institutional.data import utc
     torch.set_num_threads(2)
     ports=build_application();ports.status(phase='starting',message='Starting the isolated autonomous worker.')
     cutoff=datetime.now(timezone.utc).isoformat()

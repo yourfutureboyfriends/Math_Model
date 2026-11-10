@@ -50,3 +50,15 @@ def test_regime_run_survives_a_pending_switch():
     assert confirmed_run_start(blip, "reflation") == ("e", False)
     # the old rule (stop at the first off day) returned no run at all here
     assert confirmed_run_start([("t", "recovery")] * 4, "reflation") == (None, False)
+
+
+def test_recession_task_carries_the_cached_headline_without_fitting(monkeypatch):
+    from api.ml import engine
+    from api.models_ml import recession_ensemble as R
+    monkeypatch.setattr(R, "compute", lambda: (_ for _ in ()).throw(AssertionError("listing tasks must not fit")))
+    monkeypatch.setitem(R._mem, "data", {"available": True, "probability": 0.0495})
+    ref = engine.headline_reference("recession_12m")
+    assert ref["probability"] == 0.0495 and ref["label"] == "Dashboard headline"
+    assert engine.headline_reference("oil_up_3m") is None
+    monkeypatch.setitem(R._mem, "data", None)                       # nothing cached yet: no reference, no fit
+    assert engine.headline_reference("recession_12m") is None

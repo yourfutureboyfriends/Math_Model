@@ -12,7 +12,7 @@ import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
-import { fmtPrice, fmtChange, fmtProbability } from '@/utils/format';
+import { fmtChange, fmtPrice, fmtProbability } from '@/utils/format';
 import { useApiData } from '@/hooks/useApiData';
 
 interface Commodity {
@@ -142,19 +142,19 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
           {/* Energy */}
           <div>
             <div className="text-2xs text-text-tertiary uppercase mb-2">Energy</div>
-            {renderCommodityRow(data?.commodities?.energy || [])}
+            {renderCommodityRow(data?.commodities?.energy ?? [])}
           </div>
 
           {/* Metals */}
           <div>
             <div className="text-2xs text-text-tertiary uppercase mb-2">Metals</div>
-            {renderCommodityRow(data?.commodities?.metals || [])}
+            {renderCommodityRow(data?.commodities?.metals ?? [])}
           </div>
 
           {/* Agriculture */}
           <div>
             <div className="text-2xs text-text-tertiary uppercase mb-2">Agriculture</div>
-            {renderCommodityRow(data?.commodities?.agriculture || [])}
+            {renderCommodityRow(data?.commodities?.agriculture ?? [])}
           </div>
         </div>
 

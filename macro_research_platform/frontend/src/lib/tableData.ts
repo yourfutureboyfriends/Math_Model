@@ -15,7 +15,7 @@ export function tableCSV(headers:string[],rows:string[][]) {
 export function tableSnapshot(table:HTMLTableElement,i=0):TableSnapshot{
   const sourceRows=Array.from(table.rows).filter(row=>!row.hidden && getComputedStyle(row).display!=='none');
   const cells=(row:HTMLTableRowElement)=>Array.from(row.cells).map(cell=>(cell.innerText||cell.textContent||'').trim().replace(/\s+/g,' '));
-  const header=sourceRows.find(row=>row.closest('thead')||Array.from(row.cells).some(cell=>cell.tagName==='TH'));
+  const header=sourceRows.find(row=>row.closest('thead')??Array.from(row.cells).some(cell=>cell.tagName==='TH'));
   const rows=sourceRows.filter(row=>row!==header&&!row.closest('thead')).map(cells);
   const width=Math.max(0,...rows.map(row=>row.length));
   const headers=header?cells(header):Array.from({length:width},(_,k)=>`Column ${k+1}`);

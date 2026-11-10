@@ -3,11 +3,11 @@
 // Row 2: World quote board — one benchmark per region plus the global gauges, flashing on each tick
 
 import { HUB_MODES, isDashboardMode, setHubMode, useHubMode } from '@/lib/hubMode';
-import { DAY_END, DAY_START, setThemeSetting, useTheme, type ThemeSetting } from '@/lib/theme';
-import { useState, useEffect, useMemo } from 'react';
-import { Download, Maximize, AlertTriangle, LayoutGrid, RefreshCw, FunctionSquare } from 'lucide-react';
+import { DAY_END, DAY_START, type ThemeSetting, setThemeSetting, useTheme } from '@/lib/theme';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Download, FunctionSquare, LayoutGrid, Maximize, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useMacroStore, selectMeta, selectIsLoading } from '@/store/macroStore';
+import { selectIsLoading, selectMeta, useMacroStore } from '@/store/macroStore';
 import { SystemStatusBadge } from '@/components/SystemStatusBadge';
 import { DataHealthIndicator } from '@/components/DataHealthIndicator';
 import { DataIntegrityIndicator } from '@/components/DataIntegrityIndicator';
@@ -16,15 +16,16 @@ import { GlobalCommand } from './GlobalCommand';
 import { useTickFlash } from './TickerTape';
 import { EXCHANGES, sessionState } from '@/components/markets/MarketClock';
 import { openChart } from '@/components/ui/ChartModal';
-import { fmtPulseChange, fmtPulsePrice, SHORT, STRIP_SYMBOLS, useMarketPulse, type PulseRow } from '@/lib/marketPulse';
+import { type PulseRow, SHORT, STRIP_SYMBOLS, fmtPulseChange, fmtPulsePrice, useMarketPulse } from '@/lib/marketPulse';
 import {
-  fmtPriceInt,
-  fmtVol,
-  fmtRate,
   fmtChange,
   fmtFx,
+  fmtPriceInt,
+  fmtRate,
   fmtRegime,
+  fmtVol,
 } from '@/utils/format';
+import { fixedDp } from '@/lib/format';
 
 interface TickerItem {
   sym: string;
@@ -136,7 +137,7 @@ function buildTicker(
       sym: '10Y',
       val: fmtRate(prices.TENYR),
       // Yield change in basis points (a % change of a yield is not a meaningful quote).
-      chg: changes.TENYR_BP != null ? `${changes.TENYR_BP > 0 ? '+' : ''}${changes.TENYR_BP.toFixed(1)}bp` : undefined,
+      chg: changes.TENYR_BP != null ? `${changes.TENYR_BP > 0 ? '+' : ''}${fixedDp(changes.TENYR_BP, 1)}bp` : undefined,
       colorClass: getChangeColor(changes.TENYR_BP),
     },
     {

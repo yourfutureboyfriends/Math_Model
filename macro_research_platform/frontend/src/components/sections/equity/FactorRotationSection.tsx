@@ -6,6 +6,7 @@
 import { cn } from '@/lib/utils';
 import { TrendingUp } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface FactorScore {
   momentum?: number;
@@ -83,7 +84,7 @@ export function FactorRotationSection({ data: dataProp }: { data?: FactorScore }
                     <div className="flex-1 h-2.5 bg-surface-3">
                       <div className={cn('h-2.5', unstable ? 'bg-text-tertiary/40' : barColor(f.score))} style={{ width: `${Math.round(f.score * 100)}%` }} />
                     </div>
-                    <span className="w-10 text-right font-mono tabular-nums text-text-primary">{f.score.toFixed(2)}</span>
+                    <span className="w-10 text-right font-mono tabular-nums text-text-primary">{fixedDp(f.score, 2)}</span>
                     <span className={cn('w-28 text-right text-2xs font-medium', tag.cls)} title={unstable ? 'Its out-of-sample test (Factor Validation) flags it unstable, so it is left out of the rotation call' : undefined}>{tag.label}</span>
                   </div>
                 );

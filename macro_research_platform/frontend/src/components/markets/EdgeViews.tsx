@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { ErrorBox, Loading, Panel, Spark, useJSON } from './shared';
-import { signedPct as pct } from '@/lib/format';
+import { fixedDp, signedPct as pct } from '@/lib/format';
 
 const num = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}`);
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red');
@@ -77,7 +77,7 @@ export function CotView() {
                       <td className="py-0.5 font-sans text-text-primary">{m.market}{m.crowded && <span title={m.crowded === 'long' ? 'Most long (or least short) in 3 years' : 'Most short (or least long) in 3 years'}
                         className={cn('ml-1 text-[10px] px-1 border', m.crowded === 'long' ? 'border-green text-green' : 'border-red text-red')}>3y {m.crowded === 'long' ? 'high' : 'low'}</span>}</td>
                       <td className="font-sans text-text-tertiary">{m.spec_name}</td>
-                      <td className={cn('text-right', tone(m.net))}>{num(m.net)}</td><td className="text-right text-text-secondary">{m.pct_oi != null ? `${(m.pct_oi * 100).toFixed(1)}%` : '—'}</td>
+                      <td className={cn('text-right', tone(m.net))}>{num(m.net)}</td><td className="text-right text-text-secondary">{m.pct_oi != null ? `${fixedDp((m.pct_oi * 100), 1)}%` : '—'}</td>
                       <td className="px-2"><RangeDot p={m.pct_3y} /></td>
                       <td className={cn('text-right', tone(m.chg_1w))}>{num(m.chg_1w)}</td><td className={cn('text-right', tone(m.chg_4w))}>{num(m.chg_4w)}</td>
                       <td className="pl-2"><Spark values={m.history.slice(-52).map((h: any) => h.spec)} w={60} h={14} /></td></tr>))}</tbody>
@@ -115,7 +115,7 @@ export function NowView() {
   const ports = useJSON<any>('/api/v1/mkt/edge/ports', 3_600_000);
   const [sortC, setSortC] = useState<'exports_yoy' | 'imports_yoy' | 'trade_value'>('exports_yoy');
   const n = now.data;
-  const lastOf = (s: any[] | null | undefined) => (s && s.length ? s[s.length - 1] : null);
+  const lastOf = (s: any[] | null | undefined) => (s?.length ? s[s.length - 1] : null);
   const infl = n?.infl_q ? Object.entries<any>(n.infl_q).slice(-2) : [];
   const countries = useMemo(() => [...(trade.data?.countries ?? [])].filter((c: any) => (c.exports ?? 0) > 20 || (c.imports ?? 0) > 20)
     .sort((a: any, b: any) => (b[sortC] ?? -9) - (a[sortC] ?? -9)), [trade.data, sortC]);
@@ -123,22 +123,22 @@ export function NowView() {
     <div className="space-y-3">
       {now.error && !n && <ErrorBox msg={now.error} />}
       {n && <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-1.5">
-        {[['GDPNow (q/q ann.)', lastOf(n.gdpnow)?.value != null ? `${lastOf(n.gdpnow).value.toFixed(2)}%` : '—', `quarter from ${lastOf(n.gdpnow)?.date ?? '—'}`],
-          ['Weekly Economic Index', lastOf(n.wei)?.value?.toFixed(2) ?? '—', `week of ${lastOf(n.wei)?.date ?? '—'}`],
-          ['Financial conditions', lastOf(n.nfci)?.value?.toFixed(2) ?? '—', (lastOf(n.nfci)?.value ?? 0) > 0 ? 'tighter than average' : 'looser than average'],
-          ...infl.flatMap(([q, s]: any) => [[`CPI nowcast ${q}`, s['CPI Inflation'] ? `${s['CPI Inflation'].latest.toFixed(2)}%` : '—', `core ${s['Core CPI Inflation']?.latest?.toFixed(2) ?? '—'}%`],
-            [`PCE nowcast ${q}`, s['PCE Inflation'] ? `${s['PCE Inflation'].latest.toFixed(2)}%` : '—', `core ${s['Core PCE Inflation']?.latest?.toFixed(2) ?? '—'}%`]]),
+        {[['GDPNow (q/q ann.)', lastOf(n.gdpnow)?.value != null ? `${fixedDp(lastOf(n.gdpnow).value, 2)}%` : '—', `quarter from ${lastOf(n.gdpnow)?.date ?? '—'}`],
+          ['Weekly Economic Index', fixedDp(lastOf(n.wei)?.value, 2) ?? '—', `week of ${lastOf(n.wei)?.date ?? '—'}`],
+          ['Financial conditions', fixedDp(lastOf(n.nfci)?.value, 2) ?? '—', (lastOf(n.nfci)?.value ?? 0) > 0 ? 'tighter than average' : 'looser than average'],
+          ...infl.flatMap(([q, s]: any) => [[`CPI nowcast ${q}`, s['CPI Inflation'] ? `${fixedDp(s['CPI Inflation'].latest, 2)}%` : '—', `core ${fixedDp(s['Core CPI Inflation']?.latest, 2) ?? '—'}%`],
+            [`PCE nowcast ${q}`, s['PCE Inflation'] ? `${fixedDp(s['PCE Inflation'].latest, 2)}%` : '—', `core ${fixedDp(s['Core PCE Inflation']?.latest, 2) ?? '—'}%`]]),
           ['World seaborne trade', pct(trade.data?.world_yoy?.trade_7d), `y/y, 7 days to ${trade.data?.as_of ?? '—'}`]].map(([k, v, sub]) => (
           <div key={k as string} className="border border-border bg-surface-1 px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{k}</div>
             <div className="font-mono text-text-primary">{v}</div><div className="text-[10px] text-text-tertiary">{sub}</div></div>))}
       </div>}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Panel title="Real activity — Weekly Economic Index (≈ 4-quarter GDP growth) and financial conditions">
-          {n ? <div className="mkt-chart-surface"><LineChart rows={mergeDates([['wei', n.wei], ['nfci', n.nfci]])} x="date" height={240} fmt={(v) => v.toFixed(2)}
+          {n ? <div className="mkt-chart-surface"><LineChart rows={mergeDates([['wei', n.wei], ['nfci', n.nfci]])} x="date" height={240} fmt={(v) => fixedDp(v, 2)}
             lines={[{ key: 'wei', label: 'Weekly Economic Index (%)', color: 'rgb(var(--c-blue))' }, { key: 'nfci', label: 'Financial conditions (NFCI, + = tight)', color: 'rgb(var(--c-amber))' }]} /></div> : <Loading />}
         </Panel>
         <Panel title="World seaborne trade — million tonnes a day (7-day average)">
-          {trade.data ? <div className="mkt-chart-surface"><LineChart rows={trade.data.world} x="date" height={240} fmt={(v) => v.toFixed(1)}
+          {trade.data ? <div className="mkt-chart-surface"><LineChart rows={trade.data.world} x="date" height={240} fmt={(v) => fixedDp(v, 1)}
             lines={[{ key: 'trade_7d', label: 'All cargo', color: 'rgb(var(--c-text-primary))' }, { key: 'container_7d', label: 'Container imports', color: 'rgb(var(--c-blue))' },
               { key: 'tanker_7d', label: 'Tanker imports', color: 'rgb(var(--c-red))' }, { key: 'dry_bulk_7d', label: 'Dry bulk imports', color: 'rgb(var(--c-amber))' }]} /></div>
             : trade.error ? <ErrorBox msg={trade.error} /> : <Loading label="Loading PortWatch…" />}
@@ -172,7 +172,7 @@ export function NowView() {
                 <tbody>{countries.map((c: any) => (
                   <tr key={c.iso3} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-primary">{c.name}</td>
                     <td className={cn('text-right', tone(c.exports_yoy))}>{pct(c.exports_yoy, 0)}</td><td className={cn('text-right', tone(c.imports_yoy))}>{pct(c.imports_yoy, 0)}</td>
-                    <td className="text-right text-text-secondary">{c.trade_value?.toFixed(0)}</td></tr>))}</tbody>
+                    <td className="text-right text-text-secondary">{fixedDp(c.trade_value, 0)}</td></tr>))}</tbody>
               </table>
             </div>)}
           {trade.data && <div className="text-[10px] text-text-tertiary mt-1">{trade.data.note}</div>}

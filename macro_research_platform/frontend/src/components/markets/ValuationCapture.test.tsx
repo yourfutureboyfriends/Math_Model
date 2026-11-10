@@ -1,4 +1,4 @@
-import {act} from 'react';import {createRoot} from 'react-dom/client';import {it,expect,vi} from 'vitest';
+import {act} from 'react';import {createRoot} from 'react-dom/client';import {expect,it,vi} from 'vitest';
 import {ValuationCapture} from './ValuationCapture';
 const saved=vi.hoisted(()=>({rows:[] as any[]}));
 vi.mock('@/lib/serverResearch',()=>({saveServerObservation:vi.fn(async(symbol:string,kind:string,payload:any)=>{saved.rows.push({symbol,kind,payload});return {};})}));

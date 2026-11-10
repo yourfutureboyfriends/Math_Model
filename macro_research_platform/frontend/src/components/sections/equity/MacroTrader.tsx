@@ -8,8 +8,9 @@ import { KpiStrip } from '@/components/ui/KpiStrip';
 import { Donut } from '@/components/ui/Donut';
 import { useAuth } from '@/context/AuthContext';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { api, ErrorNote, Field, inputCls, num, pct, Pills, spct, tone, usd } from '@/components/sections/model/quant/shared';
+import { ErrorNote, Field, Pills, api, inputCls, num, pct, spct, tone, usd } from '@/components/sections/model/quant/shared';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
+import { fixedDp } from '@/lib/format';
 
 const NAMES: Record<string, string> = { SPY: 'US equity', EFA: 'Developed ex-US', EEM: 'EM equity', TLT: 'Long Treasuries',
   IEF: 'Intermediate Treasuries', TIP: 'TIPS', LQD: 'IG credit', HYG: 'HY credit', GLD: 'Gold', DBC: 'Commodities' };
@@ -175,7 +176,7 @@ function Backtest() {
     <div className="space-y-3">
       <div className="text-2xs text-text-secondary"><Globe2 className="w-3 h-3 inline mr-1" />Walk-forward, monthly, {bt.start} → {bt.end}; every month uses only data available then. Returns are {bt.returns_are}, net of {m.params.cost_bps} bp costs.</div>
       <div className="p-3 bg-surface-1 border border-border">
-        <div className="workspace-chart"><LineChart rows={bt.equity_curve} x="month" height={240} log baseline={1} fmt={(v) => `${v.toFixed(2)}×`}
+        <div className="workspace-chart"><LineChart rows={bt.equity_curve} x="month" height={240} log baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`}
           lines={[{ key: 'model', label: 'Tactical (traded)', color: CATEGORICAL[0] }, { key: 'strategic', label: 'Strategic', color: CATEGORICAL[1] },
             { key: 'sixty_forty', label: '60/40', color: '#6b7280' }, { key: 'risk_parity', label: 'Risk parity', color: CATEGORICAL[2] }]} /></div>
       </div>

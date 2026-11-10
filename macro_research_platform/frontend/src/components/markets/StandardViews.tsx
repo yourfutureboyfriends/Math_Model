@@ -6,8 +6,9 @@ import { LineChart } from '@/components/ui/LineChart';
 import { useStickyState } from '@/lib/stickyState';
 import { cn } from '@/lib/utils';
 import { BarList } from '@/components/ui/BarList';
-import { blackScholes, impliedVol, type OptionKind } from '@/lib/blackScholes';
-import { ErrorBox, fmtPct, fmtPrice, Loading, Panel, useJSON } from './shared';
+import { type OptionKind, blackScholes, impliedVol } from '@/lib/blackScholes';
+import { ErrorBox, Loading, Panel, fmtPct, fmtPrice, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 export function Tile({ label, value, sub, cls }: { label: string; value: React.ReactNode; sub?: React.ReactNode; cls?: string }) {
   return (
@@ -22,7 +23,7 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
   return <button onClick={onClick} className={cn('px-2 py-0.5 border rounded-sm text-[11px]', on ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary hover:text-text-primary')}>{children}</button>;
 }
 export const sign = (v: number | null | undefined) => (v == null ? '' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
-export const pct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
+export const pct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
 export const Source = ({ children }: { children: React.ReactNode }) => <p className="text-[10px] text-text-tertiary leading-relaxed">{children}</p>;
 
 // ── IMOV ─────────────────────────────────────────────────────────────────────
@@ -33,7 +34,7 @@ export function ImovView({ onOpen }: { onOpen: (s: string) => void }) {
   if (loading && !d) return <div className="space-y-2">{pick}<Loading label="Pricing every member of the index…" /></div>;
   if (error && !d) return <div className="space-y-2">{pick}<ErrorBox msg={error} /></div>;
   if (!d) return null;
-  const pts = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(2)}`);
+  const pts = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, 2)}`);
   const Movers = ({ title, rows }: { title: string; rows: any[] }) => (
     <Panel title={title}>
       <table className="w-full text-2xs font-mono tabular-nums">
@@ -42,10 +43,10 @@ export function ImovView({ onOpen }: { onOpen: (s: string) => void }) {
         <tbody>{rows.map((r) => (
           <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" title={r.name}>
             <td className="py-1 font-sans"><span className="text-text-primary">{r.symbol}</span> <span className="text-text-tertiary truncate">{r.sector ?? ''}</span></td>
-            <td className="text-right text-text-secondary">{(r.weight * 100).toFixed(2)}%</td>
+            <td className="text-right text-text-secondary">{fixedDp((r.weight * 100), 2)}%</td>
             <td className={cn('text-right', sign(r.change_pct))}>{pct(r.change_pct, 2)}</td>
             <td className={cn('text-right', sign(r.contrib_pts))}>{pts(r.contrib_pts)}</td>
-            <td className={cn('text-right', sign(r.contrib_bps))}>{r.contrib_bps.toFixed(1)}</td></tr>))}</tbody>
+            <td className={cn('text-right', sign(r.contrib_bps))}>{fixedDp(r.contrib_bps, 1)}</td></tr>))}</tbody>
       </table>
     </Panel>
   );
@@ -54,17 +55,17 @@ export function ImovView({ onOpen }: { onOpen: (s: string) => void }) {
       <div className="flex items-center justify-between gap-2 flex-wrap">{pick}<span className="text-[11px] text-text-tertiary">{d.prev_date} → {d.as_of}</span></div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Tile label={d.name} value={d.level != null ? d.level.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}
-          cls={sign(d.change_pts)} sub={<span className={sign(d.change_pts)}>{pts(d.change_pts)} pts · {d.change_bps != null ? `${(d.change_bps / 100).toFixed(2)}%` : '—'}</span>} />
-        <Tile label="Explained by members" value={`${(d.implied_bps / 100).toFixed(2)}%`} sub={`${(d.coverage * 100).toFixed(1)}% of weight priced`} />
+          cls={sign(d.change_pts)} sub={<span className={sign(d.change_pts)}>{pts(d.change_pts)} pts · {d.change_bps != null ? `${fixedDp((d.change_bps / 100), 2)}%` : '—'}</span>} />
+        <Tile label="Explained by members" value={`${fixedDp((d.implied_bps / 100), 2)}%`} sub={`${fixedDp((d.coverage * 100), 1)}% of weight priced`} />
         <Tile label="Breadth" value={<><span className="text-green">{d.advancers}↑</span> <span className="text-red">{d.decliners}↓</span></>} sub={`of ${d.count} members`} />
-        <Tile label="Concentration" value={`${(d.top10_share * 100).toFixed(0)}%`} sub="of the move from the 10 biggest contributors" />
+        <Tile label="Concentration" value={`${fixedDp((d.top10_share * 100), 0)}%`} sub="of the move from the 10 biggest contributors" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Movers title="Biggest positive contributors" rows={d.leaders} />
         <Movers title="Biggest negative contributors" rows={d.laggards} />
       </div>
       <Panel title="Contribution by sector (bp of the index)">
-        <BarList data={d.sectors.map((s: any) => ({ label: s.sector, value: s.contrib_bps }))} diverging fmt={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)} bp`} labelWidth="11rem" />
+        <BarList data={d.sectors.map((s: any) => ({ label: s.sector, value: s.contrib_bps }))} diverging fmt={(v) => `${v > 0 ? '+' : ''}${fixedDp(v, 1)} bp`} labelWidth="11rem" />
       </Panel>
       {d.note && <Source>{d.note}</Source>}
       <Source>{d.source}</Source>
@@ -115,7 +116,7 @@ export function TraView({ onOpen }: { onOpen: (s: string) => void }) {
                 const bg = rk == null ? undefined : rk <= 0.2 ? 'rgb(var(--c-green) / 0.12)' : rk >= 0.8 ? 'rgb(var(--c-red) / 0.12)' : undefined;
                 return <td key={p} className={cn('text-right px-1', sign(r[p]))} style={{ background: bg }}>{pct(r[p])}</td>;
               })}
-              <td className="text-right px-1 text-text-secondary">{r.vol_1y != null ? `${(r.vol_1y * 100).toFixed(1)}%` : '—'}</td></tr>))}</tbody>
+              <td className="text-right px-1 text-text-secondary">{r.vol_1y != null ? `${fixedDp((r.vol_1y * 100), 1)}%` : '—'}</td></tr>))}</tbody>
         </table></div>
       </Panel>
       <Source>{d.source} Shading marks the top and bottom fifth of each column.</Source>
@@ -134,9 +135,9 @@ export function WpeView({ onOpen }: { onOpen: (s: string) => void }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-        <Tile label="Median P/E" value={d.median_pe.toFixed(1)} sub={`across ${priced.length} markets`} />
-        <Tile label="Cheapest" value={priced[0] ? name(priced[0].iso) : '—'} sub={priced[0] ? `${priced[0].pe.toFixed(1)}× trailing` : ''} />
-        <Tile label="Most expensive" value={priced.at(-1) ? name(priced.at(-1).iso) : '—'} sub={priced.at(-1) ? `${priced.at(-1).pe.toFixed(1)}× trailing` : ''} />
+        <Tile label="Median P/E" value={fixedDp(d.median_pe, 1)} sub={`across ${priced.length} markets`} />
+        <Tile label="Cheapest" value={priced[0] ? name(priced[0].iso) : '—'} sub={priced[0] ? `${fixedDp(priced[0].pe, 1)}× trailing` : ''} />
+        <Tile label="Most expensive" value={priced.at(-1) ? name(priced.at(-1).iso) : '—'} sub={priced.at(-1) ? `${fixedDp(priced.at(-1).pe, 1)}× trailing` : ''} />
         <Tile label="United States vs median" value={pct(d.rows.find((r: any) => r.iso === 'US')?.vs_median, 0)} sub="premium of US P/E over the median market" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-3">
@@ -148,16 +149,16 @@ export function WpeView({ onOpen }: { onOpen: (s: string) => void }) {
             <tbody>{d.rows.map((r: any) => (
               <tr key={r.iso} onClick={() => onOpen(r.etf)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" title={r.name}>
                 <td className="py-1 font-sans text-text-primary">{name(r.iso)}</td><td className="text-text-secondary">{r.etf}</td>
-                <td className="text-right text-text-primary">{r.pe ? r.pe.toFixed(1) : '—'}</td>
-                <td className="text-right">{r.earnings_yield != null ? `${(r.earnings_yield * 100).toFixed(1)}%` : '—'}</td>
-                <td className="text-right">{r.div_yield != null ? `${(r.div_yield * 100).toFixed(1)}%` : '—'}</td>
+                <td className="text-right text-text-primary">{r.pe ? fixedDp(r.pe, 1) : '—'}</td>
+                <td className="text-right">{r.earnings_yield != null ? `${fixedDp((r.earnings_yield * 100), 1)}%` : '—'}</td>
+                <td className="text-right">{r.div_yield != null ? `${fixedDp((r.div_yield * 100), 1)}%` : '—'}</td>
                 <td className={cn('text-right', r.vs_median != null && (r.vs_median < 0 ? 'text-green' : 'text-red'))}>{pct(r.vs_median, 0)}</td>
                 <td className={cn('text-right', sign(r.ret_1y))}>{pct(r.ret_1y, 0)}</td></tr>))}</tbody>
           </table></div>
         </Panel>
         <Panel title="P/E relative to the median market">
           <BarList data={priced.map((r: any) => ({ label: name(r.iso), value: r.vs_median * 100 }))} diverging
-            fmt={(v) => `${v > 0 ? '+' : ''}${v.toFixed(0)}%`} labelWidth="8.5rem" posColor="#e66767" negColor="#199e70" />
+            fmt={(v) => `${v > 0 ? '+' : ''}${fixedDp(v, 0)}%`} labelWidth="8.5rem" posColor="#e66767" negColor="#199e70" />
         </Panel>
       </div>
       <Source>{d.source} Price-to-book is left out: Yahoo's ETF book values don't match index figures.</Source>
@@ -190,13 +191,13 @@ export function VapView({ symbol }: { symbol: string }) {
             const inVA = b.low >= d.value_low - 1e-9 && b.high <= d.value_high + 1e-9;
             const isPoc = d.poc >= b.low && d.poc <= b.high, hasLast = d.last >= b.low && d.last <= b.high;
             return (
-              <div key={b.low} className="flex items-center gap-2 h-[11px] text-[10px] font-mono tabular-nums" title={`${fmtPrice(b.low)}–${fmtPrice(b.high)}: ${(b.share * 100).toFixed(1)}% of volume`}>
+              <div key={b.low} className="flex items-center gap-2 h-[11px] text-[10px] font-mono tabular-nums" title={`${fmtPrice(b.low)}–${fmtPrice(b.high)}: ${fixedDp((b.share * 100), 1)}% of volume`}>
                 <span className={cn('w-16 text-right shrink-0', hasLast ? 'text-text-primary font-semibold' : 'text-text-tertiary')}>{fmtPrice((b.low + b.high) / 2)}</span>
                 <div className="flex-1 h-full relative">
                   <div className="h-full rounded-r-sm" style={{ width: `${(b.volume / max) * 100}%`, background: isPoc ? 'rgb(var(--c-bloomberg))' : inVA ? 'rgb(var(--c-bloomberg) / 0.45)' : 'rgb(var(--c-text-tertiary) / 0.35)' }} />
                   {hasLast && <div className="absolute inset-y-0 left-0 right-0 border-t border-dashed border-text-primary/70 top-1/2" />}
                 </div>
-                <span className="w-10 text-right text-text-tertiary shrink-0">{(b.share * 100).toFixed(1)}%</span>
+                <span className="w-10 text-right text-text-tertiary shrink-0">{fixedDp((b.share * 100), 1)}%</span>
               </div>);
           })}
         </div>
@@ -222,15 +223,15 @@ function Field({ label, value, onChange, step = 'any', suffix }: { label: string
 }
 
 export function OvmeView({ symbol, q }: { symbol: string; q: any }) {
-  const money = (v: number) => (Math.abs(v) < 0.005 ? '0.00' : v.toFixed(2));   // option values: cents, not price-style decimals
+  const money = (v: number) => (Math.abs(v) < 0.005 ? '0.00' : fixedDp(v, 2));   // option values: cents, not price-style decimals
   const spot0 = q?.price ?? 100;
   const [kind, setKind] = useState<OptionKind>('call');
-  const [spot, setSpot] = useState<number>(+spot0.toFixed(2));
+  const [spot, setSpot] = useState<number>(+fixedDp(spot0, 2));
   const [strike, setStrike] = useState<number>(Math.round(spot0));
   const [days, setDays] = useState(30);
   const [vol, setVol] = useState(25);
   const [rate, setRate] = useState(4);
-  const [div, setDiv] = useState<number>(q?.dividend_yield != null ? +(q.dividend_yield * 100).toFixed(2) : 0);
+  const [div, setDiv] = useState<number>(q?.dividend_yield != null ? +fixedDp((q.dividend_yield * 100), 2) : 0);
   const [mkt, setMkt] = useState<number>(NaN);
   const inp = { kind, spot, strike, years: days / 365, vol: vol / 100, rate: rate / 100, div: div / 100 };
   const valid = spot > 0 && strike > 0 && days >= 0 && vol > 0;
@@ -261,14 +262,14 @@ export function OvmeView({ symbol, q }: { symbol: string; q: any }) {
         <div className="space-y-3">
           {!r ? <ErrorBox msg="Enter a positive spot, strike and volatility." /> : <>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              <Tile label="Theoretical value" value={money(r.price)} sub={`${((r.price / spot) * 100).toFixed(2)}% of spot`} />
-              <Tile label="Delta" value={r.delta.toFixed(3)} sub={`≈ ${(r.delta * 100).toFixed(0)} shares per contract of 100`} />
-              <Tile label="Gamma" value={r.gamma.toFixed(4)} sub="delta change per 1.00 move" />
-              <Tile label="Vega" value={r.vega.toFixed(3)} sub="per 1 vol point" />
-              <Tile label="Theta" value={r.theta.toFixed(3)} sub="per calendar day" cls={sign(r.theta)} />
-              <Tile label="Rho" value={r.rho.toFixed(3)} sub="per 1% rate move" />
-              <Tile label="Chance in the money" value={`${(r.probItm * 100).toFixed(0)}%`} sub="risk-neutral, at expiry" />
-              <Tile label="Implied vol" value={iv != null ? `${(iv * 100).toFixed(1)}%` : mkt > 0 ? 'Out of bounds' : '—'} sub={mkt > 0 ? `from a price of ${money(mkt)}` : 'enter a market price'} />
+              <Tile label="Theoretical value" value={money(r.price)} sub={`${fixedDp(((r.price / spot) * 100), 2)}% of spot`} />
+              <Tile label="Delta" value={fixedDp(r.delta, 3)} sub={`≈ ${fixedDp((r.delta * 100), 0)} shares per contract of 100`} />
+              <Tile label="Gamma" value={fixedDp(r.gamma, 4)} sub="delta change per 1.00 move" />
+              <Tile label="Vega" value={fixedDp(r.vega, 3)} sub="per 1 vol point" />
+              <Tile label="Theta" value={fixedDp(r.theta, 3)} sub="per calendar day" cls={sign(r.theta)} />
+              <Tile label="Rho" value={fixedDp(r.rho, 3)} sub="per 1% rate move" />
+              <Tile label="Chance in the money" value={`${fixedDp((r.probItm * 100), 0)}%`} sub="risk-neutral, at expiry" />
+              <Tile label="Implied vol" value={iv != null ? `${fixedDp((iv * 100), 1)}%` : mkt > 0 ? 'Out of bounds' : '—'} sub={mkt > 0 ? `from a price of ${money(mkt)}` : 'enter a market price'} />
             </div>
             <Panel title="Scenarios — the underlying moves today">
               <table className="w-full text-2xs font-mono tabular-nums">
@@ -376,7 +377,7 @@ export function GeView({ symbol }: { symbol: string }) {
   if (loading && !d) return <div className="space-y-2">{controls}<Loading label="Reading earnings from SEC filings…" /></div>;
   if (error && !d) return <div className="space-y-2">{controls}<ErrorBox msg={error} /></div>;
   if (!d) return null;
-  const x = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)}×`);
+  const x = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp(v, 1)}×`);
   const refs = Object.entries(d.bands).filter(([, v]) => (v as number) > 0)
     .map(([k, v]) => ({ value: v as number, label: BAND_LABEL[k], color: k === 'mean' ? 'rgb(var(--c-text-secondary))' : 'rgb(var(--c-text-tertiary))' }));
   const verdict = d.z == null ? null : d.z > 1 ? 'expensive against its own history' : d.z < -1 ? 'cheap against its own history' : 'within its normal range';
@@ -385,27 +386,27 @@ export function GeView({ symbol }: { symbol: string }) {
       <div className="flex items-center justify-between gap-2 flex-wrap">{controls}<span className="text-[11px] text-text-tertiary">weekly, to {d.as_of}</span></div>
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <Tile label="Trailing P/E" value={x(d.pe)} sub={verdict ?? 'no positive earnings'} />
-        <Tile label={`${d.years}-year average`} value={x(d.mean)} sub={`median ${x(d.median)} · σ ${d.sd.toFixed(1)}`} />
+        <Tile label={`${d.years}-year average`} value={x(d.mean)} sub={`median ${x(d.median)} · σ ${fixedDp(d.sd, 1)}`} />
         <Tile label="Percentile" value={d.percentile != null ? `${Math.round(d.percentile * 100)}th` : '—'} sub={`range ${x(d.min)} – ${x(d.max)}`} />
-        <Tile label="Standard deviations" value={d.z != null ? `${d.z > 0 ? '+' : ''}${d.z.toFixed(2)}σ` : '—'} sub="from the average" />
-        <Tile label={d.basis === 'sec' ? 'EPS, last 4 quarters' : 'Trailing EPS'} value={d.eps_ttm != null ? d.eps_ttm.toFixed(2) : '—'}
-          sub={`price ${d.price.toFixed(2)} · earnings yield ${d.earnings_yield != null ? `${(d.earnings_yield * 100).toFixed(2)}%` : '—'}`} />
+        <Tile label="Standard deviations" value={d.z != null ? `${d.z > 0 ? '+' : ''}${fixedDp(d.z, 2)}σ` : '—'} sub="from the average" />
+        <Tile label={d.basis === 'sec' ? 'EPS, last 4 quarters' : 'Trailing EPS'} value={d.eps_ttm != null ? fixedDp(d.eps_ttm, 2) : '—'}
+          sub={`price ${fixedDp(d.price, 2)} · earnings yield ${d.earnings_yield != null ? `${fixedDp((d.earnings_yield * 100), 2)}%` : '—'}`} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         {view === 'pe' ? (
           <Panel title="Trailing P/E with average and ±1σ, ±2σ bands">
-            <div className="mkt-chart-surface"><LineChart rows={d.points} x="date" height={260} controls={false} fmt={(v) => `${v.toFixed(1)}×`} refs={refs}
+            <div className="mkt-chart-surface"><LineChart rows={d.points} x="date" height={260} controls={false} fmt={(v) => `${fixedDp(v, 1)}×`} refs={refs}
               lines={[{ key: 'pe', label: 'P/E', color: 'rgb(var(--c-bloomberg))' }]} /></div>
           </Panel>
         ) : (
           <Panel title="Earnings yield (EPS ÷ price) — shows loss-making periods too">
             <div className="mkt-chart-surface"><LineChart rows={d.points.map((p: any) => ({ date: p.date, ey: p.earnings_yield != null ? p.earnings_yield * 100 : null }))}
-              x="date" height={260} controls={false} fmt={(v) => `${v.toFixed(2)}%`} baseline={0}
+              x="date" height={260} controls={false} fmt={(v) => `${fixedDp(v, 2)}%`} baseline={0}
               lines={[{ key: 'ey', label: 'Earnings yield', color: 'rgb(var(--c-bloomberg))' }]} /></div>
           </Panel>
         )}
         <Panel title="Price against the prices the P/E bands imply">
-          <div className="mkt-chart-surface"><LineChart rows={priceRows} x="date" height={260} controls={false} fmt={(v) => v.toFixed(2)}
+          <div className="mkt-chart-surface"><LineChart rows={priceRows} x="date" height={260} controls={false} fmt={(v) => fixedDp(v, 2)}
             lines={[{ key: 'price', label: 'Price', color: 'rgb(var(--c-bloomberg))' }, { key: 'hi', label: '+1σ', color: 'rgb(var(--c-red))' },
               { key: 'mean', label: 'Average P/E', color: 'rgb(var(--c-text-secondary))' }, { key: 'lo', label: '−1σ', color: 'rgb(var(--c-green))' }]} /></div>
         </Panel>
@@ -417,7 +418,7 @@ export function GeView({ symbol }: { symbol: string }) {
           <tbody>{Object.keys(BAND_LABEL).slice().reverse().map((k) => {
             const px = d.band_prices[k];
             return <tr key={k} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-secondary">{BAND_LABEL[k]}</td>
-              <td className="text-right">{x(d.bands[k])}</td><td className="text-right">{px != null ? px.toFixed(2) : '—'}</td>
+              <td className="text-right">{x(d.bands[k])}</td><td className="text-right">{px != null ? fixedDp(px, 2) : '—'}</td>
               <td className={cn('text-right', sign(px != null ? px / d.price - 1 : null))}>{px != null ? pct(px / d.price - 1) : '—'}</td></tr>;
           })}</tbody>
         </table>
@@ -437,7 +438,7 @@ export function WbView() {
   if (!d) return null;
   const rows = d.rows.filter((r: any) => !region || r.region === region);
   const bp = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
-  const y = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(2)}%`);
+  const y = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp(v, 2)}%`);
   const live = d.rows.filter((r: any) => !r.stale);
   const top = live.filter((r: any) => r.real_yield != null).sort((a: any, b: any) => b.real_yield - a.real_yield)[0];
   return (
@@ -470,7 +471,7 @@ export function WbView() {
               <td className="text-right px-1 text-text-secondary">{bp(r.spread_de_bp)}</td>
               <td className="text-right px-1">{y(r.policy_rate)}</td>
               <td className={cn('text-right px-1', sign(r.term_spread_bp))}>{bp(r.term_spread_bp)}</td>
-              <td className="text-right px-1 text-text-secondary" title={r.inflation_source ?? ''}>{r.inflation != null ? `${r.inflation.toFixed(1)}%` : '—'}{r.inflation_source === 'IMF estimate' ? '*' : ''}</td>
+              <td className="text-right px-1 text-text-secondary" title={r.inflation_source ?? ''}>{r.inflation != null ? `${fixedDp(r.inflation, 1)}%` : '—'}{r.inflation_source === 'IMF estimate' ? '*' : ''}</td>
               <td className={cn('text-right px-1', sign(r.real_yield))}>{y(r.real_yield)}</td>
               <td className="text-right px-1 text-text-secondary">{y(r.yield_2y)}</td>
               <td className={cn('text-right px-1', sign(r.slope_2s10s_bp))}>{bp(r.slope_2s10s_bp)}</td>

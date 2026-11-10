@@ -1,6 +1,7 @@
 /** ML area (top-bar mode 'ml'): tab and selected-task state shared by the page and its sidebar, plus the data hooks
  *  and the in-browser forward pass the visualizer uses. */
 import { useEffect, useState } from 'react';
+import { fixedDp } from '@/lib/format';
 
 export type MlTab = 'overview' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method';
 export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
@@ -115,7 +116,7 @@ export function ensemble(w: Weights, cal: number[] | null | undefined, x: number
   return { p: platt(raws.reduce((a, b) => a + b, 0) / raws.length), lo: Math.min(...each), hi: Math.max(...each), each };
 }
 
-export const skillText = (s: number | null | undefined) => (s == null ? '—' : `${s > 0 ? '+' : ''}${(s * 100).toFixed(0)}%`);
+export const skillText = (s: number | null | undefined) => (s == null ? '—' : `${s > 0 ? '+' : ''}${fixedDp((s * 100), 0)}%`);
 
 /** Any ML endpoint as JSON, with retries while the server restarts. */
 export function useJSON(url: string | null, tick = 0) {

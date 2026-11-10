@@ -1,3 +1,4 @@
+import { fixedDp } from '@/lib/format';
 /**
  * CorrelationHeatmap — reusable cross-asset correlation matrix (Phase 4).
  *
@@ -68,11 +69,11 @@ export function CorrelationHeatmap({ labels, matrix, observations, onCellClick, 
                   key={j}
                   disabled={diagonal || !onCellClick || v===null}
                   onClick={() => !diagonal && onCellClick?.(labels[i], labels[j], v)}
-                  title={`${labels[i]} vs ${labels[j]}: ${v === null ? 'n/a' : (v > 0 ? '+' : '') + v.toFixed(2)} — ${describe(v)}${n!=null ? ` · ${n} paired observations` : ''}`}
+                  title={`${labels[i]} vs ${labels[j]}: ${v === null ? 'n/a' : (v > 0 ? '+' : '') + fixedDp(v, 2)} — ${describe(v)}${n!=null ? ` · ${n} paired observations` : ''}`}
                   className={`h-8 flex items-center justify-center text-2xs font-mono tabular-nums transition-none ${diagonal ? '' : 'cursor-pointer'} ${isSel ? 'ring-1 ring-bloomberg z-10' : ''}`}
                   style={{ background: diagonal ? 'var(--surface-3)' : cellBg(v), color: diagonal ? 'var(--text-tertiary)' : cellFg(v) }}
                 >
-                  {v === null ? '·' : v.toFixed(2)}
+                  {v === null ? '·' : fixedDp(v, 2)}
                 </button>
               );
             })}

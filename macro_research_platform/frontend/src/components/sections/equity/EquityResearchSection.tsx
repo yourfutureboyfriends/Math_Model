@@ -5,10 +5,11 @@
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { ArrowUp, ArrowDown, Globe, TrendingUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Globe, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApiData } from '@/hooks/useApiData';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface SectorRec {
   sector: string;
@@ -110,7 +111,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
   const sectorRatings: Record<string, string> | undefined = (equityData as any).sectorRatings;
   const stockPicks: any[] | undefined = (equityData as any).stockPicks;
   if (!sectorRotation && !factorRotation && !valuation && !countryRanking) {
-    if (!sectorRatings && !(stockPicks && stockPicks.length)) {
+    if (!sectorRatings && !(stockPicks?.length)) {
       return (
         <div className="terminal-section">
           <div className="flex items-center gap-2 mb-4">
@@ -129,7 +130,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
       if (s.includes('under') || s.includes('sell') || s.includes('avoid')) return 'text-red';
       return 'text-text-secondary';
     };
-    const fmtUsd = (v: any) => (typeof v === 'number' && isFinite(v) ? `$${v.toFixed(2)}` : '—');
+    const fmtUsd = (v: any) => (typeof v === 'number' && isFinite(v) ? `$${fixedDp(v, 2)}` : '—');
     const upside = (p: any) =>
       typeof p?.target === 'number' && typeof p?.current === 'number' && p.current
         ? ((p.target / p.current - 1) * 100)
@@ -195,7 +196,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                         <td className="py-2 px-3 text-right font-mono text-sm text-text-primary">{fmtUsd(p.current)}</td>
                         <td className="py-2 px-3 text-right font-mono text-sm text-green">{fmtUsd(p.target)}</td>
                         <td className={`py-2 px-3 text-right font-mono text-sm ${up != null && up >= 0 ? 'text-green' : 'text-red'}`}>
-                          {up != null ? `${up >= 0 ? '+' : ''}${up.toFixed(1)}%` : '—'}
+                          {up != null ? `${up >= 0 ? '+' : ''}${fixedDp(up, 1)}%` : '—'}
                         </td>
                         <td className="py-2 px-3 text-2xs text-text-secondary max-w-xs">{p.thesis}</td>
                       </tr>
@@ -280,7 +281,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                           {/* Show signal with weight percentage */}
                           <Badge className={getSignalColor(rec.signal)}>
                             {/* BUG-8 FIX: Guard against undefined weight */}
-                            {rec.signal} {rec.weight != null && !isNaN(rec.weight) ? `${(rec.weight * 100).toFixed(0)}%` : ''}
+                            {rec.signal} {rec.weight != null && !isNaN(rec.weight) ? `${fixedDp((rec.weight * 100), 0)}%` : ''}
                           </Badge>
                           <span className={cn(
                             'text-xs font-mono',
@@ -288,7 +289,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                           )}>
                             {/* BUG-8 FIX: Guard against undefined expectedReturn */}
                             {typeof rec.expectedReturn === 'number'
-                              ? `${rec.expectedReturn > 0 ? '+' : ''}${rec.expectedReturn.toFixed(1)}%`
+                              ? `${rec.expectedReturn > 0 ? '+' : ''}${fixedDp(rec.expectedReturn, 1)}%`
                               : '--'}
                           </span>
                         </div>
@@ -323,7 +324,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                     <div className="pt-2 border-t border-border">
                       <div className="flex justify-between text-xs">
                         <span className="text-text-secondary">Rotation Intensity</span>
-                        <span className="font-mono">{sectorRotation.intensity?.toFixed(2)}</span>
+                        <span className="font-mono">{fixedDp(sectorRotation.intensity, 2)}</span>
                       </div>
                     </div>
                   </div>
@@ -347,7 +348,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                       <div key={factor}>
                         <div className="flex justify-between text-xs mb-1">
                           <span className="uppercase font-mono">{factor}</span>
-                          <span className="font-mono">{(weight * 100).toFixed(1)}%</span>
+                          <span className="font-mono">{fixedDp((weight * 100), 1)}%</span>
                         </div>
                         <div className="h-1 bg-surface-4">
                           <div
@@ -391,7 +392,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                             />
                             <span className="text-sm">{ow.factor}</span>
                             <span className="text-xs text-text-secondary ml-auto">
-                              {(ow.weight * 100).toFixed(0)}%
+                              {fixedDp((ow.weight * 100), 0)}%
                             </span>
                           </div>
                         ))}
@@ -416,11 +417,11 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                   <div className="space-y-3">
                     <div className="flex justify-between items-center p-2 bg-bg border border-border">
                       <span className="text-xs text-text-secondary">Current P/E</span>
-                      <span className="font-mono">{valuation.currentPE?.toFixed(1)}</span>
+                      <span className="font-mono">{fixedDp(valuation.currentPE, 1)}</span>
                     </div>
                     <div className="flex justify-between items-center p-2 bg-bg border border-border">
                       <span className="text-xs text-text-secondary">Target P/E ({valuation.regime})</span>
-                      <span className="font-mono">{valuation.targetPE?.toFixed(1)}</span>
+                      <span className="font-mono">{fixedDp(valuation.targetPE, 1)}</span>
                     </div>
                     <div className="flex justify-between items-center p-2 bg-bg border border-border">
                       <span className="text-xs text-text-secondary">Upside Potential</span>
@@ -428,7 +429,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                         'font-mono',
                         (valuation.upsidePotential || 0) > 0 ? 'text-green' : 'text-red'
                       )}>
-                        {valuation.upsidePotential > 0 ? '+' : ''}{valuation.upsidePotential?.toFixed(1)}%
+                        {valuation.upsidePotential > 0 ? '+' : ''}{fixedDp(valuation.upsidePotential, 1)}%
                       </span>
                     </div>
                   </div>
@@ -471,7 +472,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                         <span className="font-mono">{ticker}</span>
                         <div className="flex items-center gap-2">
                           <div className="h-2 bg-green" style={{ width: `${weight * 100}px` }} />
-                          <span className="text-xs font-mono">{(weight * 100).toFixed(1)}%</span>
+                          <span className="text-xs font-mono">{fixedDp((weight * 100), 1)}%</span>
                         </div>
                       </div>
                     ))}
@@ -500,7 +501,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                           </div>
                         </div>
                         <div className="text-xs font-mono text-green">
-                          {market.score?.toFixed(2)}
+                          {fixedDp(market.score, 2)}
                         </div>
                       </div>
                     ))}

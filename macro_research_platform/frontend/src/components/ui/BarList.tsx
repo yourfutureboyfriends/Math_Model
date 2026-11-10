@@ -4,6 +4,7 @@
 // hover highlights the row and shows its note.
 
 import { useState } from 'react';
+import { fixedDp } from '@/lib/format';
 
 export interface BarDatum { label: string; value: number | null; note?: string; color?: string; sub?: string }
 
@@ -20,7 +21,7 @@ interface Props {
   title?: string;
 }
 
-export function BarList({ data, diverging = false, fmt = (v) => v.toFixed(2), color = '#3987e5',
+export function BarList({ data, diverging = false, fmt = (v) => fixedDp(v, 2), color = '#3987e5',
                           posColor = '#199e70', negColor = '#e66767', max, labelWidth = '8rem', onSelect, title }: Props) {
   const [hover, setHover] = useState<string | null>(null);
   const vals = data.map((d) => d.value).filter((v): v is number => v != null && Number.isFinite(v));

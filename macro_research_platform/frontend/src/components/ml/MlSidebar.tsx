@@ -1,7 +1,7 @@
 import { Activity, BookOpen, FlaskConical, Gauge, Layers, Library, Network, Radar, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { pct } from '@/lib/format';
-import { KNOWN_TASKS, ML_TABS, setMlTab, setMlTask, useMlTab, useMlTask, useTasks, type MlTab } from './mlShared';
+import { KNOWN_TASKS, ML_TABS, type MlTab, setMlTab, setMlTask, useMlTab, useMlTask, useTasks } from './mlShared';
 
 const ICONS: Record<MlTab, typeof Activity> = { overview: Activity, lab: FlaskConical, sections: Layers, visualizer: Network, explain: Sparkles, monitoring: Gauge, registry: Library, knowledge: Radar, method: BookOpen };
 

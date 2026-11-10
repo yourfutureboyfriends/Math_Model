@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { setMarketsSkin, setUpDown, useMarketsSkin, useUpDown } from '@/lib/theme';
-import { FUNCTIONS, findFunction, type MktFunction } from './functions';
+import { FUNCTIONS, type MktFunction, findFunction } from './functions';
 import { toTerminal } from './bbg';
 import { useJSON } from './shared';
 

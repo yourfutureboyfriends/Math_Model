@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { NowcastData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface NowcastSectionProps {
   data?: NowcastData;
@@ -34,7 +35,7 @@ export function NowcastSection({ data }: NowcastSectionProps) {
   const anyData = data as any;
   const ci: any = anyData.confidenceInterval;
   const isNum = (v: unknown): v is number => typeof v === 'number' && isFinite(v);
-  const fmtSigned = (v: unknown) => (isNum(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(2)}%` : '—');
+  const fmtSigned = (v: unknown) => (isNum(v) ? `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}%` : '—');
   const signColor = (v: unknown) => (isNum(v) ? (v >= 0 ? 'text-green' : 'text-red') : 'text-text-tertiary');
 
   const getStatusColor = (status: string) => {
@@ -74,14 +75,14 @@ export function NowcastSection({ data }: NowcastSectionProps) {
             <div key={m.model} className="p-2 bg-surface-1 border border-border" title={`${m.model}${m.quarter ? ` — ${m.quarter}` : ''}${m.asOf ? `, as of ${m.asOf}` : ''}`}>
               <div className="text-2xs text-text-tertiary uppercase tracking-wider">NY Fed Staff · {m.quarter?.replace(':', '')}</div>
               <div className={cn('text-base font-mono font-bold', signColor(m.value))}>{fmtSigned(m.value)}</div>
-              <div className="text-2xs text-text-tertiary">{isNum(m.change4w) ? `${m.change4w >= 0 ? '+' : ''}${m.change4w.toFixed(2)}pp in 4 wks` : ''}</div>
+              <div className="text-2xs text-text-tertiary">{isNum(m.change4w) ? `${m.change4w >= 0 ? '+' : ''}${fixedDp(m.change4w, 2)}pp in 4 wks` : ''}</div>
             </div>
           ))}
           <div className="p-2 bg-surface-1 border border-border" title={anyData.bandType ?? 'Shown when both nowcasts cover the same quarter'}>
             <div className="text-2xs text-text-tertiary uppercase tracking-wider">Model range</div>
             <div className="text-base font-mono text-text-primary">
-              {Array.isArray(ci) && isNum(ci[0]) && isNum(ci[1]) ? `${ci[0].toFixed(2)} to ${ci[1].toFixed(2)}%`
-                : isNum(ci?.lower) && isNum(ci?.upper) ? `${ci.lower.toFixed(1)} to ${ci.upper.toFixed(1)}%` : '—'}
+              {Array.isArray(ci) && isNum(ci[0]) && isNum(ci[1]) ? `${fixedDp(ci[0], 2)} to ${fixedDp(ci[1], 2)}%`
+                : isNum(ci?.lower) && isNum(ci?.upper) ? `${fixedDp(ci.lower, 1)} to ${fixedDp(ci.upper, 1)}%` : '—'}
             </div>
             <div className="text-2xs text-text-tertiary">GDPNow vs NY Fed</div>
           </div>
@@ -110,7 +111,7 @@ export function NowcastSection({ data }: NowcastSectionProps) {
                     {fmtSigned(comp.contribution)}
                   </span>
                   {/* FIX: weight is a decimal (0.35); display as percentage for readability */}
-                  <span className="text-2xs text-text-tertiary">w{(comp.weight * 100).toFixed(0)}%</span>
+                  <span className="text-2xs text-text-tertiary">w{fixedDp((comp.weight * 100), 0)}%</span>
                 </div>
               </div>
             ))}

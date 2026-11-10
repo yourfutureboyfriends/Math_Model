@@ -1,10 +1,11 @@
 // FUTU: real-time order book, tick-by-tick trades with the exchange's direction, capital flow by order size and the
 // Hong Kong broker queue — from the user's own FutuOpenD gateway. Read-only: nothing here can place an order.
 import { cn } from '@/lib/utils';
-import { ErrorBox, fmtBig, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, fmtBig, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
-const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
+const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
 const px = (x: number | null | undefined) => (x == null ? '—' : x.toLocaleString(undefined, { maximumFractionDigits: 3 }));
 
 export function FutuView({ symbol }: { symbol: string }) {
@@ -44,7 +45,7 @@ export function FutuView({ symbol }: { symbol: string }) {
           {book.error ? <ErrorBox msg={book.error} /> : !b ? <Loading /> : (<>
             <div className="grid grid-cols-3 gap-2 mb-2 text-[10px]">
               <div><div className="text-text-tertiary">Spread</div><div className="font-mono text-[12px] text-text-primary">{spread != null ? px(spread) : '—'}</div>
-                <div className="text-text-tertiary font-mono">{spread != null && mid ? `${(spread / mid * 1e4).toFixed(1)} bp` : ''}</div></div>
+                <div className="text-text-tertiary font-mono">{spread != null && mid ? `${fixedDp((spread / mid * 1e4), 1)} bp` : ''}</div></div>
               <div><div className="text-text-tertiary">Imbalance (touch)</div><div className={cn('font-mono text-[12px]', (imb1 ?? 0) >= 0 ? 'text-green' : 'text-red')}>{imb1 != null ? pc(imb1, 0) : '—'}</div></div>
               {Math.max(b.bids.length, b.asks.length) > 1
                 ? <div><div className="text-text-tertiary">Imbalance ({Math.max(b.bids.length, b.asks.length)} levels)</div><div className={cn('font-mono text-[12px]', (imbAll ?? 0) >= 0 ? 'text-green' : 'text-red')}>{imbAll != null ? pc(imbAll, 0) : '—'}</div></div>

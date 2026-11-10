@@ -6,7 +6,6 @@ from typing import Callable,Any
 import numpy as np
 import torch
 from torch import Tensor,nn
-import torch.nn.functional as F
 from pydantic import BaseModel,ConfigDict,Field
 from api.ml.institutional.data import utc
 

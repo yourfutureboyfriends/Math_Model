@@ -5,8 +5,7 @@ This module provides hedge fund appropriate language, terminology, and formattin
 for investment memos, dashboards, and reports.
 """
 
-from typing import Dict, List, Optional
-import pandas as pd
+from typing import Dict, List
 
 
 # =============================================================================

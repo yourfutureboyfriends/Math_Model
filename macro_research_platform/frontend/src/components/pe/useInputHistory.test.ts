@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { inputHistory, type InputHistory } from './useInputHistory';
+import { describe, expect, it } from 'vitest';
+import { type InputHistory, inputHistory } from './useInputHistory';
 describe('deal input history',()=>{
   it('undoes and redoes edits without modifying saved snapshots',()=>{
     const original={revenue:100};let s:InputHistory<typeof original>={current:original,past:[],future:[]};

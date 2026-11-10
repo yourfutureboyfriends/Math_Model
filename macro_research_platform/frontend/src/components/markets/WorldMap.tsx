@@ -5,12 +5,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { NUMERIC_TO_ISO2 as FALLBACK_NUMERIC, type Topology } from '@/lib/topo';
-import { Chg, ErrorBox, fmtPct, fmtPrice, Loading, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, fmtPct, fmtPrice, useJSON } from './shared';
 import { Globe3D } from './Globe3D';
 import { LiveTV } from './LiveTV';
 import { EXCHANGES, exchangeById } from './exchanges';
 import { atlasGeometry } from './atlasGeometry';
 import { AtlasMap2D, type AtlasMapHandle } from './AtlasMap2D';
+import { fixedDp } from '@/lib/format';
 
 type Fmt = 'pct' | 'pctpt' | 'pp' | 'bp' | 'usd' | 'ratio';
 type Layer = { key: string; group: 'Markets' | 'Economy' | 'Policy' | 'Risk'; label: string; get: (c: any) => number | null | undefined;
@@ -79,12 +80,12 @@ function loadTopology() {
 function fmtVal(v: number | null | undefined, f: Fmt, signed = false) {
   if (v == null || !Number.isFinite(v)) return 'no data';
   const s = (x: string) => (signed && v > 0 ? '+' : '') + x;
-  if (f === 'pct') return s(`${(v * 100).toFixed(Math.abs(v) < 0.1 ? 2 : 1)}%`);
-  if (f === 'pctpt') return s(`${v.toFixed(1)}%`);
-  if (f === 'pp') return s(`${v.toFixed(1)} pp`);
-  if (f === 'bp') return s(`${v.toFixed(0)} bp`);
-  if (f === 'usd') return `$${v >= 10000 ? `${(v / 1000).toFixed(0)}k` : v.toFixed(0)}`;
-  return v.toFixed(2);
+  if (f === 'pct') return s(`${fixedDp((v * 100), Math.abs(v) < 0.1 ? 2 : 1)}%`);
+  if (f === 'pctpt') return s(`${fixedDp(v, 1)}%`);
+  if (f === 'pp') return s(`${fixedDp(v, 1)} pp`);
+  if (f === 'bp') return s(`${fixedDp(v, 0)} bp`);
+  if (f === 'usd') return `$${v >= 10000 ? `${fixedDp((v / 1000), 0)}k` : fixedDp(v, 0)}`;
+  return fixedDp(v, 2);
 }
 
 export function WorldMap({ onOpen, onGo }: { onOpen: (s: string) => void; onGo?: (fn: string, s?: string) => void }) {
@@ -205,7 +206,7 @@ function Row({ k, v, children }: { k: string; v?: React.ReactNode; children?: Re
 
 type Focus = { label: string; value: string; rank: number | null; of: number; color?: string };
 function CountryPanel({ iso, name, c, onOpen, onGo, focus }: { iso: string; name: string; c: any; onOpen: (s: string) => void; onGo?: (fn: string, s?: string) => void; focus?: Focus }) {
-  const pt = (v: number | null | undefined, d = 1, u = '%') => (v == null ? '—' : `${v.toFixed(d)}${u}`);
+  const pt = (v: number | null | undefined, d = 1, u = '%') => (v == null ? '—' : `${fixedDp(v, d)}${u}`);
   const btn = 'px-2 py-1 rounded-md border border-border hover:border-bloomberg hover:text-bloomberg text-[11px]';
   return (
     <>
@@ -234,7 +235,7 @@ function CountryPanel({ iso, name, c, onOpen, onGo, focus }: { iso: string; name
         {c.change_ytd != null && <Row k="Stocks YTD (USD)"><Chg v={c.change_ytd} d={1} /></Row>}
         {c.change_1y != null && <Row k="Stocks 1Y (USD)"><Chg v={c.change_1y} d={1} /></Row>}
         {c.fx && c.currency !== 'USD' && <Row k={`${c.currency} per USD`}>{fmtPrice(c.fx.per_usd, 'FX')} <Chg v={c.fx.change_ytd} d={1} /></Row>}
-        {c.yield_10y != null && <Row k="10Y yield" v={`${c.yield_10y.toFixed(2)}%${c.yield_change_1y_bp != null ? ` (${c.yield_change_1y_bp > 0 ? '+' : ''}${c.yield_change_1y_bp.toFixed(0)}bp 1y)` : ''}`} />}
+        {c.yield_10y != null && <Row k="10Y yield" v={`${fixedDp(c.yield_10y, 2)}%${c.yield_change_1y_bp != null ? ` (${c.yield_change_1y_bp > 0 ? '+' : ''}${fixedDp(c.yield_change_1y_bp, 0)}bp 1y)` : ''}`} />}
       </div>
       <div className="space-y-0.5">
         <div className="atlas-section-title">Economy (IMF)</div>

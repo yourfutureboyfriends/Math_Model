@@ -14,8 +14,8 @@ the system to predict asset impacts.
 """
 
 import logging
-from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set, Tuple
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple
 
 try:
     import networkx as nx
@@ -24,7 +24,6 @@ except ImportError:
     HAS_NETWORKX = False
     nx = None
 
-import pandas as pd
 
 logger = logging.getLogger(__name__)
 

@@ -15,9 +15,10 @@ import { useAuth } from '@/context/AuthContext';
 import { currentFund } from '@/lib/fund';
 import { loadFunds } from '@/lib/fundBrand';
 import { cn } from '@/lib/utils';
-import { useMacroStore, selectMeta } from '@/store/macroStore';
+import { selectMeta, useMacroStore } from '@/store/macroStore';
 import { TickerTape } from './TickerTape';
 import { AlertsButton } from './LivePopups';
+import { fixedDp } from '@/lib/format';
 
 // Exchanges on the clock row, east to west — the order the trading day opens.
 const CLOCKS: [string, string][] = [
@@ -71,10 +72,10 @@ type Account = { available: boolean; base_currency?: string; nav?: number; day_p
 export function compactMoney(v: number | null | undefined, signed = false): string {
   if (v == null || !Number.isFinite(v)) return '—';
   const a = Math.abs(v);
-  const s = a >= 1e9 ? `${(a / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1e4 ? `${(a / 1e3).toFixed(1)}K` : a.toFixed(0);
+  const s = a >= 1e9 ? `${fixedDp((a / 1e9), 2)}B` : a >= 1e6 ? `${fixedDp((a / 1e6), 2)}M` : a >= 1e4 ? `${fixedDp((a / 1e3), 1)}K` : fixedDp(a, 0);
   return `${v < 0 ? '−' : signed && v > 0 ? '+' : ''}${s}`;
 }
-const pct0 = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(0)}%`);
+const pct0 = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp((v * 100), 0)}%`);
 const toneOf = (v: number | null | undefined) => (v == null || v === 0 ? 'text-text-secondary' : v > 0 ? 'text-green' : 'text-red');
 
 function AccountStrip({ fund }: { fund: string }) {
@@ -101,7 +102,7 @@ function AccountStrip({ fund }: { fund: string }) {
       title={`Account summary for this fund — click for Positions.\nNAV ${a.nav?.toLocaleString()} ${a.base_currency ?? ''} · ${a.positions ?? 0} positions · limits ${a.limits ?? '—'}\nDay P&L is the last NAV snapshot's change; it needs two snapshots.`}>
       <span className="status-k">NAV</span><span className="status-v">{compactMoney(a.nav)}</span>
       <span className="status-k">DAY</span>
-      <span className={cn('status-v', toneOf(a.day_pnl))}>{compactMoney(a.day_pnl, true)}{a.day_pnl_pct != null && <small> {a.day_pnl_pct >= 0 ? '+' : ''}{(a.day_pnl_pct * 100).toFixed(2)}%</small>}</span>
+      <span className={cn('status-v', toneOf(a.day_pnl))}>{compactMoney(a.day_pnl, true)}{a.day_pnl_pct != null && <small> {a.day_pnl_pct >= 0 ? '+' : ''}{fixedDp((a.day_pnl_pct * 100), 2)}%</small>}</span>
       <span className="status-k hidden 2xl:inline">UNRL</span><span className={cn('status-v hidden 2xl:inline', toneOf(a.unrealized_pnl))}>{compactMoney(a.unrealized_pnl, true)}</span>
       <span className="status-k hidden lg:inline">GROSS</span><span className="status-v hidden lg:inline">{pct0(a.gross_pct)}</span>
       <span className="status-k hidden lg:inline">NET</span><span className="status-v hidden lg:inline">{pct0(a.net_pct)}</span>

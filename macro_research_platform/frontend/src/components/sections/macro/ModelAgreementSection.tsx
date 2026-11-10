@@ -3,10 +3,11 @@
 
 import { LineChart } from '@/components/ui/LineChart';
 import { useApiData } from '@/hooks/useApiData';
-import { CheckCircle, AlertTriangle, XCircle, Activity } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { ModelAgreementData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface ModelAgreementSectionProps {
   data?: ModelAgreementData;
@@ -65,7 +66,7 @@ export function ModelAgreementSection({ data }: ModelAgreementSectionProps) {
             <div className="text-2xs text-text-tertiary uppercase tracking-wider">Consensus across models</div>
             <div className="flex items-baseline gap-2">
               <span className={`text-2xl font-mono font-bold tabular-nums ${scoreTone}`}>
-                {score != null ? score.toFixed(2) : '—'}
+                {score != null ? fixedDp(score, 2) : '—'}
               </span>
               <span className={`text-xs font-mono uppercase ${scoreTone}`}>{label} agreement</span>
             </div>
@@ -140,11 +141,11 @@ function CompositeHistory() {
   const { data } = useApiData<any>('/api/v1/signals/composite-history?weeks=104');
   if (!data?.available || !data.points?.length) return null;
   const st = data.forward_return_by_state ?? {};
-  const f = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(2)}%`);
+  const f = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), 2)}%`);
   return (
     <div className="border border-border bg-surface-1 p-2">
       <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Composite signal — 2 years, weekly</div>
-      <div className="workspace-chart"><LineChart rows={data.points} x="date" height={200} fmt={(v) => v.toFixed(2)} refs={[{ value: 0.6, label: 'bullish' }, { value: 0.4, label: 'bearish' }]}
+      <div className="workspace-chart"><LineChart rows={data.points} x="date" height={200} fmt={(v) => fixedDp(v, 2)} refs={[{ value: 0.6, label: 'bullish' }, { value: 0.4, label: 'bearish' }]}
         lines={[{ key: 'composite', label: 'Composite', color: '#3987e5' }, { key: 'growth', label: 'Growth', color: '#199e70' },
           { key: 'liquidity', label: 'Liquidity', color: '#c98500' }]} /></div>
       <div className="text-[10px] text-text-tertiary mt-1">

@@ -7,14 +7,15 @@ import { LineChart } from '@/components/ui/LineChart';
 import { Donut } from '@/components/ui/Donut';
 import { CATEGORICAL } from '@/lib/chartPalette';
 import { EChart, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
-import { Chg, ErrorBox, fmtBig, fmtPct, fmtPrice, Loading, Panel, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
 
 import { ExpectationsPanel } from './ExpectationsPanel';
 import { DcfScenarioLab } from './DcfScenarioLab';
 import { earningsInsights } from '@/lib/earningsInsights';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
-const n2 = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(d));
+const n2 = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? '—' : fixedDp(v, d));
 
 function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'up' | 'down' | null }) {
   return (
@@ -26,7 +27,7 @@ function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNo
   );
 }
 
-function Bars({ data, height = 160, fmt = (v: number) => v.toFixed(2) }: { data: { label: string; a: number | null; b?: number | null }[]; height?: number; fmt?: (v: number) => string }) {
+function Bars({ data, height = 160, fmt = (v: number) => fixedDp(v, 2) }: { data: { label: string; a: number | null; b?: number | null }[]; height?: number; fmt?: (v: number) => string }) {
   const t = useChartTheme();
   const paired = data.some((d) => d.b != null);
   const option = useMemo(() => {
@@ -39,7 +40,7 @@ function Bars({ data, height = 160, fmt = (v: number) => v.toFixed(2) }: { data:
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: alpha(t.textStrong, 0.04) } },
         formatter: (ps: any[]) => { const d = data[ps[0].dataIndex]; let s = `<b>${d.label}</b>`;
           if (d.a != null) s += `<br/>${paired ? 'Reported ' : ''}${fmt(d.a)}`; if (d.b != null) s += `<br/>Estimate ${fmt(d.b)}`;
-          if (d.a != null && d.b != null && d.b !== 0) s += `<br/><b style="color:${d.a >= d.b ? t.green : t.red}">${d.a >= d.b ? 'Beat' : 'Missed'} by ${Math.abs((d.a / d.b - 1) * 100).toFixed(1)}%</b>`;
+          if (d.a != null && d.b != null && d.b !== 0) s += `<br/><b style="color:${d.a >= d.b ? t.green : t.red}">${d.a >= d.b ? 'Beat' : 'Missed'} by ${fixedDp(Math.abs((d.a / d.b - 1) * 100), 1)}%</b>`;
           return s; } },
       xAxis: { type: 'category', data: data.map((d) => d.label), ...ax, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, interval: 0, hideOverlap: true } },
       yAxis: { type: 'value', ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmt(v) } },
@@ -68,7 +69,7 @@ export function ErnView({ symbol }: { symbol: string }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Stat label="Next report" value={up ? up.date : '—'} sub={up?.eps_estimate != null ? `EPS estimate ${n2(up.eps_estimate)} ${data.currency ?? ''}` : 'No date announced'} />
         <Stat label="Beat rate" value={data.beat_rate != null ? fmtPct(data.beat_rate, 0).replace('+', '') : '—'} sub={data.history.length ? `of ${data.surprise_sample ?? data.history.filter((h: any) => h.surprise_pct != null).length} reports with surprise data` : 'No recent reports'} />
-        <Stat label="Average surprise" value={data.avg_surprise_pct != null ? `${data.avg_surprise_pct > 0 ? '+' : ''}${data.avg_surprise_pct.toFixed(1)}%` : '—'}
+        <Stat label="Average surprise" value={data.avg_surprise_pct != null ? `${data.avg_surprise_pct > 0 ? '+' : ''}${fixedDp(data.avg_surprise_pct, 1)}%` : '—'}
           tone={data.avg_surprise_pct > 0 ? 'up' : data.avg_surprise_pct < 0 ? 'down' : null} />
         <Stat label="Last report" value={hist.length ? hist[hist.length - 1].date : '—'} sub={hist.length ? `EPS ${n2(hist[hist.length - 1].eps_reported)} vs ${n2(hist[hist.length - 1].eps_estimate)} est.` : ''} />
       </div>
@@ -77,9 +78,9 @@ export function ErnView({ symbol }: { symbol: string }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
           {earningsInsights(data.estimates).map((r: any) => <div key={r.period} className="p-3 border border-border rounded-lg">
             <div className="font-mono text-sm text-text-primary">{r.period} · {r.analysts ?? '—'} analysts</div>
-            <div className="text-xs mt-2">EPS revision: {r.change == null ? 'Unavailable' : `${r.change > 0 ? '+' : ''}${r.change.toFixed(1)}%`}</div>
-            <div className="text-xs">Revision balance: {r.breadth == null ? 'Unavailable' : `${r.breadth.toFixed(0)}%`}</div>
-            <div className="text-xs">Estimate range / |mean|: {r.dispersion == null ? 'Unavailable' : `${r.dispersion.toFixed(0)}%`}</div>
+            <div className="text-xs mt-2">EPS revision: {r.change == null ? 'Unavailable' : `${r.change > 0 ? '+' : ''}${fixedDp(r.change, 1)}%`}</div>
+            <div className="text-xs">Revision balance: {r.breadth == null ? 'Unavailable' : `${fixedDp(r.breadth, 0)}%`}</div>
+            <div className="text-xs">Estimate range / |mean|: {r.dispersion == null ? 'Unavailable' : `${fixedDp(r.dispersion, 0)}%`}</div>
             {r.analysts != null && r.analysts < 5 && <div className="text-amber text-xs mt-1">Limited analyst coverage</div>}
           </div>)}
         </div>
@@ -244,7 +245,7 @@ export function HdsView({ symbol }: { symbol: string }) {
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-3">
         <Panel title="Who owns it">
           {inst != null ? <Donut data={[{ label: 'Institutions', value: inst }, { label: 'Insiders', value: ins ?? 0 }, { label: 'Retail & other', value: other ?? 0 }]}
-            fmt={(v) => `${(v * 100).toFixed(1)}%`} centerValue={b.institutionsCount ? Math.round(b.institutionsCount).toLocaleString() : undefined} centerLabel="institutions" />
+            fmt={(v) => `${fixedDp((v * 100), 1)}%`} centerValue={b.institutionsCount ? Math.round(b.institutionsCount).toLocaleString() : undefined} centerLabel="institutions" />
             : <div className="text-2xs text-text-tertiary">No ownership split available.</div>}
         </Panel>
         <Panel title="Top institutions (13F)">{data.institutions.length ? table(data.institutions) : <div className="text-2xs text-text-tertiary">None reported.</div>}</Panel>
@@ -288,7 +289,7 @@ export function DvdView({ symbol }: { symbol: string }) {
         <Stat label="Last payment" value={`${n2(data.payments[0].amount, 4)}`} sub={data.payments[0].date} />
       </div>
       <Panel title={`Dividends per share by year (${data.currency})`}>
-        <Bars data={data.annual.map((a: any) => ({ label: String(a.year).slice(2), a: a.total }))} fmt={(v) => v.toFixed(3)} />
+        <Bars data={data.annual.map((a: any) => ({ label: String(a.year).slice(2), a: a.total }))} fmt={(v) => fixedDp(v, 3)} />
       </Panel>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel title="Payment history">
@@ -297,7 +298,7 @@ export function DvdView({ symbol }: { symbol: string }) {
         </Panel>
         <Panel title="Stock splits">
           {data.splits.length ? <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono"><tbody>{data.splits.map((s: any) => (
-            <tr key={s.date} className="border-t border-border-subtle"><td className="text-text-tertiary py-0.5">{s.date}</td><td className="text-right">{s.ratio >= 1 ? `${s.ratio}-for-1` : `1-for-${(1 / s.ratio).toFixed(0)}`}</td></tr>))}</tbody></table></div>
+            <tr key={s.date} className="border-t border-border-subtle"><td className="text-text-tertiary py-0.5">{s.date}</td><td className="text-right">{s.ratio >= 1 ? `${s.ratio}-for-1` : `1-for-${fixedDp((1 / s.ratio), 0)}`}</td></tr>))}</tbody></table></div>
             : <div className="text-2xs text-text-tertiary">No splits.</div>}
         </Panel>
       </div>
@@ -361,7 +362,7 @@ export function OmonView({ symbol }: { symbol: string }) {
   if (loading && !data) return <Loading label="Loading option chain…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
-  const cell = (r: any, k: string, d = 2) => r?.[k] == null ? '—' : k === 'iv' ? `${(r[k] * 100).toFixed(1)}%` : k === 'open_interest' || k === 'volume' ? fmtBig(r[k]) : n2(r[k], d);
+  const cell = (r: any, k: string, d = 2) => r?.[k] == null ? '—' : k === 'iv' ? `${fixedDp((r[k] * 100), 1)}%` : k === 'open_interest' || k === 'volume' ? fmtBig(r[k]) : n2(r[k], d);
   const cols: [string, string, number?][] = [['bid', 'Bid'], ['ask', 'Ask'], ['iv', 'IV'], ['delta', 'Δ', 3], ['gamma', 'Γ', 4], ['theta', 'Θ/day', 3], ['vega', 'Vega', 3], ['open_interest', 'OI'], ['volume', 'Vol']];
   return (
     <div className="space-y-3">
@@ -376,9 +377,9 @@ export function OmonView({ symbol }: { symbol: string }) {
       </div>
       <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
         <Stat label="Underlying" value={fmtPrice(data.underlying)} sub={data.currency} />
-        <Stat label="Days to expiry" value={data.days} sub={data.sessions != null ? `${+Number(data.sessions).toFixed(1)} trading sessions` : undefined} />
-        <Stat label="ATM implied vol" value={data.atm_iv != null ? `${(data.atm_iv * 100).toFixed(1)}%` : '—'} />
-        <Stat label="Expected move" value={data.expected_move != null ? `±${fmtPrice(data.expected_move)}` : '—'} sub={data.expected_move ? `±${((data.expected_move / data.underlying) * 100).toFixed(1)}% by expiry (1σ)` : ''} />
+        <Stat label="Days to expiry" value={data.days} sub={data.sessions != null ? `${+fixedDp(Number(data.sessions), 1)} trading sessions` : undefined} />
+        <Stat label="ATM implied vol" value={data.atm_iv != null ? `${fixedDp((data.atm_iv * 100), 1)}%` : '—'} />
+        <Stat label="Expected move" value={data.expected_move != null ? `±${fmtPrice(data.expected_move)}` : '—'} sub={data.expected_move ? `±${fixedDp(((data.expected_move / data.underlying) * 100), 1)}% by expiry (1σ)` : ''} />
         <Stat label="Put / call (OI)" value={n2(data.put_call_oi)} sub={`volume ${n2(data.put_call_volume)}`} />
         <Stat label="Max pain" value={fmtPrice(data.max_pain)} sub="strike with least option payout" />
       </div>
@@ -401,12 +402,12 @@ export function OmonView({ symbol }: { symbol: string }) {
       <OpenInterest data={data} rows={rows} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel title="Volatility smile (out-of-the-money IV by strike)">
-          {data.smile.length > 2 ? <div className="mkt-chart-surface"><LineChart rows={data.smile.map((s: any) => ({ ...s, x: s.strike.toFixed(0) }))} x="x" height={200}
-            lines={[{ key: 'iv', label: 'IV', color: CATEGORICAL[0] }]} fmt={(v) => `${(v * 100).toFixed(1)}%`} /></div> : <div className="text-2xs text-text-tertiary">Not enough quotes.</div>}
+          {data.smile.length > 2 ? <div className="mkt-chart-surface"><LineChart rows={data.smile.map((s: any) => ({ ...s, x: fixedDp(s.strike, 0) }))} x="x" height={200}
+            lines={[{ key: 'iv', label: 'IV', color: CATEGORICAL[0] }]} fmt={(v) => `${fixedDp((v * 100), 1)}%`} /></div> : <div className="text-2xs text-text-tertiary">Not enough quotes.</div>}
         </Panel>
         <Panel title="Term structure (ATM IV by expiry)">
           {term.data?.term?.length > 1 ? <div className="mkt-chart-surface"><LineChart rows={term.data.term.map((t: any) => ({ ...t, x: t.expiry }))} x="x" height={200}
-            lines={[{ key: 'atm_iv', label: 'ATM IV', color: CATEGORICAL[1] }]} fmt={(v) => `${(v * 100).toFixed(1)}%`} /></div>
+            lines={[{ key: 'atm_iv', label: 'ATM IV', color: CATEGORICAL[1] }]} fmt={(v) => `${fixedDp((v * 100), 1)}%`} /></div>
             : term.loading ? <Loading /> : <div className="text-2xs text-text-tertiary">Not enough expiries priced.</div>}
         </Panel>
       </div>
@@ -425,7 +426,7 @@ export function RvView({ symbol, onOpen }: { symbol: string; onOpen: (s: string)
   const cols: [string, string, 'x' | 'pct' | 'big'][] = [['market_cap_usd', 'Mkt cap $', 'big'], ['pe', 'P/E', 'x'], ['forward_pe', 'Fwd P/E', 'x'], ['ev_ebitda', 'EV/EBITDA', 'x'],
     ['price_to_book', 'P/B', 'x'], ['price_to_sales', 'P/S', 'x'], ['gross_margin', 'Gross mgn', 'pct'], ['operating_margin', 'Op mgn', 'pct'], ['roe', 'ROE', 'pct'],
     ['revenue_growth', 'Rev growth (qtr y/y)', 'pct'], ['dividend_yield', 'Yield', 'pct']];
-  const f = (v: any, kind: string) => v == null ? <span className="text-text-tertiary">n/m</span> : kind === 'big' ? fmtBig(v) : kind === 'pct' ? `${(v * 100).toFixed(1)}%` : v.toFixed(1);
+  const f = (v: any, kind: string) => v == null ? <span className="text-text-tertiary">n/m</span> : kind === 'big' ? fmtBig(v) : kind === 'pct' ? `${fixedDp((v * 100), 1)}%` : fixedDp(v, 1);
   const regions: string[] = data.regions ?? ['All'];
   const rmed = data.region_median ?? {};
   const subj = data.rows.find((r: any) => r.subject);
@@ -475,7 +476,7 @@ export function RvView({ symbol, onOpen }: { symbol: string; onOpen: (s: string)
         <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Multiple</th><th className="text-right font-normal">{symbol} today</th>
           {['global', ...regions].map((a) => <th key={a} className="text-right font-normal px-1.5">{a === 'global' ? 'Global median' : a}</th>)}</tr></thead>
         <tbody>{impKeys.filter(([k]) => imp[k]).map(([k, l]) => (
-          <tr key={k} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-secondary">{l}</td><td className="text-right">{subj[k]?.toFixed(1) ?? '—'}×</td>
+          <tr key={k} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-secondary">{l}</td><td className="text-right">{fixedDp(subj[k], 1) ?? '—'}×</td>
             {['global', ...regions].map((a) => { const v = imp[k][a];
               return <td key={a} className="text-right px-1.5 text-text-primary">{v != null && v > 0 ? v.toLocaleString(undefined, { maximumFractionDigits: v < 100 ? 2 : 0 }) : '—'}</td>; })}</tr>))}</tbody>
       </table></div>
@@ -520,12 +521,12 @@ function ValuationMap({ rows, onOpen }: { rows: any[]; onOpen: (s: string) => vo
     const accent = color('rgb(var(--c-bloomberg))', t.accent), blue = color('rgb(var(--c-blue))', t.series[0]);
     const pt = (p: any) => ({ value: [p[xk], isOut(p) ? y1 : p[yk]], name: p.symbol, p,
       symbolSize: p.subject ? 13 : 8, itemStyle: p.subject ? { color: accent, borderColor: t.surface1, borderWidth: 2 } : { color: alpha(blue, 0.75), borderColor: t.surface1, borderWidth: 1 },
-      label: { show: true, position: 'right', fontSize: 9, color: p.subject ? accent : t.text, formatter: `${String(p.symbol).split('.')[0]}${isOut(p) ? ` ↑${p[yk].toFixed(0)}` : ''}` } });
+      label: { show: true, position: 'right', fontSize: 9, color: p.subject ? accent : t.text, formatter: `${String(p.symbol).split('.')[0]}${isOut(p) ? ` ↑${fixedDp(p[yk], 0)}` : ''}` } });
     return {
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 8, right: 30, top: 24, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'item', formatter: (q: any) => q.data?.p ? `<b>${q.data.p.name}</b><br/>${label(yk, Y)} ${q.data.p[yk].toFixed(1)}<br/>${label(xk, X)} ${(q.data.p[xk] * 100).toFixed(1)}%${q.data.p.subject ? '' : '<br/><span style="opacity:.6">click to open</span>'}` : '' },
-      xAxis: { type: 'value', min: x0, max: x1, name: `${label(xk, X)} →`, nameLocation: 'end', nameGap: 4, ...ax, nameTextStyle: { ...ax.nameTextStyle, verticalAlign: 'top', padding: [14, 0, 0, 0], align: 'right' }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${(v * 100).toFixed(0)}%` } },
+      tooltip: { trigger: 'item', formatter: (q: any) => q.data?.p ? `<b>${q.data.p.name}</b><br/>${label(yk, Y)} ${fixedDp(q.data.p[yk], 1)}<br/>${label(xk, X)} ${fixedDp((q.data.p[xk] * 100), 1)}%${q.data.p.subject ? '' : '<br/><span style="opacity:.6">click to open</span>'}` : '' },
+      xAxis: { type: 'value', min: x0, max: x1, name: `${label(xk, X)} →`, nameLocation: 'end', nameGap: 4, ...ax, nameTextStyle: { ...ax.nameTextStyle, verticalAlign: 'top', padding: [14, 0, 0, 0], align: 'right' }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } },
       yAxis: { type: 'value', min: 0, max: Math.ceil(y1), name: `↑ ${label(yk, Y)}`, nameLocation: 'end', ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono } },
       series: [
         { type: 'line', data: [[x0, a0 + b * x0], [x1, a0 + b * x1]], showSymbol: false, silent: true, lineStyle: { color: accent, type: [5, 4], width: 1.2 }, z: 1 },
@@ -544,8 +545,8 @@ function ValuationMap({ rows, onOpen }: { rows: any[]; onOpen: (s: string) => vo
       <EChart option={option} height={320} ariaLabel="Peer valuation scatter"
         onReady={(c) => c.on('click', (q: any) => { const p = q.data?.p; if (p && !p.subject) openRef.current(p.symbol); })} />
       {subj && fair != null && fair > 0 && <div className="text-2xs text-text-secondary mt-1">
-        At its {label(xk, X).toLowerCase()} of {(subj[xk] * 100).toFixed(1)}%, the peer line implies {label(yk, Y)} ≈ <span className="font-mono text-text-primary">{fair.toFixed(1)}</span>;
-        it trades at <span className="font-mono text-text-primary">{subj[yk].toFixed(1)}</span> — <span className={subj[yk] < fair ? 'text-green' : 'text-red'}>{Math.abs(subj[yk] / fair - 1) * 100 < 5 ? 'in line' : `${(Math.abs(subj[yk] / fair - 1) * 100).toFixed(0)}% ${subj[yk] < fair ? 'below' : 'above'}`}</span> the line.</div>}
+        At its {label(xk, X).toLowerCase()} of {fixedDp((subj[xk] * 100), 1)}%, the peer line implies {label(yk, Y)} ≈ <span className="font-mono text-text-primary">{fixedDp(fair, 1)}</span>;
+        it trades at <span className="font-mono text-text-primary">{fixedDp(subj[yk], 1)}</span> — <span className={subj[yk] < fair ? 'text-green' : 'text-red'}>{Math.abs(subj[yk] / fair - 1) * 100 < 5 ? 'in line' : `${fixedDp((Math.abs(subj[yk] / fair - 1) * 100), 0)}% ${subj[yk] < fair ? 'below' : 'above'}`}</span> the line.</div>}
       <div className="text-[10px] text-text-tertiary mt-1">Dashed line = least-squares fit across the peers ({n}); outliers above 3× the median are pinned to the top and excluded. Below the line = cheaper than peers of similar quality. Negative or extreme multiples are left out.</div>
     </Panel>
   );
@@ -620,7 +621,7 @@ export function BetaView({ symbol }: { symbol: string }) {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             <Panel title={`Returns: ${symbol} (up) vs ${data.benchmark} (across)`}><Scatter pts={data.scatter} beta={data.beta} alpha={data.alpha_annual / ({ D: 252, W: 52, M: 12 } as any)[freq]} /></Panel>
             <Panel title="Rolling beta">{data.rolling.length > 2 ? <div className="mkt-chart-surface"><LineChart rows={data.rolling} x="date" height={220} baseline={1}
-              lines={[{ key: 'beta', label: 'Beta', color: CATEGORICAL[0] }]} fmt={(v) => v.toFixed(2)} /></div> : <div className="text-2xs text-text-tertiary">Not enough history.</div>}</Panel>
+              lines={[{ key: 'beta', label: 'Beta', color: CATEGORICAL[0] }]} fmt={(v) => fixedDp(v, 2)} /></div> : <div className="text-2xs text-text-tertiary">Not enough history.</div>}</Panel>
           </div>
           <div className="text-[10px] text-text-tertiary">{data.note}</div>
         </>
@@ -634,9 +635,9 @@ function Scatter({ pts, beta, alpha: a }: { pts: { x: number; y: number }[]; bet
   const option = useMemo(() => {
     const m = Math.max(...pts.map((p) => Math.abs(p.x)), ...pts.map((p) => Math.abs(p.y)), 0.01) * 1.05;
     const ax = axisStyle(t);
-    const pctf = (v: number) => `${(v * 100).toFixed(1)}%`;
+    const pctf = (v: number) => `${fixedDp((v * 100), 1)}%`;
     const axis = (name: string) => ({ type: 'value', min: -m, max: m, name, nameLocation: 'middle', nameGap: 24, ...ax, axisLine: { onZero: true, lineStyle: { color: t.borderStrong } },
-      axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${(v * 100).toFixed(0)}%` } });
+      axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } });
     const accent = color('rgb(var(--c-bloomberg))', t.accent);
     return {
       legend: { show: false }, toolbox: { show: false },
@@ -645,7 +646,7 @@ function Scatter({ pts, beta, alpha: a }: { pts: { x: number; y: number }[]; bet
       xAxis: axis('market return'), yAxis: axis('stock return'),
       series: [
         { type: 'line', data: [[-m, a + beta * -m], [m, a + beta * m]], showSymbol: false, silent: true, lineStyle: { color: accent, width: 1.75 }, z: 3,
-          endLabel: { show: true, formatter: `β ${beta.toFixed(2)}`, color: accent, fontSize: 10, fontFamily: t.mono } },
+          endLabel: { show: true, formatter: `β ${fixedDp(beta, 2)}`, color: accent, fontSize: 10, fontFamily: t.mono } },
         { type: 'scatter', data: pts.map((p) => [p.x, p.y]), symbolSize: 4, large: pts.length > 2000, itemStyle: { color: alpha(color('rgb(var(--c-blue))', t.series[0]), 0.45) } },
       ],
     };
@@ -760,8 +761,8 @@ export function DcfView({ symbol }: { symbol: string }) {
     : isDdm ? { growth: a.growth, terminal_growth: a.terminal_growth, beta: a.beta, erp: a.erp, discount: null }
     : { growth: a.growth, target_margin: a.target_margin, years: a.years, terminal_growth: a.terminal_growth,
         sales_to_capital: a.sales_to_capital, ronic: a.ronic, beta: w.beta, erp: w.erp, discount: null };
-  const shown = (k: string, kind: string) => def[k] == null ? 'computed' : kind === 'pct' ? (def[k]! * 100).toFixed(2) : kind === 'int' ? String(def[k]) : def[k]!.toFixed(2);
-  const pctS = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
+  const shown = (k: string, kind: string) => def[k] == null ? 'computed' : kind === 'pct' ? fixedDp((def[k]! * 100), 2) : kind === 'int' ? String(def[k]) : fixedDp(def[k]!, 2);
+  const pctS = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
   const formPanel = (
     <>
       {(formErr || error) && <div className="px-3 py-2 border border-red/60 bg-red/5 text-xs text-red">{formErr ?? `Couldn’t recalculate — ${(error ?? "").replace(/\.$/, "")}. Showing the last valid result.`}</div>}
@@ -809,7 +810,7 @@ export function DcfView({ symbol }: { symbol: string }) {
                 price implies <span className={cn('font-mono', data.market_implied_discount > w.wacc + 0.02 ? 'text-amber' : 'text-text-secondary')}>{pctS(data.market_implied_discount, 1)}</span></span>
             : `today → stable growth (β ${n2(w.beta)} → ${a.beta_terminal != null ? n2(a.beta_terminal) : '—'})`} />
         <Stat label="Terminal value share" value={v.terminal_share != null && v.terminal_share > 1 ? '> 100%' : pctS(v.terminal_share, 0)}
-          sub={v.terminal_share != null && v.terminal_share > 1 ? 'next 10 years’ cash flows are negative' : `exit ≈ ${v.implied_ev_ebit_exit ? v.implied_ev_ebit_exit.toFixed(1) : '—'}× EBIT`} />
+          sub={v.terminal_share != null && v.terminal_share > 1 ? 'next 10 years’ cash flows are negative' : `exit ≈ ${v.implied_ev_ebit_exit ? fixedDp(v.implied_ev_ebit_exit, 1) : '—'}× EBIT`} />
       </div>
       {v.checks.length > 0 && (
         <div className="px-3 py-2 border border-amber/50 bg-amber/5 space-y-1">{v.checks.map((c: string) => <div key={c} className="text-2xs text-amber">• {c}</div>)}</div>
@@ -881,8 +882,8 @@ function FinancialValuation({ data, formPanel, pctS }: { data: any; formPanel: R
         <Stat label="Intrinsic value / share" value={v.per_share != null ? fmtPrice(v.per_share) : '—'} sub={pccy} />
         <Stat label="vs price" value={v.upside != null ? fmtPct(v.upside, 1) : '—'} tone={v.upside != null ? (v.upside > 0 ? 'up' : 'down') : null} sub={v.price ? `price ${fmtPrice(v.price)}` : '—'} />
         <Stat label="ROE the price implies" value={data.market_implied_roe != null ? pctS(data.market_implied_roe) : '—'} sub={`sustained (model: ${pctS(a.roe_now)} → ${pctS(a.roe_terminal)})`} />
-        <Stat label="Cost of equity" value={pctS(a.cost_of_equity, 2)} sub={`rf ${pctS(a.risk_free, 2)} + β ${a.beta?.toFixed(2)} × ${pctS(a.erp, 1)}`} />
-        <Stat label="Justified price / book" value={v.price_to_book_implied != null ? `${v.price_to_book_implied.toFixed(2)}×` : '—'} sub="value ÷ book equity" />
+        <Stat label="Cost of equity" value={pctS(a.cost_of_equity, 2)} sub={`rf ${pctS(a.risk_free, 2)} + β ${fixedDp(a.beta, 2)} × ${pctS(a.erp, 1)}`} />
+        <Stat label="Justified price / book" value={v.price_to_book_implied != null ? `${fixedDp(v.price_to_book_implied, 2)}×` : '—'} sub="value ÷ book equity" />
       </div>
       {v.checks.length > 0 && (
         <div className="px-3 py-2 border border-amber/50 bg-amber/5 space-y-1">{v.checks.map((c: string) => <div key={c} className="text-2xs text-amber">• {c}</div>)}</div>
@@ -942,7 +943,7 @@ export function PriceOutlook({ o, ccy, value, halfLife, title }: { o: any; ccy: 
   const refs = [{ value: P0, label: `price ${fmtPrice(P0)}`, color: 'rgb(var(--c-text-tertiary))' },
     ...(V && V > 0 ? [{ value: V, label: `model ${fmtPrice(V)}`, color: 'rgb(var(--c-bloomberg))' }] : []),
     ...(o.analyst_target ? [{ value: o.analyst_target, label: `analysts ${fmtPrice(o.analyst_target)}`, color: 'rgb(var(--c-amber))' }] : [])];
-  const pc = (x: number | null) => (x == null ? '—' : `${(x * 100).toFixed(0)}%`);
+  const pc = (x: number | null) => (x == null ? '—' : `${fixedDp((x * 100), 0)}%`);
   return (
     <Panel title={title ?? `Price outlook — next 24 months (${ccy})`} right={<div className="flex items-center gap-1 text-[11px]">
       {halfLife == null && <span className="text-text-tertiary">gap closes</span>}
@@ -963,7 +964,7 @@ export function PriceOutlook({ o, ccy, value, halfLife, title }: { o: any; ccy: 
                 <td className="text-right text-text-secondary">{fmtPrice(x.p10)} – {fmtPrice(x.p90)}</td><td className="text-right">{pc(x.up)}</td></tr>); })}</tbody>
           </table></div>
           <div className="mt-2 text-[10px] text-text-tertiary space-y-0.5">
-            <div>Drift {(drift * 100).toFixed(1)}% a year (cost of equity {(o.cost_of_equity * 100).toFixed(1)}% less {(o.dividend_yield * 100).toFixed(1)}% dividend yield); volatility {(sig * 100).toFixed(0)}% (1-year realised).</div>
+            <div>Drift {fixedDp((drift * 100), 1)}% a year (cost of equity {fixedDp((o.cost_of_equity * 100), 1)}% less {fixedDp((o.dividend_yield * 100), 1)}% dividend yield); volatility {fixedDp((sig * 100), 0)}% (1-year realised).</div>
             <div>The gap to {V ? fmtPrice(V) : 'the model value'} closes with a {hl}-year half-life ({Math.round((1 - Math.exp(-Math.log(2) / hl)) * 100)}% of it in the first year).</div>
             {o.analyst_target && <div>Analysts’ 12-month target {fmtPrice(o.analyst_target)} ({o.analyst_low ? `${fmtPrice(o.analyst_low)}–${fmtPrice(o.analyst_high)}, ` : ''}{o.analysts ?? '?'} analysts).</div>}
             <div>A model-based expectation, not a forecast of short-term moves — over 1–3 months volatility dominates.</div>
@@ -993,7 +994,7 @@ function ValuationSummary({ symbol, data }: { symbol: string; data: any }) {
   const peer = peerVals.length ? [...peerVals].sort((a, b) => a - b)[Math.floor(peerVals.length / 2)] : null;
   const items: [string, number | null | undefined, string][] = [
     [data.model === 'excess_return' || data.inputs.is_financial ? 'Excess return' : 'DCF (FCFF)', primary?.per_share ?? null, primary ? '' : 'see the DCF tab'],
-    ['Dividend model', ddm?.per_share ?? null, ddm ? `yield ${(ddm.dividend_yield * 100).toFixed(1)}%` : 'no dividend'],
+    ['Dividend model', ddm?.per_share ?? null, ddm ? `yield ${fixedDp((ddm.dividend_yield * 100), 1)}%` : 'no dividend'],
     [`Peer multiples${home ? ` (${home})` : ''}`, peer, rv.loading && !rv.data ? 'loading…' : peer ? 'median of P/E, fwd P/E, EV/EBITDA' : 'not meaningful'],
   ];
   const vals = items.map((x) => x[1]).filter((x): x is number => x != null && x > 0);
@@ -1034,7 +1035,7 @@ function DdmValuation({ data, formPanel, pctS }: { data: any; formPanel: React.R
         <Stat label="Intrinsic value / share" value={fmtPrice(v.per_share)} sub={pccy} />
         <Stat label="vs price" value={fmtPct(v.upside, 1)} tone={v.upside > 0 ? 'up' : 'down'} sub={`price ${fmtPrice(v.price)}`} />
         <Stat label="Dividend / share" value={d2(v.dps)} sub={`yield ${pctS(v.dividend_yield, 2)}`} />
-        <Stat label="Cost of equity" value={`${pctS(a.cost_of_equity, 2)} → ${pctS(a.cost_of_equity_terminal, 2)}`} sub={`rf ${pctS(a.risk_free, 2)} + β ${a.beta?.toFixed(2)} × ${pctS(a.erp, 1)}`} />
+        <Stat label="Cost of equity" value={`${pctS(a.cost_of_equity, 2)} → ${pctS(a.cost_of_equity_terminal, 2)}`} sub={`rf ${pctS(a.risk_free, 2)} + β ${fixedDp(a.beta, 2)} × ${pctS(a.erp, 1)}`} />
         <Stat label="Dividend growth" value={`${pctS(a.growth)} → ${pctS(a.terminal_growth)}`}
           sub={<span title="The constant dividend growth at which today's price equals the model value (Gordon growth at the stable cost of equity)">price implies <span className="font-mono text-text-secondary">{pctS(v.implied_growth)}</span> · 5-yr history {pctS(v.dividend_cagr_5y)}</span>} />
       </div>
@@ -1082,9 +1083,9 @@ function SensGrid({ title, rows, cols, grid, price }: { title: string; rows: num
   return (
     <Panel title={title}>
       <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono tabular-nums">
-        <thead><tr className="text-text-tertiary"><th />{cols.map((c) => <th key={c} className="text-right font-normal">{(c * 100).toFixed(1)}%</th>)}</tr></thead>
+        <thead><tr className="text-text-tertiary"><th />{cols.map((c) => <th key={c} className="text-right font-normal">{fixedDp((c * 100), 1)}%</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => (
-          <tr key={r} className="border-t border-border-subtle"><td className="text-text-tertiary">{(r * 100).toFixed(1)}%</td>
+          <tr key={r} className="border-t border-border-subtle"><td className="text-text-tertiary">{fixedDp((r * 100), 1)}%</td>
             {grid[i].map((x, j) => (
               <td key={j} className={cn('text-right py-0.5', i === 2 && j === 2 && 'font-semibold underline', price && x != null && (x > price ? 'text-green' : 'text-red'))}>
                 {x == null ? '—' : fmtPrice(x)}</td>))}</tr>))}</tbody>
@@ -1106,9 +1107,9 @@ export function FundHoldingsView({ symbol, onOpen }: { symbol: string; onOpen: (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Stat label="Category" value={f.category ?? '—'} sub={f.family ?? ''} />
-        <Stat label="Expense ratio" value={f.expense_ratio != null ? `${(f.expense_ratio * 100).toFixed(2)}%` : '—'} sub="a year" />
-        <Stat label="Top 10 weight" value={`${(data.top_weight * 100).toFixed(1)}%`} sub="concentration" />
-        <Stat label="Turnover" value={f.turnover != null ? `${(f.turnover * 100).toFixed(0)}%` : '—'} sub="of holdings a year" />
+        <Stat label="Expense ratio" value={f.expense_ratio != null ? `${fixedDp((f.expense_ratio * 100), 2)}%` : '—'} sub="a year" />
+        <Stat label="Top 10 weight" value={`${fixedDp((data.top_weight * 100), 1)}%`} sub="concentration" />
+        <Stat label="Turnover" value={f.turnover != null ? `${fixedDp((f.turnover * 100), 0)}%` : '—'} sub="of holdings a year" />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel title="Top holdings">
@@ -1118,7 +1119,7 @@ export function FundHoldingsView({ symbol, onOpen }: { symbol: string; onOpen: (
                 <td className="py-1 w-6 text-text-tertiary">{i + 1}</td>
                 <td className="py-1"><span className="text-text-primary">{h.name}</span> <span className="font-mono text-text-tertiary">{h.symbol}</span></td>
                 <td className="w-32"><div className="h-1.5 bg-surface-3"><div className="h-full bg-bloomberg" style={{ width: `${((h.weight ?? 0) / maxW) * 100}%` }} /></div></td>
-                <td className="text-right font-mono w-16">{h.weight != null ? `${(h.weight * 100).toFixed(2)}%` : '—'}</td></tr>))}
+                <td className="text-right font-mono w-16">{h.weight != null ? `${fixedDp((h.weight * 100), 2)}%` : '—'}</td></tr>))}
           </tbody></table></div>
         </Panel>
         <Panel title="Sector weights">
@@ -1127,9 +1128,9 @@ export function FundHoldingsView({ symbol, onOpen }: { symbol: string; onOpen: (
               <tr key={x.sector} className="border-t border-border-subtle">
                 <td className="py-1 text-text-primary">{x.sector}</td>
                 <td className="w-40"><div className="h-1.5 bg-surface-3"><div className="h-full bg-blue" style={{ width: `${(x.weight / maxS) * 100}%` }} /></div></td>
-                <td className="text-right font-mono w-16">{(x.weight * 100).toFixed(1)}%</td></tr>))}
+                <td className="text-right font-mono w-16">{fixedDp((x.weight * 100), 1)}%</td></tr>))}
           </tbody></table></div>
-          {Object.keys(data.assets).length > 0 && <div className="mt-3 text-[11px] text-text-secondary">Asset mix: {Object.entries<number>(data.assets).map(([k, v]) => `${k} ${(v * 100).toFixed(1)}%`).join(' · ')}</div>}
+          {Object.keys(data.assets).length > 0 && <div className="mt-3 text-[11px] text-text-secondary">Asset mix: {Object.entries<number>(data.assets).map(([k, v]) => `${k} ${fixedDp((v * 100), 1)}%`).join(' · ')}</div>}
         </Panel>
       </div>
       <div className="text-[10px] text-text-tertiary">{data.source}. Click a holding to open it.</div>

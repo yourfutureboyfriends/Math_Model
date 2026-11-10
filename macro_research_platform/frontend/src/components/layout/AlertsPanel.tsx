@@ -2,7 +2,7 @@
 // Slide-out panel from right side
 
 import { useEffect, useState } from 'react';
-import { X, AlertTriangle, AlertCircle, Info } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Alert {

@@ -6,7 +6,7 @@ import { Donut } from '@/components/ui/Donut';
 import { BarList } from '@/components/ui/BarList';
 import { openChart } from '@/components/ui/ChartModal';
 import { PieChart, RefreshCw } from 'lucide-react';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 
 interface Holding {
   symbol: string;
@@ -36,7 +36,7 @@ interface Sleeve {
 }
 
 const usd = (v: number | null | undefined) =>
-  v == null ? '—' : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : `$${Math.round(v).toLocaleString()}`;
+  v == null ? '—' : Math.abs(v) >= 1e6 ? `$${fixedDp((v / 1e6), 2)}M` : `$${Math.round(v).toLocaleString()}`;
 
 export function ModelSleeveSection() {
   const [which, setWhich] = useState<'strategic' | 'tactical'>('strategic');
@@ -104,7 +104,7 @@ export function ModelSleeveSection() {
                 colorFor={(l, i) => (l === 'Cash' ? '#5b6270' : ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'][i % 8])} />
             </div>
             <div className="px-3 py-2 bg-surface-2/40 border border-border-subtle">
-              <BarList title="Drift from target (held − target)" diverging fmt={(v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`} labelWidth="4rem"
+              <BarList title="Drift from target (held − target)" diverging fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`} labelWidth="4rem"
                 data={[...rows].sort((a, b) => Math.abs((b.weight ?? 0) - b.target_weight) - Math.abs((a.weight ?? 0) - a.target_weight)).slice(0, 8)
                   .map((h) => ({ label: h.symbol, value: (h.weight ?? 0) - h.target_weight }))} />
             </div>

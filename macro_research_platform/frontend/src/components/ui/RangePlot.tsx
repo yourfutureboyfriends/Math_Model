@@ -4,10 +4,11 @@
 
 import { useMemo } from 'react';
 import { EChart, axisStyle, useChartTheme } from '@/components/charts/EChart';
+import { fixedDp } from '@/lib/format';
 
 export interface RangeDatum { label: string; value: number; lo: number; hi: number; note?: string }
 
-export function RangePlot({ data, fmt = (v) => v.toFixed(2), title }:
+export function RangePlot({ data, fmt = (v) => fixedDp(v, 2), title }:
   { data: RangeDatum[]; fmt?: (v: number) => string; title?: string; labelWidth?: string }) {
   const t = useChartTheme();
   const option = useMemo(() => {

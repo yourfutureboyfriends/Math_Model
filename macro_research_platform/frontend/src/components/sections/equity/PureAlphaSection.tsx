@@ -1,9 +1,10 @@
 // Phase 8 — Pure Alpha Signals Section (Redesigned)
 // Factor-based alpha signals with terminal aesthetic
 
-import { Sparkles, TrendingUp, TrendingDown, Minus, Zap } from 'lucide-react';
+import { Minus, Sparkles, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import type { PureAlphaData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface PureAlphaSectionProps {
   data?: PureAlphaData;
@@ -76,7 +77,7 @@ export function PureAlphaSection({ data: dataProp }: PureAlphaSectionProps) {
                   <span className={`text-xl font-bold font-mono ${
                     data.compositeScore > 0.6 ? 'text-green' : data.compositeScore > 0.3 ? 'text-amber' : 'text-text-secondary'
                   }`}>
-                    {data.compositeScore.toFixed(2)}
+                    {fixedDp(data.compositeScore, 2)}
                   </span>
                   <span className={strongRegime ? 'signal-tag bullish' : 'signal-tag neutral'}>
                     {data.regime}
@@ -139,7 +140,7 @@ export function PureAlphaSection({ data: dataProp }: PureAlphaSectionProps) {
                   </td>
                   <td className="py-2 px-3 text-right">
                     <span className={`font-mono text-xs ${signal.zScore > 0 ? 'text-green' : 'text-red'}`}>
-                      {signal.zScore > 0 ? '+' : ''}{signal.zScore.toFixed(2)}
+                      {signal.zScore > 0 ? '+' : ''}{fixedDp(signal.zScore, 2)}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-center">

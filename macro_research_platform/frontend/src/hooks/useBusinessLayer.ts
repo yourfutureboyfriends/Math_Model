@@ -1,7 +1,7 @@
 // Business Layer Hook — Phase 3D
 // Fetches business outputs: recommendations, decision log, IC pack, expected returns
 
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { BackendRecommendationsResponse } from '@/lib/businessAdapter';
 
 // Re-export backend types for components that need them

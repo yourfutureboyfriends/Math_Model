@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Card, NumField, api, xx } from './peShared';
+import { fixedDp } from '@/lib/format';
 
 type Stats = { low: number; q1: number; median: number; q3: number; high: number; n: number } | null;
 
@@ -66,7 +67,7 @@ export function Comparables({ inputs, industry, onUse }: { inputs: Record<string
         {ts && <RangeBar label="Trading comps" st={ts} marks={marks} lo={lo} hi={hi} />}
         {ps && <RangeBar label={`Precedents${b.sector ? ` · ${b.sector}` : ''}`} st={ps} marks={marks} lo={lo} hi={hi} />}
         {industry?.ev_ebitda && <RangeBar label="Industry (Damodaran)" st={{ low: industry.ev_ebitda, q1: industry.ev_ebitda, median: industry.ev_ebitda, q3: industry.ev_ebitda, high: industry.ev_ebitda, n: 1 }} marks={marks} lo={lo} hi={hi} />}
-        {(ts || ps || industry?.ev_ebitda) && <div className="flex justify-between text-[10px] text-text-tertiary pl-[162px]"><span>{lo}×</span><span>{hi}×</span></div>}
+        {((ts ?? ps) ?? industry?.ev_ebitda) && <div className="flex justify-between text-[10px] text-text-tertiary pl-[162px]"><span>{lo}×</span><span>{hi}×</span></div>}
         <ul className="text-[11px] text-text-secondary space-y-0.5">{b.notes.map((n: string) => <li key={n}>· {n}</li>)}</ul>
         <div className="flex flex-wrap gap-1.5">
           {ts && <button onClick={() => onUse({ exit_multiple: Math.round(ts.median * 100) / 100 })} className="px-2 py-1 rounded-md border border-border text-[11px]">Exit at trading median {xx(ts.median, 1)}</button>}
@@ -152,7 +153,7 @@ export function MacroBackdrop({ currency }: { currency?: string }) {
   if (!m) return null;
   const cr = m.credit ?? {}, rg = m.b_spread_range;
   const tone = m.credit_conditions === 'tight' ? 'text-green' : m.credit_conditions === 'wide' ? 'text-amber' : 'text-text-primary';
-  const pc = (v?: number | null, d = 1) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
+  const pc = (v?: number | null, d = 1) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
   const cell = (label: string, value: React.ReactNode, sub?: React.ReactNode) => (
     <div className="p-2.5 rounded-lg bg-text-primary/[0.03]"><div className="text-[10px] uppercase tracking-[0.06em] text-text-tertiary">{label}</div>
       <div className="text-[13px] font-semibold mt-0.5">{value}</div>{sub && <div className="text-[10.5px] text-text-tertiary mt-0.5">{sub}</div>}</div>);

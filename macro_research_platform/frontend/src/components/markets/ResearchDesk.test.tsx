@@ -1,4 +1,4 @@
-import {act} from 'react';import {createRoot} from 'react-dom/client';import {it,expect,vi} from 'vitest';
+import {act} from 'react';import {createRoot} from 'react-dom/client';import {expect,it,vi} from 'vitest';
 import {ResearchDesk} from './ResearchDesk';
 const server=vi.hoisted(()=>({rows:[] as any[]}));
 vi.mock('@/lib/serverResearch',()=>({loadServerResearch:async()=>({observations:[],theses:server.rows}),saveResearchRecord:async(_kind:string,r:any)=>{const saved={...r,_serverVersion:(r._serverVersion??0)+1};server.rows=[...server.rows.filter(x=>x.id!==r.id),saved];return saved;},saveServerObservation:vi.fn()}));

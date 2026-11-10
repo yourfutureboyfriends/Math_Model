@@ -1,5 +1,6 @@
 import {Panel,fmtPrice} from './shared';
-const pct=(v:any)=>typeof v==='number'&&Number.isFinite(v)?`${(v*100).toFixed(1)}%`:'Unavailable';
+import { fixedDp } from '@/lib/format';
+const pct=(v:any)=>typeof v==='number'&&Number.isFinite(v)?`${fixedDp((v*100), 1)}%`:'Unavailable';
 export function ExpectationsPanel({data:d}:{data:any}){return <Panel title="What today’s price requires">
  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{[['Selected revenue growth',pct(d.selected_growth)],['Growth implied by price',pct(d.implied_growth)],['Implied growth at normalized ERP',pct(d.implied_growth_normalized)],['Operating margin implied by price',pct(d.implied_margin)],['Selected long-run margin',pct(d.selected_margin)],['Terminal value share',pct(d.terminal_share)],['Perpetual-growth ceiling',pct(d.currency_growth_ceiling)],['Selected total ERP',pct(d.erp)]].map(([label,value])=><div key={label} className="p-3 border border-border rounded-lg"><div className="text-[10px] text-text-tertiary">{label}</div><div className="font-mono text-sm">{value}</div></div>)}</div>
  <p className="text-xs text-text-tertiary mt-2">{d.country??'Country unavailable'} · trading currency {d.currency??'unknown'} · cash-flow currency {d.cashflow_currency??'unknown'}. Geography alone does not determine whether a company is expensive.</p>

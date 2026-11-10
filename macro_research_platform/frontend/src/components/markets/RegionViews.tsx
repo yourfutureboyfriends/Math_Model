@@ -3,11 +3,12 @@
 // earnings) and CTRY (one country's markets, economy, risk and news on one page).
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { REGIONS, REGION_CCYS, REGION_MARKETS, setRegion, useRegion, type Region } from '@/lib/region';
+import { REGIONS, REGION_CCYS, REGION_MARKETS, type Region, setRegion, useRegion } from '@/lib/region';
 import { toTerminal } from './bbg';
 import { Chart } from './TickerView';
-import { Chg, ErrorBox, fmtBig, fmtPrice, Loading, Panel, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel, fmtBig, fmtPrice, useJSON } from './shared';
 import { MarketClock } from './MarketClock';
+import { fixedDp } from '@/lib/format';
 
 // calendar times come with a UTC offset (New York time): show them in the viewer's own time zone
 const evDate = (d: string, withTime = false) => {
@@ -16,7 +17,7 @@ const evDate = (d: string, withTime = false) => {
   const md = `${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   return withTime ? `${md} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}` : md;
 };
-const pct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v.toFixed(d)}%`);
+const pct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${fixedDp(v, d)}%`);
 const MARKET_NAME: Record<string, string> = { us: 'US', ca: 'Canada', br: 'Brazil', mx: 'Mexico', gb: 'UK', de: 'Germany', fr: 'France', ch: 'Switzerland',
   nl: 'Netherlands', it: 'Italy', es: 'Spain', se: 'Sweden', sa: 'Saudi Arabia', za: 'South Africa', jp: 'Japan', cn: 'China', hk: 'Hong Kong',
   in: 'India', kr: 'Korea', tw: 'Taiwan', au: 'Australia', sg: 'Singapore' };
@@ -74,10 +75,10 @@ export function RegionMonitor({ onOpen, onGo }: { onOpen: (s: string) => void; o
                 <td className="text-right"><Chg v={c.index?.change_1d ?? c.change_1d} /></td>
                 <td className="text-right"><Chg v={c.index?.change_ytd ?? c.change_ytd} d={1} /></td>
                 <td className="text-right">{c.currency === 'USD' ? <span className="text-text-tertiary">USD</span> : c.fx?.pegged ? <span className="text-text-tertiary" title={`Pegged at ${c.fx.per_usd} per USD`}>peg</span> : <Chg v={c.fx?.change_ytd} d={1} />}</td>
-                <td className="text-right">{c.yield_10y != null ? c.yield_10y.toFixed(2) : ''}</td>
-                <td className="text-right">{pol(c.iso2) != null ? pol(c.iso2).toFixed(2) : ''}</td>
+                <td className="text-right">{c.yield_10y != null ? fixedDp(c.yield_10y, 2) : ''}</td>
+                <td className="text-right">{pol(c.iso2) != null ? fixedDp(pol(c.iso2), 2) : ''}</td>
                 <td className="text-right">{pct(c.inflation)}</td><td className="text-right">{pct(c.gdp_growth)}</td>
-                <td className="text-right">{c.gov_debt != null ? c.gov_debt.toFixed(0) : '—'}</td>
+                <td className="text-right">{c.gov_debt != null ? fixedDp(c.gov_debt, 0) : '—'}</td>
                 <td className="text-right text-text-secondary">{c.rating ?? ''}</td>
                 <td className="text-right text-text-tertiary">{c.gdp_usd_bn != null ? Math.round(c.gdp_usd_bn).toLocaleString() : ''}</td></tr>))}</tbody>
           </table>
@@ -155,12 +156,12 @@ export function CountryView({ iso, onOpen, onGo }: { iso?: string; onOpen: (s: s
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-1.5">
         {stat(c.index?.label ?? 'Equity index', c.index ? fmtPrice(c.index.price) : c.etf ? `${fmtPrice(c.etf.price)} (${c.etf.etf})` : '—', c.index ? <><Chg v={c.index.change_1d} /> · YTD <Chg v={c.index.change_ytd} d={1} /></> : null)}
         {stat(`${c.currency} per USD`, c.fx ? fmtPrice(c.fx.per_usd, 'FX') : '1.00', c.fx?.pegged ? 'pegged to the US dollar' : c.fx && c.currency !== 'USD' ? <>vs $ YTD <Chg v={c.fx.change_ytd} d={1} /></> : null)}
-        {stat('10-year yield', c.yield_10y != null ? `${c.yield_10y.toFixed(2)}%` : '—', c.yield_source)}
-        {stat('Policy rate', pol?.policy?.rate != null ? `${pol.policy.rate.toFixed(2)}%` : '—', pol ? `${pol.cb ?? ''}${pol.policy?.stance ? ` · ${pol.policy.stance}` : ''}` : 'not in the macro model')}
+        {stat('10-year yield', c.yield_10y != null ? `${fixedDp(c.yield_10y, 2)}%` : '—', c.yield_source)}
+        {stat('Policy rate', pol?.policy?.rate != null ? `${fixedDp(pol.policy.rate, 2)}%` : '—', pol ? `${pol.cb ?? ''}${pol.policy?.stance ? ` · ${pol.policy.stance}` : ''}` : 'not in the macro model')}
         {stat('Inflation', pct(c.inflation), `next year ${pct(c.inflation_next)}`)}
         {stat('GDP growth', pct(c.gdp_growth), `next year ${pct(c.gdp_growth_next)}`)}
-        {stat('Unemployment', pct(c.unemployment), `govt debt ${c.gov_debt != null ? c.gov_debt.toFixed(0) + '% GDP' : '—'}`)}
-        {stat('Country risk', c.crp != null ? `${(c.crp * 100).toFixed(2)}%` : '—', c.erp_total != null ? `equity premium ${(c.erp_total * 100).toFixed(2)}%` : '')}
+        {stat('Unemployment', pct(c.unemployment), `govt debt ${c.gov_debt != null ? fixedDp(c.gov_debt, 0) + '% GDP' : '—'}`)}
+        {stat('Country risk', c.crp != null ? `${fixedDp((c.crp * 100), 2)}%` : '—', c.erp_total != null ? `equity premium ${fixedDp((c.erp_total * 100), 2)}%` : '')}
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-2">
         <div className="space-y-1">

@@ -384,7 +384,6 @@ class RecessionValidator:
         """Manual AUC calculation (fallback without sklearn)."""
         # Sort by probability
         order = np.argsort(y_prob)[::-1]
-        y_true_sorted = y_true[order]
 
         # Calculate TPR and FPR at different thresholds
         tprs = []

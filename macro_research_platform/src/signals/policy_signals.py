@@ -10,9 +10,8 @@ Research backing:
 """
 
 import logging
-from typing import Dict, List, Optional
+from typing import Optional
 
-import numpy as np
 import pandas as pd
 
 from .signal_base import Signal, SignalDirection, SignalOutput, SignalConfidence
@@ -217,7 +216,6 @@ class QuantitativeTighteningSignal(Signal):
         else:
             pct_change = 0
 
-        qt_threshold = self.parameters["qt_threshold"]
         qe_threshold = self.parameters["qe_threshold"]
 
         if balance_sheet_change < qe_threshold:

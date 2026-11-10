@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import { SkeletonCard } from '@/components/ui';
 import { useMacroStore } from '@/store/macroStore';
-import { fmtRegime, fmtProbability, fmtDuration } from '@/utils/format';
+import { fmtDuration, fmtProbability, fmtRegime } from '@/utils/format';
 import type { RegimeData } from '@/types';
 
 interface RegimeSectionProps {

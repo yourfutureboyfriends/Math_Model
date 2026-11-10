@@ -3,10 +3,11 @@
 import { modelForDeploy } from '@/lib/governedDeploy';
 import { useEffect, useState } from 'react';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { Code2, Loader2, Rocket, BarChart3 } from 'lucide-react';
+import { BarChart3, Code2, Loader2, Rocket } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { api, ErrorNote, num, pct, spct, tone } from './shared';
+import { ErrorNote, api, num, pct, spct, tone } from './shared';
 import { CodeResults } from './CodeLab';
+import { fixedDp } from '@/lib/format';
 
 const STYLE: Record<string, string> = { quant: 'Quant', multi: 'Multi-manager', market_maker: 'Market maker', macro: 'Macro', fundamental: 'Fundamental' };
 
@@ -31,7 +32,7 @@ function Holdings() {
                 <div key={f.cik} className="p-2 bg-surface-1 border border-border text-[11px]">
                   <div className="flex items-baseline gap-2"><span className="font-semibold text-text-primary">{f.name}</span>
                     <span className="text-[10px] px-1 border border-border text-text-tertiary">{STYLE[f.style] ?? f.style}</span></div>
-                  <div className="text-[10px] text-text-tertiary mb-1">Q-end {f.period} · filed {f.filed} · {f.positions.toLocaleString()} stock positions · ${(f.value / 1e9).toFixed(1)}bn</div>
+                  <div className="text-[10px] text-text-tertiary mb-1">Q-end {f.period} · filed {f.filed} · {f.positions.toLocaleString()} stock positions · ${fixedDp((f.value / 1e9), 1)}bn</div>
                   <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{f.top.map((r: any, i: number) => (
                     <tr key={i}><td className="text-text-primary w-14">{r.ticker ?? '—'}</td><td className="font-sans text-text-secondary truncate max-w-[160px]">{r.issuer}</td>
                       <td className="text-right">{pct(r.weight, 1)}</td></tr>))}</tbody></table></div>

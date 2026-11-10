@@ -12,7 +12,7 @@
  * All composition props are optional, so existing `<MetricCard label value sparklineData />`
  * call sites keep working unchanged.
  */
-import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { Sparkline } from './Sparkline';
 import { AnomalyBadge } from './AnomalyBadge';
 import { DataLineagePopover, type Lineage } from './DataLineagePopover';

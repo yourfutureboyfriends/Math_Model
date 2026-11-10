@@ -385,7 +385,7 @@ if __name__ == "__main__":
 
     scheduler = ReportScheduler()
     print(f"Reports directory: {REPORTS_DIR}")
-    print(f"Scheduled reports:")
+    print("Scheduled reports:")
     for name, report in scheduler.reports.items():
         print(f"  {name}: {report.schedule_time} (next: {report.next_run})")
 

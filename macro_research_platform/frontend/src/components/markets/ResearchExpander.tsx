@@ -1,6 +1,6 @@
 // A collapsible "go deeper" block for the macro dashboard: mounts (and fetches) only when opened.
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, BookOpen } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight } from 'lucide-react';
 
 export function ResearchExpander({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);

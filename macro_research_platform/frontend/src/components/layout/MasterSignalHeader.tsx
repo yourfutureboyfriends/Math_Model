@@ -1,10 +1,11 @@
 // Phase 8 Task 44 — Master Signal Dashboard Header
 // Prominent display of ensemble signal with key metrics
 
-import { Activity, Zap, TrendingUp, TrendingDown, Minus, Target, Users } from 'lucide-react';
+import { Activity, Minus, Target, TrendingDown, TrendingUp, Users, Zap } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 import type { EnsembleSignalData } from '@/types';
+import { fixedDp } from '@/lib/format';
 
 interface MasterSignalHeaderProps {
   data?: EnsembleSignalData;
@@ -99,7 +100,7 @@ export function MasterSignalHeader({ data }: MasterSignalHeaderProps) {
           <div className="flex-1 max-w-md mx-6">
             <div className="flex items-center justify-between text-xs text-text-muted mb-1">
               <span>Ensemble Score</span>
-              <span className="font-mono">{data.ensembleScore > 0 ? '+' : ''}{data.ensembleScore.toFixed(3)}</span>
+              <span className="font-mono">{data.ensembleScore > 0 ? '+' : ''}{fixedDp(data.ensembleScore, 3)}</span>
             </div>
             <div className="h-2 bg-terminal-border rounded-full overflow-hidden">
               <div
@@ -132,7 +133,7 @@ export function MasterSignalHeader({ data }: MasterSignalHeaderProps) {
                 return (
                   <div className={cn('text-lg font-mono font-bold',
                     ag == null ? 'text-text-tertiary' : ag >= 0.8 ? 'text-green' : ag >= 0.6 ? 'text-amber' : 'text-red')}>
-                    {ag == null ? '—' : `${(ag * 100).toFixed(0)}%`}
+                    {ag == null ? '—' : `${fixedDp((ag * 100), 0)}%`}
                   </div>
                 );
               })()}
@@ -154,7 +155,7 @@ export function MasterSignalHeader({ data }: MasterSignalHeaderProps) {
                 <span>Risk Budget</span>
               </div>
               <div className="text-lg font-mono font-bold text-text-primary">
-                {data.riskBudgetFinal != null ? `${data.riskBudgetFinal.toFixed(2)}x` : '—'}
+                {data.riskBudgetFinal != null ? `${fixedDp(data.riskBudgetFinal, 2)}x` : '—'}
               </div>
             </div>
           </div>

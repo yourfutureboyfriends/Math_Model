@@ -11,7 +11,6 @@ import sqlite3
 import subprocess
 import sys
 import threading
-import time
 
 ROOT=Path(__file__).resolve().parents[2]/'data'/'processed'/'ml_autonomous'
 _lock=threading.Lock()

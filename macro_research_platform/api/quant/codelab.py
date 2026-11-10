@@ -1967,7 +1967,6 @@ def cpcv(series: List[pd.Series], groups: int = 6, test_groups: int = 2, embargo
     seen = {g: 0 for g in range(groups)}
     paths = [np.full(len(R), np.nan) for _ in range(n_paths)]
     for comb in splits:
-        test = np.concatenate([blocks[g] for g in comb])
         ban = set()
         for g in comb:
             a, z = blocks[g][0], blocks[g][-1]

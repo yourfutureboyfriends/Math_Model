@@ -3,6 +3,7 @@
 
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 interface DetailPanelProps {
   isOpen: boolean;
@@ -63,7 +64,7 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
                       )}
                     >
                       {model.weightedContribution > 0 ? '+' : ''}
-                      {(model.weightedContribution * 100).toFixed(0)}%
+                      {fixedDp((model.weightedContribution * 100), 0)}%
                     </span>
                   </div>
                 ))}

@@ -2,12 +2,13 @@
 // Renders the backend factor decomposition ({asset, rSquared, factors:[{factor,
 // exposure, contribution, tStat, significance}]}) as a real exposure table.
 
-import { Target, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Minus, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { RangePlot } from '@/components/ui/RangePlot';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import { CsvButton } from '@/components/ui/CsvButton';
 import type { FactorDecompositionData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface FactorDecompositionSectionProps {
   data?: FactorDecompositionData;
@@ -28,7 +29,7 @@ export function FactorDecompositionSection({ data: dataProp }: FactorDecompositi
     (a, b) => Math.abs(b.contribution ?? 0) - Math.abs(a.contribution ?? 0)
   )[0];
 
-  const num = (v: any, d = 2) => (typeof v === 'number' && isFinite(v) ? v.toFixed(d) : '—');
+  const num = (v: any, d = 2) => (typeof v === 'number' && isFinite(v) ? fixedDp(v, d) : '—');
 
   const sigTag = (sig: string) => {
     const s = String(sig).toLowerCase();
@@ -70,7 +71,7 @@ export function FactorDecompositionSection({ data: dataProp }: FactorDecompositi
           {rSquared != null && (
             <div className="text-right">
               <div className="text-2xs text-text-tertiary uppercase tracking-wider">Model Fit (R²)</div>
-              <div className="text-lg font-mono font-bold text-text-primary">{(rSquared * 100).toFixed(0)}%</div>
+              <div className="text-lg font-mono font-bold text-text-primary">{fixedDp((rSquared * 100), 0)}%</div>
             </div>
           )}
         </div>
@@ -97,7 +98,7 @@ export function FactorDecompositionSection({ data: dataProp }: FactorDecompositi
         {/* Betas with 95% intervals (SE = β / t): significant when the interval excludes 0 */}
         {factors.some((f) => typeof f.exposure === 'number' && typeof f.tStat === 'number' && f.tStat !== 0) && (
           <div className="p-3 bg-surface-1 border border-border">
-            <RangePlot title="Factor exposure (β) with 95% confidence interval" labelWidth="8rem" fmt={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`}
+            <RangePlot title="Factor exposure (β) with 95% confidence interval" labelWidth="8rem" fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}`}
               data={factors.filter((f) => typeof f.exposure === 'number' && typeof f.tStat === 'number' && f.tStat !== 0)
                 .map((f) => {
                   const se = Math.abs((f.exposure as number) / (f.tStat as number));

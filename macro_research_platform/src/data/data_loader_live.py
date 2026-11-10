@@ -8,9 +8,8 @@ NEVER silently falls back to sample data in live mode.
 import logging
 from pathlib import Path
 from datetime import datetime
-from typing import Tuple, Optional, Dict, Any
+from typing import Tuple, Dict, Any
 import pandas as pd
-import os
 
 logger = logging.getLogger(__name__)
 

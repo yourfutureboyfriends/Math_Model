@@ -2,12 +2,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { apiError, ErrorBox, fmtBig, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, apiError, fmtBig, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
-const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
-const sp = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(d)}%`);
-const bp = (x: number | null | undefined) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(0)}bp`);
+const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
+const sp = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${fixedDp((x * 100), d)}%`);
+const bp = (x: number | null | undefined) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${fixedDp(x, 0)}bp`);
 const tone = (x: number | null | undefined) => (x == null ? 'text-text-tertiary' : x >= 0 ? 'text-green' : 'text-red');
 const usd = (x: number | null | undefined) => (x == null ? '—' : `${x < 0 ? '−' : ''}$${fmtBig(Math.abs(x))}`);
 
@@ -133,20 +134,20 @@ export function CredView() {
           <tbody>{groups.flatMap((g) => d.series.filter((x: any) => x.group === g).map((x: any) => (
             <tr key={x.id} onClick={() => toggle(x.id)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', sel.includes(x.id) && 'bg-bloomberg/5')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
               <td className="py-1 font-sans"><span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ background: CRED_COLORS[x.id] }} /><span className="text-text-primary">{x.name}</span></td>
-              <td className="text-right text-text-primary">{x.last.toFixed(2)}%</td>
+              <td className="text-right text-text-primary">{fixedDp(x.last, 2)}%</td>
               {[x.chg_1w_bp, x.chg_1m_bp, x.chg_3m_bp, x.chg_1y_bp].map((v: number, i: number) => <td key={i} className={cn('text-right', v == null ? '' : v > 0 ? 'text-red' : 'text-green')}>{bp(v)}</td>)}
               <td className="pl-3"><div className="flex items-center gap-2"><div className="relative w-40 h-1.5 bg-gradient-to-r from-green/40 via-surface-3 to-red/40 rounded-full">
                 <span className="absolute -top-0.5 w-1 h-2.5 bg-text-primary rounded-sm" style={{ left: `calc(${x.percentile * 100}% - 2px)` }} /></div>
-                <span className="text-text-tertiary">{Math.round(x.percentile * 100)}th · {x.min.toFixed(2)}–{x.max.toFixed(2)}</span></div></td></tr>)))}</tbody>
+                <span className="text-text-tertiary">{Math.round(x.percentile * 100)}th · {fixedDp(x.min, 2)}–{fixedDp(x.max, 2)}</span></div></td></tr>)))}</tbody>
         </table></div>
         <div className="text-[10px] text-text-tertiary mt-1">Widening (red) means investors demand more to lend to companies — usually alongside falling stocks. {d.note}</div>
       </Panel>
       <Panel title="History (weekly, %)">
-        <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={300} fmt={(v) => `${v.toFixed(2)}%`}
+        <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={300} fmt={(v) => `${fixedDp(v, 2)}%`}
           lines={sel.map((id) => ({ key: id, label: d.series.find((x: any) => x.id === id)?.name ?? id, color: CRED_COLORS[id] ?? 'rgb(var(--c-blue))' }))} /></div>
       </Panel>
       {Object.keys(d.derived).length > 0 && <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{Object.entries<any>(d.derived).map(([k, x]) => (
-        <Tile key={k} label={x.label} value={k === 'hy_ig_ratio' ? `${x.last.toFixed(2)}×` : `${x.last.toFixed(2)} pts`} sub={`${Math.round(x.percentile * 100)}th percentile of three years`} />))}</div>}
+        <Tile key={k} label={x.label} value={k === 'hy_ig_ratio' ? `${fixedDp(x.last, 2)}×` : `${fixedDp(x.last, 2)} pts`} sub={`${Math.round(x.percentile * 100)}th percentile of three years`} />))}</div>}
       <div className="text-[10px] text-text-tertiary">Source: {d.source}.</div>
     </div>
   );
@@ -168,7 +169,7 @@ export function FacView({ symbol }: { symbol: string }) {
   if (!d) return null;
   const sig = d.loadings.filter((l: any) => Math.abs(l.t) >= 2 && l.factor !== 'Mkt-RF');
   const mkt = d.loadings.find((l: any) => l.factor === 'Mkt-RF');
-  const story = [mkt && `${mkt.beta > 1.1 ? FAC_SHORT['Mkt-RF'][0] : mkt.beta < 0.9 ? FAC_SHORT['Mkt-RF'][1] : 'about as market-sensitive as average'} (β ${mkt.beta.toFixed(2)})`,
+  const story = [mkt && `${mkt.beta > 1.1 ? FAC_SHORT['Mkt-RF'][0] : mkt.beta < 0.9 ? FAC_SHORT['Mkt-RF'][1] : 'about as market-sensitive as average'} (β ${fixedDp(mkt.beta, 2)})`,
     ...sig.map((l: any) => FAC_SHORT[l.factor]?.[l.beta > 0 ? 0 : 1])].filter(Boolean);
   const maxB = Math.max(0.5, ...d.loadings.map((l: any) => Math.abs(l.beta)));
   return (
@@ -177,7 +178,7 @@ export function FacView({ symbol }: { symbol: string }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Tile label="Alpha (annual)" value={sp(d.alpha_annual)} cls={tone(d.alpha_annual)} sub={`t = ${d.alpha_t} ${Math.abs(d.alpha_t) >= 2 ? '(significant)' : '(not significant)'}`} />
         <Tile label="Explained by factors (R²)" value={pc(d.r2, 0)} sub={`${pc(d.idiosyncratic_share, 0)} of the variance is company-specific`} />
-        <Tile label="Market beta" value={mkt?.beta != null ? mkt.beta.toFixed(2) : '—'} sub={mkt?.t != null ? `t = ${mkt.t}` : undefined} />
+        <Tile label="Market beta" value={mkt?.beta != null ? fixedDp(mkt.beta, 2) : '—'} sub={mkt?.t != null ? `t = ${mkt.t}` : undefined} />
         <Tile label="Sample" value={`${d.days} days`} sub={`${d.start} → ${d.end}`} />
       </div>
       <div className="px-3 py-2 border border-border bg-surface-1 rounded-md text-xs text-text-secondary">In factor terms, {symbol} is {story.length ? story.join('; ') : 'free of strong style tilts'}.</div>
@@ -185,14 +186,14 @@ export function FacView({ symbol }: { symbol: string }) {
         <Panel title="Loadings (bars) — faded = not statistically significant">
           <div className="space-y-2">{d.loadings.map((l: any) => (
             <div key={l.factor} className={cn('text-2xs', Math.abs(l.t) < 2 && 'opacity-50')}>
-              <div className="flex justify-between"><span className="text-text-primary">{l.name}</span><span className="font-mono text-text-secondary">β {l.beta.toFixed(2)} · t {l.t} · {sp(l.return_contribution)} a year</span></div>
+              <div className="flex justify-between"><span className="text-text-primary">{l.name}</span><span className="font-mono text-text-secondary">β {fixedDp(l.beta, 2)} · t {l.t} · {sp(l.return_contribution)} a year</span></div>
               <div className="relative h-2 bg-surface-3 rounded-full mt-0.5"><div className="absolute top-0 bottom-0 w-px bg-text-tertiary left-1/2" />
                 <div className="absolute top-0 bottom-0 rounded-full" style={{ background: FAC_COLORS[l.factor], left: l.beta >= 0 ? '50%' : `${50 - (Math.abs(l.beta) / maxB) * 50}%`, width: `${(Math.abs(l.beta) / maxB) * 50}%` }} /></div>
             </div>))}</div>
           <div className="text-[10px] text-text-tertiary mt-2">Return contribution = loading × the factor’s average return over the window. {d.note}</div>
         </Panel>
         <Panel title="Rolling one-year loadings">
-          <div className="mkt-chart-surface"><LineChart rows={d.rolling} x="date" height={260} controls={false} fmt={(v) => v.toFixed(2)} baseline={0}
+          <div className="mkt-chart-surface"><LineChart rows={d.rolling} x="date" height={260} controls={false} fmt={(v) => fixedDp(v, 2)} baseline={0}
             lines={Object.keys(FAC_COLORS).map((k) => ({ key: k, label: d.factor_names?.[k] ?? k, color: FAC_COLORS[k] }))} /></div>
         </Panel>
       </div>
@@ -269,11 +270,11 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
           <Tile label="Gross value" value={usd(s.gross_usd)} sub={`net ${usd(s.net_usd)} (${pc(s.net_exposure, 0)})`} />
           <Tile label="Today" value={usd(s.day_pnl)} cls={tone(s.day_pnl)} sub="P&L since yesterday’s close" />
           <Tile label="Volatility" value={pc(s.vol)} sub="annualised, daily returns" />
-          <Tile label="Beta to S&P 500" value={s.beta?.toFixed(2) ?? '—'} sub="weekly" />
+          <Tile label="Beta to S&P 500" value={fixedDp(s.beta, 2) ?? '—'} sub="weekly" />
           <Tile label="1-day VaR 95%" value={usd(s.var95_1d)} sub={`99%: ${usd(s.var99_1d)}`} />
           <Tile label="Expected shortfall" value={usd(s.es95_1d)} sub="average loss on the worst 5% of days" />
           <Tile label="Max drawdown" value={pc(s.max_drawdown)} cls="text-red" sub={`since ${s.history_from}`} />
-          <Tile label="Diversification" value={`${s.effective_n?.toFixed(1)} bets`} sub={`top 5 = ${pc(s.top5_weight, 0)} of gross`} />
+          <Tile label="Diversification" value={`${fixedDp(s.effective_n, 1)} bets`} sub={`top 5 = ${pc(s.top5_weight, 0)} of gross`} />
         </div>
         {d.missing_history.length > 0 && <div className="text-2xs text-amber">No usable price history for {d.missing_history.join(', ')} — left out of the risk numbers.</div>}
         <Panel title="Positions — where the risk actually comes from">
@@ -286,7 +287,7 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
                 <td className="py-1 font-sans"><span className="font-mono text-text-primary">{r.symbol}</span> <span className="text-text-tertiary">{r.name} · {r.sector}</span></td>
                 <td className="text-right">{usd(r.value_usd)}</td><td className="text-right">{pc(r.weight)}</td>
                 <td className={cn('text-right', tone(r.day_change))}>{sp(r.day_change)}</td><td className={cn('text-right', tone(r.return_1y))}>{sp(r.return_1y, 0)}</td>
-                <td className="text-right">{pc(r.vol, 0)}</td><td className="text-right">{r.beta?.toFixed(2) ?? '—'}</td>
+                <td className="text-right">{pc(r.vol, 0)}</td><td className="text-right">{fixedDp(r.beta, 2) ?? '—'}</td>
                 <td className="pl-3"><div className="flex items-center gap-2"><div className="w-32 h-1.5 bg-surface-3 rounded-full overflow-hidden">
                   <div className={cn('h-full', r.risk_share > Math.abs(r.weight) * 1.5 ? 'bg-red' : 'bg-blue')} style={{ width: `${Math.min(100, Math.max(0, r.risk_share) * 100)}%` }} /></div>
                   <span className={cn(r.risk_share > Math.abs(r.weight) * 1.5 && 'text-red')}>{pc(r.risk_share, 0)}</span></div></td></tr>))}</tbody>
@@ -322,13 +323,13 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
         </div>
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3">
           <Panel title="Today’s portfolio over the last three years (rebased to 100)">
-            <div className="mkt-chart-surface"><LineChart rows={d.curve} x="date" height={230} fmt={(v) => v.toFixed(1)} baseline={100} lines={[{ key: 'value', label: 'Portfolio', color: 'rgb(var(--c-blue))' }]} /></div>
+            <div className="mkt-chart-surface"><LineChart rows={d.curve} x="date" height={230} fmt={(v) => fixedDp(v, 1)} baseline={100} lines={[{ key: 'value', label: 'Portfolio', color: 'rgb(var(--c-blue))' }]} /></div>
             <div className="text-[10px] text-text-tertiary mt-1">Worst days: {d.worst_days.map((w: any) => `${w.date} ${sp(w.return)}`).join(' · ')}</div>
           </Panel>
           <Panel title="Factor loadings (Fama–French 5 + momentum)">
             {d.factors?.available ? <div className="space-y-1.5">{d.factors.loadings.map((l: any) => (
               <div key={l.factor} className={cn('flex items-center gap-2 text-2xs', Math.abs(l.t) < 2 && 'opacity-50')}>
-                <span className="w-40 truncate text-text-secondary">{l.name}</span><span className="font-mono w-12 text-right">{l.beta.toFixed(2)}</span><span className="text-text-tertiary">t {l.t}</span></div>))}
+                <span className="w-40 truncate text-text-secondary">{l.name}</span><span className="font-mono w-12 text-right">{fixedDp(l.beta, 2)}</span><span className="text-text-tertiary">t {l.t}</span></div>))}
               <div className="text-[10px] text-text-tertiary">Alpha {sp(d.factors.alpha_annual)} a year (t {d.factors.alpha_t}), R² {pc(d.factors.r2, 0)}.</div></div>
               : <div className="text-2xs text-text-tertiary">{d.factors?.reason ?? 'Factor data unavailable.'}</div>}
           </Panel>
@@ -349,7 +350,7 @@ function CorrGrid({ c }: { c: { symbols: string[]; matrix: number[][] } }) {
         <thead><tr><th />{c.symbols.map((s) => <th key={s} className="px-1 font-normal text-text-tertiary">{s.split('.')[0].slice(0, 6)}</th>)}</tr></thead>
         <tbody>{c.symbols.map((s, i) => (
           <tr key={s}><td className="pr-2 text-text-secondary">{s}</td>
-            {c.matrix[i].map((v, j) => <td key={j} className="w-11 h-6 text-center text-text-primary" style={{ background: i === j ? 'transparent' : col(v) }}>{i === j ? '' : v.toFixed(2)}</td>)}</tr>))}</tbody>
+            {c.matrix[i].map((v, j) => <td key={j} className="w-11 h-6 text-center text-text-primary" style={{ background: i === j ? 'transparent' : col(v) }}>{i === j ? '' : fixedDp(v, 2)}</td>)}</tr>))}</tbody>
       </table></div>
     </Panel>
   );

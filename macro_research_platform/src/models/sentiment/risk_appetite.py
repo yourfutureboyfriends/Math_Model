@@ -25,7 +25,6 @@ Research basis:
 import logging
 from dataclasses import dataclass
 from typing import Dict, Optional
-from datetime import datetime
 
 import numpy as np
 import pandas as pd

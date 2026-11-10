@@ -11,8 +11,7 @@ E. Cross-asset momentum, value, carry
 F. Portfolio construction
 """
 
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass
 from enum import Enum
 from typing import Dict, List, Optional
 

@@ -256,7 +256,6 @@ class _AisCollector:
 
     def all(self) -> List[Dict[str, Any]]:
         """Every vessel seen recently with a position."""
-        cutoff = time_now() - self.MAX_AGE
         with self.lock:
             return [dict(v) for v in self.ships.values() if valid_position(v.get("lat"), v.get("lon")) and recent_position(v.get("seen"), time_now(), self.MAX_AGE)]
 

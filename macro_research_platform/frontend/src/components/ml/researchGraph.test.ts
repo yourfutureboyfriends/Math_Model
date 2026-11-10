@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,expect,it} from 'vitest';
 import {layoutGraph,safeResearchUrl,selectGraph} from './researchGraph';
 import type {ResearchGraph} from './researchGraph';
 const graph:ResearchGraph={nodes:[{id:'a',kind:'source',label:'FRED',detail:'source'},{id:'b',kind:'feature',label:'Inflation',detail:'CPI'},{id:'c',kind:'forecast',label:'Risk',detail:'forecast'},{id:'d',kind:'paper',label:'Paper',detail:'reference'}],edges:[{id:'ab',source:'a',target:'b',relation:'supplies',detail:'',observed:false},{id:'bc',source:'b',target:'c',relation:'predicts',detail:'',observed:false}],revision:'1',generated_at:'',scope:'',limitations:[]};

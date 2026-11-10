@@ -10,9 +10,8 @@ Research backing:
 """
 
 import logging
-from typing import Dict, List, Optional
+from typing import Dict
 
-import numpy as np
 import pandas as pd
 
 from .signal_base import Signal, SignalDirection, SignalOutput, SignalConfidence

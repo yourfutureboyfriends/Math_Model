@@ -1,6 +1,5 @@
 """Bounded System 2 VAR-Lasso updates; positive lags produce a temporal DAG."""
 from __future__ import annotations
-from dataclasses import dataclass
 from datetime import datetime
 import hashlib
 import json

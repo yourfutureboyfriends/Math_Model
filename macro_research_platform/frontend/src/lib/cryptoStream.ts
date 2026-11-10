@@ -40,7 +40,7 @@ function scheduleFlush() {
 }
 
 function open() {
-  if (ws || typeof WebSocket === 'undefined' || !wanted().length) return;
+  if ((ws ?? typeof WebSocket === 'undefined') || !wanted().length) return;
   if (typeof document !== 'undefined' && document.hidden) return;
   try { ws = new WebSocket(WS_URL); } catch { ws = null; return; }
   ws.onopen = () => { retry = 0; send(wanted(), 'subscribe'); };

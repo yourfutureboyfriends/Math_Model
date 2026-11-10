@@ -10,6 +10,7 @@ import { openChart } from '@/components/ui/ChartModal';
 import { Globe, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { Sparkline } from '@/components/ui/Sparkline';
+import { fixedDp } from '@/lib/format';
 
 interface WorldIndex {
   name: string; region: string; ticker: string;
@@ -76,8 +77,8 @@ export function GlobalMarketsSection() {
                       {m.level!.toLocaleString(undefined, { maximumFractionDigits: 0 })}
                     </div>
                     <div className={`text-2xs font-mono tabular-nums ${m.change1d == null ? 'text-text-tertiary' : up ? 'text-green' : 'text-red'}`}>
-                      {m.change1d == null ? '—' : `${up ? '+' : ''}${m.change1d.toFixed(2)}%`}
-                      {m.change1m != null && <span className="text-text-tertiary"> · 1M {m.change1m >= 0 ? '+' : ''}{m.change1m.toFixed(1)}%</span>}
+                      {m.change1d == null ? '—' : `${up ? '+' : ''}${fixedDp(m.change1d, 2)}%`}
+                      {m.change1m != null && <span className="text-text-tertiary"> · 1M {m.change1m >= 0 ? '+' : ''}{fixedDp(m.change1m, 1)}%</span>}
                     </div>
                     {m.spark && m.spark.length > 1 && (
                       <div className="mt-1"><Sparkline data={m.spark} height={22} direction={(m.spark[m.spark.length - 1] >= m.spark[0]) ? 'up' : 'down'} /></div>

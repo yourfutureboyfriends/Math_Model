@@ -1,10 +1,11 @@
 // Phase 8 — Cross-Asset Momentum Veto Section (Redesigned) + Phase 4A Format Library
 // Momentum veto using format library
 
-import { Zap, TrendingDown, TrendingUp, CheckCircle } from 'lucide-react';
+import { CheckCircle, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { BarList } from '@/components/ui/BarList';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtChange } from '@/utils/format';
+import { fixedDp } from '@/lib/format';
 
 export function MomentumVetoSection() {
   // Use macro store for data and regime context
@@ -106,7 +107,7 @@ export function MomentumVetoSection() {
         {assets.some((a: any) => typeof a?.momentum12_1 === 'number') && (
           <div className="p-3 bg-surface-1 border border-border mb-3">
             <BarList title="12-1 month momentum, ranked (negative = veto pressure)" diverging labelWidth="7rem"
-              fmt={(v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`}
+              fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`}
               data={[...assets].filter((a: any) => typeof a?.momentum12_1 === 'number')
                 .sort((a: any, b: any) => b.momentum12_1 - a.momentum12_1)
                 .map((a: any) => ({ label: a.asset, value: a.momentum12_1, note: (a.rawSignal ?? '').replace(/_/g, ' ') }))} />

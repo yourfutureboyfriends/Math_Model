@@ -4,7 +4,7 @@
  * sign-offs, execution halt / incidents / reconciliation, the monthly internal reporting pack, the board scorecard,
  * the budget ledger, the milestone roadmap and break-even AUM. Backend: /api/v1/governance/* (api/governance.py).
  */
-import { createContext, Fragment, useCallback, useContext, useEffect, useState } from 'react';
+import { Fragment, createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { TeamPositions } from './TeamPositions';
 import { BrokerLink } from './BrokerLink';
 import { Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
@@ -14,7 +14,7 @@ import { forgetFundLogo } from '@/lib/fundLogo';
 import { BrandShape, Letterhead } from '@/components/layout/FundIdentity';
 import { currentFund } from '@/lib/fund';
 import { apiCall } from '@/lib/http';
-import { num } from '@/lib/format';
+import { fixedDp, num } from '@/lib/format';
 
 // what the signed-in person's position allows in this fund (buttons greyed out; the server enforces it regardless)
 const CapsCtx = createContext<Record<string, boolean> | null>(null);
@@ -30,7 +30,7 @@ function useSay() {
 
 const call = apiCall;
 
-const pct = (v?: number | null, d = 0) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
+const pct = (v?: number | null, d = 0) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
 const inputCls = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary focus:border-bloomberg outline-none';
 const btn = 'px-2 py-0.5 border border-border hover:border-bloomberg text-2xs disabled:opacity-40';
 
@@ -468,7 +468,7 @@ function Monthly() {
 // ── track record ─────────────────────────────────────────────────────────────
 const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const signed = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}%`);
+const signed = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, d)}%`);
 
 function TrackRecord() {
   const { d, err } = useLoad<any>('/api/v1/governance/track-record');
@@ -490,7 +490,7 @@ function TrackRecord() {
           <thead><tr className="text-text-tertiary border-b border-border-subtle"><th className="text-left font-normal py-1">Year</th>{MONTH_LABELS.map((m) => <th key={m} className="text-right font-normal">{m}</th>)}<th className="text-right font-normal pl-2">Year</th></tr></thead>
           <tbody>{d.years.map((y: any) => (
             <tr key={y.year} className="border-b border-border-subtle"><td className="py-1">{y.year}</td>
-              {MONTHS.map((m) => { const v = y.months[m]; return <td key={m} className={cn('text-right', v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red')}>{v == null ? '' : v.toFixed(2)}</td>; })}
+              {MONTHS.map((m) => { const v = y.months[m]; return <td key={m} className={cn('text-right', v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red')}>{v == null ? '' : fixedDp(v, 2)}</td>; })}
               <td className={cn('text-right pl-2 font-medium', y.total >= 0 ? 'text-green' : 'text-red')}>{signed(y.total)}{y.partial ? '*' : ''}</td></tr>))}
           </tbody></table>
           <div className="text-[10px] text-text-tertiary mt-1">Monthly net returns, %. * partial year.</div></div>)}

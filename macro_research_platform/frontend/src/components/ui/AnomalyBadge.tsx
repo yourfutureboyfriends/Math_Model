@@ -5,6 +5,7 @@
  * Color is paired with an icon + numeric label, never color-alone. Use on any metric card.
  */
 import { AlertTriangle } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 interface AnomalyBadgeProps {
   zScore: number | null | undefined;
@@ -17,7 +18,7 @@ export function AnomalyBadge({ zScore, isAnomalous, variant = 'compact' }: Anoma
   if (zScore === null || zScore === undefined) return null;
   const flagged = isAnomalous ?? Math.abs(zScore) > 2;
   const tone = flagged ? 'text-amber border-amber/40 bg-amber-dim' : 'text-text-tertiary border-border';
-  const sigma = `${zScore >= 0 ? '+' : ''}${zScore.toFixed(1)}σ`;
+  const sigma = `${zScore >= 0 ? '+' : ''}${fixedDp(zScore, 1)}σ`;
 
   if (variant === 'full' && flagged) {
     return (

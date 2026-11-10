@@ -1,10 +1,11 @@
-import { sourceMeta, type SourceMeta } from './dataEvidence';
+import { type SourceMeta, sourceMeta } from './dataEvidence';
 import { fetchJSONWithDeadline } from '@/lib/fetchDeadline';
 // Shared bits for the Markets mode: data hook, number formats that respect the instrument
 // (FX/crypto precision, currency), change colouring, compact market caps.
-import { createContext, useCallback, useContext, useId, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { MiniChart } from '@/components/charts/MiniChart';
+import { fixedDp } from '@/lib/format';
 
 /** A readable message from a FastAPI error body (string detail, or a list of validation errors). */
 export function apiError(j: any, status: number): string {
@@ -156,13 +157,13 @@ export const fmtPrice = (v: number | null | undefined, type?: string) =>
   v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(undefined, { minimumFractionDigits: decimalsFor(v, type), maximumFractionDigits: decimalsFor(v, type) });
 
 export const fmtPct = (v: number | null | undefined, d = 2) =>
-  v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`;
+  v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`;
 
 export function fmtBig(v: number | null | undefined, ccy?: string | null): string {
   if (v == null || !Number.isFinite(v)) return '—';
   const a = Math.abs(v);
-  const s = a >= 1e12 ? `${(v / 1e12).toFixed(2)}T` : a >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M`
-    : a >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v.toFixed(0);
+  const s = a >= 1e12 ? `${fixedDp((v / 1e12), 2)}T` : a >= 1e9 ? `${fixedDp((v / 1e9), 2)}B` : a >= 1e6 ? `${fixedDp((v / 1e6), 1)}M`
+    : a >= 1e3 ? `${fixedDp((v / 1e3), 1)}K` : fixedDp(v, 0);
   return ccy ? `${s} ${ccy}` : s;
 }
 

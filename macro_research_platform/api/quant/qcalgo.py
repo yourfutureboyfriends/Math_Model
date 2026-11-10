@@ -93,17 +93,8 @@ class MovingAverageType(_Enum):
     Simple, Exponential, Wilders = SIMPLE, EXPONENTIAL, WILDERS
 
 
-class DataNormalizationMode(_Enum):
-    """LEAN's price normalisation modes. Accepted for compatibility; prices are always split- and dividend-adjusted."""
-    ADJUSTED, RAW, SPLIT_ADJUSTED, TOTAL_RETURN = "adjusted", "raw", "split_adjusted", "total_return"
-    Adjusted, Raw, SplitAdjusted, TotalReturn = ADJUSTED, RAW, SPLIT_ADJUSTED, TOTAL_RETURN
-
-
-class BrokerageName(_Enum):
-    """LEAN's brokerage names. Accepted for compatibility; the Code Lab's cost model applies."""
-    DEFAULT, INTERACTIVE_BROKERS_BROKERAGE, ALPACA, TRADIER_BROKERAGE, QUANTCONNECT_BROKERAGE = (
-        "default", "ibkr", "alpaca", "tradier", "default")
-    Default, InteractiveBrokersBrokerage, Alpaca = DEFAULT, INTERACTIVE_BROKERS_BROKERAGE, ALPACA
+# `DataNormalizationMode`, `BrokerageName` and `SecurityType` are defined once, further down, with _PassThroughMeta
+# (which also resolves the PascalCase spellings); earlier stubs here were silently shadowed by them.
 
 
 class AccountType(_Enum):
@@ -120,12 +111,6 @@ class DayOfWeek(_Enum):
 
 # `Market` is defined once, further down, with the full LEAN market list and _PassThroughMeta.
 # A two-member stub used to sit here and was silently shadowed by it.
-
-
-class SecurityType(_Enum):
-    """LEAN's security types (EQUITY, FOREX, CRYPTO …)."""
-    EQUITY, FOREX, CRYPTO, CFD, INDEX, OPTION, FUTURE = "equity", "forex", "crypto", "cfd", "index", "option", "future"
-    Equity, Forex, Crypto, Cfd, Index, Option, Future = EQUITY, FOREX, CRYPTO, CFD, INDEX, OPTION, FUTURE
 
 
 # ── symbols and data ─────────────────────────────────────────────────────────

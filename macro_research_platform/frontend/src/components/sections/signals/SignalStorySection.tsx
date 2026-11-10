@@ -7,8 +7,9 @@
  * Reads /api/v1/signal-attribution. 3-state bounded load (Phase 9).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, RefreshCw, ChevronDown } from 'lucide-react';
+import { BookOpen, ChevronDown, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
+import { fixedDp } from '@/lib/format';
 
 const TREND_TONE: Record<string, string> = {
   improving: 'text-green', steepening: 'text-green', loose: 'text-green', complacent: 'text-green', normal: 'text-green',
@@ -69,7 +70,7 @@ export function SignalStorySection() {
                     <span className={`text-2xs font-mono uppercase ${TREND_TONE[s.trend] || 'text-text-secondary'}`}>{s.trend}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-2xl font-mono font-bold text-text-primary tabular-nums">{s.score.toFixed(2)}</span>
+                    <span className="text-2xl font-mono font-bold text-text-primary tabular-nums">{fixedDp(s.score, 2)}</span>
                     <ChevronDown className={`w-3 h-3 text-text-tertiary ml-auto transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                   </div>
                   {/* explanation subtitle (Phase 2A) */}

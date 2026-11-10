@@ -17,8 +17,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Any, Tuple
-import pandas as pd
+from typing import Dict, List, Optional
 
 from .decision_log import DecisionLog, DecisionLogEntry
 

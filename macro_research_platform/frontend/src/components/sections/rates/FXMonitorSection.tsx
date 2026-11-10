@@ -2,7 +2,7 @@
 // G10 FX dashboard using macroStore for live prices
 
 import { useState } from 'react';
-import { openChart, fxTicker } from '@/components/ui/ChartModal';
+import { fxTicker, openChart } from '@/components/ui/ChartModal';
 import { Card } from '@/components/ui/Card';
 import { SourceTag } from '@/components/ui/SourceTag';
 import { CsvButton } from '@/components/ui/CsvButton';
@@ -10,7 +10,7 @@ import { Table } from '@/components/ui/Table';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
-import { fmtFx, fmtChange, fmtVol } from '@/utils/format';
+import { fmtChange, fmtFx, fmtVol } from '@/utils/format';
 
 // Unknown values stay null and render as "--" (never 0, which reads as "unchanged").
 interface FXPair {

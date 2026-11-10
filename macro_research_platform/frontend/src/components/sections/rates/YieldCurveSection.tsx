@@ -6,8 +6,9 @@ import { Card } from '@/components/ui/Card';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
-import { fmtRate, fmtProbability } from '@/utils/format';
+import { fmtProbability, fmtRate } from '@/utils/format';
 import { EChart, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
+import { fixedDp } from '@/lib/format';
 
 interface YieldPoint {
   tenor: number;
@@ -76,11 +77,11 @@ function CurveChart({ points, history }: { points: YieldPoint[]; history?: Recor
         formatter: (ps: any[]) => {
           const i = ps[0]?.dataIndex ?? 0, now = points[i].yield;
           const rows = past.map(([l, h]) => { const q = at(h.points)[i]; if (q == null) return '';
-            const d = Math.round((now - q) * 100); return `<div>vs ${l}: <b style="color:${d >= 0 ? t.red : t.green}">${d >= 0 ? '+' : ''}${d}bp</b> <span style="opacity:.6">(${q.toFixed(2)}%)</span></div>`; }).join('');
-          return `<b>${tenorLabel(points[i].tenor)}</b> ${now.toFixed(2)}%${rows}`;
+            const d = Math.round((now - q) * 100); return `<div>vs ${l}: <b style="color:${d >= 0 ? t.red : t.green}">${d >= 0 ? '+' : ''}${d}bp</b> <span style="opacity:.6">(${fixedDp(q, 2)}%)</span></div>`; }).join('');
+          return `<b>${tenorLabel(points[i].tenor)}</b> ${fixedDp(now, 2)}%${rows}`;
         } },
       xAxis: { type: 'category', data: tenors.map(tenorLabel), boundaryGap: false, ...ax, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono } },
-      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${v.toFixed(2)}%` } },
+      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${fixedDp(v, 2)}%` } },
       series: [
         ...past.map(([l, h]) => ({ name: l, type: 'line', data: at(h.points), showSymbol: false, connectNulls: true, z: 1,
           lineStyle: { color: PAST_STYLE[l]?.color ?? t.mutedText, width: PAST_STYLE[l]?.width ?? 1.25, type: PAST_STYLE[l]?.dash ?? [4, 3] },
@@ -89,7 +90,7 @@ function CurveChart({ points, history }: { points: YieldPoint[]; history?: Recor
           lineStyle: { color: today, width: 2.5 }, itemStyle: { color: today, borderColor: t.surface1, borderWidth: 2 },
           areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(today, 0.18) }, { offset: 1, color: alpha(today, 0) }] }, origin: 'start' },
           label: { show: true, position: 'top', fontSize: 10, fontFamily: t.mono, color: t.text,
-            formatter: (p: any) => (KEY_TENORS.has(points[p.dataIndex].tenor) || points.length <= 3 ? p.value.toFixed(2) : '') } },
+            formatter: (p: any) => (KEY_TENORS.has(points[p.dataIndex].tenor) || points.length <= 3 ? fixedDp(p.value, 2) : '') } },
       ],
     };
   }, [points, history, t]);

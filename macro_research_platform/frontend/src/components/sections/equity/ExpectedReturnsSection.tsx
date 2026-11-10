@@ -5,6 +5,7 @@ import { Target } from 'lucide-react';
 import { BarList } from '@/components/ui/BarList';
 import type { ExpectedReturnsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface ExpectedReturnsSectionProps {
   data?: ExpectedReturnsData;
@@ -52,7 +53,7 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
                   Current Regime Expected Return
                 </div>
                 <div className={`text-xl font-bold font-mono ${!cregAvailable ? 'text-text-tertiary' : cregPct! >= 0 ? 'text-green' : 'text-red'}`}>
-                  {cregAvailable ? `${cregPct! >= 0 ? '+' : ''}${cregPct!.toFixed(1)}%` : '—'}
+                  {cregAvailable ? `${cregPct! >= 0 ? '+' : ''}${fixedDp(cregPct!, 1)}%` : '—'}
                 </div>
               </div>
             </div>
@@ -84,7 +85,7 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-text-primary">{scenario.scenario}</span>
                       <span className="signal-tag neutral text-2xs">
-                        {(scenario.probability * 100).toFixed(0)}%
+                        {fixedDp((scenario.probability * 100), 0)}%
                       </span>
                       {(scenario as any).fromMonths != null && (
                         <span className="text-2xs text-text-tertiary font-mono" title="Transitions counted out of the current quadrant's months; returns from that many months of 60/40 history">
@@ -93,7 +94,7 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
                       )}
                     </div>
                     <span className={`font-mono text-sm font-medium ${scenario.expectedReturn >= 0 ? 'text-green' : 'text-red'}`}>
-                      {scenario.expectedReturn >= 0 ? '+' : ''}{(scenario.expectedReturn * 100).toFixed(1)}%
+                      {scenario.expectedReturn >= 0 ? '+' : ''}{fixedDp((scenario.expectedReturn * 100), 1)}%
                     </span>
                   </div>
                   <div className="relative h-4 bg-surface-4">
@@ -118,8 +119,8 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
                     />
                   </div>
                   <div className="flex justify-between text-2xs text-text-tertiary">
-                    <span>CI: {(scenario.confidenceInterval[0] * 100).toFixed(1)}%</span>
-                    <span>CI: {(scenario.confidenceInterval[1] * 100).toFixed(1)}%</span>
+                    <span>CI: {fixedDp((scenario.confidenceInterval[0] * 100), 1)}%</span>
+                    <span>CI: {fixedDp((scenario.confidenceInterval[1] * 100), 1)}%</span>
                   </div>
                 </div>
               ))
@@ -134,7 +135,7 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
               <div className="text-xs text-text-secondary italic">No asset class data</div>
             ) : (
               <BarList title="Expected return by asset class" diverging labelWidth="7rem"
-                fmt={(v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`}
+                fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`}
                 data={Object.entries(byAssetClass).sort((a, b) => b[1] - a[1]).map(([asset, ret]) => ({ label: asset, value: ret }))} />
             )}
           </div>
@@ -143,7 +144,7 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
               <div className="text-xs text-text-secondary italic">No risk-adjusted data</div>
             ) : (
               <BarList title="Risk-adjusted (return per unit of volatility)" diverging labelWidth="7rem"
-                fmt={(v) => v.toFixed(2)}
+                fmt={(v) => fixedDp(v, 2)}
                 data={Object.entries(riskAdjustedReturns).sort((a, b) => b[1] - a[1]).map(([asset, ret]) => ({ label: asset, value: ret }))} />
             )}
           </div>

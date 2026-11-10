@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react';
 import { fetchJSONWithDeadline } from '@/lib/fetchDeadline';
 import { fmtPrice } from './shared';
 import { EChart, axisStyle, useChartTheme } from '@/components/charts/EChart';
+import { fixedDp } from '@/lib/format';
 
 type Scn = { name: string; probability: number; growth_shift: number; wacc_shift: number; fcf_multiplier: number };
 const DEFAULT_SCN: Scn[] = [
@@ -20,7 +21,7 @@ const DEFAULT_SCN: Scn[] = [
   { name: 'Bull', probability: 0.25, growth_shift: 0.05, wacc_shift: -0.01, fcf_multiplier: 1.1 },
 ];
 const PROFILES: [string, string][] = [['', 'None (calculated premiums)'], ['western_tech', 'Western large-cap tech (illustrative)'], ['china_structural', 'China structural risk (illustrative)']];
-const pct = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(d)}%`);
+const pct = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${fixedDp((v * 100), d)}%`);
 const num = (s: string) => (s.trim() === '' ? NaN : Number(s));
 
 function Field({ label, value, onChange, unit, hint }: { label: string; value: string; onChange: (v: string) => void; unit?: string; hint?: string }) {
@@ -38,11 +39,11 @@ function Field({ label, value, onChange, unit, hint }: { label: string; value: s
 export function DcfScenarioLab({ inp, v, w }: { inp: any; v: any; w: any }) {
   const t = useChartTheme();
   const oneCurrency = !inp?.price_currency || !inp?.currency || inp.price_currency === inp.currency;
-  const p100 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '' : String(+(x * 100).toFixed(3)));
+  const p100 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '' : String(+fixedDp((x * 100), 3)));
   const [f, setF] = useState<Record<string, string>>(() => ({
     base_fcf: '', growth: p100(v?.assumptions?.growth), years: String(v?.assumptions?.years ?? 10), terminal_growth: p100(v?.assumptions?.terminal_growth),
     shares: oneCurrency && inp?.shares ? String(inp.shares) : '', market_price: String(v?.price ?? inp?.price ?? ''), net_debt: '',
-    risk_free: p100(w?.risk_free), beta: w?.beta != null ? String(+w.beta.toFixed(3)) : '1', market_risk_premium: p100(w?.market_risk_premium ?? w?.erp),
+    risk_free: p100(w?.risk_free), beta: w?.beta != null ? String(+fixedDp(w.beta, 3)) : '1', market_risk_premium: p100(w?.market_risk_premium ?? w?.erp),
     country_risk_premium: p100(w?.country_risk_premium ?? 0), governance_risk_premium: p100(w?.governance_risk_premium ?? 0),
     cost_of_debt: p100(w?.cost_of_debt_after_tax), equity_weight: p100(w?.weight_equity ?? 1),
   }));
@@ -145,7 +146,7 @@ export function DcfScenarioLab({ inp, v, w }: { inp: any; v: any; w: any }) {
             <tr key={s.name} className="border-t border-border-subtle"><td className="py-1 text-text-primary">{s.name}</td>
               {(['probability', 'growth_shift', 'wacc_shift', 'fcf_multiplier'] as const).map((k) => (
                 <td key={k} className="text-right"><input type="number" step="any" aria-label={`${s.name} ${k.replace('_', ' ')}`}
-                  value={k === 'fcf_multiplier' ? s[k] : +(s[k] * 100).toFixed(3)}
+                  value={k === 'fcf_multiplier' ? s[k] : +fixedDp((s[k] * 100), 3)}
                   onChange={(e) => { const x = Number(e.target.value); setScn(scn.map((o, j) => (j === i ? { ...o, [k]: k === 'fcf_multiplier' ? x : x / 100 } : o))); }}
                   className="w-20 bg-surface-1 border border-border px-1.5 py-0.5 text-xs font-mono text-right" />{k !== 'fcf_multiplier' && <span className="text-text-tertiary ml-0.5">%</span>}</td>))}
             </tr>))}</tbody>

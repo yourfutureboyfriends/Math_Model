@@ -5,7 +5,8 @@ import { Bot, ChevronRight, List, Loader2, Send, Sparkles, Wrench } from 'lucide
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
 import { openPanel } from '@/lib/commands';
-import { fmtPrice, Spark, apiError, symType, useJSON, ErrorBox, Loading } from './shared';
+import { ErrorBox, Loading, Spark, apiError, fmtPrice, symType, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const KEY = 'mkt_rail';
 
@@ -60,7 +61,7 @@ function RailWatchlist({ current, onOpen }: { current?: string; onOpen: (s: stri
             <span className="font-mono text-xs text-right text-text-primary">{q ? fmtPrice(q.price, symType(s)) : '…'}</span>
             <span className="opacity-80"><Spark values={q?.spark} w={70} h={16} /></span>
             <span className={cn('text-right text-[11px] font-mono px-1.5 rounded self-center', q?.change_1d == null ? 'text-text-tertiary' : q.change_1d >= 0 ? 'bg-green/15 text-green' : 'bg-red/15 text-red')}>
-              {q?.change_1d == null ? '—' : `${q.change_1d >= 0 ? '+' : ''}${(q.change_1d * 100).toFixed(2)}%`}</span>
+              {q?.change_1d == null ? '—' : `${q.change_1d >= 0 ? '+' : ''}${fixedDp((q.change_1d * 100), 2)}%`}</span>
           </button></li>); })}
         {!list.symbols.length && <li className="p-4 text-xs text-text-tertiary">Empty — add symbols with “+ Watch” on any instrument.</li>}
       </ul>

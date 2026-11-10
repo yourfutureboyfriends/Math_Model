@@ -1,7 +1,7 @@
 // Shared helpers for the Quant Lab and the two paper traders: API calls, number formats,
 // small presentational pieces.
 import { cn } from '@/lib/utils';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 
 export { pct };
 
@@ -24,8 +24,8 @@ export const money = (v: number | null | undefined, ccy = 'USD', d = 0) => {
   try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: ccy, maximumFractionDigits: d, minimumFractionDigits: d }).format(v); }
   catch { return `${v.toLocaleString(undefined, { maximumFractionDigits: d })} ${ccy}`; }
 };
-export const spct = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
-export const num = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(d));
+export const spct = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
+export const num = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? '—' : fixedDp(v, d));
 export const tone = (v: number | null | undefined) => (v == null ? null : v > 0 ? 'up' : v < 0 ? 'down' : null) as 'up' | 'down' | null;
 
 export interface Spec {

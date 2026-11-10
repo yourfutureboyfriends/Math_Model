@@ -47,7 +47,8 @@ module.exports = {
     '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true }],
     '@typescript-eslint/no-explicit-any': 'warn',
     '@typescript-eslint/prefer-optional-chain': 'error',
-    '@typescript-eslint/prefer-nullish-coalescing': 'error',
+    // `x || d` and `x ?? d` differ for 0 / '' / false; only objects (where they can't) must use ??.
+    '@typescript-eslint/prefer-nullish-coalescing': ['error', { ignorePrimitives: { string: true, number: true, boolean: true, bigint: true } }],
     // Import organization
     'sort-imports': [
       'error',
@@ -67,9 +68,15 @@ module.exports = {
   },
   overrides: [
     {
+      // The format library is where toFixed() is meant to live.
+      files: ['src/lib/format.ts', 'src/utils/format.ts'],
+      rules: { 'no-restricted-syntax': 'off' },
+    },
+    {
       files: ['**/*.test.ts', '**/*.test.tsx'],
       rules: {
         'no-console': 'off',
+        'no-restricted-syntax': 'off',   // tests build expected strings with toFixed()
       },
     },
   ],

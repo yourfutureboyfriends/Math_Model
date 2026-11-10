@@ -6,7 +6,7 @@ available at each point in time - preventing lookahead bias.
 """
 
 from .point_in_time_store import PointInTimeStore, PITDataPoint, PITSeries
-from .release_calendar import ReleaseCalendar, ReleaseSchedule
+from .release_calendar import ReleaseCalendar, ReleaseSchedule  # noqa: F401 — re-exported by the package
 from .vintage_data_manager import VintageDataManager, AlfredVintageClient
 from .fred_md_loader import FredMDLoader, FRED_MD_SERIES
 from .data_quality_engine import DataQualityEngine, DataQualityReport, DataLineageTracker

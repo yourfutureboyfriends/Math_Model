@@ -29,8 +29,7 @@ Constraints rationale:
 """
 
 import pandas as pd
-import numpy as np
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional
 import logging
 
 from settings import MAX_SECTOR_WEIGHT, MIN_SECTOR_WEIGHT, TILT_MAGNITUDE

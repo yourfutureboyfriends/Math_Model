@@ -49,7 +49,7 @@ def observe():
     origin=datetime.now(timezone.utc).strftime('%Y-%m')
     if not fr['months'] or not 0<=deep._months_between(fr['months'][-1],origin)<=3:raise ValueError('Learning inputs are stale or future-dated')
     # Validate the same transformations, label purge and history requirement as training.
-    from api.ml.deep_config import configured,fingerprint
+    from api.ml.deep_config import configured
     deep._prepare(fr,len(fr['months']),origin,configured())
     known=deep._labels_known(fr,origin)
     counts={task:int(np.isfinite(known[:,j]).sum()) for j,task in enumerate(fr['tasks'])}

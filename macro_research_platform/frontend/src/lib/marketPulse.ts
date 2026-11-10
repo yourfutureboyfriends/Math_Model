@@ -4,6 +4,7 @@
 // from Coinbase's public stream (lib/cryptoStream).
 import { useSyncExternalStore } from 'react';
 import { coinOf, lastTick, subscribeCoin } from '@/lib/cryptoStream';
+import { fixedDp } from '@/lib/format';
 
 export type PulseRow = {
   symbol: string; name: string; price: number | null; date?: string;
@@ -115,7 +116,7 @@ export const STRIP_SYMBOLS = ['^GSPC', '^STOXX50E', '^FTSE', '^N225', '^HSI', '0
 export function fmtPulsePrice(r: PulseRow): string {
   if (r.price == null) return '—';
   const p = r.price;
-  if (r.is_yield) return `${p.toFixed(3)}%`;
+  if (r.is_yield) return `${fixedDp(p, 3)}%`;
   const a = Math.abs(p);
   const d = a >= 1000 ? 0 : a >= 100 ? 2 : a >= 1 ? (r.symbol.endsWith('=X') ? 4 : 2) : 4;
   return p.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -125,9 +126,9 @@ export function fmtPulsePrice(r: PulseRow): string {
 export function fmtPulseChange(r: PulseRow): { text: string; dir: number } {
   if (r.is_yield && r.change_1d_bp != null) {
     const v = r.change_1d_bp;
-    return { text: `${v >= 0 ? '+' : ''}${v.toFixed(1)}bp`, dir: Math.sign(Math.round(v * 10)) };
+    return { text: `${v >= 0 ? '+' : ''}${fixedDp(v, 1)}bp`, dir: Math.sign(Math.round(v * 10)) };
   }
   if (r.change_1d == null) return { text: '', dir: 0 };
   const v = r.change_1d * 100;
-  return { text: `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`, dir: Math.sign(Math.round(v * 100)) };
+  return { text: `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}%`, dir: Math.sign(Math.round(v * 100)) };
 }

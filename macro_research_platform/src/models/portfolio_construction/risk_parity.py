@@ -60,7 +60,7 @@ Ilmanen, A. (2011). "Expected Returns." Wiley Finance. Chapter 10.
 import logging
 import numpy as np
 import pandas as pd
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)

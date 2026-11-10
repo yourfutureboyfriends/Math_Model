@@ -8,7 +8,7 @@
  * Reads /api/v1/regime-transition. 3-state bounded load (Phase 9).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { GitBranch, RefreshCw, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, GitBranch, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 
 export function RegimeOutlookSection() {

@@ -3,20 +3,20 @@
 // (inputs in the units the API actually sends: rates in percent, changes as fractions,
 // durations in months; missing values render as an em dash).
 
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
+  fmtChange,
+  fmtDuration,
+  fmtFx,
+  fmtMagnitude,
+  fmtPct,
   fmtPrice,
   fmtPriceInt,
-  fmtMagnitude,
+  fmtProbability,
   fmtRate,
   fmtRateChange,
-  fmtChange,
-  fmtFx,
-  fmtVol,
   fmtSignal,
-  fmtProbability,
-  fmtDuration,
-  fmtPct,
+  fmtVol,
 } from '../format';
 
 const DASH = '—';

@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Dict, Iterable, List
+from typing import Any, Dict, Iterable
 
 SCREEN_RE = re.compile(r"^(dash|mkt|pe):[A-Za-z0-9_.\-]{1,60}$")
 _ready = False

@@ -1,4 +1,4 @@
-import { findFunction, type MktFunction } from './functions';
+import { type MktFunction, findFunction } from './functions';
 const GROUP_NOTES: Record<MktFunction['group'], string> = {
  'Security':'Check the listing currency, reporting currency, fiscal period and share basis before comparing companies. A quote timestamp does not date financial statements.',
  'Markets':'Compare matched trading dates, currency bases and eligible universes. Missing quotes are unavailable observations, not unchanged prices or zero activity.',

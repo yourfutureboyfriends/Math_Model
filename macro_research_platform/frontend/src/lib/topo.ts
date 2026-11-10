@@ -1,3 +1,4 @@
+import { fixedDp } from '@/lib/format';
 // Minimal TopoJSON → SVG path rendering with the Equal Earth projection (Šavrič, Patterson
 // & Jenny 2018) — an equal-area world map, so country sizes are honest. No dependencies.
 export interface Topology {
@@ -66,7 +67,7 @@ export function countryPaths(t: Topology, width: number): { shapes: CountryShape
         let jump = false;
         for (let k = 1; k < pts.length; k++) if (Math.abs(pts[k][0] - pts[k - 1][0]) > width / 2) { jump = true; break; }
         if (jump) continue;
-        d += 'M' + pts.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('L') + 'Z';
+        d += 'M' + pts.map((p) => `${fixedDp(p[0], 1)},${fixedDp(p[1], 1)}`).join('L') + 'Z';
         if (r === 0) {
           let area = 0, mx = 0, my = 0;
           for (let k = 0; k < pts.length; k++) {

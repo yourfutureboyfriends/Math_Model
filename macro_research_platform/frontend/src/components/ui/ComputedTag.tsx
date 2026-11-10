@@ -26,7 +26,7 @@ export function ComputedTag({
     const fd = s.fullDashboard as any;
     if (!fd) return undefined;
     const sub = section ? fd[section] : undefined;
-    return (sub && sub.lastUpdated) || fd.timestamp || undefined;
+    return (sub?.lastUpdated) || fd.timestamp || undefined;
   });
   return <SourceTag source={source} timestamp={timestamp} staleAfterSeconds={staleAfterSeconds} />;
 }

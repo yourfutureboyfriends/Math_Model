@@ -4,6 +4,7 @@
 import { Activity, AlertCircle } from 'lucide-react';
 import type { EnsembleSignalData, ModelContribution } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface EnsembleSectionProps {
   data?: EnsembleSignalData;
@@ -42,7 +43,7 @@ export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
       .filter((v) => v.bullish !== ((backendEnsemble.bullishPct ?? 0) >= 50))
       .map((v) => ({ model: v.model, score: v.bullish ? 1 : 0, note: v.bullish ? 'votes bullish' : 'votes bearish' })),
     riskBudgetFinal: backendEnsemble.riskBudget ?? null,
-    interpretation: `Ensemble score ${(backendEnsemble.score ?? 0).toFixed(2)} on a 0–1 scale ` +
+    interpretation: `Ensemble score ${fixedDp((backendEnsemble.score ?? 0), 2)} on a 0–1 scale ` +
       `(equal-weighted average of the ${(backendEnsemble.components ?? []).length} inputs below). ` +
       `Direction vote across ${(backendEnsemble.votes ?? []).length} models (the inputs plus 12-1 momentum and CTA trend): ` +
       `${(backendEnsemble.votes ?? []).filter((v: any) => v.bullish).length} risk-on.`,
@@ -106,7 +107,7 @@ export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
 
           <div className="flex items-baseline gap-2 mb-2">
             <span className="text-2xl font-bold text-text-primary">
-              {data.ensembleScore > 0 ? '+' : ''}{data.ensembleScore.toFixed(3)}
+              {data.ensembleScore > 0 ? '+' : ''}{fixedDp(data.ensembleScore, 3)}
             </span>
             <span className="text-xs text-text-tertiary">/ +1.0</span>
           </div>
@@ -141,11 +142,11 @@ export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div className="p-2 bg-surface-1 border border-border">
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1" title="Standard deviation of the component scores">Dispersion (σ of inputs)</div>
-            <div className="text-base font-mono text-text-primary">{data.signalDispersion != null ? data.signalDispersion.toFixed(3) : '—'}</div>
+            <div className="text-base font-mono text-text-primary">{data.signalDispersion != null ? fixedDp(data.signalDispersion, 3) : '—'}</div>
           </div>
           <div className="p-2 bg-surface-1 border border-border">
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Risk Budget</div>
-            <div className="text-base font-mono text-text-primary">{data.riskBudgetFinal != null ? `${data.riskBudgetFinal.toFixed(2)}x` : '—'}</div>
+            <div className="text-base font-mono text-text-primary">{data.riskBudgetFinal != null ? `${fixedDp(data.riskBudgetFinal, 2)}x` : '—'}</div>
           </div>
           <div className={`p-2 border ${data.adaptiveWeightingActive ? 'bg-amber-dim border-amber' : 'bg-surface-1 border-border'}`}>
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Weighting</div>
@@ -178,7 +179,7 @@ export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
                     </div>
                   </div>
                   <span className={`font-mono text-xs w-12 text-right ${entry.colorClass}`}>
-                    {entry.weightedContribution >= 0 ? '+' : ''}{(entry.weightedContribution * 100).toFixed(0)}%
+                    {entry.weightedContribution >= 0 ? '+' : ''}{fixedDp((entry.weightedContribution * 100), 0)}%
                   </span>
                 </div>
               ))}
@@ -196,7 +197,7 @@ export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
                   key={c.model}
                   className="signal-tag bullish text-2xs"
                 >
-                  {c.model}: {(c.contribution * 100).toFixed(1)}%
+                  {c.model}: {fixedDp((c.contribution * 100), 1)}%
                 </span>
               ))}
             </div>

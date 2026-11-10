@@ -9,7 +9,7 @@ import logging
 import os
 from pathlib import Path
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 import pandas as pd
 
 # Load .env file

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Grid3x3, RefreshCw } from 'lucide-react';
 import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
+import { fixedDp } from '@/lib/format';
 
 const WINDOWS = [30, 90, 252];
 
@@ -98,7 +99,7 @@ export function CorrelationMatrixSection() {
             <div className="mt-3 p-2 bg-surface-1 border border-border text-xs flex items-center gap-3">
               <span className="font-mono text-text-primary">{sel.a} · {sel.b}</span>
               <span className={`font-mono font-bold ${sel.v === null ? 'text-text-tertiary' : sel.v >= 0 ? 'text-green' : 'text-red'}`}>
-                {sel.v === null ? 'n/a' : sel.v.toFixed(2)}
+                {sel.v === null ? 'n/a' : fixedDp(sel.v, 2)}
               </span>
               <span className="text-2xs text-text-tertiary">
                 {sel.v === null ? '' : Math.abs(sel.v) > 0.7 ? 'strong' : Math.abs(sel.v) > 0.4 ? 'moderate' : 'weak'}

@@ -13,7 +13,7 @@ import concurrent.futures as cf
 import io
 import logging
 import re
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
@@ -125,7 +125,7 @@ def _hk(s: str) -> Dict[str, Any]:
     if not rows:
         raise NotFound(f"{s} is not a designated security for short selling, or no short positions were reported.")
     rows.sort(key=lambda r: r["date"])
-    last, first = rows[-1], rows[0]
+    last = rows[-1]
     return {"symbol": s, "market": "HK", "name": i.get("longName"), "aggregate_pct": last["pct"], "as_of": last["date"],
             "current": True, "shares_short": last["shares"], "value_hkd": last["value_hkd"],
             "change_pct_points": (last["pct"] - rows[-2]["pct"]) if len(rows) > 1 and last["pct"] is not None and rows[-2]["pct"] is not None else None,

@@ -6,8 +6,9 @@
  * drawdown so tail risk is visible. Reads /api/v1/factor-validation.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { FlaskConical, RefreshCw, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FlaskConical, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
+import { fixedDp } from '@/lib/format';
 
 export function FactorValidationSection() {
   const [data, setData] = useState<any>(null);
@@ -69,8 +70,8 @@ export function FactorValidationSection() {
                 <span className="h-1.5 rounded-r-sm bg-text-tertiary/60" style={{ width: `${Math.max(0, (f.in_sample_r2 ?? 0) / r2Max) * 100}%` }} />
                 <span className={`h-1.5 rounded-r-sm ${f.unstable ? 'bg-amber' : 'bg-bloomberg'}`} style={{ width: `${Math.max(0, (f.out_of_sample_r2 ?? 0) / r2Max) * 100}%` }} />
               </span>
-              <span className="w-14 text-right font-mono text-text-primary tabular-nums">{f.in_sample_r2?.toFixed(2)}</span>
-              <span className={`w-14 text-right font-mono tabular-nums ${f.unstable ? 'text-amber' : 'text-text-primary'}`}>{f.out_of_sample_r2?.toFixed(2)}</span>
+              <span className="w-14 text-right font-mono text-text-primary tabular-nums">{fixedDp(f.in_sample_r2, 2)}</span>
+              <span className={`w-14 text-right font-mono tabular-nums ${f.unstable ? 'text-amber' : 'text-text-primary'}`}>{fixedDp(f.out_of_sample_r2, 2)}</span>
               <span className="w-14 text-right font-mono text-red tabular-nums">{f.factor_max_drawdown_pct}%</span>
             </div>
           ))}

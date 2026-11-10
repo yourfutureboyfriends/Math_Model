@@ -9,7 +9,7 @@ import { KpiStrip } from '@/components/ui/KpiStrip';
 import { Donut } from '@/components/ui/Donut';
 import { useAuth } from '@/context/AuthContext';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { api, ErrorNote, money, num, pct, Pills, spct, tone, usd } from '@/components/sections/model/quant/shared';
+import { ErrorNote, Pills, api, money, num, pct, spct, tone, usd } from '@/components/sections/model/quant/shared';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { LivePerformance } from './LivePerformance';
 

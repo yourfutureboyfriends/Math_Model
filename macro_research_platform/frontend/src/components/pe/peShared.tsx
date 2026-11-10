@@ -2,6 +2,7 @@
 // signals the sidebar and the pipeline use to drive the workbench.
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
+import { fixedDp } from '@/lib/format';
 
 export type PeTab = 'companies' | 'funds' | 'real-estate' | 'workbench' | 'pipeline' | 'precedents' | 'waterfall' | 'performance';
 export const PE_TABS: { id: PeTab; label: string; desc: string }[] = [
@@ -74,9 +75,9 @@ export async function download(url: string, body: unknown, filename: string) {
 }
 
 // ── Formats ──────────────────────────────────────────────────────────────────────────────────────────────────────
-export const pct = (v?: number | null, d = 1) => (v == null || !isFinite(v) ? '—' : `${(v * 100).toFixed(d)}%`);
-export const spct = (v?: number | null, d = 1) => (v == null || !isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
-export const xx = (v?: number | null, d = 2) => (v == null || !isFinite(v) ? '—' : `${v.toFixed(d)}×`);
+export const pct = (v?: number | null, d = 1) => (v == null || !isFinite(v) ? '—' : `${fixedDp((v * 100), d)}%`);
+export const spct = (v?: number | null, d = 1) => (v == null || !isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
+export const xx = (v?: number | null, d = 2) => (v == null || !isFinite(v) ? '—' : `${fixedDp(v, d)}×`);
 /** Amounts: millions when large (the deal's currency). */
 export function amt(v?: number | null, ccy?: string | null, unit = 1e6): string {
   if (v == null || !isFinite(v)) return '—';
@@ -96,7 +97,7 @@ export function NumField({ label, value, onChange, kind = 'num', step, hint, cla
   kind?: 'num' | 'pct' | 'x' | 'm' | 'int'; step?: number; hint?: string; className?: string;
 }) {
   const scale = kind === 'pct' ? 100 : kind === 'm' ? 1e-6 : 1;
-  const shown = value == null ? '' : String(+(value * scale).toFixed(kind === 'pct' ? 3 : kind === 'm' ? 2 : 3));
+  const shown = value == null ? '' : String(+fixedDp((value * scale), kind === 'pct' ? 3 : kind === 'm' ? 2 : 3));
   const [text, setText] = useState(shown);
   useEffect(() => setText(shown), [shown]);
   const suffix = kind === 'pct' ? '%' : kind === 'x' ? '×' : kind === 'm' ? 'm' : '';

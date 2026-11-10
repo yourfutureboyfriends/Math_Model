@@ -1,7 +1,7 @@
 """Append-only, tenant-scoped macro expectations and source actuals. No backdated receipt."""
 import json
 import uuid
-from datetime import datetime,timezone
+from datetime import datetime
 from api.workflows import store
 from api.workflows.evidence import canonical,digest,instant,valid_source_url
 

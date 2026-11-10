@@ -1,4 +1,4 @@
-import { act } from 'react';import { createRoot } from 'react-dom/client';import { it,expect,vi } from 'vitest';import { MarketsSidebar } from './MarketsSidebar';
+import { act } from 'react';import { createRoot } from 'react-dom/client';import { expect,it,vi } from 'vitest';import { MarketsSidebar } from './MarketsSidebar';
 const mocks=vi.hoisted(()=>({go:vi.fn()}));
 vi.mock('@/lib/marketsRoute',()=>({useMarketsRoute:()=>({fn:'MAP'}),goMarkets:mocks.go}));
 vi.mock('@/lib/region',()=>({useRegion:()=> 'europe',setRegion:vi.fn(),REGIONS:[{id:'global',label:'Global'},{id:'europe',label:'Europe'},{id:'americas',label:'Americas'},{id:'apac',label:'Asia Pacific'},{id:'mea',label:'Middle East & Africa'}]}));

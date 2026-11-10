@@ -1,4 +1,4 @@
-import {act} from 'react';import {createRoot} from 'react-dom/client';import {beforeEach,afterEach,expect,it,vi} from 'vitest';
+import {act} from 'react';import {createRoot} from 'react-dom/client';import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {InvestmentSourcing} from './InvestmentSourcing';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'sourcing-test'}})}));
 const state=vi.hoisted(()=>({post:vi.fn(),feeds:{} as Record<string,any>}));

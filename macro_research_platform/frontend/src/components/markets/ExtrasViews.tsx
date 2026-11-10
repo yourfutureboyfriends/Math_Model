@@ -3,13 +3,14 @@
 import { useMemo, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { cn, localToday } from '@/lib/utils';
-import { ErrorBox, fmtBig, fmtPrice, Loading, Panel, useJSON, useSort } from './shared';
+import { ErrorBox, Loading, Panel, fmtBig, fmtPrice, useJSON, useSort } from './shared';
 import { LineChart } from '@/components/ui/LineChart';
 import { EChart, alpha, axisStyle, color, inkOn, useChartTheme } from '@/components/charts/EChart';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
-const pc = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
-const sgn = (v: number | null | undefined, d = 1, suf = '') => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}${suf}`);
+const pc = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
+const sgn = (v: number | null | undefined, d = 1, suf = '') => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, d)}${suf}`);
 
 function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'up' | 'down' }) {
   return <div className="mkt-stat-card border border-border bg-surface-1 px-3 py-2"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{label}</div>
@@ -32,7 +33,7 @@ export function WirpView() {
     return (
       <div className="space-y-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Stat label="Fed funds target" value={d.target_lower != null ? `${d.target_lower.toFixed(2)}–${d.target_upper.toFixed(2)}%` : '—'} sub={`effective ${d.effective_rate?.toFixed(2)}%`} />
+          <Stat label="Fed funds target" value={d.target_lower != null ? `${fixedDp(d.target_lower, 2)}–${fixedDp(d.target_upper, 2)}%` : '—'} sub={`effective ${fixedDp(d.effective_rate, 2)}%`} />
           {next && <Stat label={`Next meeting ${next.meeting}`} value={next.p_hike > 0.5 ? `Hike ${pc(next.p_hike, 0)}` : next.p_cut > 0.5 ? `Cut ${pc(next.p_cut, 0)}` : `Hold ${pc(1 - next.p_hike - next.p_cut, 0)}`}
             sub={`${sgn(next.change_bp, 0, 'bp')} priced`} tone={next.p_hike > 0.5 ? 'down' : next.p_cut > 0.5 ? 'up' : undefined} />}
           <Stat label="Priced by year-end" value={sgn(d.meetings.filter((m: any) => m.meeting.slice(0, 4) === String(new Date().getFullYear())).slice(-1)[0]?.cumulative_bp, 0, 'bp')} />
@@ -43,12 +44,12 @@ export function WirpView() {
             <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Meeting</th><th className="text-right font-normal">Implied rate</th><th className="text-right font-normal">Move</th><th className="text-right font-normal">Cumulative</th><th className="text-left font-normal pl-4">Probabilities</th></tr></thead>
             <tbody>{d.meetings.map((m: any) => (
               <tr key={m.meeting} className="border-t border-border-subtle">
-                <td className="py-1 font-mono text-text-primary">{m.meeting}</td><td className="text-right font-mono">{m.implied_rate.toFixed(3)}%</td>
+                <td className="py-1 font-mono text-text-primary">{m.meeting}</td><td className="text-right font-mono">{fixedDp(m.implied_rate, 3)}%</td>
                 <td className={cn('text-right font-mono', m.change_bp > 2 ? 'text-red' : m.change_bp < -2 ? 'text-green' : '')}>{sgn(m.change_bp, 1, 'bp')}</td>
                 <td className="text-right font-mono">{sgn(m.cumulative_bp, 0, 'bp')}</td>
                 <td className="pl-4"><div className="flex h-4 w-64 overflow-hidden border border-border">{Object.entries<number>(m.probabilities).map(([k, v]) => (
-                  <div key={k} title={`${k}: ${(v * 100).toFixed(0)}%`} style={{ width: `${v * 100}%` }}
-                    className={cn('text-[10px] leading-4 text-center text-black overflow-hidden', k.startsWith('+0') ? 'bg-text-tertiary' : k.startsWith('-') ? 'bg-green' : 'bg-red')}>{v > 0.12 ? `${k} ${(v * 100).toFixed(0)}%` : ''}</div>))}</div></td>
+                  <div key={k} title={`${k}: ${fixedDp((v * 100), 0)}%`} style={{ width: `${v * 100}%` }}
+                    className={cn('text-[10px] leading-4 text-center text-black overflow-hidden', k.startsWith('+0') ? 'bg-text-tertiary' : k.startsWith('-') ? 'bg-green' : 'bg-red')}>{v > 0.12 ? `${k} ${fixedDp((v * 100), 0)}%` : ''}</div>))}</div></td>
               </tr>))}</tbody>
           </table></div>
         </Panel>
@@ -77,8 +78,8 @@ export function AuctView() {
               <tbody>{d.auctions.map((a: any) => (
                 <tr key={a.cusip + a.auction_date} className="border-t border-border-subtle">
                   <td className="px-2 py-1 font-mono text-text-secondary">{a.auction_date}</td><td className="text-text-primary">{a.term}{a.reopening ? <span className="text-text-tertiary"> (reopening)</span> : ''}</td>
-                  <td className="text-right font-mono">{a.size_bn.toFixed(0)}</td><td className="text-right font-mono">{a.high_yield != null ? `${a.high_yield.toFixed(3)}%` : '—'}</td>
-                  <td className="text-right font-mono">{a.bid_to_cover != null ? a.bid_to_cover.toFixed(2) : '—'}</td>
+                  <td className="text-right font-mono">{fixedDp(a.size_bn, 0)}</td><td className="text-right font-mono">{a.high_yield != null ? `${fixedDp(a.high_yield, 3)}%` : '—'}</td>
+                  <td className="text-right font-mono">{a.bid_to_cover != null ? fixedDp(a.bid_to_cover, 2) : '—'}</td>
                   <td className={cn('text-right font-mono', (a.btc_vs_avg ?? 0) > 0.05 ? 'text-green' : (a.btc_vs_avg ?? 0) < -0.05 ? 'text-red' : '')}>{a.btc_vs_avg != null ? sgn(a.btc_vs_avg, 2) : ''}</td>
                   <td className="text-right font-mono">{pc(a.indirect, 0)}</td><td className="text-right font-mono">{pc(a.direct, 0)}</td>
                   <td className={cn('text-right px-2 font-mono', (a.dealers ?? 0) > 0.2 ? 'text-red' : '')}>{pc(a.dealers, 0)}</td></tr>))}</tbody>
@@ -98,10 +99,10 @@ export function EiaView() {
         <Panel title={`US petroleum stocks — week to ${d.week} (${d.units})`}>
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Product</th><th className="text-right font-normal">Stocks</th><th className="text-right font-normal">Weekly change</th><th className="text-right font-normal">vs year ago</th></tr></thead>
             <tbody>{d.petroleum.map((p: any) => (
-              <tr key={p.item} className="border-t border-border-subtle"><td className="py-1 text-text-primary">{p.item}</td><td className="text-right font-mono">{p.latest?.toFixed(1)}</td>
+              <tr key={p.item} className="border-t border-border-subtle"><td className="py-1 text-text-primary">{p.item}</td><td className="text-right font-mono">{fixedDp(p.latest, 1)}</td>
                 <td className={cn('text-right font-mono', (p.change ?? 0) < 0 ? 'text-green' : (p.change ?? 0) > 0 ? 'text-red' : '')} title="A draw (negative) is usually bullish for prices">{sgn(p.change, 2)}</td>
                 <td className="text-right font-mono">{sgn(p.vs_year_ago_pct, 1, '%')}</td></tr>))}
-              {d.cushing && <tr className="border-t border-border-subtle"><td className="py-1 text-text-primary">Cushing, OK (WTI delivery point)</td><td className="text-right font-mono">{d.cushing.latest?.toFixed(1)}</td>
+              {d.cushing && <tr className="border-t border-border-subtle"><td className="py-1 text-text-primary">Cushing, OK (WTI delivery point)</td><td className="text-right font-mono">{fixedDp(d.cushing.latest, 1)}</td>
                 <td className={cn('text-right font-mono', d.cushing.change < 0 ? 'text-green' : 'text-red')}>{sgn(d.cushing.change, 2)}</td><td className="text-right font-mono">{d.cushing.year_ago ? sgn((d.cushing.latest / d.cushing.year_ago - 1) * 100, 1, '%') : '—'}</td></tr>}
             </tbody></table></div>
           <p className="text-[10px] text-text-tertiary mt-2">Green = draw (inventories fell — usually supportive for prices); red = build.</p>
@@ -132,7 +133,7 @@ function EiaHistory() {
   return (
     <Panel title={`Supply & demand — weekly${data.series[0]?.date ? ` since ${data.series[0].date.slice(0, 4)}` : ''} (click rows to chart; up to 4 with the same unit)`}>
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-3">
-        <div className="mkt-chart-surface"><LineChart rows={data.series} x="date" height={300} fmt={(v) => unit === '%' ? `${v.toFixed(1)}%` : v.toLocaleString(undefined, { maximumFractionDigits: 0 })}
+        <div className="mkt-chart-surface"><LineChart rows={data.series} x="date" height={300} fmt={(v) => unit === '%' ? `${fixedDp(v, 1)}%` : v.toLocaleString(undefined, { maximumFractionDigits: 0 })}
           lines={sel.map((sid, i) => ({ key: sid, label: data.labels[sid], color: EIA_COLORS[i] }))} /></div>
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs self-start">
           <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Series</th><th className="text-right font-normal">Latest</th>
@@ -200,7 +201,7 @@ function DegreeDays({ days }: { days: any[] }) {
       legend: { top: 0, left: 0, data: ['Heating', 'Cooling', '10-year normal'] }, toolbox: { show: false },
       grid: { left: 8, right: 8, top: 28, bottom: 4, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: any[]) => { const x = days[ps[0].dataIndex];
-        return `<b>${x.date}</b><br/>Heating ${x.hdd.toFixed(1)} <span style="opacity:.6">(normal ${x.hdd_normal.toFixed(1)})</span><br/>Cooling ${x.cdd.toFixed(1)} <span style="opacity:.6">(normal ${x.cdd_normal.toFixed(1)})</span>`; } },
+        return `<b>${x.date}</b><br/>Heating ${fixedDp(x.hdd, 1)} <span style="opacity:.6">(normal ${fixedDp(x.hdd_normal, 1)})</span><br/>Cooling ${fixedDp(x.cdd, 1)} <span style="opacity:.6">(normal ${fixedDp(x.cdd_normal, 1)})</span>`; } },
       xAxis: { type: 'category', data: days.map((x) => x.date.slice(5)), ...ax, axisLine: { onZero: true, lineStyle: { color: t.borderStrong } }, splitLine: { show: false },
         axisLabel: { ...ax.axisLabel, fontFamily: t.mono } },
       yAxis: { type: 'value', ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${Math.abs(v)}` } },
@@ -223,15 +224,15 @@ function RatePath({ path, effective }: { path: { month: string; implied_rate: nu
     return {
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 8, right: 70, top: 16, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${v.toFixed(3)}% (${v - effective >= 0 ? '+' : ''}${Math.round((v - effective) * 100)}bp)` },
+      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fixedDp(v, 3)}% (${v - effective >= 0 ? '+' : ''}${Math.round((v - effective) * 100)}bp)` },
       xAxis: { type: 'category', data: path.map((p) => p.month), boundaryGap: false, ...ax, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono } },
-      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${v.toFixed(2)}%` } },
+      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${fixedDp(v, 2)}%` } },
       series: [{ name: 'Implied rate', type: 'line', data: path.map((p) => p.implied_rate), symbol: 'circle', symbolSize: 6, lineStyle: { color: accent, width: 2.5 },
         itemStyle: { color: accent, borderColor: t.surface1, borderWidth: 1.5 },
         areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(accent, 0.18) }, { offset: 1, color: alpha(accent, 0) }] }, origin: 'start' },
-        endLabel: { show: true, formatter: (p: any) => `${p.value.toFixed(2)}%`, color: inkOn(accent), backgroundColor: accent, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono },
+        endLabel: { show: true, formatter: (p: any) => `${fixedDp(p.value, 2)}%`, color: inkOn(accent), backgroundColor: accent, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono },
         markLine: { symbol: 'none', silent: true, data: [{ yAxis: effective }], lineStyle: { color: t.mutedText, type: [4, 3] },
-          label: { position: 'insideStartTop', formatter: `today ${effective.toFixed(2)}%`, color: t.mutedText, fontSize: 10 } } }],
+          label: { position: 'insideStartTop', formatter: `today ${fixedDp(effective, 2)}%`, color: t.mutedText, fontSize: 10 } } }],
     };
   }, [path, effective, t]);
   return <EChart option={option} height={220} ariaLabel="Implied fed funds path" />;
@@ -243,8 +244,8 @@ export function WetrView() {
     return (
       <div className="space-y-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <Stat label="Heating degree days, 16d" value={t.hdd.toFixed(0)} sub={`normal ${t.hdd_normal.toFixed(0)} (${sgn(t.hdd - t.hdd_normal, 0)})`} tone={t.hdd - t.hdd_normal > 8 ? 'up' : undefined} />
-          <Stat label="Cooling degree days, 16d" value={t.cdd.toFixed(0)} sub={`normal ${t.cdd_normal.toFixed(0)} (${sgn(t.cdd - t.cdd_normal, 0)})`} tone={t.cdd - t.cdd_normal > 8 ? 'up' : undefined} />
+          <Stat label="Heating degree days, 16d" value={fixedDp(t.hdd, 0)} sub={`normal ${fixedDp(t.hdd_normal, 0)} (${sgn(t.hdd - t.hdd_normal, 0)})`} tone={t.hdd - t.hdd_normal > 8 ? 'up' : undefined} />
+          <Stat label="Cooling degree days, 16d" value={fixedDp(t.cdd, 0)} sub={`normal ${fixedDp(t.cdd_normal, 0)} (${sgn(t.cdd - t.cdd_normal, 0)})`} tone={t.cdd - t.cdd_normal > 8 ? 'up' : undefined} />
           <div className="md:col-span-2 border border-border bg-surface-1 px-3 py-2 text-xs text-text-primary flex items-center">{d.signal}</div>
         </div>
         <Panel title="Daily degree days vs normal (population-weighted, 12 US metros)">

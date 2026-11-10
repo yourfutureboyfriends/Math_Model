@@ -8,10 +8,8 @@ duplicating logic or changing the legacy model code.
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional, Any
+from typing import Dict, Optional, Any
 
-import pandas as pd
-import numpy as np
 
 from ..signals.signal_registry import SignalRegistry
 from ..signals import (
@@ -28,11 +26,6 @@ from ..signals import (
     TermPremiumCarrySignal,
     FXCarrySignal,
     DollarCycleSignal,
-    BusinessConditionsSignal,
-    InflationMomentumSignal,
-    CreditImpulseSignal,
-    GlobalUncertaintySignal,
-    VolatilityUncertaintySignal,
 )
 
 logger = logging.getLogger(__name__)

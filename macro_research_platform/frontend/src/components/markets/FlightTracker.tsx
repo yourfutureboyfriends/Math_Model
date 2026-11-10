@@ -13,7 +13,8 @@ import { useFollow } from './follow';
 import { cn } from '@/lib/utils';
 import { ErrorBox, Loading, useJSON } from './shared';
 import { Photos } from './Photos';
-import { greatCircle, LiveMap, project, type LiveMapHandle, type MapBounds, type MapLine, type MapMarker, type MapPoint } from './LiveMap';
+import { LiveMap, type LiveMapHandle, type MapBounds, type MapLine, type MapMarker, type MapPoint, greatCircle, project } from './LiveMap';
+import { fixedDp } from '@/lib/format';
 
 const AIRPORTS: [string, string, number, number][] = [
   ['HKG', 'Hong Kong', 22.308, 113.918], ['PEK', 'Beijing', 40.08, 116.584], ['PVG', 'Shanghai', 31.144, 121.808], ['HND', 'Tokyo Haneda', 35.549, 139.78],
@@ -77,7 +78,7 @@ export function FlightTracker() {
     const km = Math.hypot((bounds.east - bounds.west) * 111 * Math.cos((bounds.lat * Math.PI) / 180), (bounds.north - bounds.south) * 111) / 2;
     return { lat: bounds.lat, lon: bounds.lon, nm: Math.max(20, Math.min(250, Math.round(km / 1.852))) };
   })() : null;
-  const area = useJSON<any>(liveArea ? `/api/v1/mkt/fly/area?lat=${liveArea.lat.toFixed(2)}&lon=${liveArea.lon.toFixed(2)}&radius_nm=${liveArea.nm}` : null, 10_000);
+  const area = useJSON<any>(liveArea ? `/api/v1/mkt/fly/area?lat=${fixedDp(liveArea.lat, 2)}&lon=${fixedDp(liveArea.lon, 2)}&radius_nm=${liveArea.nm}` : null, 10_000);
 
   const aircraft: Ac[] = useMemo(() => {
     const out = new Map<string, Ac>();
@@ -338,13 +339,13 @@ function ViewPanel({ stats, inView, now, airline, onAirline, onPick }: { stats: 
 
 /** Worldwide air traffic over time and by region: a free, live activity gauge (China reopening, holiday peaks, airspace closures). */
 function TrafficPanel({ hist, loading, error }: { hist: any; loading: boolean; error: string | null }) {
-  const pts: any[] = hist?.points ?? [];
+  const pts: any[] = useMemo(() => hist?.points ?? [], [hist]);
   const last = pts[pts.length - 1];
   // the sample nearest to 24 h and 7 days before the latest one (same time of day: traffic has a strong daily cycle)
   const near = (sec: number) => { if (!last) return null; let best: any = null; for (const p of pts) if (Math.abs(last.t - sec - p.t) < 1800 && (!best || Math.abs(last.t - sec - p.t) < Math.abs(last.t - sec - best.t))) best = p; return best; };
   const d1 = near(86400), d7 = near(7 * 86400);
   const chg = (a?: number, b?: number) => (a != null && b ? a / b - 1 : null);
-  const pct = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
+  const pct = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`);
   const tone = (v: number | null) => (v == null ? 'text-text-tertiary' : v <= -0.05 ? 'text-red' : v >= 0.05 ? 'text-green' : 'text-text-secondary');
   // one point an hour keeps the chart readable over 30 days
   const rows = useMemo(() => {
@@ -373,7 +374,7 @@ function TrafficPanel({ hist, loading, error }: { hist: any; loading: boolean; e
         <tbody>{regions.map(([g, n]) => {
           const a = chg(n, d1?.regions?.[g]), b = chg(n, d7?.regions?.[g]);
           return <tr key={g} className="border-t border-border-subtle"><td className="py-0.5 text-text-primary">{g}</td><td className="text-right font-mono">{n.toLocaleString()}</td>
-            <td className="text-right font-mono text-text-tertiary">{((n / total) * 100).toFixed(0)}%</td>
+            <td className="text-right font-mono text-text-tertiary">{fixedDp(((n / total) * 100), 0)}%</td>
             <td className={cn('text-right font-mono', tone(a))}>{pct(a)}</td><td className={cn('text-right font-mono', tone(b))}>{pct(b)}</td></tr>;
         })}</tbody>
       </table>
@@ -413,7 +414,7 @@ function FlightCard({ hex, ac, det, loading, onClose, follow }: { hex: string; a
       </div>}
       {followed && <textarea value={fNote} onChange={(e) => follow.setNote(hex, e.target.value)} rows={2} placeholder="Your notes on this flight…"
         className="w-full bg-surface-2 border border-border px-2 py-1 text-[11px] text-text-primary" aria-label="Notes" />}
-      {rt && rt.origin && rt.destination && (
+      {rt?.origin && rt.destination && (
         <div className={cn('border border-border-subtle p-2', rt.matches_position === false && 'opacity-60')}>
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0"><div className="text-lg font-semibold font-mono text-text-primary">{rt.origin.iata ?? rt.origin.icao}</div><div className="text-[10px] text-text-tertiary truncate">{rt.origin.city}</div></div>

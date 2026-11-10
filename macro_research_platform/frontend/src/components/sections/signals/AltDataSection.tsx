@@ -7,7 +7,8 @@
  * price.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Radar, RefreshCw, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Radar, RefreshCw } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 export function AltDataSection() {
   const [data, setData] = useState<any>(null);
@@ -53,7 +54,7 @@ export function AltDataSection() {
                 const maxv = Math.max(...Object.values(t?.points || {}).filter((x: any) => x) as number[], 1);
                 return (
                   <div key={k} className="flex-1 flex flex-col items-center justify-end h-full">
-                    <span className="text-2xs font-mono text-text-secondary mb-0.5">{v != null ? v.toFixed(1) : '—'}</span>
+                    <span className="text-2xs font-mono text-text-secondary mb-0.5">{v != null ? fixedDp(v, 1) : '—'}</span>
                     <div className="w-full bg-bloomberg" style={{ height: `${v ? (v / maxv) * 100 : 0}%` }} />
                     <span className="text-2xs text-text-tertiary mt-0.5">{k}</span>
                   </div>
@@ -75,7 +76,7 @@ export function AltDataSection() {
                   </span>
                   {a.available ? (
                     <span className="font-mono">
-                      <span className={a.current_correlation >= 0 ? 'text-green' : 'text-red'}>{a.current_correlation >= 0 ? '+' : ''}{a.current_correlation.toFixed(2)}</span>
+                      <span className={a.current_correlation >= 0 ? 'text-green' : 'text-red'}>{a.current_correlation >= 0 ? '+' : ''}{fixedDp(a.current_correlation, 2)}</span>
                       <span className="text-text-tertiary"> (z {a.zscore ?? '—'})</span>
                     </span>
                   ) : <span className="text-2xs text-text-tertiary">n/a</span>}

@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass,field
-from datetime import timedelta
-import hashlib
 import math
 import copy
-from .schema import DataError,Leg,Opportunity,Quote,utc
+from .schema import DataError,Leg,Opportunity,utc
 from .scoring import execution_value
 from .strategies.base import bounds
 

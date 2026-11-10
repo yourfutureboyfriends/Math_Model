@@ -6,9 +6,10 @@ import { Card } from '@/components/ui/Card';
 import { HeatGrid } from '@/components/ui/HeatGrid';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
-import { TrendingUp, TrendingDown, Minus, Target, AlertTriangle, Clock, History } from 'lucide-react';
+import { AlertTriangle, Clock, History, Minus, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import type { RegimePlaybookData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface Props {
   data?: RegimePlaybookData | null;
@@ -228,8 +229,8 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
   // only use it when it actually has that shape; otherwise use the keyed default.
   const backendPlaybook = (fullDash as any)?.regimePlaybook;
   const playbook: RegimePlaybookData | null =
-    data ||
-    (backendPlaybook?.assetAllocation ? backendPlaybook : null) ||
+    (data ??
+    (backendPlaybook?.assetAllocation ? backendPlaybook : null)) ||
     DEFAULT_PLAYBOOKS[regimeKey] ||
     null;                      // unknown regime → say so, never another regime's playbook
 
@@ -409,12 +410,12 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
                   <div><div className="text-2xs text-text-tertiary uppercase">History in this regime</div>
                     <div className="font-mono text-lg font-bold text-text-primary">{hist.months[col] ?? '—'} months</div></div>
                   <div><div className="text-2xs text-text-tertiary uppercase">Best asset</div>
-                    <div className="font-mono text-sm font-bold text-green">{ranked[0]} {(hist.returns[ranked[0]][col] * 100).toFixed(1)}%</div></div>
+                    <div className="font-mono text-sm font-bold text-green">{ranked[0]} {fixedDp((hist.returns[ranked[0]][col] * 100), 1)}%</div></div>
                   <div><div className="text-2xs text-text-tertiary uppercase">Worst asset</div>
-                    <div className="font-mono text-sm font-bold text-red">{ranked[ranked.length - 1]} {(hist.returns[ranked[ranked.length - 1]][col] * 100).toFixed(1)}%</div></div>
+                    <div className="font-mono text-sm font-bold text-red">{ranked[ranked.length - 1]} {fixedDp((hist.returns[ranked[ranked.length - 1]][col] * 100), 1)}%</div></div>
                 </div>
               )}
-              <HeatGrid labelWidth="10rem" fmt={(v) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`}
+              <HeatGrid labelWidth="10rem" fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`}
                 columns={hist.regimes.map((r) => (r === col ? `▸ ${r}` : r))}
                 rows={(col ? ranked : hist.assets).map((a) => ({ label: a, values: hist.regimes.map((r) => hist.returns[a][r] ?? null) }))} />
               {!col && <div className="text-2xs text-text-tertiary mt-2">The macro model has no {playbook.regime} regime; all four of its regimes are shown.</div>}

@@ -6,9 +6,8 @@ Used to validate signals with research backing.
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
-from .research_library import PAPER_REGISTRY, get_paper
 
 
 @dataclass

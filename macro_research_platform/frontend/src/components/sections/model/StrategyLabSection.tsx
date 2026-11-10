@@ -10,15 +10,15 @@ import { Donut } from '@/components/ui/Donut';
 import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { CATEGORICAL } from '@/lib/chartPalette';
 import { openChart } from '@/components/ui/ChartModal';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 
 const PRIMARY = ['trend', 'sector_momentum', 'low_vol', 'residual_momentum', 'auto_book'];
 const SHORT: Record<string, string> = {
   trend: 'Trend', sector_momentum: 'Sectors', low_vol: 'Low vol', residual_momentum: 'Resid. mom.', auto_book: 'Auto book', combined: 'Combined',
 };
 const COLOR: Record<string, string> = Object.fromEntries([...PRIMARY, 'combined'].map((k, i) => [k, i === 5 ? '#e8edf3' : CATEGORICAL[i]]));
-const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
-const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : v.toFixed(d));
+const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
+const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : fixedDp(v, d));
 const TONE: Record<string, { cls: string; Icon: typeof CheckCircle2 }> = {
   good: { cls: 'border-green/40 text-green', Icon: CheckCircle2 },
   bad: { cls: 'border-red/40 text-red', Icon: XCircle },
@@ -118,8 +118,8 @@ export function StrategyLabSection() {
           <div className="grid gap-2 xl:grid-cols-3">
             <div className="px-3 py-2 bg-surface-1 border border-border xl:col-span-2">
               <div className="text-2xs text-text-tertiary mb-1">Growth of 1 on a common window — after costs, log scale</div>
-              <div className="workspace-chart"><LineChart rows={data.curve ?? []} x="date" height={250} log baseline={1} fmt={(x) => `${x.toFixed(2)}×`}
-                axisFmt={(x) => `${x >= 1 ? x.toFixed(x >= 10 ? 0 : 1) : x.toFixed(2)}×`}
+              <div className="workspace-chart"><LineChart rows={data.curve ?? []} x="date" height={250} log baseline={1} fmt={(x) => `${fixedDp(x, 2)}×`}
+                axisFmt={(x) => `${x >= 1 ? fixedDp(x, x >= 10 ? 0 : 1) : fixedDp(x, 2)}×`}
                 lines={[...PRIMARY, 'combined'].map((k) => ({ key: k, label: SHORT[k], color: COLOR[k] }))} /></div>
             </div>
             <div className="space-y-2">

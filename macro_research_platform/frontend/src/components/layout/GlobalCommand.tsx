@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft } from 'lucide-react';
 import { goMarkets } from '@/lib/marketsRoute';
-import { resolveCommands, type Command, type FundRef } from '@/lib/commands';
+import { type Command, type FundRef, resolveCommands } from '@/lib/commands';
 import { loadFunds } from '@/lib/fundBrand';
 import { cn } from '@/lib/utils';
 

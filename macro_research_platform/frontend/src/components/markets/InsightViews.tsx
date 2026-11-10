@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { EChart, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
 import { Gauge } from '@/components/charts/Gauge';
-import { ErrorBox, fmtBig, Loading, Panel, Spark, useJSON } from './shared';
-import { signedPct as pct } from '@/lib/format';
+import { ErrorBox, Loading, Panel, Spark, fmtBig, useJSON } from './shared';
+import { fixedDp, signedPct as pct } from '@/lib/format';
 
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red');
 
@@ -69,7 +69,7 @@ export function VolView({ onOpen }: { onOpen: (s: string) => void }) {
         <div className="space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
             <Kpi label="VIX" value={d.vix} sub={d.regime} />
-            <Kpi label="VIX / VIX3M" value={d.ratio_vix_vix3m.toFixed(3)} sub={`${Math.round((d.ratio_pct_3y ?? 0) * 100)}th pct of 3 years`} tone={d.ratio_vix_vix3m > 1 ? 'text-red' : undefined} />
+            <Kpi label="VIX / VIX3M" value={fixedDp(d.ratio_vix_vix3m, 3)} sub={`${Math.round((d.ratio_pct_3y ?? 0) * 100)}th pct of 3 years`} tone={d.ratio_vix_vix3m > 1 ? 'text-red' : undefined} />
             <Kpi label="Realised vol (21d)" value={`${d.realised[21]}%`} sub={`10d ${d.realised[10]}% · 63d ${d.realised[63]}%`} />
             <Kpi label="Variance premium" value={`${d.variance_premium > 0 ? '+' : ''}${d.variance_premium}`} sub="VIX − 21-day realised" tone={d.variance_premium < 0 ? 'text-red' : 'text-green'} />
             {d.indices.filter((i: any) => ['^VVIX', '^SKEW', '^MOVE'].includes(i.symbol)).map((i: any) => (
@@ -80,7 +80,7 @@ export function VolView({ onOpen }: { onOpen: (s: string) => void }) {
               <VixTerm terms={terms as any} />
             </Panel>
             <Panel title="VIX vs 3-month VIX and realised volatility">
-              <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={250} fmt={(v) => v.toFixed(1)} defaultRange="1y"
+              <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={250} fmt={(v) => fixedDp(v, 1)} defaultRange="1y"
                 lines={[{ key: 'vix', label: 'VIX', color: 'rgb(var(--c-bloomberg))' }, { key: 'vix3m', label: 'VIX3M', color: 'rgb(var(--c-blue))' }, { key: 'rv21', label: 'S&P 500 realised (21d)', color: 'rgb(var(--c-text-tertiary))' }]} /></div>
             </Panel>
           </div>
@@ -110,26 +110,26 @@ export function BreadthView() {
       return (
         <div className="space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2">
-            <Kpi label="Above 50-day" value={`${l.above50.toFixed(0)}%`} sub={`${Math.round((d.pct_3y.above50 ?? 0) * 100)}th pct of the period`} />
-            <Kpi label="Above 200-day" value={`${l.above200.toFixed(0)}%`} sub={`${Math.round((d.pct_3y.above200 ?? 0) * 100)}th pct of the period`} />
+            <Kpi label="Above 50-day" value={`${fixedDp(l.above50, 0)}%`} sub={`${Math.round((d.pct_3y.above50 ?? 0) * 100)}th pct of the period`} />
+            <Kpi label="Above 200-day" value={`${fixedDp(l.above200, 0)}%`} sub={`${Math.round((d.pct_3y.above200 ?? 0) * 100)}th pct of the period`} />
             <Kpi label="Advancers / decliners" value={`${l.adv} / ${l.dec}`} sub={`of ${d.members} members, last session`} tone={l.adv >= l.dec ? 'text-green' : 'text-red'} />
             <Kpi label="New 52-week highs" value={l.new_highs} tone="text-green" />
             <Kpi label="New 52-week lows" value={l.new_lows} tone="text-red" />
-            <Kpi label="McClellan oscillator" value={`${l.mcclellan > 0 ? '+' : ''}${l.mcclellan.toFixed(0)}`} sub={l.mcclellan > 50 ? 'overbought' : l.mcclellan < -50 ? 'oversold' : 'neutral'} />
+            <Kpi label="McClellan oscillator" value={`${l.mcclellan > 0 ? '+' : ''}${fixedDp(l.mcclellan, 0)}`} sub={l.mcclellan > 50 ? 'overbought' : l.mcclellan < -50 ? 'oversold' : 'neutral'} />
           </div>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             <Panel title="Participation — share of S&P 500 members above their moving averages">
-              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={240} fmt={(v) => `${v.toFixed(0)}%`} refs={[{ value: 50, label: '50%' }]}
+              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={240} fmt={(v) => `${fixedDp(v, 0)}%`} refs={[{ value: 50, label: '50%' }]}
                 lines={[{ key: 'above50', label: 'Above 50-day', color: 'rgb(var(--c-bloomberg))' }, { key: 'above200', label: 'Above 200-day', color: 'rgb(var(--c-blue))' }]} /></div>
             </Panel>
             <Panel title="Advance/decline line and McClellan oscillator">
-              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={120} fmt={(v) => v.toFixed(0)} lines={[{ key: 'ad_line', label: 'Cumulative A/D line', color: 'rgb(var(--c-green))' }]} /></div>
-              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={110} fmt={(v) => v.toFixed(0)} baseline={0} controls={false} lines={[{ key: 'mcclellan', label: 'McClellan oscillator', color: 'rgb(var(--c-amber))' }]} /></div>
+              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={120} fmt={(v) => fixedDp(v, 0)} lines={[{ key: 'ad_line', label: 'Cumulative A/D line', color: 'rgb(var(--c-green))' }]} /></div>
+              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={110} fmt={(v) => fixedDp(v, 0)} baseline={0} controls={false} lines={[{ key: 'mcclellan', label: 'McClellan oscillator', color: 'rgb(var(--c-amber))' }]} /></div>
             </Panel>
           </div>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             <Panel title="New 52-week highs and lows">
-              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={200} fmt={(v) => v.toFixed(0)} lines={[{ key: 'new_highs', label: 'New highs', color: 'rgb(var(--c-green))' }, { key: 'new_lows', label: 'New lows', color: 'rgb(var(--c-red))' }]} /></div>
+              <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={200} fmt={(v) => fixedDp(v, 0)} lines={[{ key: 'new_highs', label: 'New highs', color: 'rgb(var(--c-green))' }, { key: 'new_lows', label: 'New lows', color: 'rgb(var(--c-red))' }]} /></div>
             </Panel>
             <Panel title="By sector">
               <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono [&_th]:px-1.5 [&_td]:px-1.5">
@@ -137,8 +137,8 @@ export function BreadthView() {
                   <th className="text-right font-normal">Above 200d</th><th className="text-right font-normal">Highs / lows</th><th className="text-right font-normal">Median 1M</th></tr></thead>
                 <tbody>{d.sectors.map((s: any) => (
                   <tr key={s.sector} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-primary">{s.sector}</td><td className="text-right text-text-tertiary">{s.members}</td>
-                    <td className="px-2"><div className="flex items-center gap-2"><div className="flex-1 h-1.5 rounded-full bg-surface-3 overflow-hidden"><div className={cn('h-full rounded-full', s.above50 >= 50 ? 'bg-green/80' : 'bg-red/70')} style={{ width: `${s.above50}%` }} /></div><span className="w-9 text-right">{s.above50.toFixed(0)}%</span></div></td>
-                    <td className="text-right">{s.above200.toFixed(0)}%</td><td className="text-right"><span className="text-green">{s.new_highs}</span> / <span className="text-red">{s.new_lows}</span></td>
+                    <td className="px-2"><div className="flex items-center gap-2"><div className="flex-1 h-1.5 rounded-full bg-surface-3 overflow-hidden"><div className={cn('h-full rounded-full', s.above50 >= 50 ? 'bg-green/80' : 'bg-red/70')} style={{ width: `${s.above50}%` }} /></div><span className="w-9 text-right">{fixedDp(s.above50, 0)}%</span></div></td>
+                    <td className="text-right">{fixedDp(s.above200, 0)}%</td><td className="text-right"><span className="text-green">{s.new_highs}</span> / <span className="text-red">{s.new_lows}</span></td>
                     <td className={cn('text-right', tone(s.median_1m))}>{pct(s.median_1m)}</td></tr>))}</tbody>
               </table></div>
             </Panel>
@@ -167,12 +167,12 @@ export function ImpmView({ onOpen }: { onOpen: (s: string) => void }) {
                 <td className="py-1 text-text-secondary">{r.date.slice(5)}</td>
                 <td className="font-sans"><span className="font-mono text-bloomberg mr-1">{r.symbol}</span><span className="text-text-secondary">{r.company}</span></td>
                 <td className="font-sans text-text-tertiary">{r.timing ?? ''}</td><td className="text-right text-text-tertiary">{fmtBig(r.market_cap)}</td>
-                <td className="text-right text-text-primary">±{(r.implied_move * 100).toFixed(1)}%</td>
-                <td className="text-right text-text-secondary">{r.avg_abs_move != null ? `±${(r.avg_abs_move * 100).toFixed(1)}%` : '—'}</td>
+                <td className="text-right text-text-primary">±{fixedDp((r.implied_move * 100), 1)}%</td>
+                <td className="text-right text-text-secondary">{r.avg_abs_move != null ? `±${fixedDp((r.avg_abs_move * 100), 1)}%` : '—'}</td>
                 <td className="px-2"><div className="relative h-2 rounded-full bg-surface-3">
                   <div className="absolute inset-y-0 left-0 rounded-full bg-bloomberg/70" style={{ width: `${(r.implied_move / maxMove) * 100}%` }} />
                   {r.avg_abs_move != null && <div className="absolute -top-1 w-0.5 h-4 bg-text-primary" style={{ left: `${(r.avg_abs_move / maxMove) * 100}%` }} />}</div></td>
-                <td className={cn('text-right', r.ratio >= 1.3 ? 'text-red' : r.ratio <= 0.8 ? 'text-green' : 'text-text-secondary')}>{r.ratio != null ? `${r.ratio.toFixed(2)}×` : '—'}</td>
+                <td className={cn('text-right', r.ratio >= 1.3 ? 'text-red' : r.ratio <= 0.8 ? 'text-green' : 'text-text-secondary')}>{r.ratio != null ? `${fixedDp(r.ratio, 2)}×` : '—'}</td>
                 <td className="pl-2"><span className="inline-flex gap-0.5 items-end h-4">{(r.moves ?? []).slice().reverse().map((m: number, i: number) => (
                   <span key={i} title={pct(m)} className={cn('w-1.5 rounded-sm', m >= 0 ? 'bg-green/80' : 'bg-red/80')} style={{ height: `${Math.min(100, 15 + (Math.abs(m) / maxMove) * 85)}%` }} />))}</span></td></tr>))}</tbody>
           </table></div>
@@ -202,7 +202,7 @@ export function UoaView({ onOpen }: { onOpen: (s: string) => void }) {
                     <td className="py-1"><span className="text-bloomberg">{h.symbol}</span> <span className="text-text-secondary">{h.expiry.slice(5)}</span> <span className="text-text-primary">{h.strike}</span>{' '}
                       <span className={cn('px-1 rounded text-[10px] uppercase', h.kind === 'call' ? 'bg-green/15 text-green' : 'bg-red/15 text-red')}>{h.kind}</span></td>
                     <td className="text-right text-text-primary">{h.volume.toLocaleString()}</td><td className="text-right text-text-tertiary">{h.open_interest.toLocaleString()}</td>
-                    <td className="text-right text-amber">{h.vol_oi != null ? `${h.vol_oi}×` : 'new'}</td><td className="text-right">{(h.iv * 100).toFixed(0)}%</td>
+                    <td className="text-right text-amber">{h.vol_oi != null ? `${h.vol_oi}×` : 'new'}</td><td className="text-right">{fixedDp((h.iv * 100), 0)}%</td>
                     <td className={cn('text-right', h.moneyness == null ? '' : (h.kind === 'call' ? h.moneyness > 0 : h.moneyness < 0) ? 'text-text-secondary' : 'text-text-tertiary')}>{pct(h.moneyness)}</td>
                     <td className="px-2"><div className="flex items-center gap-2"><div className="flex-1 h-1.5 rounded-full bg-surface-3 overflow-hidden"><div className={cn('h-full rounded-full', h.kind === 'call' ? 'bg-green/70' : 'bg-red/70')} style={{ width: `${Math.sqrt(h.premium / maxPrem) * 100}%` }} /></div>
                       <span className="w-14 text-right">${fmtBig(h.premium)}</span></div></td></tr>))}</tbody>
@@ -249,13 +249,13 @@ export function RiskView() {
                 <div className="text-[11px] text-text-tertiary font-mono">score {s > 0 ? '+' : ''}{s} · as of {d.as_of}</div>
                 <div className="mt-3 w-full border-t border-border-subtle pt-2 text-center">
                   <div className="text-[10px] uppercase tracking-wide text-text-tertiary">Recession probability, next 12 months</div>
-                  <div className={cn('text-2xl font-mono font-semibold', d.recession_prob_12m >= 0.3 ? 'text-red' : d.recession_prob_12m >= 0.15 ? 'text-amber' : 'text-green')}>{(d.recession_prob_12m * 100).toFixed(1)}%</div>
+                  <div className={cn('text-2xl font-mono font-semibold', d.recession_prob_12m >= 0.3 ? 'text-red' : d.recession_prob_12m >= 0.15 ? 'text-amber' : 'text-green')}>{fixedDp((d.recession_prob_12m * 100), 1)}%</div>
                   <div className="text-[10px] text-text-tertiary">NY Fed model · 10y − 3m spread {d.curve_3m10y_avg > 0 ? '+' : ''}{d.curve_3m10y_avg}pp</div>
                 </div>
               </div>
             </Panel>
             <Panel title="Regime score — 5 years (above 0 = risk-on)">
-              <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={280} fmt={(v) => v.toFixed(2)} baseline={0} lines={[{ key: 'score', label: 'Risk score', color: 'rgb(var(--c-bloomberg))' }]} /></div>
+              <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={280} fmt={(v) => fixedDp(v, 2)} baseline={0} lines={[{ key: 'score', label: 'Risk score', color: 'rgb(var(--c-bloomberg))' }]} /></div>
             </Panel>
           </div>
           <Panel title="Inputs — each as a z-score against 3 years, signed so positive = risk-on">
@@ -302,7 +302,7 @@ function MarginDebt() {
           {hot ? 'Late-cycle leverage build' : (l.yoy ?? 0) < -0.1 ? 'Deleveraging' : 'Normal'}</div>
           <div className="text-2xs text-text-tertiary">{hot ? '≥30% y/y — as before 2000, 2007, 2021' : 'growth below the warning zone'}</div></div>
       </div>
-      <div className="mkt-chart-surface"><LineChart rows={rows} x="month" height={200} baseline={0} fmt={(v) => `${v.toFixed(0)}%`}
+      <div className="mkt-chart-surface"><LineChart rows={rows} x="month" height={200} baseline={0} fmt={(v) => `${fixedDp(v, 0)}%`}
         refs={[{ value: 30, label: 'warning zone', color: 'rgb(var(--c-amber))' }]}
         lines={[{ key: 'yoy', label: 'Margin debt, y/y %', color: 'rgb(var(--c-bloomberg))' }]} /></div>
       <div className="text-[10px] text-text-tertiary mt-1">{m.note} {m.source}.</div>

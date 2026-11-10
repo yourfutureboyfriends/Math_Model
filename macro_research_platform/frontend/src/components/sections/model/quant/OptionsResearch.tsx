@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { LineChart } from '@/components/ui/LineChart';
 import { CATEGORICAL, OTHER_GRAY } from '@/lib/chartPalette';
-import { api, ErrorNote, num, pct, Pills, spct } from './shared';
+import { ErrorNote, Pills, api, num, pct, spct } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const BASE = '/api/v1/quant/options-research';
 type View = 'results' | 'registry' | 'configs' | 'performance';
@@ -526,7 +527,7 @@ function Performance({ ov }: { ov: any }) {
       <Card title="Like-for-like measurements (A/B)" note={ab.measured}>
         <Table cols={[{ k: 'what', label: 'What' }, { k: 'b', label: 'Before (s)', right: true }, { k: 'a', label: 'After (s)', right: true },
           { k: 'x', label: 'Speed-up', right: true }, { k: 'check', label: 'Equivalence check' }]}
-          rows={ab.rows.map((r: any) => ({ ...r, b: r.before_s.join(' / '), a: r.after_s.join(' / '), x: `${(avg(r.before_s) / avg(r.after_s)).toFixed(2)}×` }))} />
+          rows={ab.rows.map((r: any) => ({ ...r, b: r.before_s.join(' / '), a: r.after_s.join(' / '), x: `${fixedDp((avg(r.before_s) / avg(r.after_s)), 2)}×` }))} />
         <div className="text-[10px] text-text-tertiary">{ab.rows.map((r: any) => r.how).join(' · ')}. {ab.profiles_note}</div>
       </Card>)}
     <Card title="The 10-year, ~3,100-stock global Code Lab backtest — measured before and after optimisation" note="Same strategy file, same data, same machine; profiled stage by stage (scripts/profile_global_backtest.py). Only measured runs are shown.">

@@ -2,13 +2,14 @@
 // Terminal-style table using format library
 
 import { cn } from '@/lib/utils';
-import { Zap, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Minus, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
-import { fmtSignal, fmtChange } from '@/utils/format';
+import { fmtChange, fmtSignal } from '@/utils/format';
 import { BarList } from '@/components/ui/BarList';
 import { KpiStrip } from '@/components/ui/KpiStrip';
 import type { SectorAllocationData } from '@/types';
+import { fixedDp } from '@/lib/format';
 
 interface EnhancedSector {
   name: string;
@@ -218,8 +219,8 @@ export function SectorAllocationSection({ data }: SectorAllocationSectionProps) 
                     {(() => {
                       const t = (data?.sectors?.find((x: any) => x.name === sector.name) as any)?.allocation;
                       const b = bookW ? bookW[sector.name] ?? 0 : null;
-                      return <>{t != null ? `${(t * 100).toFixed(0)}%` : '—'}<span className="text-text-tertiary"> / </span>
-                        <span className={b == null ? 'text-text-tertiary' : b < 0 ? 'text-red' : 'text-text-primary'}>{b == null ? '—' : `${(b * 100).toFixed(2)}%`}</span></>;
+                      return <>{t != null ? `${fixedDp((t * 100), 0)}%` : '—'}<span className="text-text-tertiary"> / </span>
+                        <span className={b == null ? 'text-text-tertiary' : b < 0 ? 'text-red' : 'text-text-primary'}>{b == null ? '—' : `${fixedDp((b * 100), 2)}%`}</span></>;
                     })()}
                   </td>
                   <td className="py-2 px-2">

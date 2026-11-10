@@ -6,7 +6,7 @@ Orchestrates the complete global macro analysis pipeline.
 
 import logging
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Dict
 
 from ..country_macro.us_macro_model import USMacroModel
 from ..country_macro.euro_area_macro_model import EuroAreaMacroModel

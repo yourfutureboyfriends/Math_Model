@@ -1,4 +1,4 @@
-import { BookMarked, Calculator, GitBranch, Layers, TrendingUp, Search, Building2, Landmark } from 'lucide-react';
+import { BookMarked, Building2, Calculator, GitBranch, Landmark, Layers, Search, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PE_TABS,setPeTab,usePeTab } from './peShared';
 const ICONS={companies:Search,funds:Landmark,'real-estate':Building2,workbench:Calculator,pipeline:GitBranch,precedents:BookMarked,waterfall:Layers,performance:TrendingUp};

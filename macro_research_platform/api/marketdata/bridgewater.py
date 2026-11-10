@@ -554,7 +554,7 @@ def world_order() -> Dict[str, Any]:
         with cf.ThreadPoolExecutor(4) as ex:
             futs = {name: ex.submit(_wb, ind) for name, (ind, _, _) in WO_INDICATORS.items()}
             gdp_f = ex.submit(_wb, "NY.GDP.MKTP.CD")
-            res = cf.wait(list(futs.values()) + [gdp_f])
+            cf.wait(list(futs.values()) + [gdp_f])
         data = {k: f.result() for k, f in futs.items()}
         gdp = gdp_f.result()
         latest = lambda d, c: (max(d.get(c, {}).items())[1] if d.get(c) else None)

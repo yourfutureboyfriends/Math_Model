@@ -4,8 +4,8 @@
  */
 import { useMemo, useState } from 'react';
 import {
-  flexRender, getCoreRowModel, getFilteredRowModel, getSortedRowModel, useReactTable,
-  type ColumnDef, type SortingState, type VisibilityState,
+  type ColumnDef, type SortingState, type VisibilityState, flexRender, getCoreRowModel,
+  getFilteredRowModel, getSortedRowModel, useReactTable,
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, Columns, Search } from 'lucide-react';
 
@@ -23,7 +23,7 @@ export function DataGrid<T>({ data, columns, initialSort, onRowClick, rowClassNa
     getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getFilteredRowModel: getFilteredRowModel(),
   });
   const pad = dense ? 'py-1 px-2' : 'py-2 px-3';
-  const hideable = useMemo(() => table.getAllLeafColumns().filter((c) => c.getCanHide()), [table, columns]);
+  const hideable = useMemo(() => table.getAllLeafColumns().filter((c) => c.getCanHide()), [table, columns]); // eslint-disable-line react-hooks/exhaustive-deps -- the table instance is stable; columns is what changes its leaf columns
   return (
     <div className="ml-grid">
       <div className="flex items-center gap-2 mb-2">

@@ -14,6 +14,7 @@ import { Donut } from '@/components/ui/Donut';
 import { BarList } from '@/components/ui/BarList';
 import { KpiStrip } from '@/components/ui/KpiStrip';
 import { openChart } from '@/components/ui/ChartModal';
+import { fixedDp } from '@/lib/format';
 
 interface Position {
   id: number;
@@ -43,7 +44,7 @@ interface BookRow extends Summary { book: string; }
 interface PortfolioResponse { positions: Position[]; summary: Summary; books: BookRow[]; priced_at: string; }
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
-const pct = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`);
+const pct = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp((v * 100), 1)}%`);
 const signed = (v: number | null | undefined) => (v == null ? '' : v >= 0 ? 'text-green' : 'text-red');
 
 const EMPTY_FORM = { symbol: '', quantity: '', avg_cost: '', book: 'Macro', asset_class: 'Equity' };
@@ -184,11 +185,11 @@ export function PositionsSection() {
         {s && (
           <KpiStrip items={[
             { label: 'Gross exposure', value: usd(s.gross_exposure), sub: `${s.position_count} positions` },
-            { label: 'Net exposure', value: usd(s.net_exposure), sub: s.gross_exposure ? `${((s.net_exposure / s.gross_exposure) * 100).toFixed(0)}% of gross` : undefined },
+            { label: 'Net exposure', value: usd(s.net_exposure), sub: s.gross_exposure ? `${fixedDp(((s.net_exposure / s.gross_exposure) * 100), 0)}% of gross` : undefined },
             { label: 'Long', value: usd(s.long_market_value) },
             { label: 'Short', value: usd(s.short_market_value) },
             { label: 'Unrealized P&L', value: usd(s.total_unrealized_pnl), tone: s.total_unrealized_pnl >= 0 ? 'up' : 'down',
-              sub: s.gross_exposure ? `${((s.total_unrealized_pnl / s.gross_exposure) * 100).toFixed(1)}% of gross` : undefined },
+              sub: s.gross_exposure ? `${fixedDp(((s.total_unrealized_pnl / s.gross_exposure) * 100), 1)}% of gross` : undefined },
             { label: 'Priced', value: `${s.priced_count}/${s.position_count}`, tone: s.unpriced_count ? 'warn' : null,
               sub: s.unpriced_count ? `${s.unpriced_count} without a price` : 'all marked' },
           ]} />

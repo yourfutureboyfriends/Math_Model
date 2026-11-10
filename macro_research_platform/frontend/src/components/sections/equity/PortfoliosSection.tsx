@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { Activity, Briefcase, Cpu, Globe2, CheckCircle2, Loader2, MinusCircle, Play, Plus, RefreshCw, Scale, X, XCircle } from 'lucide-react';
+import { Activity, Briefcase, CheckCircle2, Cpu, Globe2, Loader2, MinusCircle, Play, Plus, RefreshCw, Scale, X, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { Donut } from '@/components/ui/Donut';
@@ -17,12 +17,12 @@ import { openStockAnalysis } from './StockIdeasSection';
 import { MacroTrader } from './MacroTrader';
 import { FundamentalQuantTrader, MacroQuantTrader, TechnicalQuantTrader } from './QuantTrader';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#8a63d2', '#d0457a', '#6b7280'];
 const usd = (v: number | null | undefined, d = 0) =>
   v == null ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d })}`;
-const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
+const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
 const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: d }));
 const TONE: Record<string, string> = { good: 'text-green border-green/40', bad: 'text-red border-red/40', neutral: 'text-text-secondary border-border' };
 
@@ -245,7 +245,7 @@ function AutoLive() {
         <Tile label="Cash" value={usd(data.cash)} sub={`gross ${pct(data.gross, 0)}`} />
         <Tile label="Drawdown" value={pct(st.drawdown, 1)} sub={`limit ${pct(s?.max_drawdown, 0)}`} tone={(st.drawdown ?? 0) < -0.05 ? 'text-red' : undefined} />
         <Tile label="Risk scale" value={pct(risk.scale, 0)} sub={`per trade ${pct(risk.effective_risk_per_trade, 2)}`} />
-        <Tile label="Closed trades" value={String(st.closed_trades ?? 0)} sub={`hit ${pct(st.hit_rate, 0)} · avg ${st.avg_r == null ? '—' : `${st.avg_r >= 0 ? '+' : ''}${st.avg_r.toFixed(2)}R`}`} />
+        <Tile label="Closed trades" value={String(st.closed_trades ?? 0)} sub={`hit ${pct(st.hit_rate, 0)} · avg ${st.avg_r == null ? '—' : `${st.avg_r >= 0 ? '+' : ''}${fixedDp(st.avg_r, 2)}R`}`} />
       </div>
 
       {data.positions.length === 0 ? (
@@ -273,7 +273,7 @@ function AutoLive() {
       {navRows.length > 1 && (
         <div className="px-3 py-2 bg-surface-1 border border-border">
           <div className="text-2xs text-text-tertiary mb-1">Equity / starting capital</div>
-          <div className="workspace-chart"><LineChart rows={navRows} x="date" height={160} baseline={1} fmt={(v) => `${v.toFixed(3)}×`}
+          <div className="workspace-chart"><LineChart rows={navRows} x="date" height={160} baseline={1} fmt={(v) => `${fixedDp(v, 3)}×`}
             lines={[{ key: 'equity', label: 'Auto book', color: SERIES[0] }]} /></div>
         </div>
       )}
@@ -295,7 +295,7 @@ function AutoLive() {
                   <td className="text-right px-2">{num(p.entry_price)}</td>
                   <td className="text-right px-2">{num(p.last)}</td>
                   <td className="text-right px-2"><span className="text-red">{num(p.stop)}</span> / <span className="text-green">{num(p.target)}</span></td>
-                  <td className={cn('text-right px-2', (p.unrealized_usd ?? 0) >= 0 ? 'text-green' : 'text-red')}>{usd(p.unrealized_usd)}<div className="text-[10px]">{p.open_r == null ? '' : `${p.open_r >= 0 ? '+' : ''}${p.open_r.toFixed(2)}R`}</div></td>
+                  <td className={cn('text-right px-2', (p.unrealized_usd ?? 0) >= 0 ? 'text-green' : 'text-red')}>{usd(p.unrealized_usd)}<div className="text-[10px]">{p.open_r == null ? '' : `${p.open_r >= 0 ? '+' : ''}${fixedDp(p.open_r, 2)}R`}</div></td>
                   <td className="px-1"><button title="Close at the latest close" disabled={!!busy}
                     onClick={async () => { if (await ask({ title: `Close ${p.symbol}?`, body: 'Closes it in the paper book at the latest close.', confirmLabel: 'Close position' })) act('close', `/api/v1/auto/positions/${p.id}/close`, { method: 'POST' }); }}
                     className="text-text-tertiary hover:text-red"><X className="w-3 h-3" /></button></td>
@@ -339,7 +339,7 @@ function AutoLive() {
                 <td className="px-2 py-1">{p.symbol}</td><td className="px-2 text-text-tertiary">{p.entry_date} → {p.exit_date}</td>
                 <td className="text-right px-2">{num(p.entry_price)} / {num(p.exit_price)}</td><td className="px-2 font-sans">{p.exit_reason}</td>
                 <td className={cn('text-right px-2', (p.pnl_usd ?? 0) >= 0 ? 'text-green' : 'text-red')}>{usd(p.pnl_usd)}</td>
-                <td className="text-right px-2">{p.r_multiple == null ? '—' : p.r_multiple.toFixed(2)}</td>
+                <td className="text-right px-2">{p.r_multiple == null ? '—' : fixedDp(p.r_multiple, 2)}</td>
               </tr>))}</tbody>
           </table>
         </div>
@@ -428,15 +428,15 @@ function AutoBacktest() {
       <div className="grid gap-2 lg:grid-cols-3">
         <div className="px-3 py-2 bg-surface-1 border border-border lg:col-span-2">
           <div className="text-2xs text-text-tertiary mb-1">Growth of 1 — local-currency (FX-hedged) returns, log scale</div>
-          <div className="workspace-chart"><LineChart rows={data.curve ?? []} x="date" height={230} log baseline={1} fmt={(x) => `${x.toFixed(2)}×`}
-            axisFmt={(x) => `${x >= 1 ? x.toFixed(x >= 10 ? 0 : 1) : x.toFixed(2)}×`}
+          <div className="workspace-chart"><LineChart rows={data.curve ?? []} x="date" height={230} log baseline={1} fmt={(x) => `${fixedDp(x, 2)}×`}
+            axisFmt={(x) => `${x >= 1 ? fixedDp(x, x >= 10 ? 0 : 1) : fixedDp(x, 2)}×`}
             lines={CURVE_KEYS.map(([k, l], i) => ({ key: k, label: l, color: SERIES[i] }))} /></div>
         </div>
         <div className="space-y-2">
           <div className="px-3 py-2 bg-surface-1 border border-border">
             <Donut title="How live-rule trades exit" size={112}
               data={[{ label: 'Target (2R)', value: mix.target ?? 0 }, { label: 'Stop', value: mix.stop ?? 0 }, { label: 'Time stop', value: mix.time ?? 0 }]}
-              centerValue={String(live?.trades?.trades ?? '')} centerLabel="trades" fmt={(x) => `${(x * 100).toFixed(0)}%`} />
+              centerValue={String(live?.trades?.trades ?? '')} centerLabel="trades" fmt={(x) => `${fixedDp((x * 100), 0)}%`} />
           </div>
           <div className="px-3 py-2 bg-surface-1 border border-border text-2xs space-y-1">
             <div className="uppercase tracking-wide text-[10px] text-text-tertiary">Overfitting check</div>
@@ -597,7 +597,7 @@ function Optimiser() {
           {data.curve?.length > 1 && (
             <div className="px-3 py-2 bg-surface-1 border border-border">
               <div className="text-2xs text-text-tertiary mb-1">Walk-forward growth of 1 (out of sample, after costs, USD)</div>
-              <div className="workspace-chart"><LineChart rows={data.curve} x="date" height={200} baseline={1} fmt={(v) => `${v.toFixed(2)}×`}
+              <div className="workspace-chart"><LineChart rows={data.curve} x="date" height={200} baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`}
                 lines={methods.slice(0, 7).map((m, i) => ({ key: m.method, label: m.label.split(' (')[0], color: SERIES[i % SERIES.length] }))} /></div>
             </div>
           )}

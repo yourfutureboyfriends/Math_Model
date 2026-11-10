@@ -188,7 +188,6 @@ def scorecard() -> Dict[str, Any]:
     order = {"alpha": 0, "promising": 1, "beta": 2, "no edge": 3}
     rows.sort(key=lambda x: (order[x["verdict"]], -(x.get("alpha_t") or -9)))
     counts = {k: sum(1 for x in rows if x["verdict"] == k) for k in order}
-    best = [x for x in rows if x["verdict"] in ("alpha", "promising")]
     headline = (f"{counts['alpha']} meeting historical alpha criteria, {counts['promising']} promising, {counts['beta']} mostly market beta and "
                 f"{counts['no edge']} without an edge, out of {len(rows)} tested.")
     names_by_id = {x["id"]: x["name"] for x in rows}

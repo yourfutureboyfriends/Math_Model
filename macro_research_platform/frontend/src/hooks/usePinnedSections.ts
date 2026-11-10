@@ -4,7 +4,7 @@
  * Lets a PM pin their most-watched panels for one-click access. Persisted in
  * localStorage per user so it survives reloads. Capped at 8 pins.
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const MAX_PINS = 8;
 const storageKey = (userKey: string) => `macroos.pinnedSections.${userKey}`;

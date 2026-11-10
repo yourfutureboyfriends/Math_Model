@@ -4,10 +4,11 @@
 
 import { useEffect, useState } from 'react';
 import { MetricCard } from '@/components/ui/MetricCard';
-import { useFreshness, freshnessFor } from '@/hooks/useFreshness';
+import { freshnessFor, useFreshness } from '@/hooks/useFreshness';
 import { useMacroStore } from '@/store/macroStore';
-import { fmtSignal, fmtDuration, fmtProbabilityPrecise } from '@/utils/format';
+import { fmtDuration, fmtProbabilityPrecise, fmtSignal } from '@/utils/format';
 import type { KeyMetrics } from '@/types';
+import { fixedDp } from '@/lib/format';
 
 interface KeyMetricsSectionProps {
   data?: KeyMetrics;
@@ -81,7 +82,7 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
   const liquiditySparkline = hist('liquidity');
   const riskSparkline = hist('risk');
   const recessionSparkline = km?.recession?.sparklineData ?? [];
-  const fmtScore = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+  const fmtScore = (v: number) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}`;
   // Direction = the move over the history window, not the sign of a 0–1 score (which made
   // every card read "UP"). Moves within ±0.03 (score) / ±0.5pp (recession) are flat.
   const trend = (xs: number[], tol: number): 'up' | 'down' | 'neutral' => {
@@ -159,7 +160,7 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
           value={km?.recession?.formatted ?? '—'}
           direction={trend(recessionSparkline, 0.5)}
           sparklineData={recessionSparkline}
-          sparklineFormat={(v) => `${v.toFixed(1)}%`}
+          sparklineFormat={(v) => `${fixedDp(v, 1)}%`}
           color={getRecessionColor(isNaN(km?.recession?.value ?? 0) ? 0 : (km?.recession?.value ?? 0)).replace('text-', 'var(--') + ')'}
           lineage={{ source: 'ensemble recession model', fetched_at: meta.as_of, formula: 'Term spread + credit (EBP) probit ensemble; recession within 12 months' }}
           stale={isStale('recession')}

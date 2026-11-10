@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
-import { fmtRate, fmtBps } from '@/utils/format';
+import { fmtBps, fmtRate } from '@/utils/format';
 
 interface RatesTableItem {
   instrument: string;
@@ -48,7 +48,7 @@ export function FixedIncomeDashboardSection() {
 
   // FRED-dated rows as served (each with its 1-month change). Swapping in live Yahoo yields
   // here mixed sources and made a row's level disagree with its own change.
-  const buildRatesTable = (): RatesTableItem[] => data?.ratesTable || [];
+  const buildRatesTable = (): RatesTableItem[] => data?.ratesTable ?? [];
 
   const ratesColumns = [
     { header: 'Instrument', accessor: (r: RatesTableItem) => r.instrument, align: 'left' as const },

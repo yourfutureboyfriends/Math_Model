@@ -112,9 +112,6 @@ class FREDProvider:
         Returns:
             FREDObservation or None
         """
-        import time
-        start_time = time.time()
-
         if not self.api_key:
             return None
 
@@ -143,7 +140,6 @@ class FREDProvider:
             resp = requests.get(url, params=params, timeout=(3, 8))
             data = resp.json()
 
-            latency_ms = (time.time() - start_time) * 1000
 
             if resp.status_code != 200:
                 logger.warning(f"FRED API error for {series_id}: {data.get('error_message', 'Unknown')}")

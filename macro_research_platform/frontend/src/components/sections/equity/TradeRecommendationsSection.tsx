@@ -5,11 +5,12 @@
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { ArrowUp, ArrowDown, BarChart3, RefreshCw, BookOpen } from 'lucide-react';
+import { ArrowDown, ArrowUp, BarChart3, BookOpen, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
-import { fmtRegime, fmtProbability, fmtSignal, fmtMagnitude } from '@/utils/format';
+import { fmtMagnitude, fmtProbability, fmtRegime, fmtSignal } from '@/utils/format';
 import { useApiData } from '@/hooks/useApiData';
+import { fixedDp } from '@/lib/format';
 
 interface MetaLabel {
   act: boolean;
@@ -285,7 +286,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                       <tr key={r.asset ?? i} className="border-b border-border-subtle last:border-0">
                         <td className="py-2 px-3 text-sm text-text-primary" title={r.basis ?? ''}>{r.asset}</td>
                         <td className={`py-2 px-3 text-right font-mono text-sm ${(r.return_1y ?? 0) >= 0 ? 'text-green' : 'text-red'}`}>
-                          {typeof r.return_1y === 'number' ? `${r.return_1y >= 0 ? '+' : ''}${r.return_1y.toFixed(1)}%` : '—'}
+                          {typeof r.return_1y === 'number' ? `${r.return_1y >= 0 ? '+' : ''}${fixedDp(r.return_1y, 1)}%` : '—'}
                         </td>
                         {rated && <td className={`py-2 px-3 text-center text-xs font-mono ${confTone(r.confidence || '')}`}>{r.confidence ?? '—'}</td>}
                       </tr>
@@ -548,7 +549,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                       <div className="text-xs text-text-secondary truncate max-w-[200px]">{rec.name}</div>
                     </div>
                     {/* Signal Attribution Badges (v2.0) */}
-                    {rec.top_drivers && rec.top_drivers.slice(0, 2).map((driver) => (
+                    {rec.top_drivers?.slice(0, 2).map((driver) => (
                       <span
                         key={driver}
                         className="inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-medium border"
@@ -653,7 +654,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                       <div className="text-xs text-text-secondary truncate max-w-[200px]">{rec.name}</div>
                     </div>
                     {/* Signal Attribution Badges (v2.0) */}
-                    {rec.top_drivers && rec.top_drivers.slice(0, 2).map((driver) => (
+                    {rec.top_drivers?.slice(0, 2).map((driver) => (
                       <span
                         key={driver}
                         className="inline-flex items-center px-1.5 py-0.5 rounded text-2xs font-medium border"

@@ -6,11 +6,12 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { ErrorBox, Loading, Panel, useJSON } from './shared';
 import { useFollow } from './follow';
+import { fixedDp } from '@/lib/format';
 
-const P = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(v < 0.01 || v > 0.99 ? 1 : 0)}%`);
-const PT = (v: number | null | undefined) => (v == null || Math.abs(v) < 0.005 ? '' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}pt`);
+const P = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp((v * 100), v < 0.01 || v > 0.99 ? 1 : 0)}%`);
+const PT = (v: number | null | undefined) => (v == null || Math.abs(v) < 0.005 ? '' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), 0)}pt`);
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red');
-const big = (v: number | null | undefined) => (v == null ? '—' : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(0)}k` : Math.round(v).toString());
+const big = (v: number | null | undefined) => (v == null ? '—' : v >= 1e6 ? `${fixedDp((v / 1e6), 1)}M` : v >= 1e3 ? `${fixedDp((v / 1e3), 0)}k` : Math.round(v).toString());
 const VENUE: Record<string, string> = { Kalshi: 'text-[rgb(16_185_129)] border-[rgb(16_185_129)]/40', Polymarket: 'text-[rgb(59_130_246)] border-[rgb(59_130_246)]/40' };
 const vol = (venue: string, v: number) => (venue === 'Polymarket' ? `$${big(v)}` : `${big(v)} ct`);
 
@@ -114,7 +115,7 @@ function OutcomeRow({ m }: { m: any }) {
   const multi = !m.binary && m.outcomes?.length > 2;
   return (
     <div className={cn('flex items-center gap-2 text-[11px] py-0.5', m.thin && 'opacity-60')}
-      title={m.thin ? 'Thin market: wide spread or little trading — the price may be stale' : m.spread != null ? `Spread ${(m.spread * 100).toFixed(1)}¢` : undefined}>
+      title={m.thin ? 'Thin market: wide spread or little trading — the price may be stale' : m.spread != null ? `Spread ${fixedDp((m.spread * 100), 1)}¢` : undefined}>
       <span className="flex-1 min-w-0 truncate text-text-secondary">{m.label}{m.thin && <span className="ml-1 text-[10px] text-amber">thin</span>}</span>
       {multi ? <span className="font-mono text-text-primary">{m.outcomes.map((o: any) => `${o.name} ${P(o.price)}`).join(' · ')}</span> : <>
         <span className="w-20 h-1.5 bg-surface-3 rounded-full overflow-hidden"><span className="block h-full bg-bloomberg" style={{ width: `${m.yes * 100}%` }} /></span>
@@ -151,14 +152,14 @@ function EventDetail({ venue, id, onClose }: { venue: string; id: string; onClos
                   <td className="px-1 py-0.5 font-sans text-text-primary truncate max-w-[220px]" title={x.question}>{x.binary ? x.label : x.outcomes.map((o: any) => o.name).join(' / ')}</td>
                   <td className="text-right">{x.binary ? P(x.yes) : x.outcomes.map((o: any) => P(o.price)).join(' / ')}</td>
                   <td className="text-right text-text-secondary">{P(x.bid)}</td><td className="text-right text-text-secondary">{P(x.ask)}</td>
-                  <td className={cn('text-right', x.thin ? 'text-amber' : 'text-text-tertiary')}>{x.spread != null ? `${(x.spread * 100).toFixed(1)}¢` : '—'}</td>
+                  <td className={cn('text-right', x.thin ? 'text-amber' : 'text-text-tertiary')}>{x.spread != null ? `${fixedDp((x.spread * 100), 1)}¢` : '—'}</td>
                   <td className={cn('text-right', tone(x.chg_1d))}>{PT(x.chg_1d)}</td><td className="text-right px-1">{big(x.volume_24h)}</td></tr>))}</tbody></table>
           </div>
           {m && <>
             <div className="flex items-center gap-1"><span className="font-semibold text-text-primary truncate flex-1">{m.question || m.label}</span>
               {['1d', '1w', '1m', 'max'].map((s) => <Chip key={s} on={span === s} onClick={() => setSpan(s)}>{s.toUpperCase()}</Chip>)}</div>
             {hist.error && !hist.data ? <ErrorBox msg={hist.error} /> : !hist.data ? <Loading label="Loading price history…" /> :
-              <div className="mkt-chart-surface"><LineChart rows={hist.data.rows} x="date" height={200} controls={false} fmt={(v) => `${v.toFixed(1)}%`} refs={[{ value: 50, label: '50%' }]}
+              <div className="mkt-chart-surface"><LineChart rows={hist.data.rows} x="date" height={200} controls={false} fmt={(v) => `${fixedDp(v, 1)}%`} refs={[{ value: 50, label: '50%' }]}
                 lines={[{ key: 'p', label: `${m.binary ? m.label || 'Yes' : m.outcomes?.[0]?.name} — probability`, color: 'rgb(var(--c-bloomberg))' }]} /></div>}
             <Book b={book.data} err={book.error} />
           </>}
@@ -178,14 +179,14 @@ function Book({ b, err }: { b: any; err: string | null }) {
   const spread = b.best_bid != null && b.best_ask != null ? b.best_ask - b.best_bid : null;
   return (
     <div>
-      <div className="flex justify-between text-text-tertiary mb-0.5"><span>Order book (Yes) — size in {b.unit}</span><span>spread {spread != null ? `${(spread * 100).toFixed(1)}¢` : '—'}</span></div>
+      <div className="flex justify-between text-text-tertiary mb-0.5"><span>Order book (Yes) — size in {b.unit}</span><span>spread {spread != null ? `${fixedDp((spread * 100), 1)}¢` : '—'}</span></div>
       <div className="grid grid-cols-2 gap-1 font-mono">
         {[['Bids', b.bids, 'bg-green/20', 'text-green'], ['Asks', b.asks, 'bg-red/20', 'text-red']].map(([name, side, bg, fg]: any) => (
           <div key={name}><div className="text-text-tertiary">{name}</div>
             {side.slice(0, 10).map((x: any, i: number) => (
               <div key={i} className="relative flex justify-between px-1">
                 <span className={cn('absolute inset-y-0 left-0', bg)} style={{ width: `${(x.size / max) * 100}%` }} />
-                <span className={cn('relative', fg)}>{(x.price * 100).toFixed(1)}¢</span><span className="relative">{big(x.size)}</span></div>))}</div>))}
+                <span className={cn('relative', fg)}>{fixedDp((x.price * 100), 1)}¢</span><span className="relative">{big(x.size)}</span></div>))}</div>))}
       </div>
     </div>
   );
@@ -238,7 +239,7 @@ function Cross({ onOpen }: { onOpen: (o: Open) => void }) {
 }
 
 // ── Cross-venue arbitrage ───────────────────────────────────────────────────
-const C = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(1)}¢`);
+const C = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp((v * 100), 1)}¢`);
 const usd0 = (v: number | null | undefined) => (v == null ? '—' : `$${Math.round(v).toLocaleString()}`);
 const DIR: Record<string, string> = { poly_yes_kalshi_no: 'YES Polymarket + NO Kalshi', kalshi_yes_poly_no: 'YES Kalshi + NO Polymarket' };
 
@@ -282,8 +283,8 @@ function Arb() {
                       <td className={cn('px-1.5 whitespace-nowrap text-right', r.edge > 0 ? 'text-green' : 'text-text-tertiary')}>{C(x?.edge_per_contract ?? r.edge)}</td>
                       <td className="px-1.5 whitespace-nowrap text-right">{x?.contracts ? big(x.contracts) : '—'}</td>
                       <td className={cn('px-1.5 whitespace-nowrap text-right', (x?.profit ?? 0) > 0 && 'text-green')}>{x?.contracts ? usd0(x.profit) : '—'}</td>
-                      <td className="px-1.5 whitespace-nowrap text-right">{r.annualized == null ? '—' : `${(r.annualized * 100).toFixed(1)}%`}</td>
-                      <td className={cn('px-1.5 whitespace-nowrap text-right', beats == null ? 'text-text-tertiary' : beats ? 'text-green' : 'text-amber')}>{r.treasury_yield == null ? '—' : `${(r.treasury_yield * 100).toFixed(1)}%`}</td>
+                      <td className="px-1.5 whitespace-nowrap text-right">{r.annualized == null ? '—' : `${fixedDp((r.annualized * 100), 1)}%`}</td>
+                      <td className={cn('px-1.5 whitespace-nowrap text-right', beats == null ? 'text-text-tertiary' : beats ? 'text-green' : 'text-amber')}>{r.treasury_yield == null ? '—' : `${fixedDp((r.treasury_yield * 100), 1)}%`}</td>
                       <td className="px-1.5 whitespace-nowrap text-right text-text-tertiary">{r.end}</td>
                       <td className="px-1.5 whitespace-nowrap text-right">{r.flags.length ? <span className="text-amber" title={r.flags.join('\n')}>⚠ {r.flags.length}</span> : ''}</td>
                     </tr>
@@ -319,7 +320,7 @@ function ArbDetail({ r }: { r: any }) {
       <div className="font-mono">
         {DIR[r.dir]}: {C(r.yes_price)} + {C(r.no_price)} at the touch, cost incl. fees {C(r.cost)} → edge {C(r.edge)} per $1 contract.
         {x?.contracts ? ` Walking both books: ${big(x.contracts)} contracts for ${usd0(x.outlay)} (fees ${usd0(x.fees)}) → ${usd0(x.profit)} locked if both resolve alike.` : x?.error ? ` Order books unavailable: ${x.error}` : ' No size at a positive edge once the books are walked.'}
-        {' '}Match: {r.match_how === 'fed' ? 'Fed decision (meeting + bps)' : `wording ${(r.match * 100).toFixed(0)}%`}.
+        {' '}Match: {r.match_how === 'fed' ? 'Fed decision (meeting + bps)' : `wording ${fixedDp((r.match * 100), 0)}%`}.
       </div>
       {r.flags.length > 0 && <ul className="list-disc pl-4 text-amber">{r.flags.map((f: string) => <li key={f}>{f}</li>)}</ul>}
     </div>
@@ -387,11 +388,11 @@ function Macro({ onOpen }: { onOpen: (o: Open) => void }) {
                 <tr key={r.move_bp} className="border-t border-border-subtle"><td className="font-sans text-text-primary py-0.5">{lab(r.move_bp)}</td>
                   {[r.polymarket, r.kalshi, r.futures ?? (f.futures ? 0 : null)].map((x, i) => (
                     <td key={i} className="text-right"><span className="inline-block w-14 h-1.5 bg-surface-3 mr-1 align-middle"><span className="block h-full bg-bloomberg" style={{ width: `${(x ?? 0) * 100}%` }} /></span>{P(x)}</td>))}
-                  <td className={cn('text-right', (gap ?? 0) >= 0.05 ? 'text-amber font-semibold' : 'text-text-tertiary')}>{gap != null ? `${(gap * 100).toFixed(0)}pt` : '—'}</td></tr>);
+                  <td className={cn('text-right', (gap ?? 0) >= 0.05 ? 'text-amber font-semibold' : 'text-text-tertiary')}>{gap != null ? `${fixedDp((gap * 100), 0)}pt` : '—'}</td></tr>);
             })}</tbody></table></div>
           <div className="space-y-1 text-text-secondary">
-            {f.futures && <div>Target range <span className="font-mono text-text-primary">{f.futures.target_lower?.toFixed(2)}–{f.futures.target_upper?.toFixed(2)}%</span>; futures imply <span className="font-mono text-text-primary">{f.futures.change_bp >= 0 ? '+' : ''}{f.futures.change_bp?.toFixed(1)}bp</span>.</div>}
-            {f.kalshi_thresholds?.length ? <div>{f.kalshi_note}: {f.kalshi_thresholds.map((t: any) => <span key={t.above} className="font-mono text-text-primary"> above {t.above.toFixed(2)}% {P(t.p)};</span>)}</div> : null}
+            {f.futures && <div>Target range <span className="font-mono text-text-primary">{fixedDp(f.futures.target_lower, 2)}–{fixedDp(f.futures.target_upper, 2)}%</span>; futures imply <span className="font-mono text-text-primary">{f.futures.change_bp >= 0 ? '+' : ''}{fixedDp(f.futures.change_bp, 1)}bp</span>.</div>}
+            {f.kalshi_thresholds?.length ? <div>{f.kalshi_note}: {f.kalshi_thresholds.map((t: any) => <span key={t.above} className="font-mono text-text-primary"> above {fixedDp(t.above, 2)}% {P(t.p)};</span>)}</div> : null}
             <div className="text-text-tertiary">{d.note}</div>
           </div>
         </div>

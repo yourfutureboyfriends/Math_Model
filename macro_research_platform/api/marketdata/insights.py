@@ -375,7 +375,6 @@ def risk() -> Dict[str, Any]:
         z = pd.DataFrame({k: (df[k] - df[k].rolling(156, min_periods=52).mean()) / df[k].rolling(156, min_periods=52).std() * meta[k][1] for k in df})
         comp = z.mean(axis=1, skipna=True).clip(-3, 3)
         hist = [{"date": str(d.date()), "score": round(float(v), 2)} for d, v in comp.dropna().iloc[-260:].items()]
-        last = df.iloc[-1]
         comps = []
         for k, (name, sign, unit) in meta.items():
             s = df[k].dropna()

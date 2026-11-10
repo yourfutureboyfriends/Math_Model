@@ -6,8 +6,9 @@
  * playbook, and cross-validates against the app's 6-regime label. Reads /api/v1/quadrants.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Grid2x2, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Grid2x2, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
+import { fixedDp } from '@/lib/format';
 
 const CELLS = ['Reflation', 'Goldilocks', 'Stagflation', 'Deflation'];
 
@@ -70,11 +71,11 @@ export function QuadrantsSection() {
           <div className="flex gap-2 text-2xs">
             <div className="flex-1 p-2 border border-border bg-surface-1">
               <div className="text-text-tertiary uppercase tracking-wider">Growth surprise</div>
-              <div className={`font-mono font-bold text-sm ${data.growth_surprise >= 0 ? 'text-green' : 'text-red'}`}>{data.growth_surprise >= 0 ? '+' : ''}{data.growth_surprise?.toFixed(2)}σ</div>
+              <div className={`font-mono font-bold text-sm ${data.growth_surprise >= 0 ? 'text-green' : 'text-red'}`}>{data.growth_surprise >= 0 ? '+' : ''}{fixedDp(data.growth_surprise, 2)}σ</div>
             </div>
             <div className="flex-1 p-2 border border-border bg-surface-1">
               <div className="text-text-tertiary uppercase tracking-wider">Inflation surprise</div>
-              <div className={`font-mono font-bold text-sm ${data.inflation_surprise >= 0 ? 'text-amber' : 'text-green'}`}>{data.inflation_surprise >= 0 ? '+' : ''}{data.inflation_surprise?.toFixed(2)}σ</div>
+              <div className={`font-mono font-bold text-sm ${data.inflation_surprise >= 0 ? 'text-amber' : 'text-green'}`}>{data.inflation_surprise >= 0 ? '+' : ''}{fixedDp(data.inflation_surprise, 2)}σ</div>
             </div>
           </div>
 

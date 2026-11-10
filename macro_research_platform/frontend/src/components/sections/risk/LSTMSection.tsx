@@ -2,9 +2,10 @@
 // LSTM-based regime transition probabilities
 
 import { cn } from '@/lib/utils';
-import { Brain, AlertCircle } from 'lucide-react';
-import type { LSTMPredictionData, LSTMPrediction } from '@/types';
+import { AlertCircle, Brain } from 'lucide-react';
+import type { LSTMPrediction, LSTMPredictionData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface LSTMSectionProps {
   data?: LSTMPredictionData;
@@ -89,7 +90,7 @@ export function LSTMSection({ data: dataProp }: LSTMSectionProps) {
               <div className="text-2xs text-text-tertiary uppercase tracking-wider">Current P</div>
               <div className="text-sm font-mono text-text-primary">
                 {prediction.currentRegimeProb
-                  ? `${(prediction.currentRegimeProb * 100).toFixed(1)}%`
+                  ? `${fixedDp((prediction.currentRegimeProb * 100), 1)}%`
                   : 'N/A'}
               </div>
             </div>
@@ -137,7 +138,7 @@ export function LSTMSection({ data: dataProp }: LSTMSectionProps) {
                       />
                     </div>
                     <span className="text-xs font-mono text-text-primary w-10 text-right">
-                      {item.probability.toFixed(0)}%
+                      {fixedDp(item.probability, 0)}%
                     </span>
                   </div>
                 </div>

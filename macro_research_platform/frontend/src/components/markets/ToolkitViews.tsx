@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { ErrorBox, fmtPrice, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, fmtPrice, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
-const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
-const sp = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(d)}%`);
+const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
+const sp = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${fixedDp((x * 100), d)}%`);
 const bp = (x: number | null | undefined) => (x == null ? '—' : `${x > 0 ? '+' : ''}${Math.round(x)}bp`);
 const tone = (x: number | null | undefined) => (x == null ? 'text-text-tertiary' : x >= 0 ? 'text-green' : 'text-red');
 
@@ -53,13 +54,13 @@ export function TechView({ symbol }: { symbol: string }) {
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
         <Tile label="Trend" value={<span className={cn('capitalize', d.trend.state === 'uptrend' ? 'text-green' : d.trend.state === 'downtrend' ? 'text-red' : '')}>{d.trend.state}</span>} sub={`${sp(d.trend.pct_from_200d)} vs 200-day`} />
-        <Tile label="Trend strength (ADX)" value={d.trend.adx?.toFixed(0)} sub={d.trend.adx > 25 ? 'strong trend' : d.trend.adx > 20 ? 'trending' : 'no clear trend'} />
+        <Tile label="Trend strength (ADX)" value={fixedDp(d.trend.adx, 0)} sub={d.trend.adx > 25 ? 'strong trend' : d.trend.adx > 20 ? 'trending' : 'no clear trend'} />
         <Tile label="Last golden cross" value={d.trend.last_golden_cross ?? '—'} sub={`death cross ${d.trend.last_death_cross ?? '—'}`} />
         <Tile label="52-week range" value={`${f(L.low_52w)} – ${f(L.high_52w)}`} sub={`${sp(L.from_high)} from high`} />
         <Tile label="ATR (14)" value={f(L.atr)} sub={`${pc(L.atr_pct)} of price a day`} />
         <Tile label="2×ATR stop" value={f(L.stop_long_2atr)} sub={`for a long; short ${f(L.stop_short_2atr)}`} />
-        <Tile label="Bollinger %B" value={d.bollinger.pct_b?.toFixed(2) ?? '—'} sub={`bandwidth ${pc(d.bollinger.bandwidth)}`} />
-        <Tile label="Volume" value={`${d.volume.rel_volume?.toFixed(2) ?? '—'}×`} sub={`vs 20-day average · OBV ${d.volume.obv_trend_20d}`} />
+        <Tile label="Bollinger %B" value={fixedDp(d.bollinger.pct_b, 2) ?? '—'} sub={`bandwidth ${pc(d.bollinger.bandwidth)}`} />
+        <Tile label="Volume" value={`${fixedDp(d.volume.rel_volume, 2) ?? '—'}×`} sub={`vs 20-day average · OBV ${d.volume.obv_trend_20d}`} />
       </div>
       <Panel title={`${d.name ?? symbol} — price, 50 / 200-day averages and Bollinger bands (one year)`}>
         <div className="mkt-chart-surface"><LineChart rows={d.chart} x="date" height={300} fmt={(v) => fmtPrice(v)}
@@ -69,17 +70,17 @@ export function TechView({ symbol }: { symbol: string }) {
           refs={[L.swings.find((x: any) => x.kind === 'support'), L.swings.find((x: any) => x.kind === 'resistance')].filter(Boolean).map((s: any) => ({ value: s.level, label: `${s.kind} ${fmtPrice(s.level)}`, color: s.kind === 'support' ? 'rgb(var(--c-green) / 0.7)' : 'rgb(var(--c-red) / 0.7)' }))} /></div>
       </Panel>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <Panel title="RSI (14)"><div className="mkt-chart-surface"><LineChart rows={d.chart} x="date" height={170} controls={false} fmt={(v) => v.toFixed(1)}
+        <Panel title="RSI (14)"><div className="mkt-chart-surface"><LineChart rows={d.chart} x="date" height={170} controls={false} fmt={(v) => fixedDp(v, 1)}
           refs={[{ value: 70, label: 'overbought 70', color: 'rgb(var(--c-red) / 0.6)' }, { value: 30, label: 'oversold 30', color: 'rgb(var(--c-green) / 0.6)' }]}
           lines={[{ key: 'rsi', label: 'RSI', color: 'rgb(168 85 247)' }]} /></div></Panel>
-        <Panel title="MACD (12, 26, 9)"><div className="mkt-chart-surface"><LineChart rows={d.chart} x="date" height={170} controls={false} fmt={(v) => v.toFixed(2)} baseline={0}
+        <Panel title="MACD (12, 26, 9)"><div className="mkt-chart-surface"><LineChart rows={d.chart} x="date" height={170} controls={false} fmt={(v) => fixedDp(v, 2)} baseline={0}
           lines={[{ key: 'macd', label: 'MACD', color: 'rgb(var(--c-blue))' }, { key: 'signal', label: 'Signal', color: 'rgb(var(--c-amber))' }, { key: 'hist', label: 'Histogram', color: 'rgb(var(--c-text-tertiary))' }]} /></div></Panel>
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
         <Panel title="Oscillators">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.oscillators.map((o: any) => (
             <tr key={o.name} className="border-t border-border-subtle first:border-0" title={o.detail}><td className="py-1 text-text-secondary">{o.name}</td>
-              <td className="text-right font-mono">{o.value?.toFixed(1) ?? '—'}</td><td className={cn('text-right w-16 capitalize font-semibold', SIG_CLS[o.signal])}>{o.signal}</td></tr>))}</tbody></table></div>
+              <td className="text-right font-mono">{fixedDp(o.value, 1) ?? '—'}</td><td className={cn('text-right w-16 capitalize font-semibold', SIG_CLS[o.signal])}>{o.signal}</td></tr>))}</tbody></table></div>
         </Panel>
         <Panel title="Moving averages">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.moving_averages.map((o: any) => (
@@ -109,7 +110,7 @@ export function TechView({ symbol }: { symbol: string }) {
                 <td className="text-right text-text-tertiary">{s.last ?? '—'}</td><td className={cn('text-right', tone(s.avg_20d))}>{sp(s.avg_20d)}</td>
                 <td className="text-right">{pc(s.hit_20d, 0)}</td><td className={cn('text-right', tone(s.avg_60d))}>{sp(s.avg_60d)}</td><td className="text-right">{pc(s.hit_60d, 0)}</td>
                 <td className={cn('pl-3 font-sans', s.count < 8 ? 'text-text-tertiary' : edge == null ? '' : edge > 0.01 ? 'text-green' : edge < -0.01 ? 'text-red' : 'text-text-secondary')}>
-                  {s.count < 8 ? 'too few cases to judge' : edge == null ? '—' : `${edge >= 0 ? '+' : ''}${(edge * 100).toFixed(1)} pts over 20 days`}</td></tr>);
+                  {s.count < 8 ? 'too few cases to judge' : edge == null ? '—' : `${edge >= 0 ? '+' : ''}${fixedDp((edge * 100), 1)} pts over 20 days`}</td></tr>);
           })}</tbody>
         </table></div>
         <div className="text-[10px] text-text-tertiary mt-1">A typical 20-day return here was {sp(d.study[0]?.base_20d)} (up {pc(d.study[0]?.base_hit_20d, 0)} of the time). Repeat signals within 10 days count once. {d.note}</div>
@@ -143,25 +144,25 @@ export function SprdView({ seed }: { seed?: string }) {
       </div>
       {loading && !d ? <Loading label="Testing the pair…" /> : error && !d ? <ErrorBox msg={error} /> : d && <>
         <div className={cn('px-3 py-2 border rounded-md text-xs', d.coint_p != null && d.coint_p < 0.05 ? 'border-green/50 bg-green/5 text-green' : 'border-amber/50 bg-amber/5 text-amber')}>
-          {d.name_a} vs {d.name_b}: {d.verdict}{d.coint_p != null ? ` (Engle–Granger p = ${d.coint_p.toFixed(3)})` : ''}.</div>
+          {d.name_a} vs {d.name_b}: {d.verdict}{d.coint_p != null ? ` (Engle–Granger p = ${fixedDp(d.coint_p, 3)})` : ''}.</div>
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
-          <Tile label="Spread z-score now" value={d.z_now?.toFixed(2) ?? '—'} cls={d.z_now == null ? '' : Math.abs(d.z_now) >= 2 ? 'text-amber' : ''} sub="60-day window" />
-          <Tile label="Full-period z" value={d.z_full_now.toFixed(2)} sub={`since ${d.start}`} />
-          <Tile label="Hedge ratio" value={d.hedge_ratio.toFixed(3)} sub={`1 ${d.a} ≈ ${d.hedge_ratio.toFixed(2)} ${d.b} (log terms)`} />
+          <Tile label="Spread z-score now" value={fixedDp(d.z_now, 2) ?? '—'} cls={d.z_now == null ? '' : Math.abs(d.z_now) >= 2 ? 'text-amber' : ''} sub="60-day window" />
+          <Tile label="Full-period z" value={fixedDp(d.z_full_now, 2)} sub={`since ${d.start}`} />
+          <Tile label="Hedge ratio" value={fixedDp(d.hedge_ratio, 3)} sub={`1 ${d.a} ≈ ${fixedDp(d.hedge_ratio, 2)} ${d.b} (log terms)`} />
           <Tile label="Half-life" value={d.half_life_days ? `${Math.round(d.half_life_days)} days` : 'none'} sub="time for half a gap to close" />
-          <Tile label="Price ratio" value={d.ratio_now.toFixed(4)} sub={`${Math.round(d.ratio_percentile * 100)}th percentile of the window`} />
-          <Tile label="Correlation" value={d.corr_now?.toFixed(2) ?? '—'} sub={`60-day · full ${d.corr_full.toFixed(2)}`} />
+          <Tile label="Price ratio" value={fixedDp(d.ratio_now, 4)} sub={`${Math.round(d.ratio_percentile * 100)}th percentile of the window`} />
+          <Tile label="Correlation" value={fixedDp(d.corr_now, 2) ?? '—'} sub={`60-day · full ${fixedDp(d.corr_full, 2)}`} />
           <Tile label={`${d.a} return`} value={sp(d.return_a, 0)} cls={tone(d.return_a)} sub="over the window" />
           <Tile label={`${d.b} return`} value={sp(d.return_b, 0)} cls={tone(d.return_b)} sub="over the window" />
         </div>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-          <Panel title="Both rebased to 100"><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={230} fmt={(v) => v.toFixed(1)}
+          <Panel title="Both rebased to 100"><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={230} fmt={(v) => fixedDp(v, 1)}
             lines={[{ key: 'a', label: d.a, color: 'rgb(var(--c-blue))' }, { key: 'b', label: d.b, color: 'rgb(var(--c-amber))' }]} /></div></Panel>
-          <Panel title="Spread z-score (60-day, out of sample)"><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={230} fmt={(v) => v.toFixed(2)} baseline={0}
+          <Panel title="Spread z-score (60-day, out of sample)"><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={230} fmt={(v) => fixedDp(v, 2)} baseline={0}
             refs={[{ value: entry, label: `+${entry}`, color: 'rgb(var(--c-red) / 0.6)' }, { value: -entry, label: `−${entry}`, color: 'rgb(var(--c-green) / 0.6)' }]}
             lines={[{ key: 'z', label: 'z-score', color: 'rgb(168 85 247)' }]} /></div></Panel>
-          <Panel title={`Price ratio ${d.a} ÷ ${d.b}`}><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={200} fmt={(v) => v.toFixed(4)} lines={[{ key: 'ratio', label: 'Ratio', color: 'rgb(var(--c-text-primary))' }]} /></div></Panel>
-          <Panel title="Mean-reversion backtest — equity (per $1 gross)"><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={200} fmt={(v) => v.toFixed(1)} baseline={100} lines={[{ key: 'equity', label: 'Strategy', color: 'rgb(var(--c-green))' }]} /></div></Panel>
+          <Panel title={`Price ratio ${d.a} ÷ ${d.b}`}><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={200} fmt={(v) => fixedDp(v, 4)} lines={[{ key: 'ratio', label: 'Ratio', color: 'rgb(var(--c-text-primary))' }]} /></div></Panel>
+          <Panel title="Mean-reversion backtest — equity (per $1 gross)"><div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={200} fmt={(v) => fixedDp(v, 1)} baseline={100} lines={[{ key: 'equity', label: 'Strategy', color: 'rgb(var(--c-green))' }]} /></div></Panel>
         </div>
         <Panel title="Backtest">
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-2">
@@ -169,11 +170,11 @@ export function SprdView({ seed }: { seed?: string }) {
             <Tile label="Total return" value={sp(d.backtest.total_return)} cls={tone(d.backtest.total_return)} /><Tile label="CAGR" value={sp(d.backtest.cagr)} cls={tone(d.backtest.cagr)} />
             <Tile label="Volatility" value={pc(d.backtest.vol)} /><Tile label="Max drawdown" value={pc(d.backtest.max_drawdown)} cls="text-red" />
           </div>
-          {d.backtest.open && <div className="text-2xs text-amber mb-1">Open position: {d.backtest.open.side} since {d.backtest.open.open} (entered at z {d.backtest.open.z.toFixed(2)}), {sp(d.backtest.open.ret)} so far.</div>}
+          {d.backtest.open && <div className="text-2xs text-amber mb-1">Open position: {d.backtest.open.side} since {d.backtest.open.open} (entered at z {fixedDp(d.backtest.open.z, 2)}), {sp(d.backtest.open.ret)} so far.</div>}
           {d.backtest.recent.length > 0 && <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Opened</th><th className="text-left font-normal">Closed</th><th className="text-left font-normal">Side</th><th className="text-right font-normal">Entry z</th><th className="text-left font-normal pl-3">Exit</th><th className="text-right font-normal">Return</th></tr></thead>
             <tbody>{d.backtest.recent.map((t: any) => (
               <tr key={t.open} className="border-t border-border-subtle"><td className="py-0.5">{t.open}</td><td>{t.close}</td><td className="font-sans text-text-secondary">{t.side}</td>
-                <td className="text-right">{t.z.toFixed(2)}</td><td className="pl-3 font-sans text-text-tertiary">{t.reason}</td><td className={cn('text-right', tone(t.ret))}>{sp(t.ret)}</td></tr>))}</tbody></table></div>}
+                <td className="text-right">{fixedDp(t.z, 2)}</td><td className="pl-3 font-sans text-text-tertiary">{t.reason}</td><td className={cn('text-right', tone(t.ret))}>{sp(t.ret)}</td></tr>))}</tbody></table></div>}
           <div className="text-[10px] text-text-tertiary mt-1">{d.backtest.rules}</div>
         </Panel>
         <div className="text-[10px] text-text-tertiary">{d.note} Source: {d.source}.</div>
@@ -211,7 +212,7 @@ export function CbrtView() {
             <tbody>{rows.map((b: any) => (
               <tr key={b.code} onClick={() => toggle(b.code)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', sel.includes(b.code) && 'bg-bloomberg/5')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                 <td className="py-1 font-sans"><span className="text-text-primary">{b.country}</span> <span className="text-text-tertiary">{b.bank}</span></td>
-                <td className="text-right text-text-primary">{b.rate.toFixed(2)}%</td><td className="text-right text-text-secondary">{b.last_move ?? '—'}</td>
+                <td className="text-right text-text-primary">{fixedDp(b.rate, 2)}%</td><td className="text-right text-text-secondary">{b.last_move ?? '—'}</td>
                 <td className={cn('text-right', b.last_change_bp > 0 ? 'text-red' : b.last_change_bp < 0 ? 'text-green' : '')}>{bp(b.last_change_bp)}</td>
                 <td className={cn('text-right', b.change_1y_bp > 0 ? 'text-red' : b.change_1y_bp < 0 ? 'text-green' : '')}>{bp(b.change_1y_bp)}</td>
                 <td className="text-right text-text-secondary">{b.cuts_12m ? `${b.cuts_12m}↓` : ''}{b.hikes_12m ? ` ${b.hikes_12m}↑` : ''}{!b.cuts_12m && !b.hikes_12m ? '—' : ''}</td></tr>))}</tbody>
@@ -221,10 +222,10 @@ export function CbrtView() {
           <Panel title="Latest decisions">
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.recent_moves.map((b: any) => (
               <tr key={b.code} className="border-t border-border-subtle first:border-0"><td className="py-1 text-text-tertiary font-mono">{b.last_move}</td><td className="text-text-primary">{b.bank}</td>
-                <td className={cn('text-right font-mono', b.last_change_bp > 0 ? 'text-red' : 'text-green')}>{bp(b.last_change_bp)}</td><td className="text-right font-mono">{b.rate.toFixed(2)}%</td></tr>))}</tbody></table></div>
+                <td className={cn('text-right font-mono', b.last_change_bp > 0 ? 'text-red' : 'text-green')}>{bp(b.last_change_bp)}</td><td className="text-right font-mono">{fixedDp(b.rate, 2)}%</td></tr>))}</tbody></table></div>
           </Panel>
           <Panel title="Rates over time (weekly)">
-            <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={260} fmt={(v) => `${v.toFixed(2)}%`}
+            <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={260} fmt={(v) => `${fixedDp(v, 2)}%`}
               lines={sel.map((c, i) => ({ key: c, label: name(c), color: CB_COLORS[i % CB_COLORS.length] }))} /></div>
           </Panel>
         </div>
@@ -315,13 +316,13 @@ export function EcosView({ seed }: { seed?: string }) {
             <span className="text-text-tertiary truncate max-w-[220px]">{series[i]?.data?.title ?? (series[i]?.error ? 'not found' : '…')}</span>
             {ids.length > 1 && <button onClick={() => setIds(ids.filter((x) => x !== id))} className="text-text-tertiary hover:text-red">✕</button>}</span>))}</div>
         {s0.loading && !first ? <Loading label="Loading from FRED…" /> : s0.error && !first ? <ErrorBox msg={s0.error} /> : merged.length > 0 && (
-          <div className="mkt-chart-surface"><LineChart rows={merged} x="date" height={340} defaultRange="10y" fmt={(v) => (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : v.toFixed(2))}
+          <div className="mkt-chart-surface"><LineChart rows={merged} x="date" height={340} defaultRange="10y" fmt={(v) => (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : fixedDp(v, 2))}
             baseline={tf === 'level' ? undefined : tf === 'index' ? 100 : 0}
             lines={series.map((s, i) => s.data && { key: s.data.id, label: `${s.data.id}${tf === 'level' ? ` (${s.data.units})` : ''}`, color: SER_COLORS[i] }).filter(Boolean) as any} /></div>)}
         {first && <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mt-2">
           <Tile label="Latest" value={lastObs?.value.toLocaleString(undefined, { maximumFractionDigits: 3 })} sub={`${lastObs?.date ?? '—'} · ${first.units}`} />
           <Tile label="Frequency" value={first.frequency} sub={first.sa} />
-          <Tile label="Year on year" value={(() => { const y = transform(first.rows, 'yoy'); return y.length ? `${y[y.length - 1].value.toFixed(2)}%` : '—'; })()} />
+          <Tile label="Year on year" value={(() => { const y = transform(first.rows, 'yoy'); return y.length ? `${fixedDp(y[y.length - 1].value, 2)}%` : '—'; })()} />
           <Tile label="History" value={first.rows[0]?.date ? `${first.rows[0].date.slice(0, 4)} →` : '—'} sub={`${first.rows.length.toLocaleString()} observations`} />
           <Tile label="Updated" value={first.updated?.slice(0, 10)} />
         </div>}
@@ -339,8 +340,8 @@ export function EtfaView({ onOpen }: { onOpen?: (s: string) => void }) {
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return <Loading label="Reading ETF NAVs…" />;
   const rows = d.rows.filter((r: any) => !group || r.group === group);
-  const bp = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}bp`);
-  const bn = (v: number | null) => (v == null ? '—' : v >= 1e9 ? `$${(v / 1e9).toFixed(1)}bn` : `$${(v / 1e6).toFixed(0)}m`);
+  const bp = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, 1)}bp`);
+  const bn = (v: number | null) => (v == null ? '—' : v >= 1e9 ? `$${fixedDp((v / 1e9), 1)}bn` : `$${fixedDp((v / 1e6), 0)}m`);
   const why = d.groups.find((g: any) => g.group === group)?.why;
   return (
     <div className="space-y-2">
@@ -369,7 +370,7 @@ export function EtfaView({ onOpen }: { onOpen?: (s: string) => void }) {
                   <td className={cn('px-1.5 text-right', flag ? 'text-amber font-semibold' : r.premium_bp >= 0 ? 'text-green' : 'text-red')}>{bp(r.premium_bp)}</td>
                   <td className="px-1.5 text-right text-text-tertiary">{bp(r.move_since_close_bp)}</td>
                   <td className="px-1.5 text-right">{bn(r.aum)}</td>
-                  <td className="px-1.5 text-right">{r.expense_pct == null ? '—' : `${Number(r.expense_pct).toFixed(2)}%`}</td>
+                  <td className="px-1.5 text-right">{r.expense_pct == null ? '—' : `${fixedDp(Number(r.expense_pct), 2)}%`}</td>
                 </tr>);
             })}</tbody>
           </table>

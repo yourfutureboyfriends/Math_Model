@@ -6,11 +6,9 @@ from typing import Any
 from uuid import uuid4
 import json
 import sqlite3
-import time
 import torch
 from api.ml.institutional.graph import DynamicEventGraph
 from api.ml.institutional.lineage import digest,file_digest,write_once
-from api.ml.institutional import application_data as D
 
 
 class SourceQueryRecorder:

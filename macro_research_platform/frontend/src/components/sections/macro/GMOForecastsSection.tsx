@@ -1,11 +1,12 @@
 // Long-Run Return Assumptions — building-block capital market assumptions by asset class
 // Long-term return expectations with terminal aesthetic
 
-import { Clock, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Clock } from 'lucide-react';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import { CsvButton } from '@/components/ui/CsvButton';
 import type { GMOForecastsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface GMOForecastsSectionProps {
   data?: GMOForecastsData;
@@ -45,7 +46,7 @@ export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps
       signal: f.signal ?? (ret == null ? 'N/A' : signalFor(ret)),
       components: (f.components ?? {}) as Record<string, number>,
       gmoNote: f.gmoNote ?? (f.volatility != null
-        ? `Vol ${Number(f.volatility).toFixed(1)}%${f.sharpeRatio != null ? ` · Sharpe ${Number(f.sharpeRatio).toFixed(2)}` : ''}`
+        ? `Vol ${fixedDp(Number(f.volatility), 1)}%${f.sharpeRatio != null ? ` · Sharpe ${fixedDp(Number(f.sharpeRatio), 2)}` : ''}`
         : ''),
     };
   });
@@ -100,7 +101,7 @@ export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps
             <span className="text-xs text-text-secondary">Average Expected Return</span>
           </div>
           <div className="font-mono text-sm text-text-primary">
-            {summary?.avgExpectedReturn == null ? '—' : `${summary.avgExpectedReturn > 0 ? '+' : ''}${summary.avgExpectedReturn.toFixed(1)}%`}
+            {summary?.avgExpectedReturn == null ? '—' : `${summary.avgExpectedReturn > 0 ? '+' : ''}${fixedDp(summary.avgExpectedReturn, 1)}%`}
           </div>
         </div>
 
@@ -145,7 +146,7 @@ export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps
                       <div className="flex items-center gap-2">
                         {/* Building blocks stacked to the total (scale shared across assets) */}
                         <div className="w-32 h-2 bg-surface-3 flex overflow-hidden rounded-sm" aria-hidden="true"
-                          title={comps.map(([k, v]) => `${componentLabel(k)} ${v.toFixed(1)}%`).join(' + ')}>
+                          title={comps.map(([k, v]) => `${componentLabel(k)} ${fixedDp(v, 1)}%`).join(' + ')}>
                           {comps.length > 0
                             ? comps.map(([k, v]) => (
                                 <div key={k} style={{ width: `${(v / Math.max(maxReturn, 8)) * 100}%`, background: COMPONENT_COLORS[k] ?? '#6b7280' }} />
@@ -153,7 +154,7 @@ export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps
                             : return_pct != null && return_pct > 0 && <div style={{ width: `${(return_pct / Math.max(maxReturn, 8)) * 100}%`, background: '#199e70' }} />}
                         </div>
                         <span className={`font-mono text-sm ${return_pct == null ? 'text-text-tertiary' : return_pct >= 0 ? 'text-green' : 'text-red'}`}>
-                          {return_pct == null ? '—' : `${return_pct > 0 ? '+' : ''}${return_pct.toFixed(1)}%`}
+                          {return_pct == null ? '—' : `${return_pct > 0 ? '+' : ''}${fixedDp(return_pct, 1)}%`}
                         </span>
                       </div>
                       <p className="text-2xs text-text-secondary mt-1">{forecast.gmoNote}</p>

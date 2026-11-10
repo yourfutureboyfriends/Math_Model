@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Card, Kpi, NumField, api, pct, spct, xx } from './peShared';
+import { fixedDp } from '@/lib/format';
 
 type Flow = { date: string; amount: number };
 
@@ -134,7 +135,7 @@ export function Performance() {
         <div className="space-y-3 min-w-0">
           {isExample && <div className="text-[11px] text-text-tertiary">Example fund shown — replace the cash flows with your fund's and run again.</div>}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <Kpi label="Net IRR" value={pct(res.irr)} sub={`over ${res.years.toFixed(1)} years`} />
+            <Kpi label="Net IRR" value={pct(res.irr)} sub={`over ${fixedDp(res.years, 1)} years`} />
             <Kpi label="TVPI" value={xx(res.tvpi)} sub="total value / paid-in" />
             <Kpi label="DPI" value={xx(res.dpi)} sub="distributed / paid-in" />
             <Kpi label="RVPI" value={xx(res.rvpi)} sub="NAV / paid-in" />

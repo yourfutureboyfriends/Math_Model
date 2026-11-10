@@ -1,17 +1,18 @@
 // Fund selection lives before authentication. Credentials and membership are verified by the server.
-import { useEffect, useState, type CSSProperties } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import { Logo, Wordmark } from './layout/Logo';
 import { ArrowRight, BarChart3, Eye, EyeOff, Layers, Lock, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { currentFund } from '@/lib/fund';
-import { applyBrand, cachedFunds, type FundInfo } from '@/lib/fundBrand';
+import { type FundInfo, applyBrand, cachedFunds } from '@/lib/fundBrand';
+import { fixedDp } from '@/lib/format';
 
 // The markets as they stand — real public data, so the first screen is already useful. Hidden if it can't load.
 const STRIP: [string, string, (v: number) => string][] = [
   ['^GSPC', 'S&P 500', (v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })],
   ['^NDX', 'Nasdaq 100', (v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })],
-  ['^TNX', 'US 10Y', (v) => `${v.toFixed(2)}%`],
-  ['EURUSD=X', 'EUR/USD', (v) => v.toFixed(4)],
+  ['^TNX', 'US 10Y', (v) => `${fixedDp(v, 2)}%`],
+  ['EURUSD=X', 'EUR/USD', (v) => fixedDp(v, 4)],
   ['GC=F', 'Gold', (v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })],
   ['BTC-USD', 'Bitcoin', (v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })],
 ];
@@ -57,7 +58,7 @@ function MarketsStrip() {
             <div key={r.symbol} className="login-market">
               <div className="login-market-top"><span>{label}</span><Spark values={(r.spark ?? []).slice(-30)} up={up} /></div>
               <div className="login-market-val">{fmt(r.price)}</div>
-              <div className={up ? 'login-up' : 'login-down'}>{r.symbol === '^TNX' ? (bpChg == null ? '—' : `${bpChg >= 0 ? '+' : ''}${bpChg.toFixed(1)} bp`) : ch == null ? '—' : `${up ? '+' : ''}${(ch * 100).toFixed(2)}%`}</div>
+              <div className={up ? 'login-up' : 'login-down'}>{r.symbol === '^TNX' ? (bpChg == null ? '—' : `${bpChg >= 0 ? '+' : ''}${fixedDp(bpChg, 1)} bp`) : ch == null ? '—' : `${up ? '+' : ''}${fixedDp((ch * 100), 2)}%`}</div>
             </div>
           );
         })}

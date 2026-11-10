@@ -4,7 +4,7 @@
  * brand's own band colour — the same treatment as the fund's printed documents.
  */
 import { cn } from '@/lib/utils';
-import { useFundLogo, useFundShape, type LogoVariant } from '@/lib/fundLogo';
+import { type LogoVariant, useFundLogo, useFundShape } from '@/lib/fundLogo';
 import { useCurrentFund } from '@/lib/fundBrand';
 
 export function BrandShape({ variant, height, className, title }: { variant: LogoVariant; height: number; className?: string; title?: string }) {

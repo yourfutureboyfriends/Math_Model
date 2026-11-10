@@ -1,7 +1,7 @@
 /** The atlas's flat world map, on the shared ECharts GeoMap (Equal Earth): country shading by the chosen layer,
  *  exchanges as points, labels for countries big enough at the current zoom; same props and handle as before. */
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { GeoMap, countryLabel, type GeoMapHandle, type GeoPoint } from '@/components/charts/GeoMap';
+import { GeoMap, type GeoMapHandle, type GeoPoint, countryLabel } from '@/components/charts/GeoMap';
 import { EXCHANGES, exchangeById } from './exchanges';
 import type { AtlasGeometry } from './atlasGeometry';
 export type AtlasHover={iso:string;name:string;x:number;y:number}|null;

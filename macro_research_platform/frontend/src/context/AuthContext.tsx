@@ -15,7 +15,7 @@
 
 import { currentFund } from '@/lib/fund';
 import { resetFundCache } from '@/lib/fundBrand';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 interface User {
   username: string;
@@ -109,7 +109,7 @@ function installFetchWrapper() {
       if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     }
     if (res.status === 401 && !url.includes('/api/auth/login') && onUnauthorized) onUnauthorized();
-    if (res.status === 403 && (onPasswordChangeRequired || onMfaEnrollmentRequired)) {
+    if (res.status === 403 && (onPasswordChangeRequired ?? onMfaEnrollmentRequired)) {
       res.clone().json().then((b) => {
         if (b?.code === 'password_change_required') onPasswordChangeRequired?.();
         if (b?.code === 'mfa_enrollment_required') onMfaEnrollmentRequired?.();

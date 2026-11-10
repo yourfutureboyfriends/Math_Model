@@ -1,9 +1,7 @@
 """Automatic six-task PCGrad on shared parameters, with private-head gradients."""
 from __future__ import annotations
-from collections.abc import Callable
 import torch
 from torch import Tensor,nn
-import torch.nn.functional as F
 from api.ml.institutional.continual import EWC
 
 

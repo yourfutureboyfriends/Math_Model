@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Chart } from './TickerView';
-import { Chg, fmtBig, fmtPct, fmtPrice, Loading, useJSON, apiError } from './shared';
+import { Chg, Loading, apiError, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
 import { Gauge } from '@/components/charts/Gauge';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
 
@@ -25,7 +26,7 @@ function RangeBar({ low, high, value, label, type }: { low?: number | null; high
   const p = Math.max(0, Math.min(100, ((value - low) / (high - low)) * 100));
   return (
     <div className="col-span-2">
-      <div className="flex justify-between text-[10px] text-text-tertiary mb-1"><span>{label}</span><span>{p.toFixed(0)}% of range</span></div>
+      <div className="flex justify-between text-[10px] text-text-tertiary mb-1"><span>{label}</span><span>{fixedDp(p, 0)}% of range</span></div>
       <div className="relative h-1.5 rounded-full bg-surface-3">
         <div className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-red/60 via-amber/60 to-green/60" style={{ width: '100%' }} />
         <div className="absolute -top-1 w-0.5 h-3.5 bg-text-primary" style={{ left: `${p}%` }} />
@@ -43,9 +44,9 @@ export function KeyStats({ q, p }: { q: any; p: any }) {
     ['Day high', fmtPrice(q.day_high, q.type), true], ['Day low', fmtPrice(q.day_low, q.type), true],
     // currencies and some indices report no volume: leave the rows out rather than show 0
     ['Volume', fmtBig(q.volume), !!q.volume], ['Avg volume', fmtBig(q.avg_volume), !!q.avg_volume],
-    ['Market cap', fmtBig(q.market_cap, q.currency), equity || q.market_cap != null], ['P/E (TTM)', v.trailing_pe != null ? v.trailing_pe.toFixed(1) : '—', equity],
-    ['Forward P/E', v.forward_pe != null ? v.forward_pe.toFixed(1) : '—', equity], ['Dividend yield', v.dividend_yield != null ? fmtPct(v.dividend_yield, 2).replace('+', '') : '—', equity || v.dividend_yield != null],
-    ['Beta', v.beta != null ? v.beta.toFixed(2) : '—', equity || v.beta != null], ['Price / book', v.price_to_book != null ? v.price_to_book.toFixed(2) : '—', equity],
+    ['Market cap', fmtBig(q.market_cap, q.currency), equity || q.market_cap != null], ['P/E (TTM)', v.trailing_pe != null ? fixedDp(v.trailing_pe, 1) : '—', equity],
+    ['Forward P/E', v.forward_pe != null ? fixedDp(v.forward_pe, 1) : '—', equity], ['Dividend yield', v.dividend_yield != null ? fmtPct(v.dividend_yield, 2).replace('+', '') : '—', equity || v.dividend_yield != null],
+    ['Beta', v.beta != null ? fixedDp(v.beta, 2) : '—', equity || v.beta != null], ['Price / book', v.price_to_book != null ? fixedDp(v.price_to_book, 2) : '—', equity],
   ];
   const rows = all.filter(([, , show]) => show).map(([k, val]) => [k, val] as [string, string]);
   return (
@@ -109,12 +110,12 @@ export function OrderTicket({ q }: { q: any }) {
     try {
       const r = await fetch('/api/v1/portfolio/positions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol: q.symbol, quantity: (side === 'buy' ? 1 : -1) * +shares.toFixed(6), avg_cost: px,
+        body: JSON.stringify({ symbol: q.symbol, quantity: (side === 'buy' ? 1 : -1) * +fixedDp(shares, 6), avg_cost: px,
           asset_class: q.type === 'Stock' ? 'Equity' : q.type, book: 'Discretionary' }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(apiError(j, r.status));
-      setMsg({ ok: true, text: `Paper ${side} of ${+shares.toFixed(4)} ${q.symbol} at ${fmtPrice(px, q.type)} recorded in My Portfolio.` });
+      setMsg({ ok: true, text: `Paper ${side} of ${+fixedDp(shares, 4)} ${q.symbol} at ${fmtPrice(px, q.type)} recorded in My Portfolio.` });
       setQty(''); setPreview(false); reload();
     } catch (e: any) { setMsg({ ok: false, text: e.message }); } finally { setBusy(false); }
   };
@@ -123,23 +124,23 @@ export function OrderTicket({ q }: { q: any }) {
       {pos === undefined ? <span className="text-text-tertiary">Position…</span>
         : pos === null ? <span className="text-text-tertiary">No position in {q.symbol}</span>
         : <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono tabular-nums">
-            <span className="font-sans text-text-tertiary">Position</span><span className={cn('text-right', held < 0 && 'text-red')}>{+held.toFixed(4)}{held < 0 ? ' short' : ''}</span>
+            <span className="font-sans text-text-tertiary">Position</span><span className={cn('text-right', held < 0 && 'text-red')}>{+fixedDp(held, 4)}{held < 0 ? ' short' : ''}</span>
             <span className="font-sans text-text-tertiary">Avg cost</span><span className="text-right">{fmtPrice(pos.avg_cost, q.type)}</span>
             <span className="font-sans text-text-tertiary">Unrealized</span>
             <span className={cn('text-right', pos.unrealized_pnl == null ? 'text-text-tertiary' : pos.unrealized_pnl >= 0 ? 'text-green' : 'text-red')}>
               {pos.unrealized_pnl == null ? '—' : `${pos.unrealized_pnl >= 0 ? '+' : ''}${fmtBig(pos.unrealized_pnl)}`}</span>
-            <span className="font-sans text-text-tertiary">% of NAV</span><span className="text-right">{navPct(held) != null ? `${(navPct(held)! * 100).toFixed(1)}%` : '—'}</span>
+            <span className="font-sans text-text-tertiary">% of NAV</span><span className="text-right">{navPct(held) != null ? `${fixedDp((navPct(held)! * 100), 1)}%` : '—'}</span>
           </div>}
     </div>
   );
   if (preview) {
     const rows: [string, React.ReactNode][] = [
-      ['Action', <span className={side === 'buy' ? 'text-green' : 'text-red'}>{side.toUpperCase()} {+shares.toFixed(4)} {q.symbol}</span>],
+      ['Action', <span className={side === 'buy' ? 'text-green' : 'text-red'}>{side.toUpperCase()} {+fixedDp(shares, 4)} {q.symbol}</span>],
       ['Order', type === 'market' ? 'Market' : `Limit ${fmtPrice(px, q.type)}`],
       [side === 'buy' ? 'Est. cost' : 'Est. proceeds', `${fmtPrice(cost, q.type)} ${q.currency ?? ''}`],
-      ['Order size', navPct(shares) != null ? `${(navPct(shares)! * 100).toFixed(1)}% of NAV` : '—'],
-      ['Position after', `${+after.toFixed(4)}${after < 0 ? ' (short)' : ''}`],
-      ['After, % of NAV', navPct(after) != null ? `${(navPct(after)! * 100).toFixed(1)}%` : '—'],
+      ['Order size', navPct(shares) != null ? `${fixedDp((navPct(shares)! * 100), 1)}% of NAV` : '—'],
+      ['Position after', `${+fixedDp(after, 4)}${after < 0 ? ' (short)' : ''}`],
+      ['After, % of NAV', navPct(after) != null ? `${fixedDp((navPct(after)! * 100), 1)}%` : '—'],
     ];
     return (
       <div className="space-y-3" role="group" aria-label="Order preview">
@@ -183,7 +184,7 @@ export function OrderTicket({ q }: { q: any }) {
           className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-2 text-base font-mono text-text-primary" /></label>
       <div className="text-xs space-y-1 border-t border-border-subtle pt-2">
         <div className="flex justify-between"><span className="text-text-tertiary">{type === 'market' ? 'Market price' : 'Limit price'}</span><span className="font-mono">{fmtPrice(px, q.type)}</span></div>
-        {mode === 'amount' && <div className="flex justify-between"><span className="text-text-tertiary">Units</span><span className="font-mono">{shares ? +shares.toFixed(4) : '—'}</span></div>}
+        {mode === 'amount' && <div className="flex justify-between"><span className="text-text-tertiary">Units</span><span className="font-mono">{shares ? +fixedDp(shares, 4) : '—'}</span></div>}
         <div className="flex justify-between font-semibold"><span className="text-text-secondary">Estimated {side === 'buy' ? 'cost' : 'proceeds'}</span>
           <span className="font-mono">{cost != null ? `${fmtPrice(cost, q.type)} ${q.currency ?? ''}` : '—'}</span></div>
       </div>
@@ -216,7 +217,7 @@ export function AnalystGauge({ symbol, price }: { symbol: string; price?: number
         bands={[[1.8, 'rgb(var(--c-red))'], [2.6, 'rgb(var(--c-red) / 0.5)'], [3.4, 'var(--text-tertiary)'], [4.2, 'rgb(var(--c-green) / 0.55)'], [5, 'rgb(var(--c-green))']]} /></div>
       <div className="min-w-0 text-xs space-y-1">
         <div className="text-base font-semibold text-text-primary">{label}</div>
-        <div className="text-text-tertiary">{useCounts ? `${n} analysts · ${counts[4] + counts[3]} buy · ${counts[2]} hold · ${counts[1] + counts[0]} sell` : `${n || '—'} analysts · mean rating ${rm?.toFixed(2)} (1 = strong buy)`}</div>
+        <div className="text-text-tertiary">{useCounts ? `${n} analysts · ${counts[4] + counts[3]} buy · ${counts[2]} hold · ${counts[1] + counts[0]} sell` : `${n || '—'} analysts · mean rating ${fixedDp(rm, 2)} (1 = strong buy)`}</div>
         {t.mean != null && <div>Target <span className="font-mono text-text-primary">{fmtPrice(t.mean)}</span>
           {price ? <> (<Chg v={t.mean / price - 1} d={1} />)</> : null}<div className="text-text-tertiary">range {fmtPrice(t.low)} – {fmtPrice(t.high)}</div></div>}
       </div>
@@ -236,11 +237,11 @@ export function EarningsCard({ symbol }: { symbol: string }) {
   return (
     <div className="grid grid-cols-2 gap-3 text-xs">
       <div><div className="text-text-tertiary">Next report</div><div className="text-sm font-semibold text-text-primary">{upDate ? upDate.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</div>
-        {days != null && <div className="text-text-tertiary">{days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : days === 0 ? 'today' : 'recently'}{up?.eps_estimate != null ? ` · est. EPS ${up.eps_estimate.toFixed(2)}` : ''}</div>}</div>
-      <div><div className="text-text-tertiary">Last quarter</div>{last ? <><div className="text-sm font-semibold font-mono">{last.eps_reported?.toFixed(2)} <span className="text-text-tertiary text-xs font-sans">vs {last.eps_estimate?.toFixed(2)}</span></div>
+        {days != null && <div className="text-text-tertiary">{days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : days === 0 ? 'today' : 'recently'}{up?.eps_estimate != null ? ` · est. EPS ${fixedDp(up.eps_estimate, 2)}` : ''}</div>}</div>
+      <div><div className="text-text-tertiary">Last quarter</div>{last ? <><div className="text-sm font-semibold font-mono">{fixedDp(last.eps_reported, 2)} <span className="text-text-tertiary text-xs font-sans">vs {fixedDp(last.eps_estimate, 2)}</span></div>
         {last.surprise_pct != null && (Math.abs(last.surprise_pct) < 1   /* surprise_pct is in percent: within ±1% counts as in line */
           ? <div className="text-text-secondary">In line with estimates</div>
-          : <div className={cn(last.surprise_pct > 0 ? 'text-green' : 'text-red')}>{last.surprise_pct > 0 ? 'Beat' : 'Missed'} by {Math.abs(last.surprise_pct).toFixed(1)}%</div>)}</> : '—'}</div>
+          : <div className={cn(last.surprise_pct > 0 ? 'text-green' : 'text-red')}>{last.surprise_pct > 0 ? 'Beat' : 'Missed'} by {fixedDp(Math.abs(last.surprise_pct), 1)}%</div>)}</> : '—'}</div>
       {data.beat_rate != null && <div className="col-span-2 text-text-tertiary">Beat estimates in <span className="text-text-primary">{Math.round(data.beat_rate * 100)}%</span> of {data.surprise_sample ?? data.history.filter((h: any) => h.surprise_pct != null).length} reports with surprise data.</div>}
     </div>
   );
@@ -297,7 +298,7 @@ export function InstrumentOverview({ q, onOpen, onGo }: { q: any; onOpen: (s: st
         {isEquity && <Card title="Earnings" right={<button onClick={() => onGo('ERN', q.symbol)} className="text-[10px] text-bloomberg hover:underline">Details</button>}>
           <EarningsCard symbol={q.symbol} /></Card>}
         {!isEquity && p.data && <Card title="Facts"><dl className="grid grid-cols-2 gap-2 text-xs">
-          {[['Category', p.data.category], ['Fund family', p.data.fund_family], ['Expense ratio', p.data.expense_ratio != null ? `${(p.data.expense_ratio > 0.2 ? p.data.expense_ratio : p.data.expense_ratio * 100).toFixed(2)}%` : null],
+          {[['Category', p.data.category], ['Fund family', p.data.fund_family], ['Expense ratio', p.data.expense_ratio != null ? `${fixedDp((p.data.expense_ratio > 0.2 ? p.data.expense_ratio : p.data.expense_ratio * 100), 2)}%` : null],
             ['Assets', p.data.total_assets != null ? fmtBig(p.data.total_assets) : null], ['Underlying', p.data.underlying], ['Exchange', q.exchange], ['Currency', q.currency]]
             .filter(([, v]) => v).map(([k, v]) => <div key={k as string}><dt className="text-text-tertiary">{k}</dt><dd className="text-text-primary">{v as string}</dd></div>)}</dl></Card>}
       </div>

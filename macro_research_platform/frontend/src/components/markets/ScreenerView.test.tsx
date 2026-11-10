@@ -1,4 +1,4 @@
-import {act}from'react';import{createRoot}from'react-dom/client';import{beforeEach,afterEach,it,expect,vi}from'vitest';import{ScreenerView}from'./ScreenerView';
+import {act}from'react';import{createRoot}from'react-dom/client';import{afterEach,beforeEach,expect,it,vi}from'vitest';import{ScreenerView}from'./ScreenerView';
 const mock=vi.hoisted(()=>({urls:[] as string[]}));
 vi.mock('./shared',async importOriginal=>({...await importOriginal<typeof import('./shared')>(),useJSON:(url:string|null)=>{if(url?.includes('/screen?'))mock.urls.push(url);return {data:url?.includes('/meta')?{regions:[{id:'us',name:'United States',currency:'USD'}],sectors:['Technology']}:url?.includes('/screen?')?{rows:[{symbol:'AAPL',name:'Apple',sector:'Technology',currency:'USD',price:200,change_pct:.01},{symbol:'MSFT',name:'Microsoft',sector:'Technology',currency:'USD',price:400,change_pct:-.02}],next_offset:null}:null,error:null,loading:false};}}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;

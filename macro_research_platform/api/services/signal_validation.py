@@ -524,11 +524,11 @@ class SignalValidator:
 
         # Recommendation
         if precision < 0.5:
-            rec = f"Threshold too sensitive - consider raising threshold"
+            rec = "Threshold too sensitive - consider raising threshold"
         elif precision > 0.8:
-            rec = f"Threshold well calibrated"
+            rec = "Threshold well calibrated"
         else:
-            rec = f"Consider fine-tuning threshold"
+            rec = "Consider fine-tuning threshold"
 
         return OverrideAnalysis(
             trigger_name=override_name,

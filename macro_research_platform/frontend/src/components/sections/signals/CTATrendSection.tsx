@@ -1,12 +1,13 @@
 // Phase 8 — CTA Trend Following Section (Redesigned)
 // Multi-timeframe trend signals with terminal aesthetic
 
-import { TrendingUp, TrendingDown, Minus, AlertTriangle, Activity, ArrowRightLeft } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRightLeft, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { HeatGrid } from '@/components/ui/HeatGrid';
 import { openChart } from '@/components/ui/ChartModal';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { TrendSignalsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface CTATrendSectionProps {
   data?: TrendSignalsData;
@@ -155,7 +156,7 @@ export function CTATrendSection({ data: dataProp }: CTATrendSectionProps) {
         {(assets ?? []).length > 0 && (
           <div className="p-3 bg-surface-1 border border-border">
             <HeatGrid title="Return by horizon (%, click an asset to chart it; amber = horizons disagree)" columns={['1M', '3M', '12M']} labelWidth="7rem"
-              fmt={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`}
+              fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 1)}`}
               rows={(assets ?? []).map((a: any) => {
                 const num = (x: any) => (typeof x === 'number' && isFinite(x) ? x : null);
                 const t = String(a.ticker);
@@ -196,7 +197,7 @@ export function CTATrendSection({ data: dataProp }: CTATrendSectionProps) {
                       {getSignalArrow(asset.signals.fast.signal)}
                       <span className={`font-mono text-2xs ${(asset.signals.fast.return ?? 0) >= 0 ? 'text-green' : 'text-red'}`}>
                         {asset.signals.fast.return != null && typeof asset.signals.fast.return === 'number' && isFinite(asset.signals.fast.return)
-                          ? `${asset.signals.fast.return >= 0 ? '+' : ''}${asset.signals.fast.return.toFixed(1)}%`
+                          ? `${asset.signals.fast.return >= 0 ? '+' : ''}${fixedDp(asset.signals.fast.return, 1)}%`
                           : '—'}
                       </span>
                     </div>
@@ -206,7 +207,7 @@ export function CTATrendSection({ data: dataProp }: CTATrendSectionProps) {
                       {getSignalArrow(asset.signals.medium.signal)}
                       <span className={`font-mono text-2xs ${(asset.signals.medium.return ?? 0) >= 0 ? 'text-green' : 'text-red'}`}>
                         {asset.signals.medium.return != null && typeof asset.signals.medium.return === 'number' && isFinite(asset.signals.medium.return)
-                          ? `${asset.signals.medium.return >= 0 ? '+' : ''}${asset.signals.medium.return.toFixed(1)}%`
+                          ? `${asset.signals.medium.return >= 0 ? '+' : ''}${fixedDp(asset.signals.medium.return, 1)}%`
                           : '—'}
                       </span>
                     </div>
@@ -216,7 +217,7 @@ export function CTATrendSection({ data: dataProp }: CTATrendSectionProps) {
                       {getSignalArrow(asset.signals.slow.signal)}
                       <span className={`font-mono text-2xs ${(asset.signals.slow.return ?? 0) >= 0 ? 'text-green' : 'text-red'}`}>
                         {asset.signals.slow.return != null && typeof asset.signals.slow.return === 'number' && isFinite(asset.signals.slow.return)
-                          ? `${asset.signals.slow.return >= 0 ? '+' : ''}${asset.signals.slow.return.toFixed(1)}%`
+                          ? `${asset.signals.slow.return >= 0 ? '+' : ''}${fixedDp(asset.signals.slow.return, 1)}%`
                           : '—'}
                       </span>
                     </div>

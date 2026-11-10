@@ -2,9 +2,10 @@
 // Isolation Forest results with terminal aesthetic
 
 import { cn } from '@/lib/utils';
-import { AlertTriangle, Activity, TrendingUp, TrendingDown, Minus } from 'lucide-react';
-import type { AnomalyDetectionData, AnomalousFeature } from '@/types';
+import { Activity, AlertTriangle, Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import type { AnomalousFeature, AnomalyDetectionData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface AnomalyDetectionSectionProps {
   data?: AnomalyDetectionData;
@@ -47,10 +48,10 @@ export function AnomalyDetectionSection({ data: dataProp }: AnomalyDetectionSect
       </div>
       <div className="text-right">
         <div className="text-xs font-mono text-text-primary">
-          {feature.currentValue.toFixed(2)}
+          {fixedDp(feature.currentValue, 2)}
         </div>
         <div className="text-2xs font-mono text-text-secondary">
-          z={feature.zscore > 0 ? '+' : ''}{feature.zscore.toFixed(2)}
+          z={feature.zscore > 0 ? '+' : ''}{fixedDp(feature.zscore, 2)}
         </div>
       </div>
     </div>
@@ -98,7 +99,7 @@ export function AnomalyDetectionSection({ data: dataProp }: AnomalyDetectionSect
           <div className="mb-2">
             <div className="flex items-center justify-between text-2xs text-text-tertiary mb-1">
               <span>Anomaly Score</span>
-              <span className="font-mono">{(data.anomalyScore * 100).toFixed(1)}%</span>
+              <span className="font-mono">{fixedDp((data.anomalyScore * 100), 1)}%</span>
             </div>
             <div className="h-1.5 bg-surface-4">
               <div

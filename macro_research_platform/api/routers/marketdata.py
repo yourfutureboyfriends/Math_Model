@@ -1243,7 +1243,7 @@ async def _ibkr(fn, *a, timeout: float = 45):
 
 
 @router.get("/api/v1/mkt/actions")
-async def mkt_actions(days: int = Query(3, ge=1, le=30)):
+async def mkt_analyst_actions(days: int = Query(3, ge=1, le=30)):
     """Analyst & company actions (ACTN): market-wide rating changes — upgrades, downgrades, initiations, target changes —
     and company guidance changes, from Benzinga."""
     from api.providers import benzinga as bz

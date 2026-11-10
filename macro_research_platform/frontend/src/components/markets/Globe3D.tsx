@@ -136,7 +136,7 @@ export function Globe3D({ topo, numToIso, fill, selected, onSelect, onHover, hei
     const hoverAt=()=>{
       hoverFrame=0;if(!pointer)return;
       const exchange=exchangeAt(pointer),f=exchange?{iso:exchange.iso,name:`${exchange.label} · ${exchange.city}`} :hit(pointer),id=exchange?.id??f?.iso??'';
-      if(id!==hovered){hovered=id;callbacks.current.onHover(f&&f.iso?{iso:f.iso,name:f.name,x:0,y:0}:null);}
+      if(id!==hovered){hovered=id;callbacks.current.onHover(f?.iso?{iso:f.iso,name:f.name,x:0,y:0}:null);}
     };
     const move = (e: PointerEvent) => {
       const d = drag.current;

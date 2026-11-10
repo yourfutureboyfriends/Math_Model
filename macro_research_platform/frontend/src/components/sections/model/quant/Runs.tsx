@@ -10,7 +10,8 @@ import { LineChart } from '@/components/ui/LineChart';
 import { CATEGORICAL } from '@/lib/chartPalette';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { CodeResults } from './CodeLab';
-import { api, ErrorNote, num, pct, spct, usd } from './shared';
+import { ErrorNote, api, num, pct, spct, usd } from './shared';
+import { fixedDp } from '@/lib/format';
 
 export function Runs({ onOpenCode }: { onOpenCode: (code: string, name: string) => void }) {
   const [rows, setRows] = useState<any[] | null>(null);
@@ -89,7 +90,7 @@ function Compare({ runs }: { runs: any[] }) {
     const out: any[] = [];
     dates.forEach((d, i) => {
       maps.forEach((m, k) => { g[k] *= 1 + (m.get(d) ?? 0); });
-      if (i % step === 0 || i === dates.length - 1) out.push({ date: d, ...Object.fromEntries(g.map((v, k) => [`r${k}`, +v.toFixed(4)])) });
+      if (i % step === 0 || i === dates.length - 1) out.push({ date: d, ...Object.fromEntries(g.map((v, k) => [`r${k}`, +fixedDp(v, 4)])) });
     });
     return out;
   }, [runs]);
@@ -114,7 +115,7 @@ function Compare({ runs }: { runs: any[] }) {
       <div className="text-xs font-semibold text-text-primary">Comparison</div>
       <div>
         <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Growth of 1 on the common window — net of costs</div>
-        <div className="workspace-chart"><LineChart rows={rows} x="date" height={240} log baseline={1} fmt={(v) => `${v.toFixed(2)}×`}
+        <div className="workspace-chart"><LineChart rows={rows} x="date" height={240} log baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`}
           lines={runs.map((r, k) => ({ key: `r${k}`, label: `#${r.id} ${r.label}`, color: CATEGORICAL[k] }))} /></div>
       </div>
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono">

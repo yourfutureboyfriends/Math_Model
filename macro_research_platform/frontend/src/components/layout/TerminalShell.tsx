@@ -1,7 +1,7 @@
 // UPGRADE-6: Terminal Shell with Keyboard Shortcuts — Analyst Workflow
 // Comprehensive keyboard navigation for power users
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Topbar } from './Topbar';
 import { useTabNavigation } from '@/hooks/useTabNavigation';
 import { useContentDensity } from '@/lib/contentDensity';
@@ -243,7 +243,7 @@ export function TerminalShell({
         clearTimeout(keyTimeoutRef.current);
       }
     },
-    [activeSection, onRefresh, setActiveSection]
+    [activeSection, onRefresh, setActiveSection, toggleSidebar]   // toggleSidebar changes with `narrow`: drawer vs collapse
   );
 
   useEffect(() => {

@@ -3,7 +3,7 @@ import {useEffect,useMemo,useState} from 'react';
 import {useAuth} from '@/context/AuthContext';
 import {currentFund} from '@/lib/fund';
 import {ArrowUpRight,Building2,Search,ShieldCheck} from 'lucide-react';
-import {api,Card,Kpi,NumField,pct,xx} from './peShared';
+import {Card,Kpi,NumField,api,pct,xx} from './peShared';
 import {useJSON} from '../markets/shared';
 type Kind='company'|'fund'|'property';
 type Opportunity={id?:number;kind:Kind;name:string;subtype:string;country:string;sector:string;currency:string;stage:string;source_url:string;as_of:string|null;nav_date:string|null;notes:string;checks:string[];values:Record<string,number|null>;analysis?:any;updated_at?:string};

@@ -1,7 +1,6 @@
 """Application-connected research probes; never synthetic deployment evidence."""
 from __future__ import annotations
 from datetime import datetime,timezone
-from pathlib import Path
 from typing import Any
 import json
 import os
@@ -75,7 +74,6 @@ def run_research_probes(ports:Any,system:Any,batch:dict[str,Tensor],state:dict[s
     model sensitivities and cannot enter the prospective registry evidence table.
     """
     from api.ml.deep import transform_features,N_FACTORS
-    from api.ml.institutional import application_data as D
     report:dict[str,Any]={'scope':'Research probes only; revised-history fit; no identified causal effects or validated tail probabilities.',
                           'graph_nodes':len(graph),'foraging':{'status':'awaiting_offline_query_episodes','live_ppo_enabled':False}}
     from api.ml.institutional.source_history import query_history_status

@@ -183,8 +183,8 @@ from api.schemas.models import AskResponse, AskRequest
 
 try:
     from src.models.recession_risk.recession_model import (
-        get_current_recession_probability,
-        get_sahm_rule_signal,
+        get_current_recession_probability,  # noqa: F401 — availability probe
+        get_sahm_rule_signal,  # noqa: F401 — availability probe
     )
     _RECESSION_OK = True
 except Exception as _e:
@@ -192,21 +192,21 @@ except Exception as _e:
     _RECESSION_OK = False
 
 try:
-    from src.models.leading_indicators.lei_composite import LEICompositeModel
+    from src.models.leading_indicators.lei_composite import LEICompositeModel  # noqa: F401 — availability probe
     _LEI_OK = True
 except Exception as _e:
     logging.warning(f"lei_composite import failed: {_e}")
     _LEI_OK = False
 
 try:
-    from src.models.credit.credit_impulse_model import CreditImpulseModel
+    from src.models.credit.credit_impulse_model import CreditImpulseModel  # noqa: F401 — availability probe
     _CREDIT_OK = True
 except Exception as _e:
     logging.warning(f"credit_impulse_model import failed: {_e}")
     _CREDIT_OK = False
 
 try:
-    from src.models.portfolio_construction.risk_parity import RiskParityAllocator
+    from src.models.portfolio_construction.risk_parity import RiskParityAllocator  # noqa: F401 — availability probe
     _RISKPARITY_OK = True
 except Exception as _e:
     logging.warning(f"risk_parity import failed: {_e}")
@@ -232,21 +232,21 @@ def _module_present(name: str) -> bool:
 _FC_OK = _module_present("src.models.macro_regime.financial_conditions_model")
 
 try:
-    from src.models.macro_regime.classifier import classify_regime
+    from src.models.macro_regime.classifier import classify_regime  # noqa: F401 — availability probe
     _CLASSIFIER_OK = True
 except Exception as _e:
     logging.warning(f"classifier import failed: {_e}")
     _CLASSIFIER_OK = False
 
 try:
-    from src.models.macro_regime.regime_model import compute_group_scores
+    from src.models.macro_regime.regime_model import compute_group_scores  # noqa: F401 — availability probe
     _REGIME_MODEL_OK = True
 except Exception as _e:
     logging.warning(f"regime_model import failed: {_e}")
     _REGIME_MODEL_OK = False
 
 try:
-    from src.features.macro_features import compute_all_transforms as compute_all_features
+    from src.features.macro_features import compute_all_transforms as compute_all_features  # noqa: F401 — availability probe
     _FEATURES_OK = True
 except Exception as _e:
     logging.warning(f"macro_features import failed: {_e}")
@@ -1360,7 +1360,6 @@ async def get_data_freshness():
     from api.data_fetcher import CONTRACTS
 
     # Check freshness of key series
-    observation_dates = {}
     statuses = []
 
     df = await asyncio.to_thread(load_processed_data)
@@ -1703,7 +1702,6 @@ async def get_blackout_calendar():
         from datetime import datetime, timedelta
 
         today = datetime.now().date()
-        current_year = today.year
 
         # Real meeting dates from federalreserve.gov. Blackout runs from the second
         # Saturday before the meeting's first day through the day after the decision.

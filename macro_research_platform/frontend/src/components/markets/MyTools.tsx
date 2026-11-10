@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Plus, Trash2, X } from 'lucide-react';
 import { cn, localToday } from '@/lib/utils';
-import { Chg, ErrorBox, fmtPct, fmtPrice, Loading, Panel, Spark, apiError, symType, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel, Spark, apiError, fmtPct, fmtPrice, symType, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 async function call(url: string, method = 'GET', body?: unknown) {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -102,7 +103,7 @@ export function AlertsView({ seed }: { seed?: string }) {
     if (px == null) return;
     const v = px * (1 + pct / 100);
     const d = v >= 100 ? 2 : v >= 1 ? 3 : 6;
-    setForm({ ...form, kind: pct > 0 ? 'above' : 'below', value: String(Number(v.toFixed(d))) });
+    setForm({ ...form, kind: pct > 0 ? 'above' : 'below', value: String(Number(fixedDp(v, d))) });
   };
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -250,7 +251,7 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
               {r.return_pct != null && <Chg v={r.return_pct} d={1} />}
               {r.pnl != null && <span className={cn('font-mono', r.pnl >= 0 ? 'text-green' : 'text-red')}>{r.pnl >= 0 ? '+' : ''}{r.pnl.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>}
               <span className={cn('text-[10px]', r.status === 'open' ? 'text-amber' : 'text-text-tertiary')}>{r.status}</span>
-              {r.reward_risk != null && <span className="font-mono text-text-tertiary" title="Reward to risk: distance to target ÷ distance to stop">R:R {r.reward_risk.toFixed(1)}</span>}
+              {r.reward_risk != null && <span className="font-mono text-text-tertiary" title="Reward to risk: distance to target ÷ distance to stop">R:R {fixedDp(r.reward_risk, 1)}</span>}
               {r.confidence != null && <span className="text-text-tertiary" title="Confidence when entered (1–5)">{r.confidence}★</span>}
               {r.review_due ? <span className="text-amber">review due</span> : r.review_date && r.status === 'open' ? <span className="text-text-tertiary">review {r.review_date}</span> : null}
               {r.tags.map((t: string) => <span key={t} className="px-1.5 bg-surface-3 text-text-secondary text-[10px]">{t}</span>)}

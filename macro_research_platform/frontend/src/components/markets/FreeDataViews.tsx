@@ -4,11 +4,12 @@ import { Fragment, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { ErrorBox, Loading, Panel, useJSON } from './shared';
-import { Chip, pct, sign, Source, Tile } from './StandardViews';
+import { Chip, Source, Tile, pct, sign } from './StandardViews';
 import { useStickyState } from '@/lib/stickyState';
+import { fixedDp } from '@/lib/format';
 
-const big = (v: number | null | undefined) => (v == null ? '—' : v >= 1e9 ? `${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(0)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : v.toFixed(0));
-const bp = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}`);
+const big = (v: number | null | undefined) => (v == null ? '—' : v >= 1e9 ? `${fixedDp((v / 1e9), 1)}B` : v >= 1e6 ? `${fixedDp((v / 1e6), 0)}M` : v >= 1e3 ? `${fixedDp((v / 1e3), 0)}K` : fixedDp(v, 0));
+const bp = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, d)}`);
 const COLORS = ['rgb(var(--c-bloomberg))', 'rgb(var(--c-blue))', 'rgb(var(--c-green))', 'rgb(var(--c-red))', 'rgb(var(--c-text-secondary))', 'rgb(var(--c-text-tertiary))'];
 
 // ── SWAP ─────────────────────────────────────────────────────────────────────
@@ -26,7 +27,7 @@ export function SwapView() {
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {['USD', 'EUR', 'GBP', 'JPY'].map((k) => { const x = d.curves.find((y: any) => y.code === k); const p = x && at(x, 10);
-          return <Tile key={k} label={`${x?.name ?? k} 10-year`} value={p ? `${p.rate.toFixed(3)}%` : '—'} sub={p?.change_bp != null ? <span className={sign(p.change_bp)}>{bp(p.change_bp)} bp on the day</span> : `${p?.trades ?? 0} trades`} />; })}
+          return <Tile key={k} label={`${x?.name ?? k} 10-year`} value={p ? `${fixedDp(p.rate, 3)}%` : '—'} sub={p?.change_bp != null ? <span className={sign(p.change_bp)}>{bp(p.change_bp)} bp on the day</span> : `${p?.trades ?? 0} trades`} />; })}
       </div>
       <Panel title={`Par swap rates — trades reported on ${d.date}`} right={<span className="text-[11px] text-text-tertiary">daily change in bp below</span>}>
         <div className="overflow-x-auto"><table className="w-full text-2xs font-mono tabular-nums">
@@ -35,8 +36,8 @@ export function SwapView() {
             <tr key={x.code} onClick={() => setCode(x.code)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2 align-top', x.code === c.code && 'bg-surface-2')}>
               <td className="py-1 font-sans text-text-primary whitespace-nowrap">{x.name}</td>
               {shown.map((t) => { const p = at(x, t);
-                return <td key={t} className="text-right px-1" title={p ? `${p.trades} trades · range ${p.low.toFixed(3)}–${p.high.toFixed(3)}%` : 'no spot-starting trades at this maturity'}>
-                  {p ? p.rate.toFixed(3) : <span className="text-text-tertiary">—</span>}
+                return <td key={t} className="text-right px-1" title={p ? `${p.trades} trades · range ${fixedDp(p.low, 3)}–${fixedDp(p.high, 3)}%` : 'no spot-starting trades at this maturity'}>
+                  {p ? fixedDp(p.rate, 3) : <span className="text-text-tertiary">—</span>}
                   {p?.change_bp != null && <span className={cn('block text-[9px]', sign(p.change_bp))}>{bp(p.change_bp)}</span>}</td>; })}
             </tr>))}</tbody>
         </table></div>
@@ -44,10 +45,10 @@ export function SwapView() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Panel title={`${c.name}: curve`}>
           <div className="mkt-chart-surface"><LineChart rows={c.points.map((p: any) => ({ t: `${p.tenor}Y`, rate: p.rate }))} x="t" height={230} controls={false}
-            fmt={(v) => `${v.toFixed(3)}%`} axisFmt={(v) => `${v.toFixed(2)}%`} lines={[{ key: 'rate', label: 'Par swap rate', color: COLORS[0] }]} /></div>
+            fmt={(v) => `${fixedDp(v, 3)}%`} axisFmt={(v) => `${fixedDp(v, 2)}%`} lines={[{ key: 'rate', label: 'Par swap rate', color: COLORS[0] }]} /></div>
         </Panel>
         <Panel title={`${c.name}: 2, 5, 10 and 30 years over recent sessions`}>
-          <div className="mkt-chart-surface"><LineChart rows={c.history} x="date" height={230} controls={false} fmt={(v) => `${v.toFixed(3)}%`} axisFmt={(v) => `${v.toFixed(2)}%`}
+          <div className="mkt-chart-surface"><LineChart rows={c.history} x="date" height={230} controls={false} fmt={(v) => `${fixedDp(v, 3)}%`} axisFmt={(v) => `${fixedDp(v, 2)}%`}
             lines={[{ key: 'y2', label: '2Y', color: COLORS[0] }, { key: 'y5', label: '5Y', color: COLORS[1] }, { key: 'y10', label: '10Y', color: COLORS[2] }, { key: 'y30', label: '30Y', color: COLORS[4] }]} /></div>
         </Panel>
       </div>
@@ -56,7 +57,7 @@ export function SwapView() {
           <table className="w-full text-2xs font-mono tabular-nums">
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Tenor</th><th className="text-right font-normal">SOFR swap</th><th className="text-right font-normal">Treasury</th><th className="text-right font-normal">Spread (bp)</th></tr></thead>
             <tbody>{d.us_swap_spreads.map((s: any) => (
-              <tr key={s.tenor} className="border-t border-border-subtle"><td className="py-1">{s.tenor}Y</td><td className="text-right">{s.swap.toFixed(3)}%</td><td className="text-right">{s.treasury.toFixed(3)}%</td>
+              <tr key={s.tenor} className="border-t border-border-subtle"><td className="py-1">{s.tenor}Y</td><td className="text-right">{fixedDp(s.swap, 3)}%</td><td className="text-right">{fixedDp(s.treasury, 3)}%</td>
                 <td className={cn('text-right', sign(s.spread_bp))}>{bp(s.spread_bp)}</td></tr>))}</tbody>
           </table>
         </Panel>
@@ -74,8 +75,8 @@ export function CdsxView() {
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
   const row = d.rows.find((r: any) => r.index === sel) ?? d.rows[0];
-  const lvl = (r: any) => (r.quote === 'price' ? r.level.toFixed(2) : `${r.level.toFixed(1)} bp`);
-  const chg = (r: any, v: number | null) => (v == null ? '—' : r.quote === 'price' ? `${v > 0 ? '+' : ''}${v.toFixed(2)}` : `${v > 0 ? '+' : ''}${v.toFixed(1)}`);
+  const lvl = (r: any) => (r.quote === 'price' ? fixedDp(r.level, 2) : `${fixedDp(r.level, 1)} bp`);
+  const chg = (r: any, v: number | null) => (v == null ? '—' : r.quote === 'price' ? `${v > 0 ? '+' : ''}${fixedDp(v, 2)}` : `${v > 0 ? '+' : ''}${fixedDp(v, 1)}`);
   // wider credit is red: a higher spread, or a lower price
   const tone = (r: any, v: number | null) => (v == null || Math.abs(v) < 1e-9 ? '' : (r.quote === 'price' ? -v : v) > 0 ? 'text-red' : 'text-green');
   return (
@@ -90,13 +91,13 @@ export function CdsxView() {
           <tbody>{d.rows.map((r: any) => (
             <tr key={r.index} onClick={() => setSel(r.index)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', r.index === row.index && 'bg-surface-2')}>
               <td className="py-1 font-sans text-text-primary">{r.name}</td><td className="text-text-tertiary">{r.maturity}</td><td className="text-right font-semibold">{lvl(r)}</td>
-              <td className="text-right text-text-secondary">{r.spread_equiv_bp != null ? `≈${Math.round(r.spread_equiv_bp)} bp` : r.quote === 'spread' ? `${r.level.toFixed(0)} bp` : '—'}</td>
+              <td className="text-right text-text-secondary">{r.spread_equiv_bp != null ? `≈${Math.round(r.spread_equiv_bp)} bp` : r.quote === 'spread' ? `${fixedDp(r.level, 0)} bp` : '—'}</td>
               <td className={cn('text-right', tone(r, r.change_1d))}>{chg(r, r.change_1d)}</td><td className={cn('text-right', tone(r, r.change_period))} title={`since ${r.since}`}>{chg(r, r.change_period)}</td>
               <td className="text-right">{r.trades}</td><td className="text-right text-text-secondary">{big(r.notional)}</td></tr>))}</tbody>
         </table>
       </Panel>
       <Panel title={`${row.name}: ${row.quote === 'price' ? 'price' : 'spread (bp)'} over recent sessions`}>
-        <div className="mkt-chart-surface"><LineChart rows={row.history} x="date" height={230} controls={false} fmt={(v) => (row.quote === 'price' ? v.toFixed(2) : `${v.toFixed(1)} bp`)}
+        <div className="mkt-chart-surface"><LineChart rows={row.history} x="date" height={230} controls={false} fmt={(v) => (row.quote === 'price' ? fixedDp(v, 2) : `${fixedDp(v, 1)} bp`)}
           lines={[{ key: 'level', label: row.name, color: COLORS[0] }]} /></div>
       </Panel>
       <Source>{d.note} {d.source}</Source>
@@ -175,7 +176,7 @@ export function ExthView({ onOpen }: { onOpen: (s: string) => void }) {
         <tbody>{rows.map((r) => (
           <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" title={`${r.name ?? ''} · ${r.sector ?? ''}`}>
             <td className="py-1"><span className="text-text-primary">{r.symbol}</span> <span className="font-sans text-text-tertiary truncate">{(r.name ?? '').slice(0, 22)}</span></td>
-            <td className="text-right">{r.price?.toFixed(2)}</td><td className={cn('text-right font-semibold', sign(r.change_pct))}>{pct(r.change_pct, 1)}</td>
+            <td className="text-right">{fixedDp(r.price, 2)}</td><td className={cn('text-right font-semibold', sign(r.change_pct))}>{pct(r.change_pct, 1)}</td>
             <td className="text-right text-text-secondary">{big(r.volume)}</td><td className="text-right text-text-secondary">{big(r.market_cap)}</td></tr>))}</tbody>
       </table>
       {!rows.length && <p className="text-xs text-text-tertiary py-2">No movers above this size in this session.</p>}
@@ -277,14 +278,14 @@ export function BondView() {
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {d.categories.slice(0, 4).map((c: any) => (
-          <Tile key={c.category} label={c.category} value={c.ad_ratio != null ? `${c.ad_ratio.toFixed(2)} A/D` : '—'}
+          <Tile key={c.category} label={c.category} value={c.ad_ratio != null ? `${fixedDp(c.ad_ratio, 2)} A/D` : '—'}
             sub={<><span className="text-green">{c.advances}↑</span> <span className="text-red">{c.declines}↓</span> · {c.highs_52w} highs / {c.lows_52w} lows</>} />
         ))}
       </div>
       <Panel title={`Net advancing bonds by category — to ${d.date}`}>
         <div className="mkt-chart-surface"><LineChart rows={(d.categories[0]?.history ?? []).map((h: any, k: number) => ({ date: h.date,
           ...Object.fromEntries(d.categories.slice(0, 4).map((c: any) => [c.category, c.history[k]?.net_advances ?? null])) }))}
-          x="date" height={240} controls={false} fmt={(v) => v.toFixed(0)} baseline={0}
+          x="date" height={240} controls={false} fmt={(v) => fixedDp(v, 0)} baseline={0}
           lines={d.categories.slice(0, 4).map((c: any, i: number) => ({ key: c.category, label: c.category, color: COLORS[i] }))} /></div>
       </Panel>
       <Source>{d.note} {d.source}</Source>

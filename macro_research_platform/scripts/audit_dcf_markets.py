@@ -183,7 +183,6 @@ def evaluate(snapshot, aligned=False, evidence=None, cashflow_evidence=None):
 
 
 def summarize(results):
-    valid = [r for r in results if r.get('ratio') is not None and math.isfinite(r['ratio'])]
     def stats(rows):
         ratios = [r['ratio'] for r in rows if r.get('ratio') is not None and math.isfinite(r['ratio'])]
         return {'attempted': len(rows), 'valued': len(ratios), 'median_value_price': statistics.median(ratios) if ratios else None,

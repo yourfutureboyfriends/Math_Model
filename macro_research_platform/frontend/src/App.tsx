@@ -4,7 +4,7 @@
 import { MfaEnrollScreen } from '@/components/account/TwoFactor';
 import { applyBrand, loadFunds } from '@/lib/fundBrand';
 import { currentFund } from '@/lib/fund';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { TerminalShell } from './components/layout/TerminalShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LoginScreen } from './components/LoginScreen';
@@ -22,7 +22,7 @@ import { HUB_MODES, isDashboardMode, useHubMode } from './lib/hubMode';
 import { PeSidebar } from './components/pe/PeSidebar';
 import { MlSidebar } from './components/ml/MlSidebar';
 import { applySkin, useMarketsSkin } from './lib/theme';
-import { useMacroStore, selectMeta, selectIsLoading, selectRegime, selectFullDashboard } from './store/macroStore';
+import { selectFullDashboard, selectIsLoading, selectMeta, selectRegime, useMacroStore } from './store/macroStore';
 
 function App() {
   const { isAuthenticated, mustChangePassword, mfaEnrollmentRequired } = useAuth();
@@ -118,7 +118,7 @@ function App() {
   const page = useMemo(() => (
     <ErrorBoundary key={pageKind} sectionName={`${HUB_MODES.find(m=>m.id===hubMode)?.label??'Workspace'} view`}><Suspense fallback={<div className="p-6 text-xs text-text-tertiary">Loading {HUB_MODES.find((m) => m.id === hubMode)?.label}…</div>}>
       {hubMode === 'markets' ? <MarketsPage /> : hubMode === 'pe' ? <PrivateEquityPage /> : hubMode === 'ml' ? <MlPage /> : <DashboardPage />}
-    </Suspense></ErrorBoundary>), [hubMode]);
+    </Suspense></ErrorBoundary>), [hubMode, pageKind]);
 
   if (!isAuthenticated) return <LoginScreen />;
   if (mustChangePassword) return <ChangePasswordScreen />;

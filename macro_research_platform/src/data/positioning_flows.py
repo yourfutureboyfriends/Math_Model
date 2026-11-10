@@ -9,10 +9,9 @@ Section E: Positioning & Flow Analytics
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any, Tuple
-import numpy as np
+from typing import Dict, List, Optional, Any
 
 logger = logging.getLogger(__name__)
 

@@ -1,10 +1,11 @@
 // Phase 8 — Signal Interpretation Section (Redesigned) + Phase 1E Store Integration
 // Signal interpretation with terminal aesthetic using macroStore
 
-import { TrendingUp, TrendingDown, Minus, History } from 'lucide-react';
+import { History, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtSignal } from '@/utils/format';
 import type { SignalsData } from '@/types';
+import { fixedDp } from '@/lib/format';
 
 interface SignalsSectionProps {
   data?: SignalsData;
@@ -106,7 +107,7 @@ export function SignalsSection({ data }: SignalsSectionProps) {
                   </td>
                   <td className="py-2 px-3 text-right font-mono text-xs">
                     <span className="text-text-secondary">
-                      {signal.threeMonthChange == null ? '—' : `${signal.threeMonthChange >= 0 ? '+' : ''}${signal.threeMonthChange.toFixed(2)}`}
+                      {signal.threeMonthChange == null ? '—' : `${signal.threeMonthChange >= 0 ? '+' : ''}${fixedDp(signal.threeMonthChange, 2)}`}
                     </span>
                   </td>
                   <td className="py-2 px-3 text-center text-xs text-text-secondary">{signal.state}</td>

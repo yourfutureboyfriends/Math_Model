@@ -1,4 +1,4 @@
-import{act}from'react';import{createRoot}from'react-dom/client';import{it,expect,vi}from'vitest';import{Pipeline}from'./Pipeline';
+import{act}from'react';import{createRoot}from'react-dom/client';import{expect,it,vi}from'vitest';import{Pipeline}from'./Pipeline';
 vi.mock('./peShared',async load=>({...await load<typeof import('./peShared')>(),api:async()=>({stages:['Review','Passed'],deals:[{id:1,name:'Alpha',stage:'Review',owner:'analyst',summary:{}},{id:2,name:'Beta',stage:'Passed',owner:'analyst',summary:{}}]})}));
 it('filters by stage without mutating the pipeline and can clear an empty search',async()=>{
  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const host=document.createElement('div');const root=createRoot(host);

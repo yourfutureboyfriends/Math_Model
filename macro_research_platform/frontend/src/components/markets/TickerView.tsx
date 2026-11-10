@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PriceChart } from '@/components/ui/PriceChart';
-import { Chg, ErrorBox, fmtBig, fmtPct, fmtPrice, Loading, Panel, TYPE_COLOR, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel, TYPE_COLOR, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 
 export function useQuote(symbol: string) {
@@ -74,9 +75,9 @@ export function Profile({ symbol }: { symbol: string }) {
         <div className="space-y-3">
           <Panel title="Valuation (Yahoo)">
             <dl className="grid grid-cols-2 gap-1.5 text-2xs">
-              {[['P/E (trailing)', v.trailing_pe?.toFixed(1)], ['P/E (forward)', v.forward_pe?.toFixed(1)], ['Price / book', v.price_to_book?.toFixed(2)],
-                ['Price / sales', v.price_to_sales?.toFixed(2)], ['EV / EBITDA', v.ev_to_ebitda?.toFixed(1)], ['PEG', v.peg?.toFixed(2)],
-                ['Dividend yield', v.dividend_yield != null ? fmtPct(v.dividend_yield) : null], ['Beta', v.beta?.toFixed(2)]].map(([k, x]) => (
+              {[['P/E (trailing)', fixedDp(v.trailing_pe, 1)], ['P/E (forward)', fixedDp(v.forward_pe, 1)], ['Price / book', fixedDp(v.price_to_book, 2)],
+                ['Price / sales', fixedDp(v.price_to_sales, 2)], ['EV / EBITDA', fixedDp(v.ev_to_ebitda, 1)], ['PEG', fixedDp(v.peg, 2)],
+                ['Dividend yield', v.dividend_yield != null ? fmtPct(v.dividend_yield) : null], ['Beta', fixedDp(v.beta, 2)]].map(([k, x]) => (
                 <div key={k as string} className="flex justify-between gap-2"><dt className="text-text-tertiary">{k}</dt><dd className="font-mono text-text-primary">{x ?? '—'}</dd></div>))}
             </dl>
           </Panel>
@@ -92,7 +93,7 @@ export function Profile({ symbol }: { symbol: string }) {
 }
 
 // per-share lines keep two decimals; everything else in K / M / B
-const fmtCell = (item: string, v: number | null | undefined) => (v == null ? '—' : /EPS|per share/i.test(item) ? v.toFixed(2) : fmtBig(v));
+const fmtCell = (item: string, v: number | null | undefined) => (v == null ? '—' : /EPS|per share/i.test(item) ? fixedDp(v, 2) : fmtBig(v));
 
 const ROWS: [string, string][] = [['revenue', 'Revenue'], ['gross_profit', 'Gross profit'], ['operating_income', 'Operating income'],
   ['net_income', 'Net income'], ['eps_diluted', 'EPS (diluted)'], ['operating_cash_flow', 'Operating cash flow'], ['capex', 'Capex'],
@@ -106,7 +107,7 @@ function RatioTiles({ r }: { r: Record<string, number | null> }) {
         ['ROE', r.roe], ['ROA', r.roa], ['Debt / equity', r.debt_to_equity, 'x'], ['Current ratio', r.current_ratio, 'x']].map(([k, x, u]) => (
         <div key={k as string} className="px-2 py-1.5 bg-surface-1 border border-border">
           <div className="text-[10px] uppercase text-text-tertiary">{k}</div>
-          <div className="font-mono text-xs text-text-primary">{x == null ? '—' : u === 'x' ? `${(x as number).toFixed(2)}×` : fmtPct(x as number, 1)}</div>
+          <div className="font-mono text-xs text-text-primary">{x == null ? '—' : u === 'x' ? `${fixedDp((x as number), 2)}×` : fmtPct(x as number, 1)}</div>
         </div>))}
     </div>
   );
@@ -205,8 +206,8 @@ export function Financials({ symbol }: { symbol: string }) {
           <tbody>{ROWS.filter(([k]) => rows.some((x) => x[k] != null)).map(([k, label]) => (
             <tr key={k} className="border-t border-border-subtle"><td className="text-text-secondary font-sans pr-2 whitespace-nowrap">{label}</td>
               {period === 'annual' && <td className="text-right px-2 text-text-primary" title={data.ttm?.[k] == null && data.balance?.[k] != null ? `Latest balance sheet, ${data.balance_as_of}` : undefined}>
-                {k === 'eps_diluted' ? (data.ttm?.[k]?.toFixed(2) ?? '') : fmtBig(data.ttm?.[k] ?? data.balance?.[k])}</td>}
-              {rows.map((x) => <td key={x.period_end} className="text-right px-2">{k === 'eps_diluted' ? (x[k]?.toFixed(2) ?? '—') : fmtBig(x[k])}</td>)}
+                {k === 'eps_diluted' ? (fixedDp(data.ttm?.[k], 2) ?? '') : fmtBig(data.ttm?.[k] ?? data.balance?.[k])}</td>}
+              {rows.map((x) => <td key={x.period_end} className="text-right px-2">{k === 'eps_diluted' ? (fixedDp(x[k], 2) ?? '—') : fmtBig(x[k])}</td>)}
             </tr>))}</tbody>
         </table></div>
       </Panel>

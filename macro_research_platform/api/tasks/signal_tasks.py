@@ -13,7 +13,6 @@ import numpy as np
 import pandas as pd
 from api.celery_app import app
 from lightgbm import LGBMClassifier
-from sklearn.model_selection import TimeSeriesSplit
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +260,6 @@ def train_regime_transition_model(features: pd.DataFrame) -> LGBMClassifier:
     y = features['regime']
 
     # Time series split for training
-    tscv = TimeSeriesSplit(n_splits=5)
 
     model = LGBMClassifier(
         n_estimators=100,
@@ -280,7 +278,7 @@ def train_regime_transition_model(features: pd.DataFrame) -> LGBMClassifier:
 
 def store_transition_forecast(forecast: Dict[str, Any]):
     """Store regime transition forecast"""
-    logger.info(f"Storing regime transition forecast")
+    logger.info("Storing regime transition forecast")
 
 
 @app.task

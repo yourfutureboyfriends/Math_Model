@@ -1,9 +1,10 @@
 // Phase 8 — Reflexivity Monitor Section (Redesigned)
 // Soros feedback loops framework with terminal aesthetic
 
-import { Activity, AlertCircle, Zap, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Activity, AlertCircle, Minus, TrendingDown, TrendingUp, Zap } from 'lucide-react';
 import type { ReflexivityData, ReflexivityLoop } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface ReflexivitySectionProps {
   data?: ReflexivityData;
@@ -36,7 +37,7 @@ export function ReflexivitySection({ data: dataProp }: ReflexivitySectionProps) 
         </div>
         <div className="flex items-center gap-1">
           {getStrengthIcon(loop.strength)}
-          <span className="text-2xs text-text-tertiary">{loop.strength.toFixed(2)}</span>
+          <span className="text-2xs text-text-tertiary">{fixedDp(loop.strength, 2)}</span>
         </div>
       </div>
 

@@ -546,7 +546,6 @@ class SignalPerformanceTracker:
 
     def record_all_modules(self, signals_data: Dict[str, Any]):
         """Record predictions from all signal modules at once."""
-        timestamp = datetime.now()
 
         module_mapping = {
             "hmm_regime": ("regime_signal", "regime_confidence"),

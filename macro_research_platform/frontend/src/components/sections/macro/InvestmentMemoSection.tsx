@@ -2,10 +2,11 @@
 // Investment memo with terminal aesthetic
 // POLISH-7: Added Decision Log for tracking historical decisions
 
-import { FileText, Target, AlertTriangle, Lightbulb, History, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Clock, FileText, History, Lightbulb, Target, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import type { InvestmentMemoData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface Decision {
   id: string;
@@ -170,13 +171,13 @@ export function InvestmentMemoSection({ data }: InvestmentMemoSectionProps) {
                         <span className="text-text-tertiary">{decision.date}</span>
                         {decision.pnl_pct !== undefined && (
                           <span className={`font-mono ${getOutcomeColor(decision.outcome)}`}>
-                            {decision.pnl_pct >= 0 ? '+' : ''}{decision.pnl_pct.toFixed(1)}%
+                            {decision.pnl_pct >= 0 ? '+' : ''}{fixedDp(decision.pnl_pct, 1)}%
                           </span>
                         )}
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-text-secondary">
-                      <span>Size: {(decision.size_pct * 100).toFixed(1)}%</span>
+                      <span>Size: {fixedDp((decision.size_pct * 100), 1)}%</span>
                       <span className="text-text-tertiary truncate max-w-[60%]">{decision.rationale}</span>
                     </div>
                   </div>

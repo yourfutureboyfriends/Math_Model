@@ -8,6 +8,7 @@ import { LineChart } from '@/components/ui/LineChart';
 import { FlightTracker } from './FlightTracker';
 import { MaritimeTrade } from './TrackingCoverage';
 import { ShipTracker } from './ShipTracker';
+import { fixedDp } from '@/lib/format';
 
 /** World basemap (shared ECharts GeoMap, Equal Earth), opened on a lon/lat box when given; points carry tooltips. */
 function Basemap({ box, height = 420, points, onPoint, ariaLabel }: { box?: [number, number, number, number]; height?: number;
@@ -18,7 +19,7 @@ function Basemap({ box, height = 420, points, onPoint, ariaLabel }: { box?: [num
 }
 
 const yoyColor = (v: number | null | undefined) => (v == null ? 'rgb(var(--c-text-tertiary))' : v <= -0.15 ? 'rgb(var(--c-red))' : v >= 0.15 ? 'rgb(var(--c-green))' : 'rgb(var(--c-amber))');
-const pc = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(0)}%`);
+const pc = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 0)}%`);
 
 // ── SHIP ────────────────────────────────────────────────────────────────────
 export function ShipView() {
@@ -47,30 +48,30 @@ export function ShipView() {
         {falls.length > 0 && <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
           <span className="text-[10px] uppercase tracking-wide text-text-tertiary">Disruption watch</span>
           {falls.map((c: any) => <button key={c.name} onClick={() => setSel(c.name)} className="px-1.5 py-0.5 border border-red/50 text-red hover:bg-red/[0.06]"
-            title={`${c.transits_7d?.toFixed(0)} ships/day vs ${(c.transits_7d / (1 + c.vs_last_year)).toFixed(0)} a year ago`}>{c.name} {pc(c.vs_last_year)}</button>)}
+            title={`${fixedDp(c.transits_7d, 0)} ships/day vs ${fixedDp((c.transits_7d / (1 + c.vs_last_year)), 0)} a year ago`}>{c.name} {pc(c.vs_last_year)}</button>)}
           <span className="text-text-tertiary">— 7-day transits ≥ 15% below the same week last year</span></div>}
         {cp.data && (
           <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_520px] gap-3">
             <Basemap height={360} ariaLabel="Maritime chokepoints: traffic and change vs a year ago" onPoint={setSel}
               points={cp.data.chokepoints.filter((c: any) => c.lat != null).map((c: any) => ({ id: c.name, lon: c.lon, lat: c.lat,
                 size: 6 + 22 * Math.sqrt((c.transits_7d ?? 0) / maxN), color: yoyColor(c.vs_last_year), selected: sel === c.name, pulse: c.vs_last_year != null && c.vs_last_year <= -0.15,
-                label: sel === c.name ? c.name : undefined, tip: `<b>${c.name}</b><br/>${c.transits_7d?.toFixed(0)} ships/day · ${pc(c.vs_last_year)} y/y` }))} />
+                label: sel === c.name ? c.name : undefined, tip: `<b>${c.name}</b><br/>${fixedDp(c.transits_7d, 0)} ships/day · ${pc(c.vs_last_year)} y/y` }))} />
             <div className="max-h-[360px] overflow-y-auto">
               <table className="w-full text-[11px]">
                 <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Chokepoint</th>{sh('transits_7d', 'Ships/day')}
                   {sh('vs_last_year', 'vs y/y')}{sh('vs_1y_avg', 'vs 1y avg')}{sh('tankers_7d', 'Tankers')}{sh('containers_7d', 'Box ships')}<th className="font-normal">180d</th></tr></thead>
                 <tbody>{list.map((c: any) => (
                   <tr key={c.name} onClick={() => setSel(c.name)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-3', sel === c.name && 'bg-surface-3')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
-                    <td className="py-0.5 text-text-primary">{c.name}</td><td className="text-right font-mono">{c.transits_7d?.toFixed(0)}</td>
+                    <td className="py-0.5 text-text-primary">{c.name}</td><td className="text-right font-mono">{fixedDp(c.transits_7d, 0)}</td>
                     <td className="text-right font-mono" style={{ color: yoyColor(c.vs_last_year) }}>{pc(c.vs_last_year)}</td>
                     <td className="text-right font-mono" style={{ color: yoyColor(c.vs_1y_avg) }}>{pc(c.vs_1y_avg)}</td>
-                    <td className="text-right font-mono text-text-secondary">{c.tankers_7d?.toFixed(0)}</td><td className="text-right font-mono text-text-secondary">{c.containers_7d?.toFixed(0)}</td>
+                    <td className="text-right font-mono text-text-secondary">{fixedDp(c.tankers_7d, 0)}</td><td className="text-right font-mono text-text-secondary">{fixedDp(c.containers_7d, 0)}</td>
                     <td className="pl-2"><Spark values={c.series.slice(-180).map((x: any) => x.n)} w={70} h={16} /></td></tr>))}</tbody>
               </table>
             </div>
           </div>)}
-        {chosen && <div className="mt-2 text-xs text-text-secondary"><span className="text-text-primary font-semibold">{chosen.name}</span> — {chosen.why}. {chosen.transits_7d?.toFixed(0)} ships a day
-          ({chosen.tankers_7d?.toFixed(0)} tankers, {chosen.containers_7d?.toFixed(0)} container ships, {chosen.dry_bulk_7d?.toFixed(0)} dry bulk), {pc(chosen.vs_last_year)} vs the same week last year, {pc(chosen.vs_1y_avg)} vs its 1-year average.</div>}
+        {chosen && <div className="mt-2 text-xs text-text-secondary"><span className="text-text-primary font-semibold">{chosen.name}</span> — {chosen.why}. {fixedDp(chosen.transits_7d, 0)} ships a day
+          ({fixedDp(chosen.tankers_7d, 0)} tankers, {fixedDp(chosen.containers_7d, 0)} container ships, {fixedDp(chosen.dry_bulk_7d, 0)} dry bulk), {pc(chosen.vs_last_year)} vs the same week last year, {pc(chosen.vs_1y_avg)} vs its 1-year average.</div>}
         {(chosen ?? cp.data?.chokepoints?.[0]) && (() => {
           const c = chosen ?? cp.data.chokepoints[0];
           // 7-day averages smooth the day-to-day noise of satellite transit counts
@@ -82,7 +83,7 @@ export function ShipView() {
           return (
             <div className="mt-3">
               <div className="text-[11px] text-text-tertiary mb-1">{c.name} — daily transits, 7-day average{!chosen ? ' (click a chokepoint to switch)' : ''}</div>
-              <div className="mkt-chart-surface"><LineChart rows={rows} x="date" height={260} fmt={(v) => v.toFixed(0)}
+              <div className="mkt-chart-surface"><LineChart rows={rows} x="date" height={260} fmt={(v) => fixedDp(v, 0)}
                 lines={[{ key: 'total', label: 'All ships', color: 'rgb(var(--c-text-primary))' }, { key: 'tankers', label: 'Tankers', color: 'rgb(var(--c-red))' },
                         { key: 'containers', label: 'Container ships', color: 'rgb(var(--c-blue))' }, { key: 'dry_bulk', label: 'Dry bulk', color: 'rgb(var(--c-amber))' }]} /></div>
             </div>);
@@ -119,7 +120,7 @@ export function QuakeView() {
             <th className="text-left font-normal">Nearest port</th><th className="text-left font-normal">Nearest chokepoint</th><th className="px-2 font-normal">Tsunami</th></tr></thead>
           <tbody>{data.quakes.map((q: any) => (
             <tr key={q.time + q.place} className={cn('border-t border-border-subtle', q.trade_risk && 'text-red')}>
-              <td className="px-2 font-mono font-semibold">{q.mag?.toFixed(1)}</td><td><a href={q.url} target="_blank" rel="noreferrer noopener" className="hover:underline">{q.place}</a></td>
+              <td className="px-2 font-mono font-semibold">{fixedDp(q.mag, 1)}</td><td><a href={q.url} target="_blank" rel="noreferrer noopener" className="hover:underline">{q.place}</a></td>
               <td className="font-mono text-text-tertiary">{q.time.slice(0, 16).replace('T', ' ')}</td><td>{q.nearest_port} <span className="text-text-tertiary">{q.port_km.toLocaleString()} km</span></td>
               <td>{q.nearest_chokepoint} <span className="text-text-tertiary">{q.chokepoint_km.toLocaleString()} km</span></td><td className="px-2 text-center">{q.tsunami ? '⚠' : ''}</td></tr>))}</tbody>
         </table>

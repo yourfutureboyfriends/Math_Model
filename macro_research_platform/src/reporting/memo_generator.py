@@ -24,7 +24,6 @@ from src.utils.metric_interpretation import (
     interpret_growth,
     interpret_financial_conditions_ease,
     interpret_risk_appetite,
-    interpret_recession_risk,
 )
 
 # Import new sector model (functions to be adapted)
@@ -187,9 +186,9 @@ def generate_brief_memo(
     # Add allocation status warning if not allowed
     if not allocation_allowed:
         memo += (
-            f"\n\n**IMPORTANT:** Allocation is currently NOT ALLOWED due to insufficient live data. "
-            f"The signals below are partial model outputs and should not be treated as current "
-            f"portfolio recommendations. "
+            "\n\n**IMPORTANT:** Allocation is currently NOT ALLOWED due to insufficient live data. "
+            "The signals below are partial model outputs and should not be treated as current "
+            "portfolio recommendations. "
         )
     else:
         memo += (

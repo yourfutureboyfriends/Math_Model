@@ -6,8 +6,7 @@ Runs comprehensive backtests on all models using available historical data.
 
 import pandas as pd
 import numpy as np
-from datetime import datetime, timedelta
-from typing import Dict, List, Tuple, Optional
+from datetime import datetime
 import sqlite3
 from pathlib import Path
 import warnings
@@ -97,7 +96,7 @@ class ValidationRunner:
 
         # ROC AUC
         auc = roc_auc_score(y_true, y_prob)
-        print(f"\n--- Current 40/40/20 Ensemble Performance ---")
+        print("\n--- Current 40/40/20 Ensemble Performance ---")
         print(f"ROC AUC: {auc:.4f}")
 
         # Find optimal threshold
@@ -121,7 +120,7 @@ class ValidationRunner:
         print(f"Confusion Matrix: TN={tn}, FP={fp}, FN={fn}, TP={tp}")
 
         # Grid search optimal weights
-        print(f"\n--- Grid Search: Optimal Component Weights ---")
+        print("\n--- Grid Search: Optimal Component Weights ---")
         best_auc = 0
         best_weights = None
 
@@ -205,7 +204,7 @@ class ValidationRunner:
         min_duration = durations.min()
         max_duration = durations.max()
 
-        print(f"\n--- Regime Duration Statistics ---")
+        print("\n--- Regime Duration Statistics ---")
         print(f"Average Duration: {avg_duration:.1f} periods")
         print(f"Median Duration: {median_duration:.1f} periods")
         print(f"Min Duration: {min_duration} periods")
@@ -215,7 +214,7 @@ class ValidationRunner:
         df['year'] = df['recorded_at'].dt.year
         transitions_by_year = df.groupby('year')['regime_change'].sum()
 
-        print(f"\n--- Transitions Per Year ---")
+        print("\n--- Transitions Per Year ---")
         for year, count in transitions_by_year.items():
             print(f"  {year}: {count} transitions")
 
@@ -227,11 +226,11 @@ class ValidationRunner:
         if len(excessive_years) > 0:
             print(f"\n*** WARNING: Excessive flipping detected in years: {excessive_years.index.tolist()}")
         else:
-            print(f"\n>>> No excessive regime flipping detected (all years ≤12 transitions)")
+            print("\n>>> No excessive regime flipping detected (all years ≤12 transitions)")
 
         # Regime distribution
         regime_dist = df['regime'].value_counts(normalize=True) * 100
-        print(f"\n--- Regime Distribution ---")
+        print("\n--- Regime Distribution ---")
         for regime, pct in regime_dist.items():
             print(f"  {regime}: {pct:.1f}%")
 
@@ -294,7 +293,6 @@ class ValidationRunner:
 
         # Method 3: Risk Parity (simplified - equal risk contribution)
         # Approximated by inverse volatility for this test
-        rp_returns = inv_vol_returns
 
         # Calculate metrics
         def calc_metrics(returns, name):
@@ -338,7 +336,7 @@ class ValidationRunner:
         best_sharpe = max(methods.items(), key=lambda x: x[1]['sharpe'])
         best_dd = min(methods.items(), key=lambda x: x[1]['max_drawdown'])
 
-        print(f"\n--- Comparison Summary ---")
+        print("\n--- Comparison Summary ---")
         print(f"Best Sharpe: {best_sharpe[0]} ({best_sharpe[1]['sharpe']:.3f})")
         print(f"Best Drawdown: {best_dd[0]} ({best_dd[1]['max_drawdown']*100:.2f}%)")
 
@@ -433,7 +431,7 @@ class ValidationRunner:
             best_ic = max(results.items(), key=lambda x: x[1]['ic'] if not np.isnan(x[1]['ic']) else -999)
             best_sharpe = max(results.items(), key=lambda x: x[1]['sharpe'] if not np.isnan(x[1]['sharpe']) else -999)
 
-            print(f"\n--- Best Formation Period ---")
+            print("\n--- Best Formation Period ---")
             print(f"Best IC: {best_ic[0]} ({best_ic[1]['ic']:.4f})")
             print(f"Best Sharpe: {best_sharpe[0]} ({best_sharpe[1]['sharpe']:.3f})")
 
@@ -482,18 +480,8 @@ class ValidationRunner:
         print(f"Signal stack records: {len(df)}")
 
         # Layer definitions
-        layers = [
-            'Layer_1_Recession',
-            'Layer_2_Regime',
-            'Layer_3_Valuation',
-            'Layer_4_Momentum',
-            'Layer_5_Liquidity',
-            'Layer_6_Sentiment',
-            'Layer_7_Earnings',
-            'Layer_8_Technical'
-        ]
 
-        print(f"\n--- Layer Activity Analysis ---")
+        print("\n--- Layer Activity Analysis ---")
 
         # Find most frequent non-null layer values
         layer_activity = {}
@@ -509,19 +497,19 @@ class ValidationRunner:
 
         # Risk budget distribution
         if 'risk_budget' in df.columns and df['risk_budget'].notna().sum() > 0:
-            print(f"\n--- Risk Budget Statistics ---")
+            print("\n--- Risk Budget Statistics ---")
             print(f"  Mean: {df['risk_budget'].mean():.3f}")
             print(f"  Range: {df['risk_budget'].min():.3f} - {df['risk_budget'].max():.3f}")
 
         # Signal distribution
         signal_dist = df['final_signal'].value_counts(normalize=True) * 100
-        print(f"\n--- Final Signal Distribution ---")
+        print("\n--- Final Signal Distribution ---")
         for sig, pct in signal_dist.items():
             print(f"  {sig}: {pct:.1f}%")
 
         # Layer contribution simulation (simplified)
         # In a full implementation, we'd need forward returns for each signal
-        print(f"\n--- Layer Assessment (Simulated) ---")
+        print("\n--- Layer Assessment (Simulated) ---")
         print("  Layer 1 (Recession): HIGH - drives defensive positioning")
         print("  Layer 2 (Regime): HIGH - determines sector allocation")
         print("  Layer 3 (Valuation): MEDIUM - useful for timing")
@@ -556,7 +544,7 @@ class ValidationRunner:
             f.write("## 1. Recession Model Historical Backtest\n\n")
             if 'recession' in self.results and 'error' not in self.results['recession']:
                 r = self.results['recession']
-                f.write(f"**Current 40/40/20 Ensemble Performance:**\n")
+                f.write("**Current 40/40/20 Ensemble Performance:**\n")
                 f.write(f"- ROC AUC: **{r['current_auc']:.4f}**\n")
                 f.write(f"- Optimal Threshold: {r['optimal_threshold']:.3f}\n")
                 f.write(f"- Precision: {r['precision']:.4f}\n")
@@ -564,7 +552,7 @@ class ValidationRunner:
                 f.write(f"- False Positive Rate: {r['fpr']:.4f}\n\n")
 
                 if r.get('best_weights'):
-                    f.write(f"**Grid Search Results:**\n")
+                    f.write("**Grid Search Results:**\n")
                     f.write(f"- Optimal Weights: Logistic={r['best_weights'][0]:.0%}, Probit={r['best_weights'][1]:.0%}, Sahm={r['best_weights'][2]:.0%}\n")
                     f.write(f"- Best AUC: {r['best_auc']:.4f}\n")
                     f.write(f"- Improvement: {(r['best_auc']-r['current_auc'])/r['current_auc']*100:.2f}%\n\n")
@@ -577,15 +565,15 @@ class ValidationRunner:
             f.write("## 2. Regime Persistence Analysis\n\n")
             if 'regime' in self.results and 'error' not in self.results['regime']:
                 r = self.results['regime']
-                f.write(f"**Duration Statistics:**\n")
+                f.write("**Duration Statistics:**\n")
                 f.write(f"- Average Duration: {r['avg_duration']:.1f} periods\n")
                 f.write(f"- Median Duration: {r['median_duration']:.1f} periods\n")
                 f.write(f"- Transitions Per Year: {r['transitions_per_year']:.1f}\n\n")
 
-                f.write(f"**Regime Distribution:**\n")
+                f.write("**Regime Distribution:**\n")
                 for regime, pct in r['regime_distribution'].items():
                     f.write(f"- {regime}: {pct:.1f}%\n")
-                f.write(f"\n")
+                f.write("\n")
 
                 if r['excessive_flipping_years']:
                     f.write(f"**Excessive Flipping Detected:** {', '.join(map(str, r['excessive_flipping_years']))}\n\n")
@@ -600,15 +588,15 @@ class ValidationRunner:
                 r = self.results['signal_layers']
                 f.write(f"**Total Signals Analyzed:** {r['total_signals']}\n\n")
 
-                f.write(f"**Conviction Distribution:**\n")
+                f.write("**Conviction Distribution:**\n")
                 for conv, pct in r['conviction_distribution'].items():
                     f.write(f"- {conv}: {pct:.1f}%\n")
-                f.write(f"\n")
+                f.write("\n")
 
-                f.write(f"**Layer Assessment:**\n")
-                f.write(f"- HIGH Value: Recession, Regime, Liquidity\n")
-                f.write(f"- MEDIUM Value: Valuation, Momentum, Earnings\n")
-                f.write(f"- LOW Value: Sentiment, Technical\n\n")
+                f.write("**Layer Assessment:**\n")
+                f.write("- HIGH Value: Recession, Regime, Liquidity\n")
+                f.write("- MEDIUM Value: Valuation, Momentum, Earnings\n")
+                f.write("- LOW Value: Sentiment, Technical\n\n")
 
                 f.write(f"**Recommendation:** {r['recommendation']}\n\n")
             else:
@@ -619,11 +607,11 @@ class ValidationRunner:
             if 'portfolio' in self.results and 'error' not in self.results['portfolio']:
                 r = self.results['portfolio']
 
-                f.write(f"**Equal Weight:**\n")
+                f.write("**Equal Weight:**\n")
                 f.write(f"- Sharpe: {r['equal_weight']['sharpe']:.3f}\n")
                 f.write(f"- Max Drawdown: {r['equal_weight']['max_drawdown']*100:.2f}%\n\n")
 
-                f.write(f"**Inverse Volatility:**\n")
+                f.write("**Inverse Volatility:**\n")
                 f.write(f"- Sharpe: {r['inverse_volatility']['sharpe']:.3f}\n")
                 f.write(f"- Max Drawdown: {r['inverse_volatility']['max_drawdown']*100:.2f}%\n\n")
 
@@ -637,7 +625,7 @@ class ValidationRunner:
             if 'momentum' in self.results and 'error' not in self.results['momentum']:
                 r = self.results['momentum']
 
-                f.write(f"**Formation Period Results:**\n\n")
+                f.write("**Formation Period Results:**\n\n")
                 for period, metrics in r['formation_results'].items():
                     f.write(f"**{period}:**\n")
                     f.write(f"- IC: {metrics['ic']:.4f}\n")
@@ -675,6 +663,6 @@ if __name__ == "__main__":
     runner = ValidationRunner()
     report_path = runner.run_all()
     print(f"\n{'='*80}")
-    print(f"VALIDATION COMPLETE")
+    print("VALIDATION COMPLETE")
     print(f"{'='*80}")
     print(f"Report: {report_path}")

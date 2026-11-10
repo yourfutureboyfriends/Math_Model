@@ -2,7 +2,7 @@
  *  red selling / less, intensity by size), and for the TIC layers curved arrows to or from the US with particles
  *  moving in the direction the money goes. Click a country to select it; hover for its value. */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { GeoMap, loadWorld, type GeoLine, type GeoMapHandle } from '@/components/charts/GeoMap';
+import { type GeoLine, GeoMap, type GeoMapHandle, loadWorld } from '@/components/charts/GeoMap';
 import { NUMERIC_TO_ISO2 } from '@/lib/topo';
 
 type Layer = 'into_us' | 'out_of_us' | 'bis' | 'etf' | 'pressure';

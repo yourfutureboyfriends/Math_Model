@@ -1,9 +1,9 @@
 // Sidebar for the Markets mode: every market-wide function by group, the open instrument's
 // functions, and recently opened instruments (per browser).
 import { useEffect, useState } from 'react';
-import { History, Search, ChevronDown, Globe2, X } from 'lucide-react';
+import { ChevronDown, Globe2, History, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { FUNCTIONS, findFunction, type MktFunction } from './functions';
+import { FUNCTIONS, type MktFunction, findFunction } from './functions';
 import { goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
 import { REGIONS, setRegion, useRegion } from '@/lib/region';
 

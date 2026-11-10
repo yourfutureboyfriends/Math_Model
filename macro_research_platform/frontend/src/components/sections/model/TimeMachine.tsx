@@ -9,9 +9,10 @@
  * or click anywhere on it to travel, or use the arrow keys.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EChart, alpha, axisStyle, color, useChartTheme, type ECharts } from '@/components/charts/EChart';
+import { EChart, type ECharts, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { fixedDp } from '@/lib/format';
 
 type Row = {
   decided: string; month: string; growth: number; inflation: number; probs: Record<string, number>; top: string;
@@ -30,8 +31,8 @@ const REGIMES: { name: string; color: string; corner: [number, number] }[] = [
 const COLOR: Record<string, string> = Object.fromEntries(REGIMES.map((r) => [r.name, r.color]));
 const colorOf = (q?: string | null) => (q && COLOR[q]) || 'rgb(var(--c-text-tertiary))';
 const JUMPS: [string, string][] = [['2000-10', 'Dot-com bust'], ['2008-09', 'Lehman'], ['2020-03', 'Covid crash'], ['2022-06', 'Inflation peak']];
-const pct = (v?: number | null, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
-const sig = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(2)}σ`;
+const pct = (v?: number | null, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
+const sig = (v: number) => `${v > 0 ? '+' : ''}${fixedDp(v, 2)}σ`;
 const monthName = (m: string) => new Date(`${m}-15`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 const shortMonth = (m: string) => new Date(`${m}-15`).toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
 

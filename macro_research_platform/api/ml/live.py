@@ -99,7 +99,6 @@ def save_checkpoint(fr,nets,state,cfg,purpose):
 
 
 def worker(preview=False):
-    import numpy as np
     import torch
     from api.ml import deep
     from api.ml.deep_config import configured,DeepConfig

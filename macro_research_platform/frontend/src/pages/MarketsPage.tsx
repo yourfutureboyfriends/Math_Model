@@ -12,7 +12,7 @@ import { openLbo } from '@/components/pe/peShared';
 import { ContextStrip } from '@/components/markets/ContextStrip';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CommandLine } from '@/components/markets/CommandLine';
-import { FUNCTIONS, MARKET_FUNCTIONS, SECURITY_FUNCTIONS, findFunction, parseCommand, type MktFunction } from '@/components/markets/functions';
+import { FUNCTIONS, MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, findFunction, parseCommand } from '@/components/markets/functions';
 import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, WorkspaceTabs, useHelp } from '@/components/markets/Chrome';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
 import { CorrView, FrdView, OsaView, RrgView, SeasView } from '@/components/markets/AnalyticsViews';
@@ -43,7 +43,7 @@ import { BtmmView, CmdtyView, CompView, CryptoView, EvtsView, GcView, ImapView, 
 import { AlertsView, JournalView, TeamNotes, WatchlistsView, useAddToWatchlist } from '@/components/markets/MyTools';
 import { LiveNumber } from '@/components/ui/LiveNumber';
 import { useLiveQuote } from '@/lib/cryptoStream';
-import { ErrorBox, fmtPrice, Loading, SourceScope, SourcesBar, TYPE_COLOR } from '@/components/markets/shared';
+import { ErrorBox, Loading, SourceScope, SourcesBar, TYPE_COLOR, fmtPrice } from '@/components/markets/shared';
 import { WorldMap } from '@/components/markets/WorldMap';
 import { PageSections } from '@/components/markets/PageSections';
 import { DsView, GeView, ImovView, MrrView, OvmeView, TraView, VapView, WbView, WpeView } from '@/components/markets/StandardViews';
@@ -58,6 +58,7 @@ import { AiChat, RightRail } from '@/components/markets/RightRail';
 export { parseMarketsHash, goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
 export type { MarketsRoute } from '@/lib/marketsRoute';
 import { goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
+import { fixedDp } from '@/lib/format';
 
 function countryTerms(iso?: string): string[] {
   const code = (iso || 'US').toUpperCase();
@@ -128,7 +129,7 @@ function TerminalQuoteHeader({ d, f, symbol, onGo, actions }: { d: any; f: MktFu
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 px-2 py-1 text-[13px]">
         <span className="text-text-primary font-semibold uppercase truncate max-w-[28rem]">{d.name}</span>
         <LiveNumber value={d.price} format={(v) => fmtPrice(v, d.type)} className="text-[22px] font-semibold tabular-nums text-text-primary" />
-        {d.change != null && <span className={cn('tabular-nums font-semibold', flat ? 'text-text-secondary' : up ? 'text-green' : 'text-red')}>{flat ? '■' : up ? '▲' : '▼'} {up ? '+' : ''}{fmtPrice(d.change, d.type)}  {d.change_pct != null ? `${up ? '+' : ''}${(d.change_pct * 100).toFixed(2)}%` : ''}</span>}
+        {d.change != null && <span className={cn('tabular-nums font-semibold', flat ? 'text-text-secondary' : up ? 'text-green' : 'text-red')}>{flat ? '■' : up ? '▲' : '▼'} {up ? '+' : ''}{fmtPrice(d.change, d.type)}  {d.change_pct != null ? `${up ? '+' : ''}${fixedDp((d.change_pct * 100), 2)}%` : ''}</span>}
         <span className="text-text-secondary">{TYPE_LABEL[d.type] ?? d.type}</span>
         <span className={cn('px-1.5 rounded-sm text-[11px] border', state === 'OPEN' ? 'border-green/40 bg-green/10 text-green' : 'border-border text-text-tertiary')}>{state}</span>
         <span className="ml-auto flex flex-wrap gap-1">{actions}</span>
@@ -218,7 +219,7 @@ export function SecurityView({ fn, symbol, onGo, compact = false }: { fn: string
           <span className="text-[rgb(255,214,0)]">{toTerminal(d.symbol ?? symbol, d.type)}</span>
           <span className="text-text-secondary truncate max-w-[14rem] font-sans">{d.name}</span>
           <span className="text-text-primary font-semibold">{fmtPrice(d.price, d.type)}</span>
-          {d.change_pct != null && <span className={up ? 'text-green' : 'text-red'}>{up ? '▲+' : '▼'}{(d.change_pct * 100).toFixed(2)}%</span>}
+          {d.change_pct != null && <span className={up ? 'text-green' : 'text-red'}>{up ? '▲+' : '▼'}{fixedDp((d.change_pct * 100), 2)}%</span>}
         </div>
         <ErrorBoundary sectionName={`${f.code} ${symbol}`} key={`${f.code}:${symbol}`}>
           {f.equityOnly && !isEquity && !(f.code === 'HDS' && isFund) ? <NotApplicable fn={f.code} name={f.name} q={d} onGo={onGo} />
@@ -254,7 +255,7 @@ export function SecurityView({ fn, symbol, onGo, compact = false }: { fn: string
             {d.streaming && <span className="live-pill" title="Every trade on Coinbase, streamed to this page">Live</span>}
             <span className="text-sm font-mono">{d.currency}</span>
             {d.change != null && <span className={cn('px-2 py-0.5 rounded-md text-sm font-mono font-semibold', d.change >= 0 ? 'bg-green/15 text-green' : 'bg-red/15 text-red')}>
-              {d.change >= 0 ? '+' : ''}{fmtPrice(d.change, d.type)} ({d.change_pct != null ? `${d.change_pct >= 0 ? '+' : ''}${(d.change_pct * 100).toFixed(2)}%` : '—'})</span>}
+              {d.change >= 0 ? '+' : ''}{fmtPrice(d.change, d.type)} ({d.change_pct != null ? `${d.change_pct >= 0 ? '+' : ''}${fixedDp((d.change_pct * 100), 2)}%` : '—'})</span>}
           </div>
           <div className="text-[11px] text-text-tertiary mt-1">{d.delay_minutes ? `Delayed ${d.delay_minutes} min · ` : ''}Source: {d.source}</div>
           </>}

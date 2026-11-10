@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtChange } from '@/utils/format';
 import type { SentimentRiskData } from '@/types';
+import { fixedDp } from '@/lib/format';
 
 interface SentimentSectionProps {
   data?: SentimentRiskData;
@@ -96,10 +97,10 @@ export function SentimentSection({ data: dataProp }: SentimentSectionProps) {
                 <div className="text-2xs text-text-tertiary uppercase">{gauge.name}</div>
                 <div className="flex items-baseline gap-2">
                   {(gauge as any).format === 'ratio' ? (
-                    <span className="font-mono font-medium text-text-primary">{gauge.value != null ? gauge.value.toFixed(2) : '—'}</span>
+                    <span className="font-mono font-medium text-text-primary">{gauge.value != null ? fixedDp(gauge.value, 2) : '—'}</span>
                   ) : (gauge as any).format === 'points' ? (
                     <span className={`font-mono font-medium ${gauge.value > 0 ? 'text-green' : gauge.value < 0 ? 'text-red' : 'text-text-secondary'}`}>
-                      {gauge.value != null ? `${gauge.value > 0 ? '+' : ''}${gauge.value.toFixed(1)} pts` : '—'}
+                      {gauge.value != null ? `${gauge.value > 0 ? '+' : ''}${fixedDp(gauge.value, 1)} pts` : '—'}
                     </span>
                   ) : (
                     <span className={`font-mono font-medium ${gauge.value > 0 ? 'text-green' : gauge.value < 0 ? 'text-red' : 'text-text-secondary'}`}>
@@ -122,7 +123,7 @@ export function SentimentSection({ data: dataProp }: SentimentSectionProps) {
                 {data.vixTermStructure.structure || '—'}
               </div>
               <div className="text-2xs text-text-secondary">
-                Ratio: {data.vixTermStructure.ratio != null ? data.vixTermStructure.ratio.toFixed(2) : '—'}
+                Ratio: {data.vixTermStructure.ratio != null ? fixedDp(data.vixTermStructure.ratio, 2) : '—'}
               </div>
             </div>
           )}
@@ -144,7 +145,7 @@ export function SentimentSection({ data: dataProp }: SentimentSectionProps) {
         </div>
 
         {/* Cross Asset Momentum */}
-        {data.crossAssetMomentum && data.crossAssetMomentum.assets && data.crossAssetMomentum.assets.length > 0 && (
+        {data.crossAssetMomentum?.assets && data.crossAssetMomentum.assets.length > 0 && (
           <div className="mb-4">
             <div className="text-2xs text-text-tertiary uppercase mb-2">Cross Asset Momentum</div>
             <div className="flex flex-wrap gap-2">

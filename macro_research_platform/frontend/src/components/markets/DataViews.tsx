@@ -6,12 +6,13 @@ import { BorrowCard } from './GapViews';
 import { ExternalLink } from 'lucide-react';
 import { cn, localToday } from '@/lib/utils';
 import { REGION_CCYS, useRegion } from '@/lib/region';
-import { ErrorBox, fmtBig, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, fmtBig, useJSON } from './shared';
 import { LineChart } from '@/components/ui/LineChart';
 import { useStickyState } from '@/lib/stickyState';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
-const pc = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${(v * 100).toFixed(d)}%`);
+const pc = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
 
 function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return <div className="mkt-stat-card border border-border bg-surface-1 px-3 py-2"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{label}</div>
@@ -41,15 +42,15 @@ export function SiView({ symbol }: { symbol: string }) {
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <Stat label="Short interest" value={fmtBig(o.shares_short)} sub={o.as_of ? `shares · as of ${o.as_of}` : 'shares'} />
-        <Stat label="% of float" value={pc(o.percent_of_float)} sub={o.change != null ? `${o.change >= 0 ? '+' : ''}${(o.change * 100).toFixed(1)}% vs prior report` : ''} />
-        <Stat label="Days to cover" value={o.days_to_cover?.toFixed(1) ?? '—'} sub="short interest ÷ avg volume" />
-        <Stat label="Short volume today" value={pc(data.ratio_latest)} sub={data.ratio_zscore != null ? `z ${data.ratio_zscore.toFixed(1)} vs prior 20 days` : ''} />
+        <Stat label="% of float" value={pc(o.percent_of_float)} sub={o.change != null ? `${o.change >= 0 ? '+' : ''}${fixedDp((o.change * 100), 1)}% vs prior report` : ''} />
+        <Stat label="Days to cover" value={fixedDp(o.days_to_cover, 1) ?? '—'} sub="short interest ÷ avg volume" />
+        <Stat label="Short volume today" value={pc(data.ratio_latest)} sub={data.ratio_zscore != null ? `z ${fixedDp(data.ratio_zscore, 1)} vs prior 20 days` : ''} />
         <Stat label="Short volume 20d avg" value={pc(data.ratio_20d)} sub={data.ratio_prev_20d != null ? `prior 20d ${pc(data.ratio_prev_20d)}` : ''} />
       </div>
       <BorrowCard symbol={symbol} />
       <Panel title="Daily short-sale volume share (FINRA)">
         <div className="mkt-chart-surface"><LineChart rows={d.map((x, i) => ({ date: x.date, ratio: x.ratio * 100,
-            avg20: i >= 19 ? d.slice(i - 19, i + 1).reduce((a, y) => a + y.ratio, 0) / 20 * 100 : null }))} x="date" height={240} fmt={(v) => `${v.toFixed(1)}%`}
+            avg20: i >= 19 ? d.slice(i - 19, i + 1).reduce((a, y) => a + y.ratio, 0) / 20 * 100 : null }))} x="date" height={240} fmt={(v) => `${fixedDp(v, 1)}%`}
           lines={[{ key: 'ratio', label: 'Short share', color: 'rgb(var(--c-blue))' }, { key: 'avg20', label: '20-day average', color: 'rgb(var(--c-bloomberg))' }]} /></div>
       </Panel>
       <div className="overflow-x-auto border border-border max-h-72 overflow-y-auto">
@@ -76,12 +77,12 @@ function IntlShorts({ data }: { data: any }) {
         <Stat label={data.market === 'JP' ? 'Disclosed short positions' : 'Aggregate net short'} value={data.current ? pc(data.aggregate_pct) : 'below threshold'}
           sub={data.as_of ? `${reg} · as of ${data.as_of}` : reg} />
         {data.shares_short != null && <Stat label="Shares short" value={fmtBig(data.shares_short)} sub={data.value_hkd ? `HK$${fmtBig(data.value_hkd)}` : ''} />}
-        {data.change_pct_points != null && <Stat label="Change vs prior week" value={`${data.change_pct_points >= 0 ? '+' : ''}${(data.change_pct_points * 100).toFixed(2)} pt`} />}
+        {data.change_pct_points != null && <Stat label="Change vs prior week" value={`${data.change_pct_points >= 0 ? '+' : ''}${fixedDp((data.change_pct_points * 100), 2)} pt`} />}
         {data.market === 'JP' && <Stat label="Holders ≥ 0.5%" value={String(data.holders.length)} />}
       </div>
       {h.length > 1 && (
         <Panel title={`Short position, % of shares (${reg})`}>
-          <div className="mkt-chart-surface"><LineChart rows={h.map((x: any) => ({ date: x.date, pct: x.pct * 100 }))} x="date" height={220} fmt={(v) => `${v.toFixed(2)}%`}
+          <div className="mkt-chart-surface"><LineChart rows={h.map((x: any) => ({ date: x.date, pct: x.pct * 100 }))} x="date" height={220} fmt={(v) => `${fixedDp(v, 2)}%`}
             lines={[{ key: 'pct', label: 'Short position', color: 'rgb(var(--c-red))' }]} /></div>
         </Panel>)}
       {data.holders?.length > 0 && (
@@ -202,7 +203,7 @@ function fmtLike(v: number, e: any): string {
   const ref = String(e.forecast ?? e.previous ?? '');
   const m = ref.match(/\.(\d+)/);
   const dp = m ? m[1].length : /\d/.test(ref) ? 0 : 1;
-  return Number(v).toFixed(dp);
+  return fixedDp(Number(v), dp);
 }
 
 // Releases where a lower print is the better news (green)
@@ -222,16 +223,16 @@ export function EcstView() {
   return (
     <div className="space-y-3">
       <div className="flex items-center text-xs"><span className="text-text-tertiary">US economic surprise index · weekly since 2010</span>
-        <span className="ml-auto text-text-tertiary">Latest <span className={cn('font-mono text-sm', (data.latest ?? 0) >= 0 ? 'text-green' : 'text-red')}>{data.latest?.toFixed(2)}</span></span></div>
+        <span className="ml-auto text-text-tertiary">Latest <span className={cn('font-mono text-sm', (data.latest ?? 0) >= 0 ? 'text-green' : 'text-red')}>{fixedDp(data.latest, 2)}</span></span></div>
       <Panel title="Data beating (above 0) or missing (below 0) its recent trend">
-        <div className="mkt-chart-surface"><LineChart rows={data.series} x="date" height={300} baseline={0} defaultRange="5y" fmt={(v) => v.toFixed(2)}
+        <div className="mkt-chart-surface"><LineChart rows={data.series} x="date" height={300} baseline={0} defaultRange="5y" fmt={(v) => fixedDp(v, 2)}
           lines={[{ key: 'index', label: 'Surprise index', color: 'rgb(var(--c-bloomberg))' }]} /></div>
       </Panel>
       <Panel title="Biggest surprises in the last 45 days">
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>
           {data.recent.map((r: any, i: number) => (
             <tr key={i} className="border-t border-border-subtle"><td className="py-1 font-mono text-text-tertiary">{r.date}</td><td className="text-text-primary">{SERIES_NAME[r.series] ?? r.series}</td>
-              <td className={cn('text-right font-mono', r.z >= 0 ? 'text-green' : 'text-red')}>{r.z >= 0 ? '+' : ''}{r.z.toFixed(2)} σ</td></tr>))}
+              <td className={cn('text-right font-mono', r.z >= 0 ? 'text-green' : 'text-red')}>{r.z >= 0 ? '+' : ''}{fixedDp(r.z, 2)} σ</td></tr>))}
         </tbody></table></div>
       </Panel>
       <div className="text-[10px] text-text-tertiary">{data.method} Source: {data.source}.</div>

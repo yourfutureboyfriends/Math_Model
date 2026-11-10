@@ -5,7 +5,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { geoMercator, geoPath, geoTransform } from 'd3-geo';
 import { feature, mesh } from 'topojson-client';
-import { Minus, Plus, Globe2 } from 'lucide-react';
+import { Globe2, Minus, Plus } from 'lucide-react';
 import { useCssColor } from './cssColor';
 
 export type MapPoint = {

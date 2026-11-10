@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { REGION_MARKETS, useRegion } from '@/lib/region';
-import { Chg, ErrorBox, fmtBig, fmtPrice, Loading, MarketStatCard, EmptyState, Panel, useJSON, useSort } from './shared';
+import { Chg, EmptyState, ErrorBox, Loading, MarketStatCard, Panel, fmtBig, fmtPrice, useJSON, useSort } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const MAJOR: Record<string, string> = { GBp: 'GBP', GBX: 'GBP', ZAc: 'ZAR', ILA: 'ILS' };
 
@@ -29,8 +30,8 @@ function Table({ rows: input, onOpen, showSector = true }: { rows: any[]; onOpen
             <td className="text-right"><Chg v={r.change_pct} /></td>
             <td className="text-right font-mono" title={r.market_cap != null ? `${fmtBig(r.market_cap)} ${MAJOR[r.currency] ?? r.currency ?? ''}` : undefined}>{fmtBig(r.market_cap_usd ?? null)}</td>
             <td className="text-right font-mono hidden md:table-cell" title={r.volume != null ? `${fmtBig(r.volume)} shares · ${fmtBig(r.value_traded ?? null)} ${MAJOR[r.currency] ?? r.currency ?? ''}` : undefined}>{fmtBig(r.value_traded_usd ?? null)}</td>
-            <td className="text-right font-mono hidden md:table-cell">{r.pe != null ? r.pe.toFixed(1) : '—'}</td>
-            <td className="text-right font-mono hidden lg:table-cell">{r.dividend_yield != null ? `${(r.dividend_yield * 100).toFixed(1)}%` : '—'}</td>
+            <td className="text-right font-mono hidden md:table-cell">{r.pe != null ? fixedDp(r.pe, 1) : '—'}</td>
+            <td className="text-right font-mono hidden lg:table-cell">{r.dividend_yield != null ? `${fixedDp((r.dividend_yield * 100), 1)}%` : '—'}</td>
             {showSector && <td className="text-text-tertiary hidden xl:table-cell pl-3 truncate">{r.sector ?? ''}</td>}
           </tr>))}</tbody>
       </table>
@@ -108,7 +109,7 @@ export function ScreenerView({ onOpen }: { onOpen: (s: string) => void }) {
   const dirty=applied!=null&&JSON.stringify(f)!==JSON.stringify(applied);
   const [offset, setOffset] = useState(0);
   const [pages, setPages] = useState<number[]>([]);        // offsets of earlier pages (for ← Prev)
-  useEffect(() => { const next = { ...f, regions: REGION_MARKETS[area][0] }; setF(next); setPages([]); run(0, next); }, [area]);   // runs on open too
+  useEffect(() => { const next = { ...f, regions: REGION_MARKETS[area][0] }; setF(next); setPages([]); run(0, next); }, [area]); // eslint-disable-line react-hooks/exhaustive-deps -- re-run only when the market area changes, with the form as it is then   // runs on open too
   const run = (off = 0, form: Record<string, string> = f) => {
     const f = form;
     const numeric=['market_cap_min','market_cap_max','pe_min','pe_max','dividend_yield_min','change_pct_min'];

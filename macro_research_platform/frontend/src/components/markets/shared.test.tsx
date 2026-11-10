@@ -1,5 +1,5 @@
-import { act } from 'react';import { createRoot,type Root } from 'react-dom/client';import { beforeEach,afterEach,it,expect,vi } from 'vitest';
-import { useJSON,SourceScope,SourcesBar,Panel,useSort } from './shared';
+import { act } from 'react';import { type Root,createRoot } from 'react-dom/client';import { afterEach,beforeEach,expect,it,vi } from 'vitest';
+import { Panel,SourceScope,SourcesBar,useJSON,useSort } from './shared';
 let host:HTMLDivElement,root:Root;const response=(data:unknown,status=200)=>({ok:status<400,status,json:async()=>data});
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();vi.unstubAllGlobals();});

@@ -11,7 +11,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { geoCentroid, geoEqualEarth } from 'd3-geo';
 import { feature } from 'topojson-client';
-import { EChart, alpha, color, echarts, useChartTheme, type ECharts } from './EChart';
+import { EChart, type ECharts, alpha, color, echarts, useChartTheme } from './EChart';
 
 export const WORLD = 'world-equal-earth';
 export type GeoPoint = { id: string; lon: number; lat: number; size: number; color: string; tip?: string; label?: string; pulse?: boolean; selected?: boolean };

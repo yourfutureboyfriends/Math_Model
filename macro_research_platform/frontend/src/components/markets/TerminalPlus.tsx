@@ -5,11 +5,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { EChart, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
-import { ErrorBox, fmtBig, fmtPrice, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, fmtBig, fmtPrice, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
-const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
-const sp = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(d)}%`);
+const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
+const sp = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${x >= 0 ? '+' : ''}${fixedDp((x * 100), d)}%`);
 const bp = (x: number | null | undefined) => (x == null ? '—' : `${x > 0 ? '+' : ''}${Math.round(x)}bp`);
 const tone = (x: number | null | undefined) => (x == null ? 'text-text-tertiary' : x >= 0 ? 'text-green' : 'text-red');
 const num = (x: number | null | undefined, d = 2) => (x == null ? '—' : Math.abs(x) >= 1e5 ? fmtBig(x) : x.toLocaleString(undefined, { maximumFractionDigits: d }));
@@ -170,27 +171,27 @@ export function OvdvView({ symbol }: { symbol: string }) {
       const lo = Math.min(...vols), hi = Math.max(...vols);
       const heat = (v: number | null) => (v == null ? 'transparent' : `rgb(var(--c-red) / ${0.08 + 0.6 * ((v - lo) / (hi - lo || 1))})`);
       const smileRows = (() => {
-        const ms = [...new Set(d.smiles.flatMap((s: any) => s.points.map((p: any) => p.m.toFixed(3))))].sort();
-        return ms.map((m: any) => ({ m, ...Object.fromEntries(d.smiles.map((s: any, i: number) => [`s${i}`, s.points.find((p: any) => p.m.toFixed(3) === m)?.iv ?? null])) }));
+        const ms = [...new Set(d.smiles.flatMap((s: any) => s.points.map((p: any) => fixedDp(p.m, 3))))].sort();
+        return ms.map((m: any) => ({ m, ...Object.fromEntries(d.smiles.map((s: any, i: number) => [`s${i}`, s.points.find((p: any) => fixedDp(p.m, 3) === m)?.iv ?? null])) }));
       })();
       return (
         <div className="space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
             <Tile label="30-day implied vol" value={pc(d.iv30)} sub={d.option_root !== d.symbol ? `options on ${d.option_root}` : 'at the money'} />
             <Tile label="Realised vol (20d)" value={pc(d.rv20)} sub={`60-day ${pc(d.rv60)}`} />
-            <Tile label="Vol risk premium" value={d.vrp != null ? `${d.vrp >= 0 ? '+' : ''}${(d.vrp * 100).toFixed(1)} pts` : '—'} cls={tone(d.vrp)} sub="implied − realised" />
-            <Tile label="Skew (90% − 110%)" value={d.skew30 != null ? `${(d.skew30 * 100).toFixed(1)} pts` : '—'} sub="downside protection premium" />
+            <Tile label="Vol risk premium" value={d.vrp != null ? `${d.vrp >= 0 ? '+' : ''}${fixedDp((d.vrp * 100), 1)} pts` : '—'} cls={tone(d.vrp)} sub="implied − realised" />
+            <Tile label="Skew (90% − 110%)" value={d.skew30 != null ? `${fixedDp((d.skew30 * 100), 1)} pts` : '—'} sub="downside protection premium" />
             <Tile label="Term structure" value={d.contango != null ? (d.contango > 0.005 ? 'Upward' : d.contango < -0.005 ? 'Inverted' : 'Flat') : '—'} cls={d.contango != null && d.contango < -0.005 ? 'text-red' : ''} sub="inverted = stress now" />
             <Tile label="IV rank" value={d.iv_rank != null ? `${Math.round(d.iv_rank * 100)}` : '—'} sub={d.iv_rank != null ? `percentile ${Math.round(d.iv_percentile * 100)}` : `building history (${d.history_days} days)`} />
             <Tile label="Spot" value={fmtPrice(d.spot)} />
           </div>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             <Panel title="Term structure — at-the-money vol and skew by expiry">
-              <div className="mkt-chart-surface"><LineChart rows={d.term.map((t: any) => ({ date: t.expiry, atm: t.atm != null ? t.atm * 100 : null, skew: t.skew != null ? t.skew * 100 : null }))} x="date" height={220} controls={false} fmt={(v) => v.toFixed(1)}
+              <div className="mkt-chart-surface"><LineChart rows={d.term.map((t: any) => ({ date: t.expiry, atm: t.atm != null ? t.atm * 100 : null, skew: t.skew != null ? t.skew * 100 : null }))} x="date" height={220} controls={false} fmt={(v) => fixedDp(v, 1)}
                 lines={[{ key: 'atm', label: 'ATM vol %', color: 'rgb(var(--c-blue))' }, { key: 'skew', label: 'Skew (pts)', color: 'rgb(var(--c-amber))' }]} /></div>
             </Panel>
             <Panel title="Smile — vol by moneyness (strike ÷ spot)">
-              <div className="mkt-chart-surface"><LineChart rows={smileRows} x="m" height={220} controls={false} fmt={(v) => `${(v * 100).toFixed(1)}%`}
+              <div className="mkt-chart-surface"><LineChart rows={smileRows} x="m" height={220} controls={false} fmt={(v) => `${fixedDp((v * 100), 1)}%`}
                 lines={d.smiles.map((s: any, i: number) => ({ key: `s${i}`, label: `${s.expiry} (${s.dte}d)`, color: COLORS[i % COLORS.length] }))} /></div>
             </Panel>
           </div>
@@ -200,12 +201,12 @@ export function OvdvView({ symbol }: { symbol: string }) {
                 {d.moneyness.map((m: string) => <th key={m} className={cn('text-right font-normal px-1', m === '1.000' && 'text-bloomberg')}>{Math.round(Number(m) * 100)}%</th>)}</tr></thead>
               <tbody>{d.surface.map((r: any) => (
                 <tr key={r.expiry} className="border-t border-border-subtle"><td className="py-0.5">{r.expiry}</td><td className="text-right pr-2 text-text-tertiary">{r.dte}</td>
-                  {d.moneyness.map((m: string) => <td key={m} className="text-right px-1 text-text-primary" style={{ background: heat(r[m]) }}>{r[m] != null ? (r[m] * 100).toFixed(1) : ''}</td>)}</tr>))}</tbody>
+                  {d.moneyness.map((m: string) => <td key={m} className="text-right px-1 text-text-primary" style={{ background: heat(r[m]) }}>{r[m] != null ? fixedDp((r[m] * 100), 1) : ''}</td>)}</tr>))}</tbody>
             </table></div>
             <div className="text-[10px] text-text-tertiary mt-1">Darker = higher implied vol. {d.note}</div>
           </Panel>
           {d.history.length > 1 && <Panel title="Recorded 30-day implied vs realised vol">
-            <div className="mkt-chart-surface"><LineChart rows={d.history.map((h: any) => ({ date: h.date, iv: h.iv30 * 100, rv: h.rv20 * 100 }))} x="date" height={180} controls={false} fmt={(v) => v.toFixed(1)}
+            <div className="mkt-chart-surface"><LineChart rows={d.history.map((h: any) => ({ date: h.date, iv: h.iv30 * 100, rv: h.rv20 * 100 }))} x="date" height={180} controls={false} fmt={(v) => fixedDp(v, 1)}
               lines={[{ key: 'iv', label: 'Implied 30d', color: 'rgb(var(--c-blue))' }, { key: 'rv', label: 'Realised 20d', color: 'rgb(var(--c-amber))' }]} /></div></Panel>}
           <div className="text-[10px] text-text-tertiary">Source: {d.source}.</div>
         </div>);
@@ -254,10 +255,10 @@ export function IlbeView() {
           {d.signals.length > 0 && <div className="px-3 py-2 border border-border bg-surface-1 rounded-md space-y-1">{d.signals.map((s: string) => <div key={s} className="text-2xs text-text-secondary">• {s}</div>)}</div>}
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-2">
             {['T5YIE', 'T10YIE', 'T5YIFR', 'DFII10', 'EXPINF1YR', 'MICH', 'CPI_YOY'].map((id) => { const s = g(id); return s && (
-              <Tile key={id} label={s.name} value={`${s.last.toFixed(2)}%`} sub={<span>{bp(s.chg_1m_bp)} 1m · {bp(s.chg_1y_bp)} 1y · {Math.round(s.percentile_10y * 100)}th pct (10y)</span>} />); })}
+              <Tile key={id} label={s.name} value={`${fixedDp(s.last, 2)}%`} sub={<span>{bp(s.chg_1m_bp)} 1m · {bp(s.chg_1y_bp)} 1y · {Math.round(s.percentile_10y * 100)}th pct (10y)</span>} />); })}
           </div>
           <Panel title="History (weekly, %)" right={<div className="flex gap-1"><Chip on={view === 'exp'} onClick={() => setView('exp')}>Inflation expectations</Chip><Chip on={view === 'real'} onClick={() => setView('real')}>Real vs nominal yields</Chip></div>}>
-            <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={320} fmt={(v) => `${v.toFixed(2)}%`} defaultRange="5y"
+            <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={320} fmt={(v) => `${fixedDp(v, 2)}%`} defaultRange="5y"
               lines={view === 'exp'
                 ? [{ key: 'T5YIE', label: '5y breakeven', color: COLORS[0] }, { key: 'T10YIE', label: '10y breakeven', color: COLORS[1] }, { key: 'T5YIFR', label: '5y5y forward', color: COLORS[4] },
                   { key: 'EXPINF1YR', label: '1y expected (Cleveland Fed)', color: COLORS[5] }, { key: 'CPI_YOY', label: 'CPI actual y/y', color: COLORS[2] }]
@@ -275,15 +276,15 @@ function CurveSvg({ curve }: { curve: any }) {
   const option = useMemo(() => {
     const ax = axisStyle(t);
     const blue = color('rgb(var(--c-blue))', t.series[0]), green = color('rgb(var(--c-green))', t.green);
-    const line = (name: string, ps: any[], c: string) => ({ name, type: 'line', data: ps.map((p: any) => [p.years, +(p.ytm * 100).toFixed(3)]), symbol: 'circle', symbolSize: 5,
+    const line = (name: string, ps: any[], c: string) => ({ name, type: 'line', data: ps.map((p: any) => [p.years, +fixedDp((p.ytm * 100), 3)]), symbol: 'circle', symbolSize: 5,
       lineStyle: { color: c, width: 2 }, itemStyle: { color: c, borderColor: t.surface1, borderWidth: 1 },
       endLabel: { show: true, formatter: name, color: c, fontSize: 10 } });
     return {
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 8, right: 70, top: 14, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${v.toFixed(2)}%` },
+      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fixedDp(v, 2)}%` },
       xAxis: { type: 'value', min: 0, ...ax, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${v}y` } },
-      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${v.toFixed(1)}%` } },
+      yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${fixedDp(v, 1)}%` } },
       series: [line('nominal', curve.nominal ?? [], blue), line('real (TIPS)', curve.real ?? [], green)],
     };
   }, [curve, t]);
@@ -317,15 +318,15 @@ export function YasView() {
           {calc.error && <div className="mt-2"><ErrorBox msg={calc.error} /></div>}
           {calc.data && <>
             <div className="grid grid-cols-3 md:grid-cols-4 gap-2 mt-3">
-              <Tile label="Yield to maturity" value={`${(calc.data.ytm * 100).toFixed(3)}%`} /><Tile label="Clean price" value={calc.data.clean.toFixed(4)} sub={`dirty ${calc.data.dirty.toFixed(4)}`} />
-              <Tile label="Accrued" value={calc.data.accrued.toFixed(4)} sub={`since ${calc.data.previous_coupon}`} /><Tile label="Current yield" value={pc(calc.data.current_yield, 3)} />
-              <Tile label="Modified duration" value={calc.data.modified.toFixed(3)} sub={`Macaulay ${calc.data.macaulay.toFixed(3)}`} /><Tile label="Convexity" value={calc.data.convexity.toFixed(2)} />
-              <Tile label="DV01 (per 100)" value={calc.data.dv01.toFixed(4)} sub="price change for 1bp" /><Tile label="Next coupon" value={calc.data.next_coupon} sub={`${calc.data.coupons_left} left`} />
+              <Tile label="Yield to maturity" value={`${fixedDp((calc.data.ytm * 100), 3)}%`} /><Tile label="Clean price" value={fixedDp(calc.data.clean, 4)} sub={`dirty ${fixedDp(calc.data.dirty, 4)}`} />
+              <Tile label="Accrued" value={fixedDp(calc.data.accrued, 4)} sub={`since ${calc.data.previous_coupon}`} /><Tile label="Current yield" value={pc(calc.data.current_yield, 3)} />
+              <Tile label="Modified duration" value={fixedDp(calc.data.modified, 3)} sub={`Macaulay ${fixedDp(calc.data.macaulay, 3)}`} /><Tile label="Convexity" value={fixedDp(calc.data.convexity, 2)} />
+              <Tile label="DV01 (per 100)" value={fixedDp(calc.data.dv01, 4)} sub="price change for 1bp" /><Tile label="Next coupon" value={calc.data.next_coupon} sub={`${calc.data.coupons_left} left`} />
             </div>
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono mt-2"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Yield shift</th><th className="text-right font-normal">Yield</th><th className="text-right font-normal">Price</th><th className="text-right font-normal">Change</th><th className="text-right font-normal">Duration+convexity estimate</th></tr></thead>
               <tbody>{calc.data.grid.map((g: any) => (
-                <tr key={g.shift_bp} className={cn('border-t border-border-subtle', g.shift_bp === 0 && 'font-semibold')}><td>{bp(g.shift_bp)}</td><td className="text-right">{(g.yield * 100).toFixed(3)}%</td>
-                  <td className="text-right">{g.price.toFixed(3)}</td><td className={cn('text-right', tone(g.change))}>{sp(g.change, 2)}</td><td className="text-right text-text-tertiary">{g.duration_convexity_estimate.toFixed(3)}</td></tr>))}</tbody></table></div>
+                <tr key={g.shift_bp} className={cn('border-t border-border-subtle', g.shift_bp === 0 && 'font-semibold')}><td>{bp(g.shift_bp)}</td><td className="text-right">{fixedDp((g.yield * 100), 3)}%</td>
+                  <td className="text-right">{fixedDp(g.price, 3)}</td><td className={cn('text-right', tone(g.change))}>{sp(g.change, 2)}</td><td className="text-right text-text-tertiary">{fixedDp(g.duration_convexity_estimate, 3)}</td></tr>))}</tbody></table></div>
           </>}
         </Panel>
         <Frame<any> url="/api/v1/mkt/tsy" label="Pricing every Treasury from TreasuryDirect…">{(d) => (
@@ -335,11 +336,11 @@ export function YasView() {
               <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal py-1">CUSIP</th><th className="text-right font-normal">Coupon</th><th className="text-right font-normal">Maturity</th>
                 <th className="text-right font-normal">Price</th><th className="text-right font-normal">Yield</th><th className="text-right font-normal">Mod. dur.</th><th className="text-right font-normal">DV01</th></tr></thead>
               <tbody>{d.securities.filter((s: any) => s.type === kind).map((s: any) => (
-                <tr key={s.cusip} onClick={() => { if (s.type === 'Bill' || s.type === 'Frn') return; const f = { coupon: (s.coupon * 100).toFixed(3), maturity: s.maturity, price: String(s.price), ytm: '', settle: '' }; setForm(f); run(f); }}
+                <tr key={s.cusip} onClick={() => { if (s.type === 'Bill' || s.type === 'Frn') return; const f = { coupon: fixedDp((s.coupon * 100), 3), maturity: s.maturity, price: String(s.price), ytm: '', settle: '' }; setForm(f); run(f); }}
                   className={cn('border-t border-border-subtle', s.type !== 'Bill' && s.type !== 'Frn' && 'cursor-pointer hover:bg-surface-2')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
-                  <td className="py-0.5 text-text-secondary">{s.cusip}</td><td className="text-right">{(s.coupon * 100).toFixed(3)}%</td><td className="text-right">{s.maturity}</td>
-                  <td className="text-right">{s.price.toFixed(4)}</td><td className="text-right text-text-primary">{s.ytm != null ? `${(s.ytm * 100).toFixed(3)}%` : '—'}</td>
-                  <td className="text-right">{s.modified?.toFixed(2) ?? '—'}</td><td className="text-right">{s.dv01?.toFixed(4) ?? '—'}</td></tr>))}</tbody></table></div>
+                  <td className="py-0.5 text-text-secondary">{s.cusip}</td><td className="text-right">{fixedDp((s.coupon * 100), 3)}%</td><td className="text-right">{s.maturity}</td>
+                  <td className="text-right">{fixedDp(s.price, 4)}</td><td className="text-right text-text-primary">{s.ytm != null ? `${fixedDp((s.ytm * 100), 3)}%` : '—'}</td>
+                  <td className="text-right">{fixedDp(s.modified, 2) ?? '—'}</td><td className="text-right">{fixedDp(s.dv01, 4) ?? '—'}</td></tr>))}</tbody></table></div>
             <div className="text-[10px] text-text-tertiary mt-1">Click a note or bond to load it into the calculator. {d.note}</div>
           </Panel>)}</Frame>
       </div>
@@ -355,7 +356,7 @@ export function FxcaView() {
       return (
         <div className="space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <Tile label="US policy rate (funding)" value={`${d.usd_rate.toFixed(2)}%`} />
+            <Tile label="US policy rate (funding)" value={`${fixedDp(d.usd_rate, 2)}%`} />
             {d.basket && <><Tile label="Carry basket — long" value={d.basket.long.join(' · ')} sub="highest carry" /><Tile label="… funded by" value={d.basket.short.join(' · ')} sub="lowest rates" />
               <Tile label="Basket carry / last year's spot" value={`${pc(d.basket.carry)} / ${sp(d.basket.spot_1y)}`} sub="interest earned / currency move" /></>}
           </div>
@@ -365,13 +366,13 @@ export function FxcaView() {
                 <th className="text-right font-normal">3m vol</th><th className="text-right font-normal">Carry ÷ vol</th><th className="text-right font-normal">Spot 3m</th><th className="text-right font-normal">Spot 1y</th><th className="text-right font-normal">Carry trade 1y</th><th className="text-right font-normal">3m fwd pts</th></tr></thead>
               <tbody>{d.rows.map((r: any) => (
                 <tr key={r.ccy} className="border-t border-border-subtle"><td className="py-1 font-sans"><span className="font-mono text-text-primary">{r.ccy}</span> <span className="text-text-tertiary">{r.country}</span></td>
-                  <td className="text-right">{r.policy_rate != null ? `${r.policy_rate.toFixed(2)}%` : '—'}</td>
+                  <td className="text-right">{r.policy_rate != null ? `${fixedDp(r.policy_rate, 2)}%` : '—'}</td>
                   <td className="pl-3"><div className="flex items-center gap-2"><div className="relative w-28 h-1.5 bg-surface-3 rounded-full"><div className="absolute top-0 bottom-0 left-1/2 w-px bg-text-tertiary" />
                     <div className={cn('absolute top-0 bottom-0', r.carry >= 0 ? 'bg-green left-1/2' : 'bg-red')} style={{ width: `${(Math.abs(r.carry) / max) * 50}%`, ...(r.carry < 0 ? { right: '50%' } : {}) }} /></div>
                     <span className={tone(r.carry)}>{sp(r.carry, 2)}</span></div></td>
-                  <td className="text-right">{pc(r.vol_3m)}</td><td className={cn('text-right font-semibold', tone(r.carry_to_vol))}>{r.carry_to_vol?.toFixed(2)}</td>
+                  <td className="text-right">{pc(r.vol_3m)}</td><td className={cn('text-right font-semibold', tone(r.carry_to_vol))}>{fixedDp(r.carry_to_vol, 2)}</td>
                   <td className={cn('text-right', tone(r.spot_3m))}>{sp(r.spot_3m)}</td><td className={cn('text-right', tone(r.spot_1y))}>{sp(r.spot_1y)}</td>
-                  <td className={cn('text-right', tone(r.carry_trade_1y))}>{sp(r.carry_trade_1y)}</td><td className="text-right text-text-tertiary">{r.forward_points_3m.toFixed(1)}</td></tr>))}</tbody></table></div>
+                  <td className={cn('text-right', tone(r.carry_trade_1y))}>{sp(r.carry_trade_1y)}</td><td className="text-right text-text-tertiary">{fixedDp(r.forward_points_3m, 1)}</td></tr>))}</tbody></table></div>
             <div className="text-[10px] text-text-tertiary mt-1">Carry trade 1y = last year’s spot move + carry (approximate total return of holding the currency against the dollar). Managed currencies (low vol, e.g. TRY) can look attractive until a devaluation. {d.note}</div>
           </Panel>
         </div>);
@@ -504,9 +505,9 @@ export function DdisView({ symbol }: { symbol: string }) {
         <div className="space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
             <Tile label="Scheduled principal" value={`$${fmtBig(d.total_scheduled)}`} sub={`as of ${d.as_of}`} /><Tile label="Due within 2 years" value={`$${fmtBig(d.due_2y)}`} />
-            <Tile label="Cash covers 2 years" value={d.cash_covers_2y != null ? `${d.cash_covers_2y.toFixed(2)}×` : '—'} cls={d.cash_covers_2y != null && d.cash_covers_2y < 1 ? 'text-amber' : ''} />
-            <Tile label="Cash" value={d.cash ? `$${fmtBig(d.cash)}` : '—'} /><Tile label="Interest cover" value={d.interest_cover != null ? `${d.interest_cover.toFixed(1)}×` : '—'} sub="EBITDA ÷ interest" />
-            <Tile label="Net debt / EBITDA" value={d.net_debt_to_ebitda != null ? `${d.net_debt_to_ebitda.toFixed(2)}×` : '—'} />
+            <Tile label="Cash covers 2 years" value={d.cash_covers_2y != null ? `${fixedDp(d.cash_covers_2y, 2)}×` : '—'} cls={d.cash_covers_2y != null && d.cash_covers_2y < 1 ? 'text-amber' : ''} />
+            <Tile label="Cash" value={d.cash ? `$${fmtBig(d.cash)}` : '—'} /><Tile label="Interest cover" value={d.interest_cover != null ? `${fixedDp(d.interest_cover, 1)}×` : '—'} sub="EBITDA ÷ interest" />
+            <Tile label="Net debt / EBITDA" value={d.net_debt_to_ebitda != null ? `${fixedDp(d.net_debt_to_ebitda, 2)}×` : '—'} />
           </div>
           <Panel title="Maturity ladder">
             <div className="flex items-end gap-3 h-48 px-2">{d.ladder.map((x: any) => (
@@ -537,8 +538,8 @@ export function MrgrView({ onOpen }: { onOpen: (s: string) => void }) {
                 <tr key={x.ticker + x.filed} className="border-t border-border-subtle">
                   <td className="py-1 font-sans"><button onClick={() => onOpen(x.ticker)} className="hover:underline"><span className="font-mono text-text-primary">{x.ticker}</span> <span className="text-text-secondary">{x.name}</span></button></td>
                   <td className="font-sans text-text-secondary truncate max-w-[220px]">{x.counterparty ?? '—'}</td><td className="text-right text-text-tertiary">{x.filed}</td>
-                  <td className="text-right text-text-primary">{x.cash_per_share != null ? `$${x.cash_per_share.toFixed(2)}` : x.stock_ratio ? `${x.stock_ratio} sh` : '—'}{x.cvr && <span className="text-amber font-sans" title="Plus a contingent value right — extra payment if a milestone is met"> +CVR</span>}</td>
-                  <td className="text-right">{x.price != null ? `$${x.price.toFixed(2)}` : '—'}</td>
+                  <td className="text-right text-text-primary">{x.cash_per_share != null ? `$${fixedDp(x.cash_per_share, 2)}` : x.stock_ratio ? `${x.stock_ratio} sh` : '—'}{x.cvr && <span className="text-amber font-sans" title="Plus a contingent value right — extra payment if a milestone is met"> +CVR</span>}</td>
+                  <td className="text-right">{x.price != null ? `$${fixedDp(x.price, 2)}` : '—'}</td>
                   <td className={cn('text-right font-semibold', x.spread == null ? '' : x.spread > 0.05 ? 'text-amber' : x.spread < 0 ? 'text-text-secondary' : 'text-green')}>{x.spread != null ? sp(x.spread, 2) : '—'}</td>
                   <td className="text-right text-text-tertiary">{x.expected_close ?? '—'}</td><td className="text-right">{x.annualized != null ? sp(x.annualized) : '—'}</td>
                   <td className="text-right font-sans text-text-tertiary">{x.status}</td><td className="pl-2"><a href={x.url} target="_blank" rel="noreferrer" className="text-bloomberg font-sans hover:underline">filing</a></td></tr>))}</tbody></table></div>
@@ -562,7 +563,7 @@ export function MembView({ seed, onOpen }: { seed?: string; onOpen: (s: string) 
           <div className="mkt-controls flex flex-wrap items-center gap-1">{d.indices.map((i: any) => <Chip key={i.code} on={code === i.code} onClick={() => setCode(i.code)}>{i.name}</Chip>)}
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter…" className="ml-auto w-48 bg-surface-1 border border-border px-2 py-0.5 text-[11px]" /></div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <Tile label="Members" value={d.count} /><Tile label="Top 10 weight" value={pc(d.top10_weight)} /><Tile label="Effective number of stocks" value={d.effective_n?.toFixed(0) ?? '—'} sub="1 ÷ Σ weight²" />
+            <Tile label="Members" value={d.count} /><Tile label="Top 10 weight" value={pc(d.top10_weight)} /><Tile label="Effective number of stocks" value={fixedDp(d.effective_n, 0) ?? '—'} sub="1 ÷ Σ weight²" />
             <Tile label="Largest" value={d.members[0]?.symbol} sub={d.members[0]?.weight != null ? pc(d.members[0].weight, 2) : ''} />
           </div>
           {d.note && <div className="text-2xs text-text-tertiary">{d.note}</div>}
@@ -595,7 +596,7 @@ export function FsrcView({ onOpen }: { onOpen: (s: string) => void }) {
   const rows = useMemo(() => (screen.data?.funds ?? []).filter((f: any) => (group === 'All' || f.group === group) && (maxEr == null || (f.expense ?? 1) <= maxEr))
     .sort((x: any, y: any) => (sort === 'expense' ? (x.expense ?? 9) - (y.expense ?? 9) : (y[sort] ?? -1e18) - (x[sort] ?? -1e18))), [screen.data, group, sort, maxEr]);
   const cols: [string, string, (v: any, f?: any) => string][] = [['aum', 'Assets', (v, f) => money(v, f?.aum_currency)], ['expense', 'Expense', (v) => pc(v, 2)], ['yield', 'Yield', (v) => pc(v, 2)],
-    ['ytd', 'YTD', (v) => sp(v)], ['r3y', '3y avg', (v) => sp(v)], ['r5y', '5y avg', (v) => sp(v)], ['beta3y', 'Beta', (v) => (v != null ? v.toFixed(2) : '—')], ['volume', 'Avg volume', (v) => (v ? fmtBig(v) : '—')]];
+    ['ytd', 'YTD', (v) => sp(v)], ['r3y', '3y avg', (v) => sp(v)], ['r5y', '5y avg', (v) => sp(v)], ['beta3y', 'Beta', (v) => (v != null ? fixedDp(v, 2) : '—')], ['volume', 'Avg volume', (v) => (v ? fmtBig(v) : '—')]];
   return (
     <div className="space-y-3">
       {screen.loading && !screen.data ? <Loading label="Loading ~200 ETFs (first load ~30 s)…" /> : screen.error && !screen.data ? <ErrorBox msg={screen.error} /> : screen.data && (

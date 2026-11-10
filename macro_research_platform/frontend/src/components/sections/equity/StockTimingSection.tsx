@@ -8,7 +8,7 @@ import { PriceChart } from '@/components/ui/PriceChart';
 import { cn } from '@/lib/utils';
 import { revealPanel } from '@/lib/focusMode';
 import { marketTag, marketTitle } from '@/lib/marketTag';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 
 
 const COMPONENTS: { key: string; label: string; source: string }[] = [
@@ -25,7 +25,7 @@ const VERDICT_TONE: Record<string, string> = {
   WATCH: 'border-border text-text-secondary', AVOID: 'border-red text-red', 'N/A': 'border-border text-text-tertiary',
 };
 
-const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
+const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
 const px = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
 
 function Meter({ value, threshold, label, right }: { value: number | null; threshold?: number; label: string; right?: string }) {
@@ -34,7 +34,7 @@ function Meter({ value, threshold, label, right }: { value: number | null; thres
     <div>
       <div className="flex justify-between text-2xs mb-1">
         <span className="text-text-tertiary uppercase tracking-wider">{label}</span>
-        <span className="font-mono text-text-primary">{value == null ? '—' : `${value >= 0 ? '+' : ''}${value.toFixed(2)}`}{right ? ` · ${right}` : ''}</span>
+        <span className="font-mono text-text-primary">{value == null ? '—' : `${value >= 0 ? '+' : ''}${fixedDp(value, 2)}`}{right ? ` · ${right}` : ''}</span>
       </div>
       <div className="relative h-2 bg-surface-3">
         <div className="absolute inset-y-0 left-1/2 w-px bg-border-strong" />
@@ -264,7 +264,7 @@ export function StockTimingSection() {
               <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Sell-side</div>
               {an ? (
                 <div className="text-xs space-y-1">
-                  <div className="flex justify-between"><span className="text-text-tertiary" title="1 = strong buy … 5 = sell">Consensus</span><span className="font-mono whitespace-nowrap">{an.recommendation_mean?.toFixed(2) ?? '—'} · {an.analysts ?? '—'} analysts</span></div>
+                  <div className="flex justify-between"><span className="text-text-tertiary" title="1 = strong buy … 5 = sell">Consensus</span><span className="font-mono whitespace-nowrap">{fixedDp(an.recommendation_mean, 2) ?? '—'} · {an.analysts ?? '—'} analysts</span></div>
                   <div className="flex justify-between"><span className="text-text-tertiary" title="Low / mean / high price target">Targets</span><span className="font-mono whitespace-nowrap">{px(an.target_low)} / {px(an.target_mean)} / {px(an.target_high)}</span></div>
                   <div className="flex justify-between"><span className="text-text-tertiary">Upside to mean</span><span className="font-mono">{spct(an.upside, 0)}</span></div>
                   <div className="flex justify-between"><span className="text-text-tertiary">90 days</span><span className="font-mono">{an.upgrades}↑ {an.downgrades}↓ · targets {an.target_raises}↑ {an.target_cuts}↓</span></div>
@@ -342,7 +342,7 @@ export function StockTimingSection() {
                           <div className="flex items-center gap-1.5">
                             <div className="relative w-16 h-1.5 bg-surface-3"><div className="absolute inset-y-0 left-1/2 w-px bg-border-strong" />
                               <div className={cn('absolute inset-y-0', sc >= 0 ? 'bg-green/70' : 'bg-red/70')} style={sc >= 0 ? { left: '50%', width: `${sc * 50}%` } : { left: `${50 + sc * 50}%`, width: `${-sc * 50}%` }} /></div>
-                            <span className="font-mono text-2xs">{sc >= 0 ? '+' : ''}{sc.toFixed(2)}</span>
+                            <span className="font-mono text-2xs">{sc >= 0 ? '+' : ''}{fixedDp(sc, 2)}</span>
                           </div>
                         )}
                       </td>
@@ -401,7 +401,7 @@ export function StockTimingSection() {
                     <tr key={r.symbol} onClick={() => analyze(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                       <td className="py-1"><span className="text-text-primary">{r.symbol}</span> <span className="font-sans text-2xs text-text-tertiary">{r.name}</span></td>
                       <td className={cn('font-sans text-2xs', (VERDICT_TONE[r.verdict] ?? '').split(' ').find((c: string) => c.startsWith('text-')))}>{r.verdict_label}</td>
-                      <td className="text-right">{r.setup_score?.toFixed(2) ?? '—'}</td>
+                      <td className="text-right">{fixedDp(r.setup_score, 2) ?? '—'}</td>
                       <td className="text-right text-text-secondary">{r.timing_state ?? '—'}</td>
                       <td className="text-right">{spct(r.momentum, 0)}</td>
                       <td className="text-right">{spct(r.upside, 0)}</td>

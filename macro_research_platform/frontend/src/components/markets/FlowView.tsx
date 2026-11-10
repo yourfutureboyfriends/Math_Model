@@ -9,9 +9,10 @@ import { LineChart } from '@/components/ui/LineChart';
 import { ErrorBox, Loading, Panel, useJSON } from './shared';
 
 import {atlasGeometry} from './atlasGeometry';
-import {countryFlowValues,type FlowLayer} from './flowModel';
+import {type FlowLayer,countryFlowValues} from './flowModel';
 import {DisclosedCapital} from './DisclosedCapital';
 import { FlowMap } from './FlowMap';
+import { fixedDp } from '@/lib/format';
 
 type Layer = FlowLayer;
 const LAYERS: [Layer, string, string][] = [
@@ -29,7 +30,7 @@ const usd = (mn: number | null | undefined, unit: 'mn' | 'usd' | 'bn' = 'mn') =>
   if (mn == null || !Number.isFinite(mn)) return '—';
   const v = unit === 'mn' ? mn * 1e6 : unit === 'bn' ? mn * 1e9 : mn;
   const a = Math.abs(v), s = v < 0 ? '−' : '+';
-  return `${s}$${a >= 1e12 ? `${(a / 1e12).toFixed(2)}T` : a >= 1e9 ? `${(a / 1e9).toFixed(1)}B` : a >= 1e6 ? `${(a / 1e6).toFixed(0)}M` : `${(a / 1e3).toFixed(0)}K`}`;
+  return `${s}$${a >= 1e12 ? `${fixedDp((a / 1e12), 2)}T` : a >= 1e9 ? `${fixedDp((a / 1e9), 1)}B` : a >= 1e6 ? `${fixedDp((a / 1e6), 0)}M` : `${fixedDp((a / 1e3), 0)}K`}`;
 };
 
 export function FlowView({ onOpen }: { onOpen: (s: string) => void }) {
@@ -53,7 +54,7 @@ export function FlowView({ onOpen }: { onOpen: (s: string) => void }) {
   const values = useMemo(()=>countryFlowValues(layer,tic.data,bis.data,etf.data,win,kind),[layer,tic.data,bis.data,etf.data,win,kind]);
   const vals = Object.values(values).map(Math.abs).sort((a, b) => a - b);
   const max = vals.length ? vals[Math.floor(vals.length * 0.95)] || vals[vals.length - 1] : 0;
-  const fmtV = (v: number | null | undefined) => (layer === 'pressure' ? (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(0)}`) : usd(v, layer === 'etf' ? 'usd' : 'mn'));
+  const fmtV = (v: number | null | undefined) => (layer === 'pressure' ? (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 0)}`) : usd(v, layer === 'etf' ? 'usd' : 'mn'));
 
   const shapeOf = useMemo(() => {
     const m: Record<string, any> = {};
@@ -116,7 +117,7 @@ function FlowDivergences({rows,onOpen}:{rows:any[];onOpen:(s:string)=>void}){
  const candidates=rows.filter(r=>r.flows?.quality==='estimated'&&r.flows?.week_usd!=null&&r.flows?.price_change_same_window!=null&&r.flows.week_usd*r.flows.price_change_same_window<0).sort((a,b)=>Math.abs(b.flows.week_pct_start_aum)-Math.abs(a.flows.week_pct_start_aum)).slice(0,6);
  return <Panel title="Price versus share issuance · research watchlist">
   <p className="text-xs text-text-tertiary mb-3">Funds where price and estimated issuance moved in opposite directions over the snapshot window. Ranked by flow relative to starting fund size, not a buy/sell score. These are not verified institutional orders.</p>
-  {candidates.length?<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">{candidates.map(r=><button key={r.symbol} onClick={()=>onOpen(r.symbol)} className="text-left border border-border rounded-lg p-3 hover:border-bloomberg"><div className="text-xs font-semibold text-bloomberg">{r.symbol} · {r.label}</div><div className="text-xs mt-2">{r.flows.week_usd>0?'Issuance while price declined':'Redemptions while price rose'}</div><div className="font-mono text-xs mt-1">{usd(r.flows.week_usd,'usd')} · {(r.flows.week_pct_start_aum*100).toFixed(2)}% of starting assets</div><div className="text-[10px] text-text-tertiary mt-1">Price {(r.flows.price_change_same_window*100).toFixed(1)}% · {r.flows.price_window?.join(' → ')}</div></button>)}</div>:<p className="text-xs text-text-secondary">No comparable divergence is available. Share-count history, a full baseline window and matching price observations are required; empty coverage is not a neutral signal.</p>}
+  {candidates.length?<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">{candidates.map(r=><button key={r.symbol} onClick={()=>onOpen(r.symbol)} className="text-left border border-border rounded-lg p-3 hover:border-bloomberg"><div className="text-xs font-semibold text-bloomberg">{r.symbol} · {r.label}</div><div className="text-xs mt-2">{r.flows.week_usd>0?'Issuance while price declined':'Redemptions while price rose'}</div><div className="font-mono text-xs mt-1">{usd(r.flows.week_usd,'usd')} · {fixedDp((r.flows.week_pct_start_aum*100), 2)}% of starting assets</div><div className="text-[10px] text-text-tertiary mt-1">Price {fixedDp((r.flows.price_change_same_window*100), 1)}% · {r.flows.price_window?.join(' → ')}</div></button>)}</div>:<p className="text-xs text-text-secondary">No comparable divergence is available. Share-count history, a full baseline window and matching price observations are required; empty coverage is not a neutral signal.</p>}
  </Panel>;
 }
 
@@ -157,11 +158,11 @@ function CountryFlows({ iso, name, values, fmtV, etf, bis, onClose, onOpen }: { 
         <div className="col-span-2 flex justify-between border-t border-border-subtle pt-1"><span className="text-text-tertiary">Holds US long-term securities</span><span className="font-mono">{usd(last.holdings_us_securities).replace('+', '')}</span></div>
         <div className="col-span-2 flex justify-between"><span className="text-text-tertiary">of which Treasuries</span><span className="font-mono">{usd(last.holdings_treasuries).replace('+', '')}</span></div>
       </div>}
-      {rows.length > 3 && <div className="mkt-chart-surface"><LineChart rows={rows} x="date" height={170} fmt={(v) => `${v.toFixed(0)}bn`} lines={[{ key: 'in', label: 'Into US securities ($bn)', color: 'rgb(var(--c-bloomberg))' }, { key: 'out', label: 'US into this country ($bn)', color: 'rgb(var(--c-blue))' }]} /></div>}
+      {rows.length > 3 && <div className="mkt-chart-surface"><LineChart rows={rows} x="date" height={170} fmt={(v) => `${fixedDp(v, 0)}bn`} lines={[{ key: 'in', label: 'Into US securities ($bn)', color: 'rgb(var(--c-bloomberg))' }, { key: 'out', label: 'US into this country ($bn)', color: 'rgb(var(--c-blue))' }]} /></div>}
       {h.error && !h.data && <p className="text-[11px] text-text-tertiary">Not reported separately in TIC.</p>}
       {br && <div className="text-[11px] border-t border-border-subtle pt-1">Bank lending {bis.quarter}: <b className="font-mono">{usd(br.last_q)}</b> (4 quarters {usd(br.four_q)}; claims {usd(br.claims).replace('+', '')})</div>}
       {er && <div className="text-[11px] border-t border-border-subtle pt-1"><button onClick={() => onOpen(er.symbol)} className="font-mono text-bloomberg hover:underline">{er.symbol}</button> {er.label}:
-        money flow 1W {er.mf_1w != null ? (er.mf_1w * 100).toFixed(0) : '—'} · 1M {er.mf_1m != null ? (er.mf_1m * 100).toFixed(0) : '—'}{er.flows?.week_usd != null ? ` · creations 1W ${usd(er.flows.week_usd, 'usd')}` : ''} · price 1M {(er.chg_1m * 100).toFixed(1)}%</div>}
+        money flow 1W {er.mf_1w != null ? fixedDp((er.mf_1w * 100), 0) : '—'} · 1M {er.mf_1m != null ? fixedDp((er.mf_1m * 100), 0) : '—'}{er.flows?.week_usd != null ? ` · creations 1W ${usd(er.flows.week_usd, 'usd')}` : ''} · price 1M {fixedDp((er.chg_1m * 100), 1)}%</div>}
     </div>
   );
 }
@@ -185,7 +186,7 @@ function EtfTable({ title, rows, note, snaps, first, onOpen, loading }: { title:
   const th = (k: typeof sort, l: string) => <th onClick={() => setSort(k)} className={cn('text-right font-normal px-1 cursor-pointer', sort === k && 'text-bloomberg')}>{l}</th>;
   const pressure = (v: number | null) => v == null ? '—' : <span className="inline-flex items-center gap-1 justify-end w-full">
     <span className="w-10 h-1.5 bg-surface-3 relative"><span className={cn('absolute top-0 h-full', v >= 0 ? 'left-1/2 bg-green' : 'right-1/2 bg-red')} style={{ width: `${Math.abs(v) * 50}%` }} /></span>
-    <span className="w-7 text-right">{(v * 100).toFixed(0)}</span></span>;
+    <span className="w-7 text-right">{fixedDp((v * 100), 0)}</span></span>;
   return (
     <Panel title={title}>
       {loading ? <Loading /> : <>
@@ -196,8 +197,8 @@ function EtfTable({ title, rows, note, snaps, first, onOpen, loading }: { title:
               <td className="py-0.5 font-sans"><span className="font-mono text-bloomberg mr-1">{r.symbol}</span><span className="text-text-secondary">{r.label}</span></td>
               <td className={cn('text-right px-1', (r.flows?.week_usd ?? 0) >= 0 ? 'text-green' : 'text-red')}>{r.flows ? usd(r.flows.week_usd, 'usd') : '—'}</td>
               <td className="px-1">{pressure(r.mf_1w)}</td><td className="px-1">{pressure(r.mf_1m)}</td>
-              <td className={cn('text-right px-1', r.chg_1m >= 0 ? 'text-green' : 'text-red')}>{(r.chg_1m * 100).toFixed(1)}%</td>
-              <td className={cn('text-right px-1', r.volume_surge > 1.5 ? 'text-amber' : 'text-text-secondary')}>{r.volume_surge?.toFixed(2)}</td></tr>))}</tbody>
+              <td className={cn('text-right px-1', r.chg_1m >= 0 ? 'text-green' : 'text-red')}>{fixedDp((r.chg_1m * 100), 1)}%</td>
+              <td className={cn('text-right px-1', r.volume_surge > 1.5 ? 'text-amber' : 'text-text-secondary')}>{fixedDp(r.volume_surge, 2)}</td></tr>))}</tbody>
         </table></div>
         <div className="text-[10px] text-text-tertiary mt-1">{(snaps ?? 0) < 2 ? `Weekly estimates require share snapshots spanning at least seven days (recording since ${first ?? 'today'}). ` : ''}{note}</div>
       </>}
@@ -212,10 +213,10 @@ function Liquidity({ d, error }: { d: any; error: string | null }) {
       {!d && !error && <Loading />}
       {d && <>
         <div className="grid grid-cols-4 gap-1.5 text-[11px] mb-2">
-          {[['Net liquidity', `$${(d.latest.net_liquidity / 1000).toFixed(2)}T`], ['4 weeks', usd(d.chg_4w, 'bn')], ['13 weeks', usd(d.chg_13w, 'bn')], ['As of', d.latest.date]].map(([k, v]) => (
+          {[['Net liquidity', `$${fixedDp((d.latest.net_liquidity / 1000), 2)}T`], ['4 weeks', usd(d.chg_4w, 'bn')], ['13 weeks', usd(d.chg_13w, 'bn')], ['As of', d.latest.date]].map(([k, v]) => (
             <div key={k}><div className="text-text-tertiary">{k}</div><div className="font-mono text-text-primary">{v}</div></div>))}
         </div>
-        <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={220} fmt={(v) => `${(v / 1000).toFixed(2)}T`}
+        <div className="mkt-chart-surface"><LineChart rows={d.rows} x="date" height={220} fmt={(v) => `${fixedDp((v / 1000), 2)}T`}
           lines={[{ key: 'net_liquidity', label: 'Net liquidity', color: 'rgb(var(--c-bloomberg))' }, { key: 'fed_balance_sheet', label: 'Fed balance sheet', color: 'rgb(var(--c-blue))' },
             { key: 'tga', label: 'Treasury cash (TGA)', color: 'rgb(var(--c-red))' }, { key: 'reverse_repo', label: 'Reverse repo', color: 'rgb(var(--c-amber))' }]} /></div>
         <div className="text-[10px] text-text-tertiary">{d.note} {d.source}.</div>
@@ -231,14 +232,14 @@ function Stablecoins({ d, error }: { d: any; error: string | null }) {
       {!d && !error && <Loading />}
       {d && <>
         <div className="grid grid-cols-4 gap-1.5 text-[11px] mb-2">
-          {[['Supply', `$${(d.total / 1e9).toFixed(1)}B`], ['7 days', usd(d.chg_7d, 'usd')], ['30 days', usd(d.chg_30d, 'usd')], ['90 days', usd(d.chg_90d, 'usd')]].map(([k, v]) => (
+          {[['Supply', `$${fixedDp((d.total / 1e9), 1)}B`], ['7 days', usd(d.chg_7d, 'usd')], ['30 days', usd(d.chg_30d, 'usd')], ['90 days', usd(d.chg_90d, 'usd')]].map(([k, v]) => (
             <div key={k}><div className="text-text-tertiary">{k}</div><div className="font-mono text-text-primary">{v}</div></div>))}
         </div>
-        <div className="mkt-chart-surface"><LineChart rows={d.history.map((h: any) => ({ date: h.date, usd: h.usd / 1e9 }))} x="date" height={150} fmt={(v) => `$${v.toFixed(0)}B`} lines={[{ key: 'usd', label: 'Stablecoin supply ($bn)', color: 'rgb(var(--c-green))' }]} /></div>
+        <div className="mkt-chart-surface"><LineChart rows={d.history.map((h: any) => ({ date: h.date, usd: h.usd / 1e9 }))} x="date" height={150} fmt={(v) => `$${fixedDp(v, 0)}B`} lines={[{ key: 'usd', label: 'Stablecoin supply ($bn)', color: 'rgb(var(--c-green))' }]} /></div>
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono mt-2">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Chain</th><th className="text-right font-normal">Supply</th><th className="text-right font-normal">7 days</th><th className="text-right font-normal">30 days</th></tr></thead>
           <tbody>{d.chains.slice(0, 10).map((c: any) => (
-            <tr key={c.chain} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-primary">{c.chain}</td><td className="text-right">${(c.usd / 1e9).toFixed(1)}B</td>
+            <tr key={c.chain} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-primary">{c.chain}</td><td className="text-right">${fixedDp((c.usd / 1e9), 1)}B</td>
               <td className={cn('text-right', (c.chg_7d ?? 0) >= 0 ? 'text-green' : 'text-red')}>{usd(c.chg_7d, 'usd')}</td><td className={cn('text-right', (c.chg_30d ?? 0) >= 0 ? 'text-green' : 'text-red')}>{usd(c.chg_30d, 'usd')}</td></tr>))}</tbody>
         </table></div>
         <div className="text-[10px] text-text-tertiary mt-1">{d.note} {d.source}.</div>

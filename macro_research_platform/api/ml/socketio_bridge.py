@@ -18,7 +18,7 @@ from __future__ import annotations
 import time
 
 import logging
-from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
+from typing import Any, Awaitable, Callable, Dict, Optional
 
 from api.ml import stream
 

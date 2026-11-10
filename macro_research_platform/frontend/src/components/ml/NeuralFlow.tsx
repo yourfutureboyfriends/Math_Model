@@ -12,7 +12,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EChart, alpha, color, useChartTheme } from '@/components/charts/EChart';
-import { forward, connectionSignals, selectedPrediction, type Weights } from './mlShared';
+import { type Weights, connectionSignals, forward, selectedPrediction } from './mlShared';
+import { fixedDp } from '@/lib/format';
 
 // layout in a 0–100 box; P() tilts it so layers further right recede (a camera looking in from the left)
 const X = { input: 31, hidden: 62, output: 90 };          // names and waves sit at fixed pixel offsets left of the inputs
@@ -44,9 +45,9 @@ export function NeuralFlow({ w, netIdx, x, labels, cal, recent, month, outcome, 
     type Edge = { coords: [number, number][]; s: number; wt: number; tip: string };
     const edges: Edge[] = [
       ...net.W1.flatMap((row, i) => row.map((v, j) => ({ coords: [P(X.input, yAt(i, nIn)), P(X.hidden, yAt(j, nH))] as [number, number][],
-        s: s1[i][j], wt: v, tip: `${labels[i]} → hidden ${j + 1}<br/>weight ${v.toFixed(3)} · signal now ${s1[i][j] >= 0 ? '+' : ''}${s1[i][j].toFixed(3)}` }))),
+        s: s1[i][j], wt: v, tip: `${labels[i]} → hidden ${j + 1}<br/>weight ${fixedDp(v, 3)} · signal now ${s1[i][j] >= 0 ? '+' : ''}${fixedDp(s1[i][j], 3)}` }))),
       ...net.W2.map((v, j) => ({ coords: [P(X.hidden, yAt(j, nH)), P(X.output, 50)] as [number, number][],
-        s: s2[j], wt: v, tip: `hidden ${j + 1} → output<br/>weight ${v.toFixed(3)} · signal now ${s2[j] >= 0 ? '+' : ''}${s2[j].toFixed(3)}` })),
+        s: s2[j], wt: v, tip: `hidden ${j + 1} → output<br/>weight ${fixedDp(v, 3)} · signal now ${s2[j] >= 0 ? '+' : ''}${fixedDp(s2[j], 3)}` })),
     ];
     const lineSeries = BUCKETS.flatMap(([min, period, size], b) => [pos, neg].map((c, sgn) => ({
       type: 'lines', coordinateSystem: 'cartesian2d', polyline: false, zlevel: 1, z: 2,
@@ -58,10 +59,10 @@ export function NeuralFlow({ w, netIdx, x, labels, cal, recent, month, outcome, 
 
     const shade = (a: number) => alpha(a >= 0 ? pos : neg, 0.25 + 0.7 * Math.min(1, Math.abs(a)));
     const inputs = labels.map((l, i) => { const a = Math.tanh(z[i]), c = a >= 0 ? pos : neg;
-      return { value: P(X.input, yAt(i, nIn)), symbolSize: 13, tip: `${l}<br/>${z[i] >= 0 ? '+' : ''}${z[i].toFixed(2)} sd from its training average`,
+      return { value: P(X.input, yAt(i, nIn)), symbolSize: 13, tip: `${l}<br/>${z[i] >= 0 ? '+' : ''}${fixedDp(z[i], 2)} sd from its training average`,
         itemStyle: { color: shade(a), borderColor: alpha(c, 0.9), borderWidth: 1.5, ...glow(c, Math.abs(a)) } }; });
     const hidden = h.map((a, j) => { const c = a >= 0 ? pos : neg;
-      return { value: P(X.hidden, yAt(j, nH)), symbolSize: 11 + 9 * Math.abs(a), tip: `hidden unit ${j + 1}<br/>activation ${a.toFixed(2)} (tanh) · bias ${net.b1[j].toFixed(2)}`,
+      return { value: P(X.hidden, yAt(j, nH)), symbolSize: 11 + 9 * Math.abs(a), tip: `hidden unit ${j + 1}<br/>activation ${fixedDp(a, 2)} (tanh) · bias ${fixedDp(net.b1[j], 2)}`,
         itemStyle: { color: shade(a), borderColor: alpha(c, 0.9), borderWidth: 1.5, ...glow(c, Math.abs(a)) } }; });
     const outC = t.red;
 
@@ -76,7 +77,7 @@ export function NeuralFlow({ w, netIdx, x, labels, cal, recent, month, outcome, 
         { type: 'scatter', z: 4, zlevel: 2, data: inputs },
         { type: 'effectScatter', z: 4, zlevel: 2, data: hidden, rippleEffect: { brushType: 'stroke', scale: 2.6, period: 3.2, number: 2 }, showEffectOn: 'render' },
         { type: 'effectScatter', z: 5, zlevel: 2, showEffectOn: 'render', rippleEffect: { brushType: 'stroke', scale: 1.6 + 2 * pCal, period: 2.4, number: 3 },
-          data: [{ value: P(X.output, 50), symbolSize: 18 + 26 * pCal, tip: `selected network · probability ${(pCal * 100).toFixed(1)}% (raw ${(raw * 100).toFixed(1)}%)`,
+          data: [{ value: P(X.output, 50), symbolSize: 18 + 26 * pCal, tip: `selected network · probability ${fixedDp((pCal * 100), 1)}% (raw ${fixedDp((raw * 100), 1)}%)`,
             itemStyle: { color: alpha(outC, 0.25 + 0.7 * pCal), borderColor: outC, borderWidth: 2, ...glow(outC, 0.4 + pCal) } }] },
       ],
     };
@@ -116,15 +117,15 @@ export function NeuralFlow({ w, netIdx, x, labels, cal, recent, month, outcome, 
         {labels.map((l, i) => { const r = recent?.[i]?.filter((v) => Number.isFinite(v)); const pt = at(X.input, yAt(i, nIn));
           let d = '';
           if (r && r.length > 1) { const lo = Math.min(...r), hi = Math.max(...r), span = hi - lo || 1;
-            d = r.map((v, k) => `${k ? 'L' : 'M'}${((k / (r.length - 1)) * 32 + 1).toFixed(1)},${(13 - ((v - lo) / span) * 10).toFixed(1)}`).join(''); }
+            d = r.map((v, k) => `${k ? 'L' : 'M'}${fixedDp(((k / (r.length - 1)) * 32 + 1), 1)},${fixedDp((13 - ((v - lo) / span) * 10), 1)}`).join(''); }
           return (
             <span key={l} className="absolute flex items-center gap-2" style={{ left: `calc(${pt.left} - 14px)`, top: pt.top, transform: 'translate(-100%,-50%)' }}>
               <span className="font-sans text-[11px] text-text-secondary truncate text-right" style={{ maxWidth: labelMax }} title={l}>{l}</span>
               <svg width={34} height={16} className="shrink-0 rounded-[3px] bg-surface-2/90 border border-border-subtle" aria-hidden>{d && <path d={d} fill="none" stroke={t.green} strokeWidth={1.4} />}</svg>
             </span>); })}
         <span className="absolute text-center" style={{ ...at(X.output, 50), transform: 'translate(-50%, 26px)' }}>
-          <span className="block text-[15px] font-semibold text-text-primary">{(read.p * 100).toFixed(1)}%</span>
-          <span className="block">selected seed · raw {(read.raw * 100).toFixed(1)}%</span></span>
+          <span className="block text-[15px] font-semibold text-text-primary">{fixedDp((read.p * 100), 1)}%</span>
+          <span className="block">selected seed · raw {fixedDp((read.raw * 100), 1)}%</span></span>
       </div>
     </div>
   );

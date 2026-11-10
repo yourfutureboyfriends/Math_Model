@@ -19,7 +19,7 @@ import logging
 import threading
 import time
 from dataclasses import asdict
-from api.ml.deep_config import configured, fingerprint, model_key
+from api.ml.deep_config import configured, fingerprint
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -132,7 +132,6 @@ def _make_net(d_in, d_out, cfg, groups=None):
     if cfg.architecture == "modular":
         from api.ml.modular import make_network
         return make_network(d_in,d_out,cfg,groups)
-    import torch
     from torch import nn
     class Net(nn.Module):
         def __init__(self):

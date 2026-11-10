@@ -1,7 +1,7 @@
 // Macro Store Unit Tests — Phase 4D
 // Tests for Zustand store actions and selectors
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { useMacroStore } from '../macroStore';
 
 // Reset store before each test

@@ -5,6 +5,7 @@ import {useResearchGraphQ} from './api';
 import {useStreamedPayload} from '@/store/mlStreamStore';
 import {KINDS,overviewGraph,safeResearchUrl,selectGraph} from './researchGraph';
 import type {ResearchGraph,ResearchNode} from './researchGraph';
+import { fixedDp } from '@/lib/format';
 
 export function ResearchNetwork(){
  // Prefer the pushed frame over the poll. The stream's research_graph channel samples
@@ -15,7 +16,7 @@ export function ResearchNetwork(){
  const streamed=useStreamedPayload<ResearchGraph>('research_graph');
  const q=useResearchGraphQ(streamed!==undefined),graph=(streamed??q.data) as ResearchGraph|undefined,t=useChartTheme();
  const [search,setSearch]=useState(''),[kind,setKind]=useState('all'),[selected,setSelected]=useState<string|null>(null),[focus,setFocus]=useState<string|null>(null),[detailed,setDetailed]=useState(false),[reset,setReset]=useState(0);
- const filtered=useMemo(()=>graph?selectGraph(detailed||search||kind!=='all'?graph:overviewGraph(graph),search,kind,focus):{nodes:[],edges:[]},[graph?.revision,search,kind,focus,detailed]);
+ const filtered=useMemo(()=>graph?selectGraph(detailed||search||kind!=='all'?graph:overviewGraph(graph),search,kind,focus):{nodes:[],edges:[]},[graph?.revision,search,kind,focus,detailed]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the graph's revision, not its object identity
  const node=filtered.nodes.find(n=>n.id===selected)??graph?.nodes.find(n=>n.id===selected);
  const connections=filtered.edges.filter(e=>e.source===selected||e.target===selected)??[];
  const colors=useMemo(()=>Object.fromEntries(KINDS.map((k,i)=>[k,t.series[i%t.series.length]])),[t]);
@@ -42,11 +43,11 @@ export function ResearchNetwork(){
    <aside className="max-h-[670px] overflow-y-auto border-t border-border p-4 xl:border-l xl:border-t-0" aria-label="Selected research evidence">
     <label className="mb-4 block text-xs">Inspect a node<select aria-label="Inspect a research node" className="ml-input mt-2 block w-full" value={selected??''} onChange={e=>setSelected(e.target.value||null)}><option value="">Select evidence…</option>{filtered.nodes.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}</select></label>{!node?<><h3 className="font-medium">Inspect a connection</h3><p className="mt-3 text-xs leading-5">Select a node to inspect its provenance and linked evidence.</p><p className="mt-3 text-xs leading-5 text-text-secondary">{graph.scope}</p></>:<>
      <div className="text-xs uppercase text-text-secondary">{node.kind}</div><h3 className="mt-1 font-medium">{node.label}</h3><p className="mt-3 text-xs leading-5">{node.detail}</p>
-     {node.value!=null&&<div className="mt-3 text-2xl">{(node.value*100).toFixed(1)}% <span className="text-xs">raw research</span></div>}
+     {node.value!=null&&<div className="mt-3 text-2xl">{fixedDp((node.value*100), 1)}% <span className="text-xs">raw research</span></div>}
      <dl className="mt-4 space-y-2 break-words text-xs">{[['Status',node.status],['Cached observations',node.coverage_months],['Conservative lag',node.lag_months==null?null:node.lag_months+' months'],['Data month',node.as_of],['Observed',node.observed_at],['Weights trained',node.trained_at],['Outcome available after',node.known_after==null?null:node.known_after+' months'],['Input digest',node.digest],['Used for',node.used_for],['Source error',node.error]].filter(([,v])=>v!=null).map(([k,v])=><div key={String(k)}><dt className="text-text-secondary">{k}</dt><dd>{v}</dd></div>)}</dl>
      {node.limitation&&<p className="mt-3 text-xs leading-5 text-amber">{node.limitation}</p>}<div className="mt-3 flex gap-4 text-xs">{sourceLink(node,node.url,'Source / paper')}{sourceLink(node,node.code_url,'Released code')}</div>
      <button className="ml-btn my-4" onClick={()=>{setSearch('');setKind('all');setFocus(focus===node.id?null:node.id);}}>{focus===node.id?'Show full network':'Focus on this node'}</button>
-     <h4 className="text-xs font-semibold">Connections ({connections.length})</h4><ul className="mt-2 space-y-2">{connections.map(e=>{const other=filtered.nodes.find(n=>n.id===(e.source===node.id?e.target:e.source));return <li key={e.id} className="rounded-lg border border-border bg-surface-2/40 p-2 text-xs"><button className="text-left text-blue underline" onClick={()=>{setSelected(other?.id??null);if(focus)setFocus(other?.id??null);}}>{other?.label}</button><div className="mt-1">{e.relation.replace(/_/g,' ')}{e.weight!=null?' · '+(e.weight*100).toFixed(1)+'% routing':''}</div><p className="mt-1 leading-4 text-text-secondary">{e.detail}</p></li>;})}</ul>
+     <h4 className="text-xs font-semibold">Connections ({connections.length})</h4><ul className="mt-2 space-y-2">{connections.map(e=>{const other=filtered.nodes.find(n=>n.id===(e.source===node.id?e.target:e.source));return <li key={e.id} className="rounded-lg border border-border bg-surface-2/40 p-2 text-xs"><button className="text-left text-blue underline" onClick={()=>{setSelected(other?.id??null);if(focus)setFocus(other?.id??null);}}>{other?.label}</button><div className="mt-1">{e.relation.replace(/_/g,' ')}{e.weight!=null?' · '+fixedDp((e.weight*100), 1)+'% routing':''}</div><p className="mt-1 leading-4 text-text-secondary">{e.detail}</p></li>;})}</ul>
     </>}
    </aside></div>
   <details className="border-t border-border p-4 text-xs"><summary className="cursor-pointer font-medium">Factor coverage and remaining blind spots</summary><p className="my-3">Expanded factors are research inputs. Cached data does not establish predictive value or production approval.</p><div className="grid gap-2 sm:grid-cols-2">{graph.factor_coverage?.map(row=><div key={row.key} className="rounded border p-2"><b>{row.label}</b><div>{row.status} · {row.latest??'not loaded'} · lag {row.lag_months}m</div></div>)}</div><ul className="mt-3 list-inside list-disc">{graph.coverage_gaps?.map(g=><li key={g}>{g}</li>)}</ul></details><footer className="border-t border-border p-4 text-[11px] leading-5 text-text-secondary">{graph.limitations.join(' ')}<br/>Revision {graph.revision} · checked {new Date(graph.generated_at).toLocaleTimeString()}</footer>

@@ -100,7 +100,6 @@ def factors() -> pd.DataFrame:
 
 
 def _newey_west(X: np.ndarray, resid: np.ndarray, lags: int) -> np.ndarray:
-    n = X.shape[0]
     XtX_inv = np.linalg.inv(X.T @ X)
     u = X * resid[:, None]
     S = u.T @ u

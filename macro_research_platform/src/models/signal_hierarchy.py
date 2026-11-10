@@ -23,10 +23,8 @@ Research basis:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional
-from datetime import datetime
+from typing import Dict, List
 
-import numpy as np
 import pandas as pd
 
 # Import existing models
@@ -39,8 +37,6 @@ from ..models.nowcasting.gdp_nowcast import get_gdp_nowcast
 from ..models.liquidity.liquidity_index import get_liquidity_index
 from ..models.sentiment.risk_appetite import get_risk_appetite
 from ..models.valuation.valuation_filter import get_valuation_filter
-from ..models.momentum.momentum_veto import get_momentum_veto
-from ..models.portfolio_construction.correlation_regime import get_correlation_regime
 
 logger = logging.getLogger(__name__)
 

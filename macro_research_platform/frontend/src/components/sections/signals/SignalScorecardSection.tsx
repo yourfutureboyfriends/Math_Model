@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BarList } from '@/components/ui/BarList';
 import { Award, RefreshCw } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 interface StateStat { avg_forward_return: number; count: number; }
 interface Scorecard {
@@ -22,7 +23,7 @@ interface Scorecard {
 const ENSEMBLE_INPUT: Record<string, string> = { input_growth: 'growth signal', input_risk: 'risk-appetite signal', input_liquidity: 'liquidity signal', input_recession: 'recession input' };
 interface Resp { available: boolean; reason?: string; period_days?: number; history_start?: string; methodology?: string; signals: Scorecard[]; }
 
-const pct = (v: number, dp = 1) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(dp)}%`;
+const pct = (v: number, dp = 1) => `${v >= 0 ? '+' : ''}${fixedDp((v * 100), dp)}%`;
 const hitTone = (h: number) => (h >= 0.6 ? 'text-green' : h >= 0.5 ? 'text-amber' : 'text-red');
 
 export function SignalScorecardSection() {
@@ -75,12 +76,12 @@ export function SignalScorecardSection() {
                   </div>
                 )}
                 <div className="flex items-baseline gap-2 mb-2">
-                  <span className={`text-2xl font-mono font-bold ${hitTone(s.hit_rate)}`}>{(s.hit_rate * 100).toFixed(0)}%</span>
+                  <span className={`text-2xl font-mono font-bold ${hitTone(s.hit_rate)}`}>{fixedDp((s.hit_rate * 100), 0)}%</span>
                   <span className="text-2xs text-text-tertiary uppercase tracking-wider">hit rate</span>
                 </div>
                 <div className="grid grid-cols-3 gap-1 mb-2 text-center">
                   {[
-                    ['Sharpe', s.strategy_sharpe.toFixed(2), s.strategy_sharpe >= 0.5 ? 'text-green' : 'text-text-primary'],
+                    ['Sharpe', fixedDp(s.strategy_sharpe, 2), s.strategy_sharpe >= 0.5 ? 'text-green' : 'text-text-primary'],
                     ['Max DD', pct(s.strategy_max_drawdown, 0), 'text-red'],
                     ['Total', pct(s.strategy_total_return, 0), s.strategy_total_return >= 0 ? 'text-green' : 'text-red'],
                   ].map(([l, v, tone]) => (

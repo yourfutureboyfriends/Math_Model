@@ -14,6 +14,7 @@ import { goMarkets } from '@/lib/marketsRoute';
 import { pushPopup } from '@/lib/popups';
 import { cn } from '@/lib/utils';
 import { MiniChart } from '@/components/charts/MiniChart';
+import { fixedDp } from '@/lib/format';
 
 const DWELL_MS = 450, CLOSE_MS = 220, TTL_MS = 60_000;
 const TICKER = /^(?=.*[A-Z])[A-Z0-9^][A-Z0-9.\-=^]{0,11}$/;
@@ -82,7 +83,7 @@ export function symbolOf(el: Element | null): string | null {
 
 const fmt = (v: number | null | undefined, d = 2) =>
   v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const big = (v?: number | null) => (v == null ? '—' : v >= 1e12 ? `${(v / 1e12).toFixed(2)}T` : v >= 1e9 ? `${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : fmt(v, 0));
+const big = (v?: number | null) => (v == null ? '—' : v >= 1e12 ? `${fixedDp((v / 1e12), 2)}T` : v >= 1e9 ? `${fixedDp((v / 1e9), 1)}B` : v >= 1e6 ? `${fixedDp((v / 1e6), 1)}M` : fmt(v, 0));
 const decimals = (p?: number) => (p == null ? 2 : Math.abs(p) >= 1000 ? 0 : Math.abs(p) >= 1 ? 2 : 4);
 
 function Spark({ s }: { s: number[] }) {
@@ -207,7 +208,7 @@ export function HoverCards() {
       <div className="flex items-baseline gap-2 mt-1">
         <span className="font-mono text-xl font-semibold text-text-primary">{fmt(q.price, d)}</span>
         <span className={cn('font-mono text-xs', chg > 0 ? 'text-green' : chg < 0 ? 'text-red' : 'text-text-tertiary')}>
-          {chg > 0 ? '▲' : chg < 0 ? '▼' : ''} {q.change != null ? `${q.change > 0 ? '+' : ''}${fmt(q.change, d)}` : ''} ({chg != null ? `${chg > 0 ? '+' : ''}${(chg * 100).toFixed(2)}%` : '—'})
+          {chg > 0 ? '▲' : chg < 0 ? '▼' : ''} {q.change != null ? `${q.change > 0 ? '+' : ''}${fmt(q.change, d)}` : ''} ({chg != null ? `${chg > 0 ? '+' : ''}${fixedDp((chg * 100), 2)}%` : '—'})
         </span>
       </div>
       <Spark s={spark} />
@@ -218,9 +219,9 @@ export function HoverCards() {
       <div className="grid grid-cols-2 gap-x-3 mt-1.5 text-[10px] text-text-tertiary">
         {q.market_cap != null && <span>Mkt cap <span className="font-mono text-text-secondary">{big(q.market_cap)}</span></span>}
         {q.volume != null && <span>Volume <span className="font-mono text-text-secondary">{big(q.volume)}</span>
-          {q.volume_ratio != null && <span className={q.volume_ratio > 1.5 ? 'text-amber' : ''}> ({q.volume_ratio.toFixed(1)}× avg)</span>}</span>}
+          {q.volume_ratio != null && <span className={q.volume_ratio > 1.5 ? 'text-amber' : ''}> ({fixedDp(q.volume_ratio, 1)}× avg)</span>}</span>}
         {q.trailing_pe != null && <span>P/E <span className="font-mono text-text-secondary">{fmt(q.trailing_pe, 1)}</span></span>}
-        {q.dividend_yield != null && <span>Yield <span className="font-mono text-text-secondary">{(q.dividend_yield * 100).toFixed(2)}%</span></span>}
+        {q.dividend_yield != null && <span>Yield <span className="font-mono text-text-secondary">{fixedDp((q.dividend_yield * 100), 2)}%</span></span>}
       </div>
       {pos.length > 0 && (
         <div className="mt-1.5 p-1.5 border border-bloomberg/40 bg-bloomberg/5 text-[10px]">

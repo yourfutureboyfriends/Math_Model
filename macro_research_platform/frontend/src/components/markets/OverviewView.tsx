@@ -1,7 +1,8 @@
 // World markets at a glance: equity indices, rates & volatility, currencies, commodities,
 // crypto — last price, 1-day / 1-month / YTD change and a 3-month sparkline. Click any row
 // to open its workstation.
-import { Chg, ErrorBox, fmtPrice, Loading, Panel, Spark, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel, Spark, fmtPrice, useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 export function OverviewView({ onOpen }: { onOpen: (s: string) => void }) {
   const { data, error, loading } = useJSON<any>('/api/v1/mkt/overview', 120_000);
@@ -23,7 +24,7 @@ export function OverviewView({ onOpen }: { onOpen: (s: string) => void }) {
                   <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3"
                     title={`${r.symbol}${r.date ? ` · ${r.date}` : ''} — open workstation`} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                     <td className="py-1"><span className="text-text-primary">{r.name}</span> <span className="font-mono text-text-tertiary">{r.symbol}</span></td>
-                    <td className="text-right font-mono text-text-primary">{r.price == null ? '—' : g.is_yield ? r.price.toFixed(2) : fmtPrice(r.price, g.group === 'Currencies' ? 'FX' : undefined)}</td>
+                    <td className="text-right font-mono text-text-primary">{r.price == null ? '—' : g.is_yield ? fixedDp(r.price, 2) : fmtPrice(r.price, g.group === 'Currencies' ? 'FX' : undefined)}</td>
                     {r.is_yield ? <>
                       <td className="text-right"><Bp v={r.change_1d_bp} /></td>
                       <td className="text-right hidden sm:table-cell"><Bp v={r.change_1m_bp} /></td>
@@ -49,5 +50,5 @@ export function OverviewView({ onOpen }: { onOpen: (s: string) => void }) {
 function Bp({ v }: { v: number | null | undefined }) {
   // Rising yields = falling bond prices; colour by the yield move itself (neutral palette would hide it).
   return <span className={v == null ? 'text-text-tertiary font-mono' : v > 0 ? 'text-red font-mono' : v < 0 ? 'text-green font-mono' : 'text-text-secondary font-mono'}>
-    {v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(0)}bp`}</span>;
+    {v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, 0)}bp`}</span>;
 }

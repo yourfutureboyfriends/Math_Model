@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SignalBoard } from './SignalBoard';
-import { sceneLayout, WIDE } from './ResearchGraphCanvas';
+import { WIDE, sceneLayout } from './ResearchGraphCanvas';
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
@@ -33,4 +33,15 @@ it('lays the evidence map out to the pane: columns when wide, stacked bands when
   const y = (s: typeof narrow, id: string) => s.placed.find((n) => n.id === id)!.y;
   expect(y(narrow, 's')).toBeLessThan(y(narrow, 'f'));                         // stages flow top to bottom
   expect(narrow.bands.map((b) => b.label)).toEqual(['Sources', 'Factors', 'Shared model']);
+});
+
+it('shows the dashboard headline a challenger task is measured against', async () => {
+  const tasks = [{ task: 'recession_12m', title: 'US recession within 12 months', ready: true, flags: [], base_rate: 0.17,
+    signal: { probability: 0.079, model: 'champion', skill_vs_base_rate: 0.23 },
+    headline: { label: 'Dashboard headline', probability: 0.0495, model: 'Ensemble', relation: 'Challenger' } }];
+  await act(async () => root.render(<SignalBoard tasks={tasks} />));
+  const card = host.querySelector('.ml-card')!;
+  expect(card.textContent).toContain('7.9%');
+  expect(card.textContent).toContain('Dashboard headline 5.0%');
+  expect(card.textContent).toContain('challenger');
 });

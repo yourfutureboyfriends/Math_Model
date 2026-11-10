@@ -6,7 +6,7 @@
  * position-sizing multiplier conviction implies. Reads /api/v1/stream-agreement.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Layers, RefreshCw, ArrowUp, ArrowDown, Minus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Layers, Minus, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 
 const STREAM_LABEL: Record<string, string> = {

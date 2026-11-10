@@ -7,7 +7,7 @@
 
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 // The world view is the Markets ECO component, loaded only when shown.
 const EcoGlobalView = lazy(() => import('@/components/markets/DataViews').then((m) => ({ default: m.EcoGlobalView })));

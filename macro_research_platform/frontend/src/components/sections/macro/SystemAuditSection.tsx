@@ -7,8 +7,9 @@
  * Reads /api/v1/audit/{decisions,snapshots}.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollText, History, RefreshCw, Plus } from 'lucide-react';
+import { History, Plus, RefreshCw, ScrollText } from 'lucide-react';
 import { actorHeaders, currentActor } from '../../../lib/actor';
+import { fixedDp } from '@/lib/format';
 
 const t = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '—');
 
@@ -157,10 +158,10 @@ export function SystemAuditSection() {
                 <div className="space-y-1.5 font-mono">
                   <div className="text-2xs text-text-tertiary">{t(selected.ts)}</div>
                   {selected.state?.regime && (
-                    <div><span className="text-text-tertiary">regime:</span> <span className="text-text-primary">{selected.state.regime.current}</span> <span className="text-text-secondary">({selected.state.regime.confidence != null ? (selected.state.regime.confidence * 100).toFixed(0) + '%' : '—'})</span></div>
+                    <div><span className="text-text-tertiary">regime:</span> <span className="text-text-primary">{selected.state.regime.current}</span> <span className="text-text-secondary">({selected.state.regime.confidence != null ? fixedDp((selected.state.regime.confidence * 100), 0) + '%' : '—'})</span></div>
                   )}
                   {selected.state?.ensemble && (
-                    <div><span className="text-text-tertiary">ensemble:</span> <span className="text-text-primary">{selected.state.ensemble.score}</span> <span className="text-text-secondary">agree {selected.state.ensemble.agreement != null ? (selected.state.ensemble.agreement * 100).toFixed(0) + '%' : '—'} · {selected.state.ensemble.mode}</span></div>
+                    <div><span className="text-text-tertiary">ensemble:</span> <span className="text-text-primary">{selected.state.ensemble.score}</span> <span className="text-text-secondary">agree {selected.state.ensemble.agreement != null ? fixedDp((selected.state.ensemble.agreement * 100), 0) + '%' : '—'} · {selected.state.ensemble.mode}</span></div>
                   )}
                   {selected.state?.key_metrics && (
                     <div><span className="text-text-tertiary">recession:</span> <span className="text-text-primary">{selected.state.key_metrics.recession ?? '—'}%</span></div>

@@ -62,7 +62,6 @@ ROSTER = ["champion", "network", "factor_logit", "factor_network", "forest", "bo
 LOCAL = [k for k in ROSTER if k not in ("deep_sequence", "sections")]   # fitted per task here; deep and sections bring their own refits
 CANDIDATES = ROSTER[1:] + ["average"]
 MODEL_INFO = {
-    "autonomous_tft": ("Autonomous TFT / GAT", "Gated prospective deployment with domain experts, graph context and multi-horizon forecasting."),
     "champion": ("Logistic (core inputs)", "Regularised logistic regression on the task's few chosen inputs — the baseline."),
     "network": ("Neural network (core, tuned)", "Ten one-hidden-layer networks on the core inputs, averaged; size and regularisation chosen each refit."),
     "factor_logit": ("Factor model", "Logistic on the core inputs plus 8 factors extracted from the ~70-series panel."),
@@ -815,19 +814,39 @@ def evidence(name: str, phrase: str) -> Optional[str]:
             f"{'' if skill is None else f', out-of-sample skill {skill:+.0%}'}{sign})")
 
 
+def headline_reference(name: str) -> Optional[Dict[str, Any]]:
+    """The desk's headline figure a task challenges, so the ML page can show both instead of two unexplained numbers
+    under the same title (recession_12m served 7.9% here while the dashboard said 5.0%). Reads only the cached
+    ensemble — listing tasks must never fit a model."""
+    if name != "recession_12m":
+        return None
+    try:
+        from api.models_ml import recession_ensemble as R
+        ens = R._mem.get("data") or {}
+    except Exception:                                                  # noqa: BLE001 — optional context
+        return None
+    if not ens.get("available") or ens.get("probability") is None:
+        return None
+    return {"label": "Dashboard headline", "probability": ens["probability"],
+            "model": "Term spread + credit + payrolls ensemble (recalibrated)",
+            "relation": "This task's models are challengers to the headline; the dashboard keeps the headline until one is promoted."}
+
+
 def summary() -> List[Dict[str, Any]]:
     """Every task's signal and each model's reading, without the network weights."""
     out = []
     for name, task in TASKS.items():
         d = cached(name)
+        ref = headline_reference(name)
         if not d:
             out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": False,
+                        "headline": ref,
                         "training": name in _training, "queued": name in _queued and name not in _training,
                         "training_since": _training.get(name)})
             continue
         bt = d.get("backtest") or {}
         out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": True,
-                    "signal": d["signal"], "network_probability": d["network"]["probability"],
+                    "headline": ref, "signal": d["signal"], "network_probability": d["network"]["probability"],
                     "network_range": d["network"]["range"], "champion_probability": d["champion"]["probability"],
                     "models": {k: {"name": v["name"], "probability": v["probability"],
                                    "skill": (v.get("record") or {}).get("skill_vs_base_rate")} for k, v in d["models"].items()},
@@ -908,7 +927,6 @@ def registry() -> Dict[str, Any]:
         promos = [dict(r) for r in c.execute("SELECT * FROM ml_promotions ORDER BY approved_at DESC")]
         recent = [dict(r) for r in c.execute("SELECT task, model, month, probability, logged_at FROM ml_forecasts "
                                               "ORDER BY logged_at DESC, task, model LIMIT 200")]
-        counts = {r["task"]: r["n"] for r in c.execute("SELECT task, COUNT(DISTINCT month) AS n FROM ml_forecasts GROUP BY task")}
     for r in retrains:
         r["flags"] = json.loads(r.get("flags") or "[]")
     from api.ml.deep_config import fingerprint

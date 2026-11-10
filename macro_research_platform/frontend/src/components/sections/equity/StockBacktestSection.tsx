@@ -9,12 +9,12 @@ import { CheckCircle2, FlaskConical, Loader2, MinusCircle, RefreshCw, XCircle } 
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500'];
-const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
-const r2 = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`);
-const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : v.toFixed(d));
+const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
+const r2 = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}R`);
+const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : fixedDp(v, d));
 
 const VARIANTS: { key: string; label: string; hint: string }[] = [
   { key: 'model', label: 'Model (live rules)', hint: 'BUY at full risk, BUY_SMALL (risk-off market) at half risk' },
@@ -117,7 +117,7 @@ export function StockBacktestSection() {
           <div className="px-3 py-2 bg-surface-1 border border-border">
             <div className="text-2xs text-text-tertiary mb-1">Growth of 1 — trading every signal at 0.5% NAV risk per trade (local currency, after costs, log scale)</div>
             <div className="workspace-chart"><LineChart rows={data.curve ?? []} x="date" height={240} log baseline={1}
-              fmt={(v) => `${v.toFixed(2)}×`} axisFmt={(v) => `${v >= 1 ? v.toFixed(v >= 10 ? 0 : 1) : v.toFixed(2)}×`}
+              fmt={(v) => `${fixedDp(v, 2)}×`} axisFmt={(v) => `${v >= 1 ? fixedDp(v, v >= 10 ? 0 : 1) : fixedDp(v, 2)}×`}
               lines={[{ key: 'model', label: 'Model', color: SERIES[0] }, { key: 'regime_gate', label: 'Risk-on only', color: SERIES[2] },
                       { key: 'control', label: 'Control', color: SERIES[1] }, { key: 'equal_weight', label: 'Equal-weight hold', color: SERIES[3] }]} /></div>
           </div>

@@ -1,4 +1,4 @@
-import { useCallback, useState, type SetStateAction } from 'react';
+import { type SetStateAction, useCallback, useState } from 'react';
 export type InputHistory<T> = { current: T; past: T[]; future: T[] };
 export function inputHistory<T>(state: InputHistory<T>, action: {type:'set';value:SetStateAction<T>}|{type:'undo'|'redo'}): InputHistory<T> {
   if(action.type==='undo') return state.past.length ? {current:state.past[state.past.length-1],past:state.past.slice(0,-1),future:[state.current,...state.future]} : state;

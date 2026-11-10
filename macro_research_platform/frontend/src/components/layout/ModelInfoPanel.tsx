@@ -6,7 +6,7 @@
  * trusting it with capital.
  */
 import { useEffect, useState } from 'react';
-import { X, FunctionSquare } from 'lucide-react';
+import { FunctionSquare, X } from 'lucide-react';
 
 interface ModelInfoPanelProps {
   isOpen: boolean;
@@ -72,7 +72,7 @@ export function ModelInfoPanel({ isOpen, onClose }: ModelInfoPanelProps) {
           {!models && !error && (
             <div className="text-text-tertiary text-sm">Loading model documentation…</div>
           )}
-          {models && models.map((m) => (
+          {models?.map((m) => (
             <div key={m.id} className="border border-border-subtle bg-surface-2">
               <div className="px-4 py-2 border-b border-border-subtle flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-text-primary">{m.name}</span>

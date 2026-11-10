@@ -1,7 +1,6 @@
 """EWC-DR binary adaptation, population-proportional regime replay and updates."""
 from __future__ import annotations
 import sqlite3
-from typing import Callable
 import numpy as np
 import torch
 from torch import Tensor,nn

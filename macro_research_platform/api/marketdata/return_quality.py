@@ -1,6 +1,5 @@
 """Explicit return calendars without invented prices across missing observations."""
 import numpy as np
-import pandas as pd
 
 
 def analysis_calendar(prices):

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, X } from 'lucide-react';
-import { filteredRows, tableCSV, visibleTables, type TableSnapshot } from '@/lib/tableData';
+import { type TableSnapshot, filteredRows, tableCSV, visibleTables } from '@/lib/tableData';
 export function TableExplorer({onClose,scopeId='terminal-content'}:{onClose:()=>void;scopeId?:string}) {
   const [tables,setTables]=useState<TableSnapshot[]>(()=>visibleTables(document.getElementById(scopeId)??document));
   const [index,setIndex]=useState(0),[query,setQuery]=useState(''),[status,setStatus]=useState('');
   const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{dialog.current?.showModal();return()=>dialog.current?.close();},[]);
+  useEffect(()=>{const el=dialog.current;el?.showModal();return()=>el?.close();},[]);
   const table=tables[index];
   const rows=useMemo(()=>table?filteredRows(table,query):[],[table,query]);
   const csv=()=>{

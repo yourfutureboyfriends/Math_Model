@@ -3,9 +3,10 @@
 
 import { cn } from '@/lib/utils';
 import { ComputedTag } from '@/components/ui/ComputedTag';
-import { TrendingUp, TrendingDown, Minus, Clock, History } from 'lucide-react';
-import type { DebtCycleData, CyclePosition } from '@/types';
+import { Clock, History, Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import type { CyclePosition, DebtCycleData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 
 interface DebtCycleSectionProps {
   data?: DebtCycleData;
@@ -39,7 +40,7 @@ export function DebtCycleSection({ data }: DebtCycleSectionProps) {
   const cyclePositions: CyclePosition[] = ['Early Expansion', 'Mid Cycle', 'Late Cycle', 'Deleveraging'];
   const currentIndex = cyclePositions.indexOf(cyclePosition);
 
-  const fmtPct = (v: any) => (v != null ? `${Number(v).toFixed(1)}%` : '—');
+  const fmtPct = (v: any) => (v != null ? `${fixedDp(Number(v), 1)}%` : '—');
 
   const cycleColors: Record<CyclePosition, string> = {
     'Early Expansion': 'text-green',

@@ -13,6 +13,7 @@ import { Comparables, MacroBackdrop } from './Comparables';
 import { useInputHistory } from './useInputHistory';
 import { currentFund } from '@/lib/fund';
 import { useAuth } from '@/context/AuthContext';
+import { fixedDp } from '@/lib/format';
 
 type Inputs = Record<string, any>;
 const KIND_LABEL: Record<string, string> = { tla: 'Term loan A', tlb: 'Term loan B', notes: 'Senior notes', mezz: 'Mezzanine (PIK)' };
@@ -56,7 +57,7 @@ export function Workbench() {
       const d = await api(`/api/v1/pe/deals/${id}`);
       setInputs(d.inputs); setDeal({ id: d.id, name: d.name, stage: d.stage }); setSources(null); setMarket(null); setSym(d.symbol ?? '');
     } catch (e: any) { setErr(e.message); }
-  }), []);
+  }), [setInputs]);
 
   // Re-run the model whenever an assumption changes (debounced; only the latest run is shown)
   useEffect(() => {
@@ -68,10 +69,12 @@ export function Workbench() {
         .catch((e) => { if (id === runId.current) { setErr(e.message); setRes(null); } })
         .finally(() => { if (id === runId.current) setBusy(false); });
     }, 350);
+    // runId is a request counter, not a DOM node: reading its latest value in cleanup is the point
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { clearTimeout(t); if (runId.current === id) runId.current++; };
   }, [inputs]);
 
-  const set = useCallback((patch: Inputs) => setInputs((p) => (p ? { ...p, ...patch } : p)), []);
+  const set = useCallback((patch: Inputs) => setInputs((p) => (p ? { ...p, ...patch } : p)), [setInputs]);
   const setTr = (i: number, patch: Inputs) => setInputs((p) => p && ({ ...p, tranches: p.tranches.map((t: any, j: number) => (j === i ? { ...t, ...patch } : t)) }));
 
   const loadCompany = async (ticker?: string) => {
@@ -150,7 +153,7 @@ export function Workbench() {
       {note && <div className="text-xs text-green">{note}</div>}
       {err && <div className="text-xs text-red flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />{err}</div>}
       {market?.market?.offer_price && (
-        <div className="text-[11px] text-text-tertiary">{inputs.name} · price {market.market.price?.toFixed(2)} {market.market.price_currency} · offer {market.market.offer_price.toFixed(2)}
+        <div className="text-[11px] text-text-tertiary">{inputs.name} · price {fixedDp(market.market.price, 2)} {market.market.price_currency} · offer {fixedDp(market.market.offer_price, 2)}
           ({pct(market.market.premium, 0)} premium) · {ccy} {amt(market.market.ev_at_offer, ccy, unit)}{unit === 1e6 ? 'm' : ''} EV · {market.industry?.ev_ebitda ? `industry ${xx(market.industry.ev_ebitda, 1)} (${market.industry.industry})` : ''}
           {market.credit?.base_rate != null && ` · ${market.credit.base_rate_name} ${pct(market.credit.base_rate, 2)} · B spread ${pct(market.credit.b_spread, 2)}`}</div>)}
 
@@ -305,7 +308,7 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: any; unit: num
         <Kpi label="Money multiple" value={xx(b.returns.moic)} sub={`${ccy} ${amt(b.returns.sponsor_proceeds, ccy, unit)}${m} back on ${amt(b.sponsor_equity, ccy, unit)}${m}`} />
         <Kpi label="Scenario-average IRR" value={pct(res.weighted.irr)} tone={irrTone(res.weighted.irr, hurdle)} sub={`MOIC ${xx(res.weighted.moic)}`} />
         <Kpi label={`Max price at ${pct(hurdle, 0)} IRR`} value={me.multiple ? xx(me.multiple, 1) : '—'}
-          sub={me.price_per_share ? `${me.price_per_share.toFixed(2)} / share (${spct(me.premium_to_price, 0)} vs today)` : me.note ?? `EV ${amt(me.ev, ccy, unit)}${m}`} />
+          sub={me.price_per_share ? `${fixedDp(me.price_per_share, 2)} / share (${spct(me.premium_to_price, 0)} vs today)` : me.note ?? `EV ${amt(me.ev, ccy, unit)}${m}`} />
         <Kpi label="Equity cheque" value={`${amt(b.sponsor_equity, ccy, unit)}${m}`} sub={`${pct(b.entry.equity_pct, 0)} of the total cost`} />
         <Kpi label="Closing leverage" value={xx(b.entry.leverage_close, 1)} sub={`net ${xx(b.entry.net_leverage_close, 1)} EBITDA`} />
         <Kpi label="EBITDA cushion" value={res.cushion.to_covenant_breach != null ? pct(res.cushion.to_covenant_breach, 0) : '> 95%'}

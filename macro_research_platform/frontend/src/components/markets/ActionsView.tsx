@@ -2,7 +2,7 @@
 // changes, from Benzinga. Click a ticker to open it.
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { ErrorBox, fmtPrice, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, fmtPrice, useJSON } from './shared';
 
 type Kind = 'all' | 'up' | 'down' | 'init' | 'pt';
 

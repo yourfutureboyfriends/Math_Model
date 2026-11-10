@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { api, ErrorNote, Field, inputCls, num, spct, tone } from './shared';
+import { ErrorNote, Field, api, inputCls, num, spct, tone } from './shared';
+import { fixedDp } from '@/lib/format';
 
 type Param = { name: string; default: string | null };
 
@@ -15,7 +16,7 @@ function suggest(def: string | null): string {
   const x = Number(def);
   if (def == null || !Number.isFinite(x)) return def ?? '';
   const isInt = Number.isInteger(x);
-  const vals = [x * 0.5, x, x * 1.5].map((v) => (isInt ? Math.max(1, Math.round(v)) : +v.toFixed(4)));
+  const vals = [x * 0.5, x, x * 1.5].map((v) => (isInt ? Math.max(1, Math.round(v)) : +fixedDp(v, 4)));
   return [...new Set(vals)].join(', ');
 }
 

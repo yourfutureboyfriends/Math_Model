@@ -11,5 +11,5 @@ export function currentActor(): string {
 }
 
 export function actorHeaders(extra?: Record<string, string>): Record<string, string> {
-  return { 'X-User': currentActor(), ...(extra || {}) };
+  return { 'X-User': currentActor(), ...(extra ?? {}) };
 }

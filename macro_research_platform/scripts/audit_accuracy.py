@@ -329,8 +329,13 @@ def _dash():
     hp = api("/api/v1/mkt/hp/%5EGSPC")["rows"][0]
     record("Macro", f"Dashboard S&P 500 level vs latest close ({hp['date']})", km.get("spxLevel"), hp["close"], "price history (same session)", 0.002, rel=True)
     rec = snap["data"].get("recession") or {}
-    record("Macro", "Recession probability shown (%)", km.get("recession", {}).get("value"), None, "range 0–100",
-           status="PASS" if 0 <= (km.get("recession", {}).get("value") or -1) <= 100 else "FAIL")
+    shown = km.get("recession", {}).get("value")
+    record("Macro", "Recession probability shown (%)", shown, None, "range 0–100",
+           status="PASS" if 0 <= (shown or -1) <= 100 else "FAIL")
+    if isinstance(shown, (int, float)) and isinstance(rec.get("probability"), (int, float)):
+        # the key-metric tile must show the recession panel's own headline, not another model's figure
+        record("Macro", "Recession tile matches the recession model (pp)", shown, rec["probability"] * 100,
+               "dashboard recession block (same snapshot)", 0.1)
     dash_regime = (km.get("regimeDuration") or {}).get("currentRegime") or (snap["data"].get("regime") or {}).get("current")
     record("Macro", "Dashboard regime (Macro desk)", dash_regime, None, "see model check", status="INFO")
 

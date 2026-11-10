@@ -8,8 +8,9 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
-import { FlaskConical, ClipboardList, ChevronRight, Trash2, Plus, Sparkles } from 'lucide-react';
+import { ChevronRight, ClipboardList, FlaskConical, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { actorHeaders } from '../../../lib/actor';
+import { fixedDp } from '@/lib/format';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 const delta = (v: number | null | undefined) =>
@@ -177,7 +178,7 @@ export function TradeWorkflowSection() {
               {wfResult.sizing && (
                 <div className="text-2xs text-text-tertiary pt-1 border-t border-border-subtle">
                   VaR-budget sizing: max notional <span className="font-mono text-text-secondary">{usd(wfResult.sizing.max_notional)}</span>
-                  {' '}(≈ <span className="font-mono text-bloomberg">{wfResult.sizing.suggested_shares}</span> shares, daily vol {(wfResult.sizing.daily_vol * 100).toFixed(1)}%)
+                  {' '}(≈ <span className="font-mono text-bloomberg">{wfResult.sizing.suggested_shares}</span> shares, daily vol {fixedDp((wfResult.sizing.daily_vol * 100), 1)}%)
                 </div>
               )}
             </div>

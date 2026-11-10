@@ -1,6 +1,6 @@
 import {useState} from 'react';
-import {workflowRequest,saveResearchRecord} from '@/lib/serverResearch';
-import {Panel,ErrorBox,useJSON} from './shared';
+import {saveResearchRecord,workflowRequest} from '@/lib/serverResearch';
+import {ErrorBox,Panel,useJSON} from './shared';
 import {ResearchTable as Table} from './ResearchTable';
 import {EvidenceForm} from './EvidenceForm';
 const button='rounded-lg border border-border px-3 py-2 text-xs text-bloomberg disabled:opacity-40';

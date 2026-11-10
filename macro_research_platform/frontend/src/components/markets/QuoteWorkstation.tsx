@@ -6,8 +6,9 @@ import { cn } from '@/lib/utils';
 import { toTerminal } from './bbg';
 import { Chart } from './TickerView';
 import { AnalystGauge, EarningsCard, NewsList, OrderTicket, SimilarStocks } from './InstrumentOverview';
-import { Flash, fmtBig, fmtPct, fmtPrice, Loading, symType, useJSON } from './shared';
-import { predTerms, RelatedOdds } from './PredMarkets';
+import { Flash, Loading, fmtBig, fmtPct, fmtPrice, symType, useJSON } from './shared';
+import { RelatedOdds, predTerms } from './PredMarkets';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
 
@@ -37,17 +38,20 @@ export function WatchColumn({ current, onOpen }: { current?: string; onOpen: (s:
   useEffect(() => { try { localStorage.setItem('mkt_ws_list', String(idx)); } catch { /* storage unavailable */ } }, [idx]);
   const list = lists[Math.min(idx, Math.max(0, lists.length - 1))];
   const syms: string[] = list?.symbols ?? [];
+  // Effects key on the symbols' content (a fresh array arrives every render), so they derive the list from the key.
+  const symsKey = syms.join(',');
   useEffect(() => {
-    if (!syms.length) return;
+    if (!symsKey) return;
     let live = true;
-    const get = () => fetch(`/api/v1/mkt/quotes?symbols=${enc(syms.join(','))}`).then((r) => r.json())
+    const get = () => fetch(`/api/v1/mkt/quotes?symbols=${enc(symsKey)}`).then((r) => r.json())
       .then((j) => live && setQuotes(Object.fromEntries((j.quotes ?? []).map((q: any) => [q.symbol, q])))).catch(() => {});
     get();
     const t = setInterval(() => document.visibilityState === 'visible' && get(), 30_000);
     return () => { live = false; clearInterval(t); };
-  }, [list?.id, syms.join(',')]);
+  }, [list?.id, symsKey]);
   // ↑ / ↓ step through the list, as in Futubull (ignored while typing)
   useEffect(() => {
+    const syms = symsKey ? symsKey.split(',') : [];
     const h = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
@@ -59,7 +63,7 @@ export function WatchColumn({ current, onOpen }: { current?: string; onOpen: (s:
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
-  }, [syms.join(','), current, onOpen]);
+  }, [symsKey, current, onOpen]);
   return (
     <aside className="hidden xl:flex flex-col bg-surface-1 border border-border sticky top-[calc(var(--topbar-height)+8px)] h-[calc(100vh-var(--topbar-height)-56px)] min-h-[420px]">
       <div className="panel-bar flex items-center gap-1 px-1.5 h-7">
@@ -77,7 +81,7 @@ export function WatchColumn({ current, onOpen }: { current?: string; onOpen: (s:
             <span className="min-w-0"><span className="block truncate text-text-primary">{q?.name ?? s}</span><span className="block text-[10px] text-text-tertiary font-mono truncate">{toTerminal(s)}</span></span>
             <span className={cn('font-mono tabular-nums text-right', upDown(q?.change_1d))}><Flash value={q?.price}>{q ? fmtPrice(q.price, symType(s)) : '…'}</Flash></span>
             <span className={cn('font-mono tabular-nums text-right w-14 px-1 text-[11px]', q?.change_1d == null ? 'text-text-tertiary' : q.change_1d >= 0 ? 'bg-green/15 text-green' : 'bg-red/15 text-red')}>
-              {q?.change_1d == null ? '—' : `${q.change_1d >= 0 ? '+' : ''}${(q.change_1d * 100).toFixed(2)}%`}</span>
+              {q?.change_1d == null ? '—' : `${q.change_1d >= 0 ? '+' : ''}${fixedDp((q.change_1d * 100), 2)}%`}</span>
           </button></li>); })}
         {!syms.length && <li className="p-3 text-xs text-text-tertiary">{lists.length ? 'Empty — add with “+ Watch”.' : 'Loading…'}</li>}
       </ul>
@@ -96,12 +100,12 @@ function quoteCells(q: any) {
   const ccy = q.currency && q.currency !== 'USD' && !['FX', 'Index'].includes(q.type) ? q.currency : null;
   const cells: [string, string, string?][] = [
     ['High', fmtPrice(q.day_high, q.type), tone(q.day_high)], ['Open', fmtPrice(q.open, q.type), tone(q.open)],
-    ['Volume', fmtBig(q.volume)], ['Mkt cap', fmtBig(q.market_cap, ccy && (MAJOR[ccy] ?? ccy))], ['P/E TTM', q.trailing_pe != null ? q.trailing_pe.toFixed(2) : '—'], ['52W high', fmtPrice(q.week52_high, q.type)],
+    ['Volume', fmtBig(q.volume)], ['Mkt cap', fmtBig(q.market_cap, ccy && (MAJOR[ccy] ?? ccy))], ['P/E TTM', q.trailing_pe != null ? fixedDp(q.trailing_pe, 2) : '—'], ['52W high', fmtPrice(q.week52_high, q.type)],
     ['Low', fmtPrice(q.day_low, q.type), tone(q.day_low)], ['Prev close', fmtPrice(q.previous_close, q.type)],
-    ['Turnover', fmtBig(q.turnover, ccy)], ['Float', fmtBig(q.float_shares)], ['P/E fwd', q.forward_pe != null ? q.forward_pe.toFixed(2) : '—'], ['52W low', fmtPrice(q.week52_low, q.type)],
-    ['Amplitude', q.amplitude != null ? `${(q.amplitude * 100).toFixed(2)}%` : '—'], ['Avg price', '—'],
-    ['Turnover %', q.turnover_ratio != null ? `${(q.turnover_ratio * 100).toFixed(2)}%` : '—'], ['Vol ratio', q.volume_ratio != null ? q.volume_ratio.toFixed(2) : '—'],
-    ['Div yield', q.dividend_yield != null ? `${(q.dividend_yield * 100).toFixed(2)}%` : '—'], ['EPS TTM', q.eps_ttm != null ? q.eps_ttm.toFixed(2) : '—'],
+    ['Turnover', fmtBig(q.turnover, ccy)], ['Float', fmtBig(q.float_shares)], ['P/E fwd', q.forward_pe != null ? fixedDp(q.forward_pe, 2) : '—'], ['52W low', fmtPrice(q.week52_low, q.type)],
+    ['Amplitude', q.amplitude != null ? `${fixedDp((q.amplitude * 100), 2)}%` : '—'], ['Avg price', '—'],
+    ['Turnover %', q.turnover_ratio != null ? `${fixedDp((q.turnover_ratio * 100), 2)}%` : '—'], ['Vol ratio', q.volume_ratio != null ? fixedDp(q.volume_ratio, 2) : '—'],
+    ['Div yield', q.dividend_yield != null ? `${fixedDp((q.dividend_yield * 100), 2)}%` : '—'], ['EPS TTM', q.eps_ttm != null ? fixedDp(q.eps_ttm, 2) : '—'],
   ];
   return { ext, cells };
 }
@@ -111,8 +115,8 @@ function RangeBar({ label, lo, hi, v, type }: { label: string; lo?: number | nul
   if (lo == null || hi == null || v == null || !(hi > lo)) return null;
   const pct = Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
   return (
-    <div className="text-[10px] min-w-[150px]" title={`${label}: ${fmtPrice(lo, type)} – ${fmtPrice(hi, type)} · ${pct.toFixed(0)}% of the range`}>
-      <div className="flex justify-between text-text-tertiary"><span>{label}</span><span>{pct.toFixed(0)}%</span></div>
+    <div className="text-[10px] min-w-[150px]" title={`${label}: ${fmtPrice(lo, type)} – ${fmtPrice(hi, type)} · ${fixedDp(pct, 0)}% of the range`}>
+      <div className="flex justify-between text-text-tertiary"><span>{label}</span><span>{fixedDp(pct, 0)}%</span></div>
       <div className="relative h-1.5 bg-surface-3 mt-0.5">
         <div className="absolute inset-y-0 left-0 bg-bloomberg/30" style={{ width: `${pct}%` }} />
         <div className="absolute -top-0.5 w-0.5 h-2.5 bg-bloomberg" style={{ left: `calc(${pct}% - 1px)` }} />
@@ -135,11 +139,11 @@ function QuoteHeaderDense({ q, vwap }: { q: any; vwap?: number | null }) {
         <div className="flex items-baseline gap-2">
           <Flash value={q.price} className={cn('text-3xl font-semibold font-mono tabular-nums', upDown(q.change))}>{fmtPrice(q.price, q.type)}</Flash>
           <span className={cn('text-sm font-mono', upDown(q.change))}>{q.change != null ? `${q.change >= 0 ? '+' : ''}${fmtPrice(q.change, q.type)}` : ''}</span>
-          <span className={cn('text-sm font-mono', upDown(q.change))}>{q.change_pct != null ? `${q.change_pct >= 0 ? '+' : ''}${(q.change_pct * 100).toFixed(2)}%` : ''}</span>
+          <span className={cn('text-sm font-mono', upDown(q.change))}>{q.change_pct != null ? `${q.change_pct >= 0 ? '+' : ''}${fixedDp((q.change_pct * 100), 2)}%` : ''}</span>
         </div>
         <div className="text-[11px] text-text-tertiary mt-0.5">{q.currency} · {q.exchange}{q.delay_minutes ? ` · delayed ${q.delay_minutes}m` : ''}</div>
         {ext?.p != null && <div className="text-[11px] mt-0.5"><span className="text-text-tertiary">{ext.label} </span>
-          <span className={cn('font-mono', upDown(ext.c))}>{fmtPrice(ext.p, q.type)} {ext.c != null ? `${ext.c >= 0 ? '+' : ''}${(ext.c * 100).toFixed(2)}%` : ''}</span></div>}
+          <span className={cn('font-mono', upDown(ext.c))}>{fmtPrice(ext.p, q.type)} {ext.c != null ? `${ext.c >= 0 ? '+' : ''}${fixedDp((ext.c * 100), 2)}%` : ''}</span></div>}
         <div className="flex gap-4 mt-1.5">
           <RangeBar label="Day range" lo={q.day_low} hi={q.day_high} v={q.price} type={q.type} />
           <RangeBar label="52-week range" lo={q.week52_low} hi={q.week52_high} v={q.price} type={q.type} />
@@ -166,8 +170,8 @@ function BookBox({ q }: { q: any }) {
           <div className="grid grid-cols-[auto_1fr_auto] gap-x-2"><span className="text-text-tertiary font-sans text-[11px]">Ask</span><span className="text-red text-right">{fmtPrice(ask, q.type)}</span><span className="text-text-secondary w-16 text-right">{as_ ? fmtBig(as_) : '—'}</span></div>
           <div className="grid grid-cols-[auto_1fr_auto] gap-x-2"><span className="text-text-tertiary font-sans text-[11px]">Bid</span><span className="text-green text-right">{fmtPrice(bid, q.type)}</span><span className="text-text-secondary w-16 text-right">{bs ? fmtBig(bs) : '—'}</span></div>
           <div className="flex h-1.5 overflow-hidden"><div className="bg-green" style={{ width: `${pctBid}%` }} /><div className="bg-red flex-1" /></div>
-          <div className="flex justify-between text-[10px] text-text-tertiary font-sans"><span>Bid {pctBid.toFixed(0)}%</span>
-            <span>Spread {spread != null ? `${fmtPrice(spread, q.type)} (${((spread / ((bid + ask) / 2)) * 1e4).toFixed(1)} bp)` : '—'}</span></div>
+          <div className="flex justify-between text-[10px] text-text-tertiary font-sans"><span>Bid {fixedDp(pctBid, 0)}%</span>
+            <span>Spread {spread != null ? `${fmtPrice(spread, q.type)} (${fixedDp(((spread / ((bid + ask) / 2)) * 1e4), 1)} bp)` : '—'}</span></div>
         </div>)}
     </Box>
   );
@@ -187,7 +191,7 @@ function TapeBoxes({ symbol, q }: { symbol: string; q: any }) {
       <Box title="Buying vs selling" right={<span className="text-[10px] text-text-tertiary normal-case tracking-normal" title={data.method}>tick-rule estimate</span>}>
         <div className="space-y-1.5 text-[11px]">
           <div className="flex h-2 overflow-hidden"><div className="bg-green" style={{ width: `${buyPct}%` }} /><div className="bg-red flex-1" /></div>
-          <div className="flex justify-between font-mono tabular-nums"><span className="text-green">Buy {fmtBig(data.up_volume)} ({buyPct.toFixed(0)}%)</span><span className="text-red">Sell {fmtBig(data.down_volume)}</span></div>
+          <div className="flex justify-between font-mono tabular-nums"><span className="text-green">Buy {fmtBig(data.up_volume)} ({fixedDp(buyPct, 0)}%)</span><span className="text-red">Sell {fmtBig(data.down_volume)}</span></div>
           <div className="flex justify-between"><span className="text-text-tertiary">VWAP</span><span className="font-mono text-text-primary">{fmtPrice(data.vwap, q.type)} <span className={upDown(vsVwap)}>{vsVwap != null ? fmtPct(vsVwap, 2) : ''}</span></span></div>
         </div>
       </Box>
@@ -243,7 +247,7 @@ function PinnedQuote({ q, show }: { q: any; show: boolean }) {
         <span className="truncate text-text-secondary min-w-0 hidden md:inline">{q.name}</span>
         <Flash value={q.price} className={cn('font-mono tabular-nums font-semibold text-sm', upDown(q.change))}>{fmtPrice(q.price, q.type)}</Flash>
         <span className={cn('font-mono tabular-nums', upDown(q.change))}>
-          {q.change != null ? `${q.change >= 0 ? '+' : ''}${fmtPrice(q.change, q.type)}` : ''} {q.change_pct != null ? `(${q.change_pct >= 0 ? '+' : ''}${(q.change_pct * 100).toFixed(2)}%)` : ''}</span>
+          {q.change != null ? `${q.change >= 0 ? '+' : ''}${fmtPrice(q.change, q.type)}` : ''} {q.change_pct != null ? `(${q.change_pct >= 0 ? '+' : ''}${fixedDp((q.change_pct * 100), 2)}%)` : ''}</span>
         {q.market_state && <span className="text-[10px] text-text-tertiary uppercase hidden lg:inline">{q.market_state === 'REGULAR' ? 'Market open' : q.market_state.toLowerCase()}</span>}
         <span className="ml-auto flex gap-1">
           <button tabIndex={show ? 0 : -1} onClick={() => jump('mkt-quote-chart')} className="px-2 py-0.5 border border-border text-text-secondary hover:text-bloomberg hover:border-bloomberg">Chart</button>

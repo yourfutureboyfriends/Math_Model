@@ -11,7 +11,7 @@ import { useDesk } from '@/hooks/useDesk';
 import { panelLabel } from '@/lib/panels';
 import { setFocusMode, setWorkspace, useFocusMode, useWorkspace } from '@/lib/focusMode';
 import { usePinnedSections } from '@/hooks/usePinnedSections';
-import { navigation, navigationFor, type NavItem } from '@/lib/navigation';
+import { type NavItem, navigation, navigationFor } from '@/lib/navigation';
 import { isDashboardMode, useHubMode } from '@/lib/hubMode';
 
 interface SidebarProps {

@@ -1,7 +1,7 @@
 // UPGRADE-6: Keyboard Shortcuts Help Overlay
 // Shows all available keyboard shortcuts for analyst workflow
 
-import { X, Command, CornerDownLeft, ArrowUpDown } from 'lucide-react';
+import { ArrowUpDown, Command, CornerDownLeft, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface KeyboardShortcutsHelpProps {

@@ -47,7 +47,7 @@ def run_all() -> List[Dict[str, Any]]:
     # 4–7 simulation on a synthetic market: bounded payoffs, reconciliation, fair-value null
     p = market.synthetic(1500, ["SPY", "AAA", "BBB", "CCC", "DDD", "EEE"])
     surf = vol.synthetic_surface(p)
-    f = st.features(p, surf)
+    st.features(p, surf)
     days = st.decision_days(p.dates, "2015-06-01")
     day = p.dates.values.astype("datetime64[D]").astype(np.int64)
     books, bounds, nulls = [], [], {}

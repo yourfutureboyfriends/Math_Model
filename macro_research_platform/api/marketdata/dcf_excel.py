@@ -21,7 +21,7 @@ PCT, NUM, X = "0.00%", "#,##0", "0.00"
 
 def build(inp: Dict[str, Any], val: Dict[str, Any]) -> Tuple[bytes, Dict[str, str]]:
     """Returns the .xlsx bytes and a map {name: formula} for the key outputs (used in tests)."""
-    a, w = val["assumptions"], val["wacc"]
+    a = val["assumptions"]
     N, hg = int(a["years"]), int(a["high_growth_years"])
     three = a.get("method") == "three_stage"
     F = int(a.get("fade_years") or 0) if three else 0           # fade-stage years after the explicit forecast

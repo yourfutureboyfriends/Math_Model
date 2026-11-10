@@ -6,13 +6,14 @@ import { useState } from 'react';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { useApiData } from '@/hooks/useApiData';
 import { cn } from '@/lib/utils';
+import { fixedDp } from '@/lib/format';
 
 type Tab = 'brinson' | 'te' | 'liquidity' | 'lots' | 'tca' | 'ideas' | 'news';
 const TABS: [Tab, string][] = [['brinson', 'Attribution vs benchmark'], ['te', 'Tracking error'], ['liquidity', 'Liquidity'],
   ['lots', 'Lots'], ['tca', 'TCA'], ['ideas', 'Idea P&L'], ['news', 'News by holding']];
 
-const bps = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(1)}`);
-const pct = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
+const bps = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, 1)}`);
+const pct = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
 const tone = (v: number | null | undefined, costPositive = false) =>
   v == null ? 'text-text-tertiary' : (costPositive ? -v : v) > 0 ? 'text-green' : (costPositive ? -v : v) < 0 ? 'text-red' : 'text-text-secondary';
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
@@ -28,7 +29,7 @@ function Brinson() {
     <div className="space-y-2">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
         {[['Portfolio' + (d.currency ? ` (${d.currency})` : ''), pct(d.portfolio_return)], [d.benchmark_label ? `Benchmark: ${d.benchmark}` : d.benchmark ?? 'Benchmark', pct(d.benchmark_return)], ['Active (bps)', bps(d.active_return_bps)],
-          ['Tracking error (ex-post)', d.ex_post_tracking_error != null ? `${(d.ex_post_tracking_error * 100).toFixed(1)}%` : '—'],
+          ['Tracking error (ex-post)', d.ex_post_tracking_error != null ? `${fixedDp((d.ex_post_tracking_error * 100), 1)}%` : '—'],
           ['Information ratio', d.information_ratio ?? '—']].map(([k, v]) => (
           <div key={k as string} className="p-2 bg-surface-2 border border-border-subtle">
             <div className="text-2xs text-text-tertiary uppercase">{k}</div><div className="font-mono">{v}</div>
@@ -72,14 +73,14 @@ function TrackingError() {
   return (
     <div className="space-y-2 text-xs">
       <div className="grid grid-cols-3 gap-2">
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Ex-ante TE vs {d.benchmark}</div><div className="font-mono text-lg">{(d.ex_ante_tracking_error * 100).toFixed(1)}%</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Ex-ante TE vs {d.benchmark}</div><div className="font-mono text-lg">{fixedDp((d.ex_ante_tracking_error * 100), 1)}%</div></div>
         <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Beta</div><div className="font-mono text-lg">{d.portfolio_beta}</div></div>
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Net invested</div><div className="font-mono text-lg">{(d.invested_net * 100).toFixed(1)}%</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Net invested</div><div className="font-mono text-lg">{fixedDp((d.invested_net * 100), 1)}%</div></div>
       </div>
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Holding</th><th className="text-right font-normal">Active weight</th><th className="text-right font-normal">Share of TE</th></tr></thead>
         <tbody>{Object.entries(d.active_weights).map(([s, w]: any) => (
           <tr key={s} className="border-b border-border-subtle last:border-0"><td className="py-1 font-mono">{s}</td>
-            <td className="text-right font-mono">{pct(w)}</td><td className="text-right font-mono">{d.te_contribution[s] != null ? `${(d.te_contribution[s] * 100).toFixed(1)}%` : '—'}</td></tr>))}</tbody></table></div>
+            <td className="text-right font-mono">{pct(w)}</td><td className="text-right font-mono">{d.te_contribution[s] != null ? `${fixedDp((d.te_contribution[s] * 100), 1)}%` : '—'}</td></tr>))}</tbody></table></div>
       <div className="text-[10px] text-text-tertiary">As of {d.as_of}; 1-year daily covariance. {d.note}</div>
     </div>
   );
@@ -95,7 +96,7 @@ function Liquidity() {
       <div className="grid grid-cols-3 gap-2">
         <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Liquidity cost (½ spread)</div><div className="font-mono text-lg">{usd(d.liquidity_cost_total)}</div></div>
         <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">LVaR 95% 1d (historical + cost)</div><div className="font-mono text-lg">{typeof var95 === 'number' ? usd(Math.abs(var95) + d.liquidity_cost_total) : '—'}</div></div>
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Longest exit</div><div className="font-mono text-lg">{d.max_days_to_liquidate < 0.01 ? '< 0.01 days' : `${d.max_days_to_liquidate.toFixed(2)} days`}</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Longest exit</div><div className="font-mono text-lg">{d.max_days_to_liquidate < 0.01 ? '< 0.01 days' : `${fixedDp(d.max_days_to_liquidate, 2)} days`}</div></div>
       </div>
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
         <th className="text-left font-normal py-1">Position</th><th className="text-right font-normal">Value</th><th className="text-right font-normal">% of ADV</th>
@@ -103,7 +104,7 @@ function Liquidity() {
         <tbody>{d.positions.map((p: any) => (
           <tr key={`${p.symbol}-${p.book}`} className="border-b border-border-subtle last:border-0"><td className="py-1 font-mono">{p.symbol}</td>
             <td className="text-right font-mono">{usd(p.market_value)}</td><td className="text-right font-mono">{p.pct_of_adv != null ? `${p.pct_of_adv}%` : '—'}</td>
-            <td className="text-right font-mono">{p.days_to_liquidate == null ? '—' : p.days_to_liquidate < 0.01 ? '< 0.01' : p.days_to_liquidate.toFixed(2)}</td>
+            <td className="text-right font-mono">{p.days_to_liquidate == null ? '—' : p.days_to_liquidate < 0.01 ? '< 0.01' : fixedDp(p.days_to_liquidate, 2)}</td>
             <td className="text-right font-mono">{p.spread_bps ?? '—'}</td><td className="text-right font-mono">{usd(p.liquidity_cost)}</td></tr>))}</tbody></table></div>
       <div className="text-[10px] text-text-tertiary">{d.method}</div><a className="text-bloomberg text-xs" href="#mkt/rdesk">Research desk → Evidence tools → Execution evidence: evaluate actual timestamped prints</a>
     </div>
@@ -147,7 +148,7 @@ function Tca() {
           <th className="text-right font-normal">vs close</th><th className="text-right font-normal">Shortfall $</th></tr></thead>
           <tbody>{d.fills.map((f: any, i: number) => (
             <tr key={i} className="border-b border-border-subtle last:border-0"><td className="py-1">{f.fill_date}</td><td className="text-text-tertiary">{f.book}</td>
-              <td className="font-mono">{f.side === 'SELL' ? '−' : ''}{f.symbol}</td><td className="text-right font-mono">{Number(f.fill_price).toFixed(2)} {f.currency}</td>
+              <td className="font-mono">{f.side === 'SELL' ? '−' : ''}{f.symbol}</td><td className="text-right font-mono">{fixedDp(Number(f.fill_price), 2)} {f.currency}</td>
               <td className={cn('text-right font-mono', tone(f.vs_arrival_bps, true))}>{bps(f.vs_arrival_bps)}</td>
               <td className={cn('text-right font-mono', tone(f.vs_vwap_proxy_bps, true))}>{bps(f.vs_vwap_proxy_bps)}</td>
               <td className={cn('text-right font-mono', tone(f.vs_close_bps, true))}>{bps(f.vs_close_bps)}</td>

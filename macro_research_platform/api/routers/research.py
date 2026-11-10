@@ -28,12 +28,10 @@ import json
 import logging
 import os
 import time
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timezone
+from typing import Any, Dict
 
-import numpy as np
-import pandas as pd
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
 from api.core.json_safe import SafeJSONResponse as JSONResponse
 from api.macro_calendar import _calendar_release_dates, _fetch_fomc_dates, _fetch_fred_release_dates

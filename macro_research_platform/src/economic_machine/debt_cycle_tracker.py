@@ -13,10 +13,8 @@ Key concepts:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
-import numpy as np
-import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -351,7 +349,6 @@ class DebtCycleTracker:
         """
         gdp_growth = macro_assumptions.get("gdp_growth", 2.5)
         rate_change = macro_assumptions.get("rate_change", 0)
-        inflation = macro_assumptions.get("inflation", 2.0)
 
         current_phase = self.identify_cycle_phase(current_metrics)
 

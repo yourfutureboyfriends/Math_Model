@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarList } from '@/components/ui/BarList';
-import { ShieldAlert, RefreshCw } from 'lucide-react';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 
@@ -125,7 +126,7 @@ export function VaRStressSection() {
                 <BarList title="VaR contribution (95% 1d) — positive adds risk, negative hedges" diverging labelWidth="5rem"
                   posColor="#e66767" negColor="#199e70" fmt={(v) => usd(v)}
                   data={[...varData.component_var_95_1d].sort((a: any, b: any) => b.component_var - a.component_var)
-                    .map((c: any) => ({ label: c.symbol, value: c.component_var, sub: `${(c.pct_of_var * 100).toFixed(0)}%` }))} />
+                    .map((c: any) => ({ label: c.symbol, value: c.component_var, sub: `${fixedDp((c.pct_of_var * 100), 0)}%` }))} />
               </div>
             )}
           </div>
@@ -173,10 +174,10 @@ export function VaRStressSection() {
           {conc?.available && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
               {[
-                ['Largest Name (gross)', `${conc.largest_name} ${(conc.largest_weight * 100).toFixed(0)}%`],
-                ['Top-5 (gross)', `${(conc.top5_concentration * 100).toFixed(0)}%`],
-                ['HHI', conc.hhi.toFixed(2)],
-                [`Single-name breaches${conc.single_name_limit != null && conc.limit_basis?.includes('NAV') ? ` (>${(conc.single_name_limit * 100).toFixed(0)}% NAV)` : ''}`,
+                ['Largest Name (gross)', `${conc.largest_name} ${fixedDp((conc.largest_weight * 100), 0)}%`],
+                ['Top-5 (gross)', `${fixedDp((conc.top5_concentration * 100), 0)}%`],
+                ['HHI', fixedDp(conc.hhi, 2)],
+                [`Single-name breaches${conc.single_name_limit != null && conc.limit_basis?.includes('NAV') ? ` (>${fixedDp((conc.single_name_limit * 100), 0)}% NAV)` : ''}`,
                   `${conc.breaches.length}${conc.warnings?.length ? ` · ${conc.warnings.length} warn` : ''}`,
                   conc.breaches.length ? 'text-red' : conc.warnings?.length ? 'text-amber' : 'text-green'],
               ].map(([label, val, tone]) => (

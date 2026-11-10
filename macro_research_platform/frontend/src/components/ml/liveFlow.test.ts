@@ -1,4 +1,4 @@
-import {it,expect} from 'vitest';
+import {expect,it} from 'vitest';
 import {measuredFlowOption} from './liveFlow';
 const theme={series:['blue','gold'],textStrong:'white',muted:'gray'};
 const trace={months:Array.from({length:24},(_,i)=>String(i)),tasks:['oil_up_3m']};

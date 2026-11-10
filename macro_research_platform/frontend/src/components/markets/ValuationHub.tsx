@@ -6,8 +6,9 @@ import { ValuationCapture } from './ValuationCapture';
 // actually change the answer, sees bear / base / bull at once, and a blended fair value with its range.
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { ErrorBox, fmtBig, fmtPct, fmtPrice, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
 import { PriceOutlook } from './SecurityFunctions';
+import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;
 type Driver = { key: string; label: string; short?: string; hint: string; min: number; max: number; step: number; pct: boolean };
@@ -80,7 +81,7 @@ function useDebounced<T>(v: T, ms = 450): T {
   return d;
 }
 
-const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${(x * 100).toFixed(d)}%`);
+const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
 
 // Responses from the previous symbol or assumption URL must not enter a new blend.
 function useValuationJSON<T>(url: string | null) {
@@ -182,7 +183,7 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
             {up != null && <span className={cn('font-mono text-lg', up >= 0 ? 'text-green' : 'text-red')}>{fmtPct(up, 1)}</span>}
             <span className={cn('px-2 py-0.5 rounded-sm text-xs font-semibold', verdict === 'Undervalued' ? 'bg-green/15 text-green' : verdict === 'Overvalued' ? 'bg-red/15 text-red' : 'bg-surface-3 text-text-secondary')}>{verdict}</span>
           </div>
-          <div className="text-2xs text-text-secondary mt-1">Price {fmtPrice(price)} · {conf}{spread ? ` (high ÷ low ${spread.toFixed(2)}×)` : ''}</div>
+          <div className="text-2xs text-text-secondary mt-1">Price {fmtPrice(price)} · {conf}{spread ? ` (high ÷ low ${fixedDp(spread, 2)}×)` : ''}</div>
           {fair != null && canClassify && <div className="text-2xs text-text-secondary mt-0.5" title="Morningstar's rule: the discount required to buy widens with the uncertainty of the value (here from the stock's 1-year volatility, one notch higher when most of the value is in the terminal value).">
             Uncertainty <span className="text-text-primary">{unc?.rating ?? 'medium'}</span> · buy below <span className="font-mono text-green">{fmtPrice(fair * buyBelow)}</span> · sell above <span className="font-mono text-red">{fmtPrice(fair * sellAbove)}</span></div>}
           {!canClassify && <div className="text-[10px] text-bloomberg mt-1">{research?.reasons?.join(' ') || (dividendNeedsReview ? 'The selected dividend model requires research. ' + (ddm?.research_status?.reasons?.join(' ') ?? '') : 'Waiting for data and model checks.')}</div>}
@@ -302,7 +303,7 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
         <div className="text-[10px] text-text-tertiary mt-1">{primaryModel === 'excess_return' ? 'Bear/bull: ROE ∓3 points, long-run ROE ∓2, equity risk premium ±0.75 point.' : 'Bear/bull: growth ∓3 points, margin ×0.85 / ×1.10, equity risk premium ±0.75 point.'} Move the drivers and every scenario moves with them.</div>
         {/* Cost-of-capital lens: market-implied (calibrated default) vs the appraisal standard */}
         {(() => {
-          const kroll = +(0.05 + (inp.country_risk_premium ?? 0)).toFixed(4);
+          const kroll = +fixedDp((0.05 + (inp.country_risk_premium ?? 0)), 4);
           const onKroll = ov.erp != null && Math.abs(ov.erp - kroll) < 1e-6;
           const lens = (k: boolean) => setOv((o) => { const n = { ...o }; if (k) n.erp = kroll; else delete n.erp; return n; });
           return (
@@ -342,8 +343,8 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
         <summary className="cursor-pointer text-2xs text-text-secondary">Everything filled in automatically (click to see the inputs and sources)</summary>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-1 mt-2 text-2xs">
           {([['Revenue (valuation base)', fmtBig(inp.revenue)], ['Operating margin', pc(inp.margin)], ['Shares', fmtBig(inp.shares)], ['Debt', fmtBig(inp.debt)], ['Cash', fmtBig(inp.cash)],
-            ['Beta', inp.beta?.toFixed(2)], ['Risk-free rate', pc(inp.risk_free, 2)], ['Equity risk premium', pc(inp.erp, 2)], ['Tax (marginal)', pc(inp.tax_marginal, 0)],
-            ['Sales-to-capital', inp.sales_to_capital?.toFixed(2)], ['ROIC', pc(inp.roic)], ['Payout ratio', pc(inp.payout_ratio, 0)]] as [string, any][]).map(([k, x]) => (
+            ['Beta', fixedDp(inp.beta, 2)], ['Risk-free rate', pc(inp.risk_free, 2)], ['Equity risk premium', pc(inp.erp, 2)], ['Tax (marginal)', pc(inp.tax_marginal, 0)],
+            ['Sales-to-capital', fixedDp(inp.sales_to_capital, 2)], ['ROIC', pc(inp.roic)], ['Payout ratio', pc(inp.payout_ratio, 0)]] as [string, any][]).map(([k, x]) => (
             <div key={k} className="flex justify-between border-b border-border-subtle py-0.5"><span className="text-text-tertiary">{k}</span><span className="font-mono text-text-primary">{x ?? '—'}</span></div>))}
         </div>
         <div className="mt-2 text-[10px] text-text-tertiary space-y-0.5">
@@ -381,18 +382,18 @@ function Slider({ d, value, def, implied, onChange }: { d: Driver; value: number
     <div>
       <div className="flex items-baseline gap-2 text-2xs">
         <span className="text-text-primary font-medium flex-1">{d.label}</span>
-        <input type="number" step={d.step * k} value={(v * k).toFixed(d.pct ? 2 : 0)} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) onChange(n / k); }}
+        <input type="number" step={d.step * k} value={fixedDp((v * k), d.pct ? 2 : 0)} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) onChange(n / k); }}
           className={cn('w-20 bg-surface-1 border px-1.5 py-0.5 font-mono text-right', changed ? 'border-bloomberg text-bloomberg' : 'border-border text-text-primary')} />
         <span className="text-text-tertiary">{unit}</span>
       </div>
       <div className="relative mt-1">
         <input type="range" min={lo} max={hi} step={d.step} value={v} onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-[rgb(var(--c-bloomberg))]" aria-label={d.label} />
-        {def != null && <span className="absolute top-0 h-1.5 w-0.5 bg-text-tertiary pointer-events-none" style={{ left: pos(def) }} title={`default ${(def * k).toFixed(d.pct ? 1 : 0)}${unit}`} />}
-        {implied != null && Number.isFinite(implied) && implied >= lo && implied <= hi && <span className="absolute -top-0.5 h-2.5 w-0.5 bg-amber pointer-events-none" style={{ left: pos(implied) }} title={`price implies ${(implied * 100).toFixed(1)}%`} />}
+        {def != null && <span className="absolute top-0 h-1.5 w-0.5 bg-text-tertiary pointer-events-none" style={{ left: pos(def) }} title={`default ${fixedDp((def * k), d.pct ? 1 : 0)}${unit}`} />}
+        {implied != null && Number.isFinite(implied) && implied >= lo && implied <= hi && <span className="absolute -top-0.5 h-2.5 w-0.5 bg-amber pointer-events-none" style={{ left: pos(implied) }} title={`price implies ${fixedDp((implied * 100), 1)}%`} />}
       </div>
       <div className="flex justify-between text-[10px] text-text-tertiary">
         <span>{d.hint}</span>
-        <span className="shrink-0 ml-2">default {def != null ? `${(def * k).toFixed(d.pct ? 1 : 0)}${unit}` : '—'}{implied != null ? <> · <span className="text-amber">price implies {(implied * 100).toFixed(1)}%</span></> : null}</span>
+        <span className="shrink-0 ml-2">default {def != null ? `${fixedDp((def * k), d.pct ? 1 : 0)}${unit}` : '—'}{implied != null ? <> · <span className="text-amber">price implies {fixedDp((implied * 100), 1)}%</span></> : null}</span>
       </div>
     </div>
   );

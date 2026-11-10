@@ -1,9 +1,9 @@
 """Socket.IO market-data broadcaster — the `live_data` half of the market stream contract.
 
-`frontend/src/hooks/useMarketStream.ts` waits for `live_data` carrying `{prices: PriceData[]}`.
-Before this module the backend emitted only static acks, so that listener never fired and the hook
-was dead weight. This registers the real subscription handler and samples the price repository on
-the same 5s cadence the raw `/ws/prices` transport already uses.
+A client emits `subscribe_market_data` and then receives `live_data` carrying `{prices: PriceData[]}`, sampled
+from the price repository on the same 5s cadence the raw `/ws/prices` transport uses. No frontend panel subscribes
+today (the unused `useMarketStream` hook was removed in Nov 2026; panels poll /api/v1/mkt/*), which is free: see
+the demand-driven rule below. Kept for API / external clients.
 
 Two rules carried over from the ML stream bridge:
 

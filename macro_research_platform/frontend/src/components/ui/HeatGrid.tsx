@@ -3,6 +3,7 @@
 // is printed in each cell, so colour is never the only carrier. Row labels can be buttons.
 
 import { cn } from '@/lib/utils';
+import { fixedDp } from '@/lib/format';
 
 interface Props {
   rows: { label: string; sub?: string; values: (number | null)[]; onClick?: () => void; highlight?: boolean }[];
@@ -19,7 +20,7 @@ function bg(v: number | null, scale: number): string {
   return v >= 0 ? `rgba(25, 158, 112, ${a})` : `rgba(230, 103, 103, ${a})`;
 }
 
-export function HeatGrid({ rows, columns, fmt = (v) => v.toFixed(1), scale, title, labelWidth = '8rem' }: Props) {
+export function HeatGrid({ rows, columns, fmt = (v) => fixedDp(v, 1), scale, title, labelWidth = '8rem' }: Props) {
   const all = rows.flatMap((r) => r.values).filter((v): v is number => v != null && Number.isFinite(v));
   const s = scale ?? Math.max(1e-9, ...all.map((v) => Math.abs(v)));
   const template = `${labelWidth} repeat(${columns.length}, minmax(3.5rem, 1fr))`;

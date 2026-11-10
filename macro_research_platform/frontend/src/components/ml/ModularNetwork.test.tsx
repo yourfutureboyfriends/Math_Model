@@ -1,6 +1,6 @@
 import {act} from 'react';
 import {createRoot} from 'react-dom/client';
-import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ModularNetwork} from './ModularNetwork';
 const state=vi.hoisted(()=>({data:null as any}));
 vi.mock('./api',()=>({useDeepStatusQ:()=>({data:state.data,isError:false,refetch:vi.fn()})}));

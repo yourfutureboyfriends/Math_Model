@@ -15,7 +15,6 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 from api.marketdata.tracker_quality import position, recent
 
 DATA = Path(__file__).resolve().parents[2] / 'data' / 'processed'

@@ -1,6 +1,6 @@
 import {act} from 'react';
 import {createRoot} from 'react-dom/client';
-import {it,expect,vi} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {ExpectationsPanel} from './ExpectationsPanel';
 it('distinguishes missing reverse solutions and explains the regional ERP proxy',()=>{
  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const host=document.createElement('div');const root=createRoot(host);

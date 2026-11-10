@@ -37,6 +37,15 @@ function Busy({ t }: { t: any }) {
   return <><div className="ml-card-busy" data-state={state} role="status">{text}</div>{t.training && <span className="ml-card-bar" aria-hidden />}</>;
 }
 
+/** The desk's headline figure this task challenges — shown beside the served probability so the two aren't read as a conflict. */
+function HeadlineNote({ h }: { h: { label: string; probability: number; model: string; relation: string } }) {
+  return (
+    <Hint text={`${h.model}. ${h.relation}`}>
+      <div className="mt-1 text-[11px] text-text-tertiary">{h.label} <span className="font-mono text-text-secondary">{pct(h.probability)}</span> · this is a challenger</div>
+    </Hint>
+  );
+}
+
 export function SignalBoard({ tasks }: { tasks: any[] | undefined }) {
   const sel = useMlTask();
   const rows = (tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }))) as any[];
@@ -54,6 +63,7 @@ export function SignalBoard({ tasks }: { tasks: any[] | undefined }) {
                 <span className={`font-mono text-[11px] ${tone(s.skill_vs_base_rate)}`}>skill {skillText(s.skill_vs_base_rate)}</span>
               </div>
               <Gauge p={s.probability} range={t.network_range} base={t.base_rate} />
+              {t.headline && <HeadlineNote h={t.headline} />}
               <div className="ml-card-meta">
                 {s.model === 'autonomous_tft'
                   ? <Hint text="Promoted by automated evidence gates without a PM or risk approval"><span className="ml-pill" data-tone="warn">{modelLabel(s.model)} · no sign-off</span></Hint>
@@ -88,6 +98,10 @@ export function TaskHero({ tasks }: { tasks: any[] | undefined }) {
           <div className="ml-hero-fig"><b className={tone(s.skill_vs_base_rate)}>{skillText(s.skill_vs_base_rate)}</b><span>skill vs base</span></div>
           <div className="ml-hero-fig"><b className="text-[15px]">{modelLabel(s.model)}</b><span>{s.model === 'autonomous_tft' ? 'no sign-off' : 'serving'}</span></div>
           {t.as_of && <div className="ml-hero-fig"><b className="text-[15px]">{t.as_of}</b><span>inputs as of</span></div>}
+          {t.headline && (
+            <Hint text={`${t.headline.model}. ${t.headline.relation}`}>
+              <div className="ml-hero-fig"><b>{pct(t.headline.probability)}</b><span>dashboard headline</span></div>
+            </Hint>)}
         </div>
       ) : <div className="ml-card-busy" data-state={t.training ? 'training' : 'queued'}>{t.training ? 'Training this task now' : t.queued ? 'Queued for training' : 'Not fitted this month yet'}</div>}
     </section>

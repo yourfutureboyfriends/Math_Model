@@ -10,11 +10,10 @@ Research backing:
 """
 
 import logging
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 from .signal_base import Signal, SignalDirection, SignalOutput, SignalConfidence
 

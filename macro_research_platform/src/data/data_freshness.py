@@ -7,14 +7,12 @@ Implements staleness detection and freshness scoring.
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
-import yaml
 
-from ..data.base_client import DataFreshness
 
 logger = logging.getLogger(__name__)
 
@@ -260,15 +258,15 @@ def format_freshness_report(report: ModelFreshnessReport) -> str:
     """Format freshness report as markdown."""
     lines = [
         "# Data Freshness Report",
-        f"",
+        "",
         f"**Report Date:** {report.report_date.strftime('%Y-%m-%d %H:%M')}",
         f"**Overall Status:** {report.overall_status.upper()}",
         f"**Latest Model Data Date:** {report.latest_model_date.strftime('%Y-%m-%d') if report.latest_model_date else 'N/A'}",
-        f"",
+        "",
         "## Summary",
-        f"",
-        f"| Metric | Count |",
-        f"|--------|-------|",
+        "",
+        "| Metric | Count |",
+        "|--------|-------|",
         f"| Total Series | {report.series_count} |",
         f"| Fresh | {report.fresh_count} |",
         f"| Acceptable | {report.acceptable_count} |",
@@ -276,9 +274,9 @@ def format_freshness_report(report: ModelFreshnessReport) -> str:
         f"| Severely Stale | {report.severely_stale_count} |",
         f"| Missing | {report.missing_count} |",
         f"| Sample Data | {report.sample_count} |",
-        f"",
+        "",
         "## Warnings",
-        f"",
+        "",
     ]
 
     if report.warnings:
@@ -288,11 +286,11 @@ def format_freshness_report(report: ModelFreshnessReport) -> str:
         lines.append("- No warnings")
 
     lines.extend([
-        f"",
+        "",
         "## Series Details",
-        f"",
-        f"| Series | Source | Latest Date | Days Old | Status | Score |",
-        f"|--------|--------|-------------|----------|--------|-------|",
+        "",
+        "| Series | Source | Latest Date | Days Old | Status | Score |",
+        "|--------|--------|-------------|----------|--------|-------|",
     ])
 
     # Sort by status severity
@@ -312,9 +310,9 @@ def format_freshness_report(report: ModelFreshnessReport) -> str:
         )
 
     lines.extend([
-        f"",
+        "",
         "## Recommendations",
-        f"",
+        "",
     ])
 
     if not report.can_generate_current_allocation:

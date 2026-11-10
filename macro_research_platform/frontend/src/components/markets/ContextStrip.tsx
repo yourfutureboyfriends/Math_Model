@@ -1,15 +1,16 @@
 // Context strip on a stock's page: what the rest of the platform knows about it, each item a link to where it
 // comes from — your book (Trading), the two regime views of its sector (Macro), the DCF value vs the price (DCF),
 // your alerts / journal / team notes, and PE deals on it (PE) or a one-click LBO. Reads /api/v1/mkt/context/{symbol}.
-import { BookOpen, Bell, Briefcase, Compass, MessageSquare, Scale, Wallet } from 'lucide-react';
+import { Bell, BookOpen, Briefcase, Compass, MessageSquare, Scale, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
 import { openPanel } from '@/lib/commands';
 import { openDeal, openLbo } from '@/components/pe/peShared';
 import { useJSON } from './shared';
+import { fixedDp } from '@/lib/format';
 
 const TONE: Record<string, string> = { overweight: 'text-green', underweight: 'text-red', neutral: 'text-text-secondary' };
-const pct = (v?: number | null) => (v == null || !isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}%`);
+const pct = (v?: number | null) => (v == null || !isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), 0)}%`);
 const cap = (s?: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '—');
 
 // One slim pill per item ("label · value") in a single scrolling row: the strip sits above every company screen,
@@ -51,7 +52,7 @@ export function ContextStrip({ symbol, onGo, isEquity }: { symbol: string; onGo:
         </Chip>)}
       {v.per_share != null && (
         <Chip icon={Scale} label="DCF value" onClick={() => onGo('DCF', symbol)} title="Open the DCF (three-stage FCFF)">
-          <span className="font-semibold">{v.per_share.toFixed(2)}</span> <span className="text-text-tertiary">{v.currency}</span>{' '}
+          <span className="font-semibold">{fixedDp(v.per_share, 2)}</span> <span className="text-text-tertiary">{v.currency}</span>{' '}
           <span className={cn((v.upside ?? 0) >= 0 ? 'text-green' : 'text-red')}>{pct(v.upside)}</span><span className="text-text-tertiary"> vs price</span>
         </Chip>)}
       {earnSoon && (

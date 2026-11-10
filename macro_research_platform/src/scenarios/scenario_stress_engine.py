@@ -12,7 +12,6 @@ Scenarios:
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -301,7 +300,6 @@ class ScenarioStressEngine:
     ) -> Dict[str, float]:
         """Estimate effectiveness of different hedges."""
         # Test different hedge instruments
-        hedges = {}
 
         # Long bonds hedge
         bond_shock = shocks.get("nominal_bonds", 0)

@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { beforeEach, afterEach, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WorkspaceTools } from './WorkspaceTools';
 import { setHubMode } from '@/lib/hubMode';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'tester'}})}));

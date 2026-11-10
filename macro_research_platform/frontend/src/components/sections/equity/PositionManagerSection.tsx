@@ -10,13 +10,14 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Loader2, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
+import { fixedDp } from '@/lib/format';
 
 const ACTION_TONE: Record<string, string> = {
   EXIT: 'bg-red text-white', TRIM: 'bg-amber text-bg', TIGHTEN: 'border border-amber text-amber',
   HOLD: 'border border-border text-text-secondary', ADD: 'bg-green text-white',
 };
 const px = (v?: number | null) => (v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: v >= 1000 ? 0 : 2 }));
-const pc = (v?: number | null, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${(v * 100).toFixed(d)}%`);
+const pc = (v?: number | null, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
 
 function Badge({ a }: { a?: string }) {
   return <span className={cn('inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold tracking-wider', ACTION_TONE[a ?? ''] ?? 'border border-border text-text-tertiary')}>{a ?? '—'}</span>;
@@ -33,7 +34,7 @@ function SummaryCards({ rows, summary }: { rows: any[]; summary: any }) {
   const byCcy: Record<string, { mv: number; pl: number; n: number }> = {};
   for (const r of rows) {
     const f = r.futu;
-    if (!f || f.market_value == null) continue;
+    if (f?.market_value == null) continue;
     const c = (byCcy[f.currency || '—'] ??= { mv: 0, pl: 0, n: 0 });
     c.mv += f.market_value; c.pl += f.unrealized_pl ?? 0; c.n += 1;
   }
@@ -206,7 +207,7 @@ function Evidence() {
           </tbody>
         </table>
       </div>
-      <div className="text-[10px] text-text-tertiary mt-1">{res.universe?.length} large caps, {res.period}, {(res.cost_round_trip * 100).toFixed(1)}% round-trip cost, computed {String(res.computed_at).slice(0, 10)}. {res.caveat}</div>
+      <div className="text-[10px] text-text-tertiary mt-1">{res.universe?.length} large caps, {res.period}, {fixedDp((res.cost_round_trip * 100), 1)}% round-trip cost, computed {String(res.computed_at).slice(0, 10)}. {res.caveat}</div>
     </div>
   );
 }

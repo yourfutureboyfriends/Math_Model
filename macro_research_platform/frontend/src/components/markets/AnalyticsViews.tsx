@@ -1,11 +1,11 @@
 // Analytics functions: SEAS (seasonality), CORR (correlation matrix), RRG (relative rotation),
 // FRD (FX forwards) and OSA (option strategy builder).
 import { useMemo, useRef, useState } from 'react';
-import { EChart, alpha, axisStyle, color, useChartTheme, type ECharts } from '@/components/charts/EChart';
+import { EChart, type ECharts, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
 import { cn } from '@/lib/utils';
 import { toTerminal } from './bbg';
-import { ErrorBox, fmtPrice, Loading, Panel, useJSON } from './shared';
-import { signedPct as pct } from '@/lib/format';
+import { ErrorBox, Loading, Panel, fmtPrice, useJSON } from './shared';
+import { fixedDp, signedPct as pct } from '@/lib/format';
 
 const enc = encodeURIComponent;
 const heat = (v: number | null | undefined, scale: number) => {
@@ -39,7 +39,7 @@ export function SeasView({ symbol }: { symbol: string }) {
           {data.stats.map((s: any, i: number) => {
             const h = s.mean != null ? (Math.abs(s.mean) / maxAbs) * 45 : 0;
             return (
-              <div key={s.month} className="flex flex-col items-center h-full" title={`${s.month}: mean ${pct(s.mean, 2)}, median ${pct(s.median, 2)}, up ${Math.round((s.hit_rate ?? 0) * 100)}% of ${s.n} years, t = ${s.t_stat?.toFixed(1) ?? '—'}`}>
+              <div key={s.month} className="flex flex-col items-center h-full" title={`${s.month}: mean ${pct(s.mean, 2)}, median ${pct(s.median, 2)}, up ${Math.round((s.hit_rate ?? 0) * 100)}% of ${s.n} years, t = ${fixedDp(s.t_stat, 1) ?? '—'}`}>
                 <div className="flex-1 w-full flex flex-col justify-end"><div className="w-full flex-1 flex items-end justify-center">
                   {s.mean >= 0 && <div className={cn('w-3/4 bg-green', Math.abs(s.t_stat ?? 0) < 2 && 'opacity-60')} style={{ height: `${h}%` }} />}</div></div>
                 <div className="w-full h-px bg-border" />
@@ -56,7 +56,7 @@ export function SeasView({ symbol }: { symbol: string }) {
             {([['Mean', 'mean'], ['Median', 'median'], ['% up', 'hit_rate'], ['Best', 'best'], ['Worst', 'worst'], ['t-stat', 't_stat'], ['This year', 'this_year']] as const).map(([lab, k]) => (
               <tr key={lab} className="border-t border-border-subtle"><td className="px-2 text-text-secondary font-sans">{lab}</td>
                 {data.stats.map((s: any) => <td key={s.month} className="text-right px-1.5" style={k === 'mean' || k === 'median' || k === 'this_year' ? heat(s[k], maxAbs * 1.5) : undefined}>
-                  {k === 'hit_rate' ? (s[k] != null ? `${Math.round(s[k] * 100)}%` : '—') : k === 't_stat' ? (s[k] != null ? s[k].toFixed(1) : '—') : pct(s[k])}</td>)}</tr>))}
+                  {k === 'hit_rate' ? (s[k] != null ? `${Math.round(s[k] * 100)}%` : '—') : k === 't_stat' ? (s[k] != null ? fixedDp(s[k], 1) : '—') : pct(s[k])}</td>)}</tr>))}
             {data.yearly.map((y: any) => (
               <tr key={y.year} className="border-t border-border-subtle"><td className="px-2 text-text-tertiary">{y.year}</td>
                 {y.months.map((v: number | null, i: number) => <td key={i} className="text-right px-1.5" style={heat(v, 0.08)}>{v == null ? '' : pct(v)}</td>)}</tr>))}
@@ -106,8 +106,8 @@ export function CorrView({ seed }: { seed?: string }) {
               <tr key={s}><td className="pr-2 text-text-primary whitespace-nowrap">{toTerminal(s)}</td>
                 {data.matrix[i].map((v: number | null, j: number) => (
                   <td key={j} className="w-11 h-7 text-center" style={i === j ? { background: 'rgb(var(--c-surface-3))' } : heat(v, 1)} title={`${s} × ${data.symbols[j]}: ${v ?? '—'} · ${data.pair_observations?.[i]?.[j] ?? 'unknown'} paired observations`}>
-                    {i === j ? '' : v == null ? '—' : v.toFixed(2)}</td>))}
-                <td className="px-2 text-right text-text-secondary">{data.volatility[i] != null ? `${(data.volatility[i] * 100).toFixed(0)}%` : '—'}</td></tr>))}</tbody>
+                    {i === j ? '' : v == null ? '—' : fixedDp(v, 2)}</td>))}
+                <td className="px-2 text-right text-text-secondary">{data.volatility[i] != null ? `${fixedDp((data.volatility[i] * 100), 0)}%` : '—'}</td></tr>))}</tbody>
           </table>
           <div className="text-[10px] text-text-tertiary mt-2">{data.note} {data.observations} observations. Vol = annualised volatility. Hover a cell for its paired sample count.</div>
           {!!data.missing?.length && <p className="text-[11px] text-amber mt-2">Insufficient history: {data.missing.join(', ')}</p>}
@@ -165,13 +165,13 @@ function RrgChart({ points, lo, hi, hover, setHover, onOpen }: { points: any[]; 
       { coord: [x0, y1], itemStyle: { color: alpha(qc(q), 0.06) }, label: { show: true, position: pos, formatter: q.toUpperCase(), color: qc(q), fontWeight: 600, fontSize: 11 } },
       { coord: [x1, y0] }];
     const axis = (name: string, extra: any) => ({ type: 'value', min: lo, max: hi, name, ...ax, splitLine: { show: false },
-      axisLine: { onZero: false, lineStyle: { color: t.border } }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => v.toFixed(1) }, ...extra });
+      axisLine: { onZero: false, lineStyle: { color: t.border } }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fixedDp(v, 1) }, ...extra });
     return {
       animation: false, legend: { show: false }, toolbox: { show: false },
       grid: { left: 44, right: 16, top: 28, bottom: 34 },
       tooltip: { trigger: 'item', formatter: (q: any) => { const p = q.data?.p; if (!p) return '';
         const last = p.trail[p.trail.length - 1];
-        return `<b>${p.label}</b> <span style="opacity:.6">${p.symbol}</span><br/>${p.quadrant}<br/>RS-Ratio ${last.x.toFixed(2)} · RS-Momentum ${last.y.toFixed(2)}<br/><span style="opacity:.6">click to open</span>`; } },
+        return `<b>${p.label}</b> <span style="opacity:.6">${p.symbol}</span><br/>${p.quadrant}<br/>RS-Ratio ${fixedDp(last.x, 2)} · RS-Momentum ${fixedDp(last.y, 2)}<br/><span style="opacity:.6">click to open</span>`; } },
       xAxis: axis('RS-Ratio (relative trend) →', { nameLocation: 'end', nameGap: 4, nameTextStyle: { ...ax.nameTextStyle, verticalAlign: 'top', align: 'right', padding: [20, 0, 0, 0] } }),
       yAxis: axis('↑ RS-Momentum', { nameLocation: 'end', nameTextStyle: { ...ax.nameTextStyle, align: 'left' } }),
       series: [
@@ -262,15 +262,15 @@ export function FrdView() {
               <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Tenor</th><th className="text-right font-normal">Outright</th><th className="text-right font-normal">Points</th><th className="text-right font-normal">Annualised</th></tr></thead>
               <tbody>{data.tenors.map((t: any) => (
                 <tr key={t.tenor} className="border-t border-border-subtle"><td className="py-1 text-text-primary font-sans">{t.tenor}</td>
-                  <td className="text-right">{t.forward.toFixed(data.pip === 0.01 ? 3 : 5)}</td>
-                  <td className={cn('text-right', t.points >= 0 ? 'text-green' : 'text-red')}>{t.points >= 0 ? '+' : ''}{t.points.toFixed(1)}</td>
+                  <td className="text-right">{fixedDp(t.forward, data.pip === 0.01 ? 3 : 5)}</td>
+                  <td className={cn('text-right', t.points >= 0 ? 'text-green' : 'text-red')}>{t.points >= 0 ? '+' : ''}{fixedDp(t.points, 1)}</td>
                   <td className="text-right">{pct(t.annualised_premium, 2)}</td></tr>))}</tbody>
             </table></div>
           </Panel>
           <Panel title="Interest rates used">
             <div className="space-y-2 text-xs">{Object.entries<any>(data.rates).map(([c, r]) => (
               <div key={c} className="flex justify-between"><span className="text-text-secondary">{c} 3-month</span>
-                <span className="font-mono text-text-primary">{(r.rate * 100).toFixed(2)}% <span className={cn('text-[10px]', data.stale_rates?.includes(c) ? 'text-amber' : 'text-text-tertiary')}>{r.date}</span></span></div>))}
+                <span className="font-mono text-text-primary">{fixedDp((r.rate * 100), 2)}% <span className={cn('text-[10px]', data.stale_rates?.includes(c) ? 'text-amber' : 'text-text-tertiary')}>{r.date}</span></span></div>))}
               {data.stale_rates?.length > 0 && <p className="text-[11px] text-amber">The {data.stale_rates.join(' and ')} rate is more than 3 months old (latest published by the OECD) — treat those forwards as indicative.</p>}
               <p className="text-[10px] text-text-tertiary">{data.method}</p>
             </div>
@@ -339,7 +339,7 @@ export function OsaView({ symbol }: { symbol: string }) {
     if (!data || !strikes.length) return [];
     if (legs && legs.every((l) => l.kind === 'stock' || chainRow(l.kind, l.strike))) return legs.map((l) => ({ ...quoteLeg(l), premium: l.premium }));
     return TEMPLATES.find((x) => x[0] === tpl)![1](nearest).map(quoteLeg);
-  }, [data, legs, tpl, strikes]);
+  }, [data, legs, tpl, strikes]); // eslint-disable-line react-hooks/exhaustive-deps -- chainRow / nearest / quoteLeg read only data and strikes
 
   if (loading && !data) return <Loading label="Loading the option chain…" />;
   if (error && !data) return <ErrorBox msg={error} />;
@@ -404,13 +404,13 @@ export function OsaView({ symbol }: { symbol: string }) {
                   <td className="text-center">{l.kind === 'stock' ? '—' : (
                     <select value={l.strike} onChange={(e) => setLeg(i, { strike: Number(e.target.value) })} className="bg-transparent">{strikes.map((k) => <option key={k} value={k}>{k}</option>)}</select>)}</td>
                   <td className="text-center"><input type="number" min={1} value={l.qty} onChange={(e) => setLeg(i, { qty: Math.max(1, Number(e.target.value) || 1) })} className="w-10 bg-transparent text-center" /></td>
-                  <td className="text-right">{fmtPrice(l.premium)}</td><td className="text-right px-1.5">{l.iv != null ? `${(l.iv * 100).toFixed(1)}%` : '—'}</td></tr>))}</tbody>
+                  <td className="text-right">{fmtPrice(l.premium)}</td><td className="text-right px-1.5">{l.iv != null ? `${fixedDp((l.iv * 100), 1)}%` : '—'}</td></tr>))}</tbody>
             </table></div>
           </div>
           <div className="border border-border bg-surface-1 p-2 grid grid-cols-4 gap-2 text-[11px]">
-            {greeks.map(([g, v]) => <div key={g}><div className="text-text-tertiary capitalize">{g}</div><div className="font-mono text-text-primary">{v.toFixed(g === 'gamma' ? 3 : 1)}</div></div>)}
+            {greeks.map(([g, v]) => <div key={g}><div className="text-text-tertiary capitalize">{g}</div><div className="font-mono text-text-primary">{fixedDp(v, g === 'gamma' ? 3 : 1)}</div></div>)}
           </div>
-          <p className="text-[10px] text-text-tertiary leading-relaxed">Prices are bid/ask mids (15-min delayed). Chance of profit assumes a lognormal price at expiry with the at-the-money implied vol ({data.atm_iv != null ? `${(data.atm_iv * 100).toFixed(1)}%` : '—'}). Greeks are position totals (theta per trading day). Click BUY/SELL to flip a leg.</p>
+          <p className="text-[10px] text-text-tertiary leading-relaxed">Prices are bid/ask mids (15-min delayed). Chance of profit assumes a lognormal price at expiry with the at-the-money implied vol ({data.atm_iv != null ? `${fixedDp((data.atm_iv * 100), 1)}%` : '—'}). Greeks are position totals (theta per trading day). Click BUY/SELL to flip a leg.</p>
           {data.warning && <p className="text-[11px] text-amber">{data.warning}</p>}
         </div>
       </div>
