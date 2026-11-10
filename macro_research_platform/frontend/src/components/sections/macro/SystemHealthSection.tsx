@@ -22,6 +22,9 @@ const TONE: Record<string, string> = {
   down: 'text-red', error: 'text-red', critical: 'text-red', overdue: 'text-red',
 };
 const tone = (s?: string) => TONE[(s || '').toLowerCase()] ?? 'text-text-secondary';
+// Audit values span index levels (61,078), prices (344.17) and returns (-0.0436): four significant digits reads all three.
+const fmtAuditNum = (v: number) => (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 })
+  : v.toLocaleString(undefined, { maximumSignificantDigits: 4 }));
 const LABEL: Record<string, string> = {
   recession: 'Recession probit', lei: 'Leading indicators', credit_impulse: 'Credit impulse',
   risk_parity: 'Risk parity', fin_conditions: 'Financial conditions', classifier: 'Regime classifier',
@@ -217,7 +220,12 @@ function OpsIncidents() {
           <p className={`text-xs ${sev(a.severity)}`}>{a.detail}</p>
           <p className="text-2xs text-text-tertiary">{a.time.slice(0, 16).replace('T', ' ')} UTC · {a.seconds ?? '—'}s · {a.report ?? ''}</p>
           {(a.failures ?? []).length > 0 && <ul className="mt-1 space-y-0.5">{a.failures.map((f: any, i: number) => (
-            <li key={i} className="text-2xs text-red">{f.check}: <span className="text-text-secondary">{f.detail}</span></li>))}</ul>}
+            <li key={i} className="text-2xs text-red">
+              {f.check ?? 'Unnamed check (recorded before checks were named)'}
+              {typeof f.ours === 'number' && typeof f.ref === 'number' && (
+                <span className="text-text-tertiary tabular-nums"> · ours {fmtAuditNum(f.ours)} vs ref {fmtAuditNum(f.ref)}</span>)}
+              {f.detail && <span className="text-text-secondary">: {f.detail}</span>}
+            </li>))}</ul>}
         </>)}
         <p className="text-2xs text-text-tertiary mt-2">{m.note}</p>
       </div>

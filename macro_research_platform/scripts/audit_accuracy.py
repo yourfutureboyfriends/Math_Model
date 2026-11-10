@@ -155,8 +155,10 @@ def _quotes():
     for sym in ("AAPL", "MSFT", "JPM", "XOM", "NVDA"):
         q = api(f"/api/v1/mkt/quote/{sym}")
         ref = float(df.loc[sym, "c"]) if sym in df.index else None
-        record("Markets", f"{sym} last price vs Massive close {day}", q.get("price"), ref, "Massive (Polygon) grouped daily bars", 0.002, rel=True,
-               note="differs legitimately if a session has traded since the stored close")
+        # Compare closes on the store's own date: the live quote has usually traded on since then, which made this
+        # check fail every evening the store lagged by a session (NVDA "-9%" was just two days of moves).
+        record("Markets", f"{sym} close on {day} vs Massive", ours_on(sym, str(day)), ref, "Massive (Polygon) grouped daily bars",
+               0.002, rel=True, note="ours from the price-history screen on the same date")
         for k in ("market_cap", "trailing_pe", "eps_ttm", "dividend_yield"):
             if q.get(k) is None:
                 record("Markets", f"{sym} quote field '{k}'", None, None, "completeness", note="missing on DES quote")
@@ -201,9 +203,15 @@ def _imov():
 def _mrr():
     d = api("/api/v1/mkt/mrr/SPX?period=1D")
     from api.providers import massive
-    p = massive.panel(["SPY"], days=5)["SPY"].dropna()
-    record("Markets", f"S&P 500 1-day return vs SPY ({d['as_of']})", d["index_return"], float(p.iloc[-1] / p.iloc[-2] - 1),
-           "Massive SPY closes (ETF tracks the index)", 0.0015)
+    p = massive.panel(["SPY"], days=8)["SPY"].dropna()
+    p.index = [str(x)[:10] for x in p.index]
+    # SPY's return on the same session as the index return — the store can lag a day, and comparing against its latest
+    # two closes once scored a correct -4.36% day as a failure against the prior day's +1.65%
+    k = p.index.get_loc(d["as_of"]) if d["as_of"] in p.index else None
+    ref = float(p.iloc[k] / p.iloc[k - 1] - 1) if k else None
+    record("Markets", f"S&P 500 1-day return vs SPY ({d['as_of']})", d["index_return"], ref,
+           "Massive SPY closes (ETF tracks the index)", 0.0015,
+           note="" if ref is not None else f"SPY close for {d['as_of']} not stored yet")
     fd, fv = fred_last("SP500")
     s_ = fred("SP500", 20)
     ks = sorted(s_)

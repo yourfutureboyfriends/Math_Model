@@ -236,7 +236,7 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
   const setC = (h: Holding[]) => { setCustom(h); saveCustom(h); };
   const addPaste = () => {
     const add: Holding[] = [];
-    for (const m of paste.matchAll(/([A-Za-z0-9.^=\-]+)[\s,:x×]+(-?[\d.]+)/g)) add.push({ symbol: m[1].toUpperCase(), quantity: Number(m[2]) });
+    for (const m of paste.matchAll(/([A-Za-z0-9.^=-]+)[\s,:x×]+(-?[\d.]+)/g)) add.push({ symbol: m[1].toUpperCase(), quantity: Number(m[2]) });
     if (add.length) { const map = new Map(custom.map((h) => [h.symbol, h.quantity])); add.forEach((h) => map.set(h.symbol, h.quantity)); setC([...map].map(([symbol, quantity]) => ({ symbol, quantity }))); setPaste(''); }
   };
   const d = res.data, s = d?.summary;

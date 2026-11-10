@@ -45,7 +45,7 @@ export function Waterfall() {
   };
   const example = useRef({ contrib, dist });
   const isExample = contrib === example.current.contrib && dist === example.current.dist;
-  useEffect(() => { run(); }, []);                          // eslint-disable-line react-hooks/exhaustive-deps — once, on the example
+  useEffect(() => { run(); }, []);                          // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the example
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[380px_1fr] gap-3 items-start">
       <Card title="Fund cash flows and terms">
@@ -111,7 +111,7 @@ export function Performance() {
   };
   const example = useRef(flows);
   const isExample = flows === example.current;
-  useEffect(() => { run(); }, []);                          // eslint-disable-line react-hooks/exhaustive-deps — once, on the example
+  useEffect(() => { run(); }, []);                          // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the example
   const p = res?.pme;
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[380px_1fr] gap-3 items-start">

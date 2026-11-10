@@ -81,8 +81,12 @@ function AccountStrip({ fund }: { fund: string }) {
   const [a, setA] = useState<Account | null>(null);
   useEffect(() => {
     let live = true;
+    let last = 0;
     const get = () => {
-      if (document.visibilityState !== 'visible') return;
+      // Refetch on becoming visible, but not more than every 15s: embedded panes flip visibility many times a
+      // minute, and each flip used to fire another /desk/account request (bursts of ~25 were seen).
+      if (document.visibilityState !== 'visible' || Date.now() - last < 15_000) return;
+      last = Date.now();
       fetch('/api/v1/desk/account').then((r) => (r.ok ? r.json() : null)).then((j) => live && setA(j)).catch(() => { /* optional */ });
     };
     get();

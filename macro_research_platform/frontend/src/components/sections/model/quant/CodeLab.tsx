@@ -194,7 +194,7 @@ function getWorker(onStatus: (s: string) => void, onStdout: (s: string) => void)
 
 /** Fold research_checks() output into a result shown before the checks ran. */
 function mergeChecks(r: any, k: any) {
-  const { checks_pending, ...rest } = r;  // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { checks_pending, ...rest } = r;
   return {
     ...rest,
     validation: { ...(r.validation ?? {}), causality: k.causality ?? r.validation?.causality },

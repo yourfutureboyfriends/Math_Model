@@ -185,8 +185,7 @@ App.tsx
 
 **Custom Hooks:**
 - `useApiData<T>`: Standardized API fetching
-- `useHealthCheck`: System health monitoring
-- `useMarketStream`: Real-time WebSocket data
+- `useNeuralStream`: ML observability push stream (Socket.IO)
 
 ***
 
@@ -228,8 +227,8 @@ External APIs
        │
        ▼
 ┌─────────────┐
-│   Frontend  │  frontend/src/hooks/useMarketStream.ts
-│   Clients   │  (real-time updates)
+│   Frontend  │  no consumer today: panels poll /api/v1/mkt/*
+│   Clients   │  (useMarketStream was removed unused, 2026-11)
 └─────────────┘
 ```
 

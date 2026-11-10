@@ -15,7 +15,7 @@ const STRIP: [string, string, (v: number) => string][] = [
   ['GC=F', 'Gold', (v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })],
   ['BTC-USD', 'Bitcoin', (v) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })],
 ];
-type StripRow = { symbol: string; price: number; date?: string; change_1d?: number | null; spark?: number[] };
+type StripRow = { symbol: string; price: number; date?: string; change_1d?: number | null; change_1d_bp?: number | null; spark?: number[] };
 
 function Spark({ values, up }: { values: number[]; up: boolean }) {
   if (values.length < 2) return null;
@@ -39,15 +39,19 @@ function MarketsStrip() {
   }, []);
   if (!rows?.length) return null;
   const day = rows.find((r) => r.symbol === '^GSPC')?.date;        // the equity session (crypto trades at weekends)
+  // Today's bar is still trading until the 16:00 New York close: call it "latest", not "close".
+  const nyNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+  const nyToday = `${nyNow.getFullYear()}-${String(nyNow.getMonth() + 1).padStart(2, '0')}-${String(nyNow.getDate()).padStart(2, '0')}`;
+  const sessionOpen = day === nyToday && nyNow.getHours() < 16;
   return (
     <div className="login-markets" aria-label="Markets snapshot">
-      <div className="login-markets-head"><span>MARKETS</span>{day && <span>close {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}</div>
+      <div className="login-markets-head"><span>MARKETS</span>{day && <span>{sessionOpen ? 'latest' : 'close'} {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}</div>
       <div className="login-markets-grid">
         {rows.map((r) => {
           const [, label, fmt] = STRIP.find(([s]) => s === r.symbol)!;
           const sp = r.spark ?? [];
-          // yields: the day's change in basis points, from the last two closes
-          const bpChg = r.symbol === '^TNX' && sp.length > 1 ? (sp[sp.length - 1] - sp[sp.length - 2]) * 100 : null;
+          // yields: the day's change in basis points, as the server computed it (falls back to the last two closes)
+          const bpChg = r.symbol === '^TNX' ? (r.change_1d_bp ?? (sp.length > 1 ? (sp[sp.length - 1] - sp[sp.length - 2]) * 100 : null)) : null;
           const ch = r.change_1d ?? null, up = (bpChg ?? ch ?? 0) >= 0;
           return (
             <div key={r.symbol} className="login-market">

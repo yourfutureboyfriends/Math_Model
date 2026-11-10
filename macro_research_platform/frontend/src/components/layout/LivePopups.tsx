@@ -242,7 +242,7 @@ function useDataIncidents() {
               action: { label: 'System health', run: () => revealResearch('system-health') } });
           } else if (e.kind === 'audit' && e.severity !== 'ok') {
             pushPopup({ id: `ops:audit:${e.time}`, kind: 'alert', sticky: true, tone: 'down',
-              title: 'Accuracy audit found differences', body: `${e.detail}. ${(e.failures ?? []).slice(0, 2).map((f: any) => f.check).join(', ')}`,
+              title: 'Accuracy audit found differences', body: `${e.detail}. ${(e.failures ?? []).map((f: any) => f.check).filter(Boolean).slice(0, 2).join(', ')}`,
               action: { label: 'System health', run: () => revealResearch('system-health') } });
           }
         }

@@ -87,7 +87,6 @@ export const GeoMap = forwardRef<GeoMapHandle, {
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
   const option = useMemo(() => {

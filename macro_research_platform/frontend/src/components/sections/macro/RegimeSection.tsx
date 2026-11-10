@@ -50,7 +50,7 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
     confidence = confidence * 100;  // fraction -> percentage
   }
 
-  const duration = regime.duration || data?.duration;
+  const duration = regime.duration ?? data?.duration;   // 0 is a real reading (a regime confirmed this month), not missing
 
   if (!currentRegime) {
     return (
@@ -117,7 +117,7 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
                 Duration
               </div>
               <div className="text-sm font-mono text-text-primary">
-                {duration ? fmtDuration(duration) : '—'}
+                {duration == null ? '—' : duration < 1 ? '< 1 month' : fmtDuration(duration)}
               </div>
             </div>
           </div>
@@ -179,8 +179,11 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
                       {/* An absent series arrives as impact "Unavailable" with a neutral colour.
                           Rendering that as NEUTRAL made missing data look like a dead-centre
                           reading, which is the one distinction this row has to preserve. */}
-                      <span className={interp.color === 'success' ? 'signal-tag bullish' : interp.color === 'danger' ? 'signal-tag bearish' : 'signal-tag neutral'}>
-                        {interp.color === 'success' ? 'UP' : interp.color === 'danger' ? 'DOWN'
+                      {/* "warning" rows (Rising inflation, Tight liquidity, Weak growth) used to fall through to
+                          NEUTRAL, so the tag contradicted the reading beside it. */}
+                      <span className={interp.color === 'success' ? 'signal-tag bullish' : interp.color === 'danger' ? 'signal-tag bearish'
+                        : interp.color === 'warning' ? 'signal-tag warning' : 'signal-tag neutral'}>
+                        {interp.color === 'success' ? 'UP' : interp.color === 'danger' ? 'DOWN' : interp.color === 'warning' ? 'WATCH'
                           : interp.impact === 'Unavailable' ? 'N/A' : 'NEUTRAL'}
                       </span>
                     </td>

@@ -381,6 +381,27 @@ def quadrant_regime_history(growth, inflation, z_window: int = 36, z_min: int = 
     return out
 
 
+def confirmed_run_start(labels_newest_first, current: str, confirm: int = CONFIRM_DAYS):
+    """When the confirmed `current` regime began, walking back through (date, raw label) pairs, newest first.
+
+    Same rule as confirmed_regime: fewer than `confirm` consecutive days of another raw label never switched the
+    regime, so they don't end the run (a switch that is merely pending today must not reset the duration to zero).
+    A None label means the inputs ran out. Returns (start_date or None, bounded) — bounded is False when history was
+    exhausted first, so the duration is a lower bound.
+    """
+    start, off = None, 0
+    for d, raw in labels_newest_first:
+        if raw is None:
+            return start, False
+        if raw != current:
+            off += 1
+            if off >= confirm:
+                return start, True
+            continue
+        off, start = 0, d
+    return start, False
+
+
 def current_run_length(regimes) -> int:
     """Number of consecutive trailing entries equal to the last one."""
     seq = list(regimes)

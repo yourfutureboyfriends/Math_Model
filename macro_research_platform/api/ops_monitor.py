@@ -105,7 +105,11 @@ def run_audit(base: Optional[str] = None, timeout_s: int = 1800) -> Dict[str, An
     fails = [r for r in rep.get("results") or [] if r.get("status") in ("FAIL", "ERROR")]
     ev = {"time": _now(), "kind": "audit", "severity": "critical" if fails else "ok", "counts": counts,
           "report": reports[-1].name, "seconds": round(time.time() - t0),
-          "failures": [{"check": r.get("check") or r.get("name"), "detail": str(r.get("detail") or r.get("note") or "")[:160]}
+          # audit results name the check in "item" (e.g. "S&P 500 close on 2026-11-04"); without it the popup and the
+          # system-health panel could only say that *something* failed
+          "failures": [{"check": r.get("item") or r.get("check") or r.get("name"), "area": r.get("area"),
+                        "status": r.get("status"), "ours": r.get("ours"), "ref": r.get("ref"), "diff": r.get("diff"),
+                        "detail": str(r.get("detail") or r.get("note") or "")[:160]}
                        for r in fails[:12]],
           "detail": f"{counts.get('PASS', 0)} pass, {counts.get('FAIL', 0)} fail, {counts.get('ERROR', 0)} error, {counts.get('WARN', 0)} warn"}
     _append(ev)

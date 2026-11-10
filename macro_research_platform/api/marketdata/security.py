@@ -883,6 +883,9 @@ def history(symbol: str, period: str = "1y", interval: str = "1d") -> Dict[str, 
             raise NotFound(f"No price history for {s}.")
         rows = [{"date": d.strftime("%Y-%m-%d"), "open": _f(r["Open"]), "high": _f(r["High"]), "low": _f(r["Low"]),
                  "close": _f(r["Close"]), "volume": _f(r["Volume"])} for d, r in df.iterrows()]
+        # Yahoo emits a placeholder bar with no close for a session that hasn't printed yet (or a holiday): drop it, so
+        # the latest row is a real close and each change is measured against the previous real close
+        rows = [r for r in rows if r["close"] is not None]
         for k in range(1, len(rows)):
             if rows[k]["close"] and rows[k - 1]["close"]:
                 rows[k]["change_pct"] = rows[k]["close"] / rows[k - 1]["close"] - 1

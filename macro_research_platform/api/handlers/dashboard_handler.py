@@ -499,19 +499,22 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     # with each date's as-of inputs, until the regime differs. Replaces the old
     # "6 + confidence * 18 months" formula, which was not a measurement at all. If the
     # price/macro history runs out first, the duration is a lower bound ("N+ months").
+    # The run is the *confirmed* regime's, so it follows the same rule as the headline: a stretch of other raw readings
+    # shorter than CONFIRM_DAYS never switched the regime and does not end the run. Comparing each day's raw label
+    # with the confirmed name stopped at the first off day — while a switch was pending (raw "Recovery" for 4 of 5
+    # days under a confirmed "Reflation" since August) the duration read 0 months.
     from datetime import date as _date
-    run_start, duration_bounded = spx_s.dates[-1], False
-    for i in range(len(spx_closes) - 1, -1, -5):
-        d = spx_s.dates[i]
-        g_d = calculate_growth_signal(None, spx_closes[:i + 1])[0]
-        i_d = calculate_inflation_signal(cpi_s.asof(d), be_s.asof(d))[0]
-        l_d = calculate_liquidity_signal(dxy_s.asof(d), dgs10.asof(d), dff.asof(d))[0]
-        if None in (g_d, i_d, l_d):
-            break                                   # history exhausted -> lower bound
-        if classify_regime(g_d, i_d, l_d)[0] != regime_name:
-            duration_bounded = True
-            break
-        run_start = d
+    from api.calculations.regime import confirmed_run_start
+
+    def _raw_labels_newest_first():                 # lazy: the walk stops as soon as the run's start is found
+        for i in range(len(spx_closes) - 1, -1, -1):
+            d = spx_s.dates[i]
+            g_d = calculate_growth_signal(None, spx_closes[:i + 1])[0]
+            i_d = calculate_inflation_signal(cpi_s.asof(d), be_s.asof(d))[0]
+            l_d = calculate_liquidity_signal(dxy_s.asof(d), dgs10.asof(d), dff.asof(d))[0]
+            yield d, (None if None in (g_d, i_d, l_d) else classify_regime(g_d, i_d, l_d)[0])
+    run_start, duration_bounded = confirmed_run_start(_raw_labels_newest_first(), regime_name)
+    run_start = run_start or spx_s.dates[-1]
     regime_duration = max(0, round((now.date() - _date.fromisoformat(run_start)).days / 30.44))
     regime_duration_label = f"{regime_duration}{'' if duration_bounded else '+'} months"
 
@@ -606,8 +609,12 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
         duration=regime_duration,
         history=[{"date": p["date"], "regime": p["regime"]} for p in points if p["regime"]],
         interpretations=[
-            {"factor": "Growth", "impact": "Positive" if growth_score > 0.5 else "Neutral", "color": "success" if growth_score > 0.5 else "neutral"},
-            {"factor": "Inflation", "impact": "Stable" if 0.3 < inflation_score < 0.7 else "Elevated", "color": "info" if 0.3 < inflation_score < 0.7 else "warning"},
+            # Bands match classify_regime (strong > 0.6, weak < 0.4) and the playbook's "growth momentum" wording, so the
+            # panel never says "Neutral" beside "growth momentum weak". Low inflation used to fall into "Elevated".
+            {"factor": "Growth", "impact": "Strong" if growth_score > 0.6 else "Weak" if growth_score < 0.4 else "Neutral",
+             "color": "success" if growth_score > 0.6 else "warning" if growth_score < 0.4 else "neutral"},
+            {"factor": "Inflation", "impact": "Elevated" if inflation_score >= 0.7 else "Subdued" if inflation_score <= 0.3 else "Stable",
+             "color": "warning" if inflation_score >= 0.7 else "info"},
             *([{"factor": "Inflation direction", "impact": "Rising" if inflation_direction > 0.55 else "Falling" if inflation_direction < 0.45 else "Flat",
                 "color": "warning" if inflation_direction > 0.55 else "info"}] if inflation_direction is not None else []),
             {"factor": "Liquidity", "impact": "Adequate" if liquidity_score > 0.4 else "Tight", "color": "neutral" if liquidity_score > 0.4 else "warning"},

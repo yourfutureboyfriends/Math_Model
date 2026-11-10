@@ -3,7 +3,7 @@
 # Quick commands for development and production operations
 # ═══════════════════════════════════════════════════════════════════════════════
 
-.PHONY: help install data test test-backend test-torch test-frontend test-live run export clean start stop restart logs backup update shell db status ps rebuild
+.PHONY: help install data test test-backend test-torch test-network test-frontend test-live run export clean start stop restart logs backup update shell db status ps rebuild
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Development Commands (Local)
@@ -16,6 +16,7 @@ help:
 	@echo "  make install    - Install all dependencies"
 	@echo "  make data       - Generate sample data"
 	@echo "  make test       - Run the offline suite (backend, torch group, frontend)"
+	@echo "  make test-network - Run the live-data / Docker LEAN tests (slow)"
 	@echo "  make test-live  - Run integration checks against a backend on :8000"
 	@echo "  make run        - Start the Streamlit dashboard"
 	@echo "  make export     - Export data to Excel/PDF"
@@ -58,10 +59,14 @@ TORCH_TESTS = api/tests/test_advanced_autonomous.py \
               api/tests/test_institutional_components.py
 
 test-backend:
-	pytest api/tests --ignore=api/tests/integration $(addprefix --ignore=,$(TORCH_TESTS))
+	MACRO_TEST_OFFLINE=1 pytest api/tests --ignore=api/tests/integration $(addprefix --ignore=,$(TORCH_TESTS))
 
 test-torch:
-	MACRO_TEST_TORCH=1 pytest $(TORCH_TESTS)
+	MACRO_TEST_OFFLINE=1 MACRO_TEST_TORCH=1 pytest $(TORCH_TESTS)
+
+# Tests marked `network`: live Yahoo / FRED / SEC reads and real LEAN runs in Docker (slow; minutes each).
+test-network:
+	pytest api/tests --ignore=api/tests/integration $(addprefix --ignore=,$(TORCH_TESTS)) -m network
 
 test-frontend:
 	cd frontend && npx vitest run

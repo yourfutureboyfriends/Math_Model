@@ -228,6 +228,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `security.py` | Single-security functions for the Markets mode (Bloomberg mnemonics in brackets): |
 | `shorts.py` | SI — short selling, free sources: · Official short interest (exchange-reported twice a month): shares short, % of float, days to cover, change vs the prior report — Yahoo Finance. · Daily short-sale volume (FINRA Reg… |
 | `shorts_intl.py` | SI outside the US — short positions from each market's regulator, all free and official: · UK (FCA): aggregated net short positions (ANSP) per issuer, % of issued shares — the current file and its history. Since the… |
+| `socketio_market.py` | Socket.IO market-data broadcaster — the `live_data` half of the market stream contract. |
 | `supply.py` | SPLC — supply-chain and competitor links from SEC filings (free). |
 | `toolkit.py` | Analysis tools on free data: |
 | `tracker_quality.py` | Bounds and observation-time guards shared by the physical-economy trackers. |
@@ -250,12 +251,15 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `engine.py` | ML engine: one disciplined pipeline for every forecasting task on the platform (api/ml/tasks.py), with a roster of models from simple to data-rich, each scored the same way. |
 | `extended.py` | Extended factors for the ML engine's section experts: free FRED series that the core inputs and the FRED-MD-style panel do not cover, many with shorter histories (VIX from 1990, high-yield spreads from 1996,… |
 | `features.py` | Feature store for the ML engine: monthly series, each value as it was known at that month (built from data through the previous month), so any task can draw on them without look-ahead. |
+| `fred_fetch.py` | Resilient FRED reads for the ML input builders (the panel and the extended series). |
 | `live.py` | Measured modular-network telemetry and isolated, checkpoint-based live inspection. |
 | `modular.py` | Feature routing and modular sequence architecture. Torch is imported only in the worker. |
 | `online.py` | Continuous provider supervision with data contracts, archives and bounded workers. |
 | `panel.py` | Data-rich panel for the ML engine: ~75 monthly US series across the groups of the St. Louis Fed's FRED-MD database (McCracken & Ng, "FRED-MD: A Monthly Database for Macroeconomic Research", JBES 2016), built from the… |
 | `research_graph.py` | Read-only evidence graph: configured relationships and saved observations, never inferred causality. |
 | `sections.py` | Section experts with situation gating — a mixture-of-experts layer over every input the platform has. |
+| `socketio_bridge.py` | Socket.IO transport for api/ml/stream.py. |
+| `stream.py` | Push transport for the ML observability state the UI currently polls. |
 | `tasks.py` | ML tasks: the forecasting questions the engine answers, each tied to a decision on the platform. |
 | `visualizer.py` | Lightweight neural inspection, independent of deep training and walk-forward jobs. |
 
@@ -591,25 +595,15 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `App.tsx` | App.tsx — Root component with auth and routing |
 | `main.tsx` | App entry: applies the theme and fund brand before first paint, then mounts <App/>. |
 
-### `frontend/src/api/`
-
-| File | What it does |
-|---|---|
-| `client.ts` | Axios client for the dashboard endpoints (older; panels use lib/http.ts or useApiData). |
-
 ### `frontend/src/components/`
 
 | File | What it does |
 |---|---|
-| `AIChat.tsx` | AI Chat Component for Macro Terminal |
-| `ConnectionStatus.tsx` | Live-price WebSocket connection indicator. |
 | `DataHealthIndicator.tsx` | DataHealthIndicator — data-trust layer |
 | `DataIntegrityIndicator.tsx` | DataIntegrityIndicator — Phase 1B header widget. |
 | `EconomicCalendar.tsx` | Blackout Banner — shown in TerminalShell when a high-impact economic event |
 | `ErrorBoundary.tsx` | ErrorBoundary — Prevents section crashes from unmounting the entire dashboard |
-| `LivePriceTile.tsx` | A ticker tile updating from the live-price WebSocket. |
 | `LoginScreen.tsx` | Fund selection lives before authentication. Credentials and membership are verified by the server. |
-| `SectionErrorBoundary.tsx` | Section-level error boundary for graceful degradation |
 | `SystemStatusBadge.tsx` | SystemStatusBadge — Phase 5: Real-time validation/health visibility |
 
 ### `frontend/src/components/account/`
@@ -638,7 +632,6 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 
 | File | What it does |
 |---|---|
-| `AlertsBanner.tsx` | UPGRADE-5: Signal Alert System — Hedge Fund Grade Alerting |
 | `AlertsPanel.tsx` | Phase 8 Alerts Panel |
 | `CommandPalette.tsx` | Command Palette — keyboard-driven navigation with per-session favorites and recent history. |
 | `DetailPanel.tsx` | Phase 8 Detail Panel (Right side) |
@@ -679,6 +672,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `ConnectedTools.tsx` | — |
 | `ContextStrip.tsx` | Context strip on a stock's page: what the rest of the platform knows about it, each item a link to where it |
 | `DataViews.tsx` | Functions built on free alternatives to paid data: SI (short selling: FINRA + short |
+| `DcfScenarioLab.tsx` | DCF scenario lab — the standalone FCFF scenario engine (POST /api/v1/mkt/dcf-scenarios): an analyst's own normalised |
 | `DisclosedCapital.tsx` | — |
 | `EdgeViews.tsx` | Edge data: EDGE (signal board), COT (positioning), PRED (prediction markets), NOW (nowcasts and |
 | `EvidenceForm.tsx` | — |
@@ -757,6 +751,8 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `OnlineDataStatus.tsx` | — |
 | `ResearchGraphCanvas.tsx` | — |
 | `ResearchNetwork.tsx` | — |
+| `SignalBoard.tsx` | The ML workbench's two summary surfaces, both read from /api/v1/ml/tasks: |
+| `StreamBadge.tsx` | — |
 | `api.ts` | ML data layer on TanStack Query: cached per key, background refetch, polling while a task trains, retry with |
 | `liveFlow.ts` | — |
 | `mlShared.ts` | ML area (top-bar mode 'ml'): tab and selected-task state shared by the page and its sidebar, plus the data hooks |
@@ -894,6 +890,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `DeepReport.tsx` | In-depth backtest analysis — the same report for every automated book: Quant Lab strategies and the algos in the |
 | `LeanOptimizer.tsx` | Parameter optimisation on real LEAN (QuantConnect's optimizer): every combination of the algorithm's get_parameter |
 | `Library.tsx` | Strategy library — institutional strategies as code, each walk-forward optimised net of costs, |
+| `OptionsEngine.tsx` | Options decision engine — paper and research only. Import a configuration exported from Options research, |
 | `OptionsResearch.tsx` | Options research — staged experiments on four defined-risk option strategies (bull put credit, bull call debit, |
 | `RelValue.tsx` | Relative value & market making — the two businesses quant trading firms are best known for. |
 | `ResearchPanels.tsx` | Research-grade result panels for a Code Lab run (api/quant/codelab.py evaluate()): |
@@ -973,17 +970,13 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Donut.tsx` | Donut chart for part-to-whole (allocations, sector / country mix, exit mix), drawn with Apache ECharts. |
 | `EmptyState.tsx` | Empty State Component — Phase 8 UI Polish |
 | `ErrorState.tsx` | Error State Component — Phase 8 UI Polish |
-| `ExportDropdown.tsx` | Phase 11 Task 4 — Institutional Report Export Dropdown |
 | `FormattedNumber.tsx` | FormattedNumber component - Phase 4 Standardization |
 | `HeatGrid.tsx` | Heat grid — rows × columns of signed values (returns by horizon, returns by regime). |
 | `KpiStrip.tsx` | A row of stat tiles — the numbers a panel leads with. Tone colours the value only when it |
 | `LineChart.tsx` | Multi-series line chart on Apache ECharts: legend (click to hide a series), end labels that never overlap, |
 | `LiveNumber.tsx` | A number that moves: when the value changes it glides to the new figure (≈350 ms, eased) and flashes green or red |
 | `LoadingState.tsx` | Standardized Loading State Component |
-| `Meter.tsx` | Utilisation meter — a value against a limit (risk limits, exposure caps, budgets). |
 | `MetricCard.tsx` | MetricCard — the single, standard metric card (Phase 5). |
-| `NotificationSettings.tsx` | Phase 12 Task 3 — Notification Settings Panel |
-| `PDFExportButton.tsx` | Phase 5 Task 11 / Phase 11 Task 4 — PDF Export Functionality |
 | `PanelHelpPopover.tsx` | "How to read this panel" card, opened by the "?" button DashboardPage adds to each panel |
 | `PriceChart.tsx` | Interactive price chart on Apache ECharts: choose the bar interval (5m, 15m, 1H, 1D, 1W, 1M) and the period |
 | `RangePlot.tsx` | Range (forest) plot on Apache ECharts — point estimates with their uncertainty interval on one shared axis, |
@@ -991,17 +984,9 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Skeleton.tsx` | Skeleton Loading Components — Phase 8 UI Polish |
 | `SourceTag.tsx` | SourceTag — data-trust layer |
 | `Sparkline.tsx` | Terminal sparkline on Apache ECharts (via MiniChart): full-width line coloured by direction, hover readout of the |
-| `StaleBadge.tsx` | StaleBadge — per-field staleness flag. |
 | `Table.tsx` | Phase 2 — Terminal Table Component |
 | `WhenNear.tsx` | Mounts its children only once they come within ~1.5 screens of the viewport, then keeps them mounted. |
 | `index.ts` | UI Components — Phase 8 UI Polish |
-
-### `frontend/src/config/`
-
-| File | What it does |
-|---|---|
-| `env.ts` | Environment Configuration — Phase 5B Production Prep |
-| `security.ts` | Security Configuration — Phase 5D Security Audit |
 
 ### `frontend/src/context/`
 
@@ -1016,12 +1001,9 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `useAnimatedNumber.ts` | Animated Number Hook — Phase 8 UI Polish |
 | `useApiData.ts` | Hook: GET an endpoint with loading / error state (the app's standard data fetch). |
 | `useBusinessLayer.ts` | Business Layer Hook — Phase 3D |
-| `useDashboard.ts` | Hooks: the dashboard payload and the backend health check. |
 | `useDesk.ts` | useDesk — the signed-in user's role desk (/api/v1/desk), shared by the My Desk panel |
 | `useFreshness.ts` | useFreshness — shared per-field data-freshness state. |
-| `useHealthCheck.ts` | Health Check Hook — Phase 5B Production Prep |
-| `useKeyboardShortcuts.ts` | POLISH-1: Keyboard shortcuts hook |
-| `useMarketStream.ts` | Hook: the live-price Socket.IO stream with reconnects. |
+| `useNeuralStream.ts` | useNeuralStream — subscribe to the ML observability push stream. |
 | `usePinnedSections.ts` | usePinnedSections — per-user pinned dashboard panels. |
 | `useTabNavigation.ts` | — |
 
@@ -1039,7 +1021,6 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `businessAdapter.ts` | Business Layer Adapter |
 | `chartPalette.ts` | Categorical palette for the dark terminal surface — eight hues in a fixed order that pass |
 | `commands.ts` | The command language shared by both modes' <GO> lines — one resolver, so the same words work everywhere: |
-| `constants.ts` | Standard formatting constants (mirrors backend api/utils/formatting.py) |
 | `contentDensity.ts` | — |
 | `cryptoStream.ts` | Live crypto ticks streamed straight from Coinbase's free public WebSocket (no key, no server hop): every trade moves |
 | `earningsInsights.ts` | Changes use absolute prior EPS so negative estimates retain a meaningful direction. |
@@ -1089,12 +1070,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | File | What it does |
 |---|---|
 | `macroStore.ts` | Macro Store — Single Source of Truth for All Frontend Data |
-
-### `frontend/src/styles/`
-
-| File | What it does |
-|---|---|
-| `tokens.ts` | Design tokens (UI1) — the single JS-side reference for the terminal design system. |
+| `mlStreamStore.ts` | ML stream store — latest frame per channel, plus connection health. |
 
 ### `frontend/src/test/`
 
@@ -1117,12 +1093,10 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 
 | File | What it does |
 |---|---|
-| `adapters.ts` | Schema Adapters — Phase 2 Frontend Schema-Driven Rendering |
 | `csv.ts` | CSV export helpers (data-trust / reporting). |
 | `format.ts` | Format Library — Single Source of Truth for Number Formatting |
-| `index.ts` | Utils barrel export — Phase 2 Schema-Driven Rendering |
 
-## Files without a description (50)
+## Files without a description (51)
 
 - `frontend/src/components/layout/SidebarIdentity.tsx`
 - `frontend/src/components/layout/TableExplorer.tsx`
@@ -1160,6 +1134,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 - `frontend/src/components/ml/OnlineDataStatus.tsx`
 - `frontend/src/components/ml/ResearchGraphCanvas.tsx`
 - `frontend/src/components/ml/ResearchNetwork.tsx`
+- `frontend/src/components/ml/StreamBadge.tsx`
 - `frontend/src/components/ml/liveFlow.ts`
 - `frontend/src/components/ml/researchGraph.ts`
 - `frontend/src/components/pe/DealDevelopment.tsx`

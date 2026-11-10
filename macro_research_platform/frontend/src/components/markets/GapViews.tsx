@@ -218,7 +218,7 @@ export function LeagView({ onGo }: { onGo: (fn: string, s?: string) => void }) {
   if (error && !d) return <div className="space-y-2">{controls}<ErrorBox msg={error} /></div>;
   if (!d) return null;
   const sel = d.rows.find((r: any) => r.bank === bank) ?? d.rows[0];
-  const ticker = (c: string) => c.match(/\(([A-Z.\-]+)[,)]/)?.[1];
+  const ticker = (c: string) => c.match(/\(([A-Z.-]+)[,)]/)?.[1];
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between flex-wrap gap-2">{controls}<span className="text-[11px] text-text-tertiary">{d.from} → {d.to}</span></div>

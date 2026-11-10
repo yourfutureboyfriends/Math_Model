@@ -55,7 +55,8 @@ export function fromTerminal(input: string): string | null {
   if (sector === 'GOVT' || sector === 'CORP') return null;          // bond lookups go to GC / BTMM
   const eq = /^([A-Z0-9.\-/]+)\s+([A-Z]{2})$/.exec(body);
   if (eq && eq[2] in EXCH) {
-    let [, sym, ex] = eq;
+    const ex = eq[2];
+    let sym = eq[1];
     if (ex === 'HK' && /^\d+$/.test(sym)) sym = sym.padStart(4, '0');
     if (ex === 'CH') return /^[69]/.test(sym) ? `${sym}.SS` : `${sym}.SZ`;
     return `${sym.replace('/', '-')}${EXCH[ex]}`;

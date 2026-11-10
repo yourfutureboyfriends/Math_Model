@@ -60,8 +60,11 @@ def _capm(r: np.ndarray, b: np.ndarray) -> Dict[str, Optional[float]]:
     beta = float(np.cov(r, b)[0, 1] / np.var(b, ddof=1))
     res = r - beta * b
     a = res.mean()
-    t = a / (res.std(ddof=1) / math.sqrt(len(res)))
-    return {"alpha": float(a * 252), "alpha_t": float(t), "beta": beta}
+    sd = res.std(ddof=1)
+    # A strategy that is an exact beta copy of the benchmark has no residual: its alpha t-stat is undefined (0/0 gave NaN,
+    # which is not valid JSON and broke ranking), not a number
+    t = a / (sd / math.sqrt(len(res))) if sd > 1e-15 else None
+    return {"alpha": float(a * 252), "alpha_t": None if t is None else float(t), "beta": beta}
 
 
 MIN_ALPHA = 0.01        # an edge under 1% a year is not worth the operational and tail risk of running it
