@@ -12,6 +12,7 @@ import { ErrorBox, Loading, Panel, Spark } from './shared';
 import { fmtBig } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp, signedPct as pct } from '@/lib/format';
+import type { InsBreadthResponse, InsImpmResponse, InsRiskResponse, InsUoaResponse, InsVolResponse, MarginDebtResponse, VolTermPoint } from '@/types/markets/insights';
 
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red');
 
@@ -45,14 +46,14 @@ function PctBar({ p }: { p: number | null | undefined }) {
 
 // ── VOL ─────────────────────────────────────────────────────────────────────
 /** VIX futures-implied term structure now, a week and a month ago — log-spaced tenors, the current curve emphasised. */
-function VixTerm({ terms }: { terms: [string, { tenor: string; days: number; value: number }[], string][] }) {
+function VixTerm({ terms }: { terms: readonly (readonly [string, readonly VolTermPoint[], string])[] }) {
   const t = useChartTheme();
   const option = useMemo(() => {
     const ax = axisStyle(t);
     return {
       legend: { top: 0, left: 0, data: terms.map(([n]) => n) }, toolbox: { show: false },
       grid: { left: 36, right: 16, top: 30, bottom: 24 },
-      tooltip: { trigger: 'item', formatter: (q: any) => `${q.seriesName} · ${q.data.tenor}<br/><b>${q.data.value[1]}</b>` },
+      tooltip: { trigger: 'item', formatter: (q: { seriesName: string; data: { tenor: string; value: number[] } }) => `${q.seriesName} · ${q.data.tenor}<br/><b>${q.data.value[1]}</b>` },
       xAxis: { type: 'log', logBase: 2, min: 8, max: 400, ...ax, splitLine: { show: false },
         axisLabel: { ...ax.axisLabel, fontFamily: t.mono, customValues: [9, 30, 93, 183, 365], formatter: (v: number) => ({ 9: '9D', 30: '1M', 93: '3M', 183: '6M', 365: '1Y' } as Record<number, string>)[v] ?? '' },
         axisTick: { show: false } },
@@ -68,7 +69,7 @@ function VixTerm({ terms }: { terms: [string, { tenor: string; days: number; val
 
 export function VolView({ onOpen }: { onOpen: (s: string) => void }) {
   return (
-    <Frame<any> url="/api/v1/mkt/ins/vol" label="Loading the volatility complex…" refresh={900_000}>{(d) => {
+    <Frame<InsVolResponse> url="/api/v1/mkt/ins/vol" label="Loading the volatility complex…" refresh={900_000}>{(d) => {
       const terms = [['Now', d.term.now, 'rgb(var(--c-bloomberg))'], ['1 week ago', d.term.week_ago, 'rgb(var(--c-blue))'], ['1 month ago', d.term.month_ago, 'rgb(var(--c-text-tertiary))']] as const;
       return (
         <div className="space-y-3">
@@ -77,12 +78,12 @@ export function VolView({ onOpen }: { onOpen: (s: string) => void }) {
             <Kpi label="VIX / VIX3M" value={fixedDp(d.ratio_vix_vix3m, 3)} sub={`${Math.round((d.ratio_pct_3y ?? 0) * 100)}th pct of 3 years`} tone={d.ratio_vix_vix3m > 1 ? 'text-red' : undefined} />
             <Kpi label="Realised vol (21d)" value={`${d.realised[21]}%`} sub={`10d ${d.realised[10]}% · 63d ${d.realised[63]}%`} />
             <Kpi label="Variance premium" value={`${d.variance_premium > 0 ? '+' : ''}${d.variance_premium}`} sub="VIX − 21-day realised" tone={d.variance_premium < 0 ? 'text-red' : 'text-green'} />
-            {d.indices.filter((i: any) => ['^VVIX', '^SKEW', '^MOVE'].includes(i.symbol)).map((i: any) => (
+            {d.indices.filter((i) => ['^VVIX', '^SKEW', '^MOVE'].includes(i.symbol)).map((i) => (
               <Kpi key={i.symbol} label={i.name} value={i.last} sub={`${Math.round((i.pct_3y ?? 0) * 100)}th pct · 1W ${i.chg_1w > 0 ? '+' : ''}${i.chg_1w}`} />))}
           </div>
           <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,560px)_minmax(0,1fr)] gap-3">
             <Panel title="VIX term structure">
-              <VixTerm terms={terms as any} />
+              <VixTerm terms={terms} />
             </Panel>
             <Panel title="VIX vs 3-month VIX and realised volatility">
               <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={250} fmt={(v) => fixedDp(v, 1)} defaultRange="1y"
@@ -93,7 +94,7 @@ export function VolView({ onOpen }: { onOpen: (s: string) => void }) {
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono [&_th]:px-1.5 [&_td]:px-1.5">
               <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Index</th><th className="text-right font-normal">Last</th><th className="text-right font-normal">1D</th>
                 <th className="text-right font-normal">1W</th><th className="font-normal">3-year percentile</th><th className="font-normal">3 months</th></tr></thead>
-              <tbody>{d.indices.map((i: any) => (
+              <tbody>{d.indices.map((i) => (
                 <tr key={i.symbol} className="border-t border-border-subtle cursor-pointer" onClick={() => onOpen(i.symbol)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                   <td className="py-1 font-sans text-text-primary">{i.name} <span className="font-mono text-text-tertiary">{i.symbol}</span></td>
                   <td className="text-right text-text-primary">{i.last}</td><td className={cn('text-right', tone(-(i.chg_1d ?? 0)))}>{i.chg_1d > 0 ? '+' : ''}{i.chg_1d}</td>
@@ -110,7 +111,7 @@ export function VolView({ onOpen }: { onOpen: (s: string) => void }) {
 // ── BRDT ────────────────────────────────────────────────────────────────────
 export function BreadthView() {
   return (
-    <Frame<any> url="/api/v1/mkt/ins/breadth" label="Computing S&P 500 breadth — the first build after a restart takes up to 2 min (instant once the Massive price store is complete)…">{(d) => {
+    <Frame<InsBreadthResponse> url="/api/v1/mkt/ins/breadth" label="Computing S&P 500 breadth — the first build after a restart takes up to 2 min (instant once the Massive price store is complete)…">{(d) => {
       const l = d.latest;
       return (
         <div className="space-y-3">
@@ -140,7 +141,7 @@ export function BreadthView() {
               <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono [&_th]:px-1.5 [&_td]:px-1.5">
                 <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Sector</th><th className="text-right font-normal">Members</th><th className="font-normal">Above 50-day</th>
                   <th className="text-right font-normal">Above 200d</th><th className="text-right font-normal">Highs / lows</th><th className="text-right font-normal">Median 1M</th></tr></thead>
-                <tbody>{d.sectors.map((s: any) => (
+                <tbody>{d.sectors.map((s) => (
                   <tr key={s.sector} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-primary">{s.sector}</td><td className="text-right text-text-tertiary">{s.members}</td>
                     <td className="px-2"><div className="flex items-center gap-2"><div className="flex-1 h-1.5 rounded-full bg-surface-3 overflow-hidden"><div className={cn('h-full rounded-full', s.above50 >= 50 ? 'bg-green/80' : 'bg-red/70')} style={{ width: `${s.above50}%` }} /></div><span className="w-9 text-right">{fixedDp(s.above50, 0)}%</span></div></td>
                     <td className="text-right">{fixedDp(s.above200, 0)}%</td><td className="text-right"><span className="text-green">{s.new_highs}</span> / <span className="text-red">{s.new_lows}</span></td>
@@ -158,16 +159,16 @@ export function BreadthView() {
 export function ImpmView({ onOpen }: { onOpen: (s: string) => void }) {
   const [sort, setSort] = useState<'date' | 'implied_move' | 'ratio' | 'market_cap'>('date');
   return (
-    <Frame<any> url="/api/v1/mkt/ins/impm" label="Pricing earnings straddles (first load ~15 s)…">{(d) => {
-      const rows = [...d.rows].sort((a: any, b: any) => (sort === 'date' ? a.date.localeCompare(b.date) : (b[sort] ?? -1) - (a[sort] ?? -1)));
-      const maxMove = Math.max(0.01, ...d.rows.map((r: any) => Math.max(r.implied_move, r.avg_abs_move ?? 0)));
+    <Frame<InsImpmResponse> url="/api/v1/mkt/ins/impm" label="Pricing earnings straddles (first load ~15 s)…">{(d) => {
+      const rows = [...d.rows].sort((a, b) => (sort === 'date' ? a.date.localeCompare(b.date) : (b[sort] ?? -1) - (a[sort] ?? -1)));
+      const maxMove = Math.max(0.01, ...d.rows.map((r) => Math.max(r.implied_move, r.avg_abs_move ?? 0)));
       const th = (k: typeof sort, l: string, cls = 'text-right') => <th onClick={() => setSort(k)} className={cn('font-normal cursor-pointer', cls, sort === k && 'text-bloomberg')}>{l}</th>;
       return (
         <Panel title="Earnings in the next 10 days — what options price vs what the stock usually does">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono [&_th]:px-1.5 [&_td]:px-1.5">
             <thead><tr className="text-text-tertiary">{th('date', 'Date', 'text-left')}<th className="text-left font-normal">Company</th><th className="text-left font-normal">When</th>
               {th('market_cap', 'Mkt cap')}{th('implied_move', 'Implied ±')}<th className="text-right font-normal">Avg actual ±</th><th className="font-normal w-56">Implied (bar) vs typical (tick)</th>{th('ratio', 'Ratio')}<th className="font-normal">Last 8 reactions</th></tr></thead>
-            <tbody>{rows.map((r: any) => (
+            <tbody>{rows.map((r) => (
               <tr key={r.symbol} className="border-t border-border-subtle cursor-pointer" onClick={() => onOpen(r.symbol)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                 <td className="py-1 text-text-secondary">{r.date.slice(5)}</td>
                 <td className="font-sans"><span className="font-mono text-bloomberg mr-1">{r.symbol}</span><span className="text-text-secondary">{r.company}</span></td>
@@ -177,7 +178,7 @@ export function ImpmView({ onOpen }: { onOpen: (s: string) => void }) {
                 <td className="px-2"><div className="relative h-2 rounded-full bg-surface-3">
                   <div className="absolute inset-y-0 left-0 rounded-full bg-bloomberg/70" style={{ width: `${(r.implied_move / maxMove) * 100}%` }} />
                   {r.avg_abs_move != null && <div className="absolute -top-1 w-0.5 h-4 bg-text-primary" style={{ left: `${(r.avg_abs_move / maxMove) * 100}%` }} />}</div></td>
-                <td className={cn('text-right', r.ratio >= 1.3 ? 'text-red' : r.ratio <= 0.8 ? 'text-green' : 'text-text-secondary')}>{r.ratio != null ? `${fixedDp(r.ratio, 2)}×` : '—'}</td>
+                <td className={cn('text-right', r.ratio != null && r.ratio >= 1.3 ? 'text-red' : r.ratio != null && r.ratio <= 0.8 ? 'text-green' : 'text-text-secondary')}>{r.ratio != null ? `${fixedDp(r.ratio, 2)}×` : '—'}</td>
                 <td className="pl-2"><span className="inline-flex gap-0.5 items-end h-4">{(r.moves ?? []).slice().reverse().map((m: number, i: number) => (
                   <span key={i} title={pct(m)} className={cn('w-1.5 rounded-sm', m >= 0 ? 'bg-green/80' : 'bg-red/80')} style={{ height: `${Math.min(100, 15 + (Math.abs(m) / maxMove) * 85)}%` }} />))}</span></td></tr>))}</tbody>
           </table></div>
@@ -191,9 +192,9 @@ export function ImpmView({ onOpen }: { onOpen: (s: string) => void }) {
 export function UoaView({ onOpen }: { onOpen: (s: string) => void }) {
   const [kind, setKind] = useState<'all' | 'call' | 'put'>('all');
   return (
-    <Frame<any> url="/api/v1/mkt/ins/uoa" label="Scanning option chains for unusual activity…" refresh={900_000}>{(d) => {
-      const hits = d.hits.filter((h: any) => kind === 'all' || h.kind === kind);
-      const maxPrem = Math.max(1, ...d.hits.map((h: any) => h.premium));
+    <Frame<InsUoaResponse> url="/api/v1/mkt/ins/uoa" label="Scanning option chains for unusual activity…" refresh={900_000}>{(d) => {
+      const hits = d.hits.filter((h) => kind === 'all' || h.kind === kind);
+      const maxPrem = Math.max(1, ...d.hits.map((h) => h.premium));
       return (
         <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_420px] gap-3">
           <Panel title={`Unusual contracts — ${d.hits.length} found`} right={<span className="flex gap-1">{(['all', 'call', 'put'] as const).map((k) => (
@@ -202,7 +203,7 @@ export function UoaView({ onOpen }: { onOpen: (s: string) => void }) {
               <table className="w-full text-[11px] font-mono [&_th]:px-1.5 [&_td]:px-1.5">
                 <thead className="sticky top-0"><tr className="text-text-tertiary"><th className="text-left font-normal">Contract</th><th className="text-right font-normal">Volume</th>
                   <th className="text-right font-normal">Open int.</th><th className="text-right font-normal">Vol/OI</th><th className="text-right font-normal">IV</th><th className="text-right font-normal">Moneyness</th><th className="font-normal w-40">Premium</th></tr></thead>
-                <tbody>{hits.map((h: any, i: number) => (
+                <tbody>{hits.map((h, i) => (
                   <tr key={i} className="border-t border-border-subtle cursor-pointer" onClick={() => onOpen(h.symbol)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                     <td className="py-1"><span className="text-bloomberg">{h.symbol}</span> <span className="text-text-secondary">{h.expiry.slice(5)}</span> <span className="text-text-primary">{h.strike}</span>{' '}
                       <span className={cn('px-1 rounded text-[10px] uppercase', h.kind === 'call' ? 'bg-green/15 text-green' : 'bg-red/15 text-red')}>{h.kind}</span></td>
@@ -219,7 +220,7 @@ export function UoaView({ onOpen }: { onOpen: (s: string) => void }) {
             <div className="max-h-[640px] overflow-y-auto">
               <table className="w-full text-[11px] font-mono [&_th]:px-1.5 [&_td]:px-1.5">
                 <thead className="sticky top-0"><tr className="text-text-tertiary"><th className="text-left font-normal">Name</th><th className="font-normal">Calls vs puts (premium)</th><th className="text-right font-normal">P/C vol</th><th className="text-right font-normal">Unusual</th></tr></thead>
-                <tbody>{d.tickers.map((t: any) => {
+                <tbody>{d.tickers.map((t) => {
                   const tot = (t.call_premium + t.put_premium) || 1;
                   return (
                     <tr key={t.symbol} className="border-t border-border-subtle cursor-pointer" onClick={() => onOpen(t.symbol)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
@@ -241,7 +242,7 @@ export function UoaView({ onOpen }: { onOpen: (s: string) => void }) {
 // ── RISK ────────────────────────────────────────────────────────────────────
 export function RiskView() {
   return (
-    <Frame<any> url="/api/v1/mkt/ins/risk" label="Reading the regime…">{(d) => {
+    <Frame<InsRiskResponse> url="/api/v1/mkt/ins/risk" label="Reading the regime…">{(d) => {
       const s = d.score;
       return (
         <div className="space-y-3">
@@ -264,7 +265,7 @@ export function RiskView() {
             </Panel>
           </div>
           <Panel title="Inputs — each as a z-score against 3 years, signed so positive = risk-on">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">{d.components.map((c: any) => (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1">{d.components.map((c) => (
               <div key={c.key} className="flex items-center gap-3 text-[11px] py-1 border-b border-border-subtle">
                 <span className="w-56 text-text-primary">{c.name}</span>
                 <span className="w-20 text-right font-mono text-text-secondary">{c.value}{c.unit}</span>
@@ -284,12 +285,12 @@ export function RiskView() {
 
 /** FINRA margin debt: how much investors borrow to own stocks — leverage builds into late-stage rallies. */
 function MarginDebt() {
-  const { data: m, error } = useJSON<any>('/api/v1/mkt/margin-debt', 12 * 3_600_000);
+  const { data: m, error } = useJSON<MarginDebtResponse>('/api/v1/mkt/margin-debt', 12 * 3_600_000);
   const [range, setRange] = useState<'10y' | 'all'>('10y');
   if (error && !m) return <ErrorBox msg={error} />;
   if (!m) return null;
   const l = m.latest;
-  const rows = (m.rows as any[]).filter((r) => range === 'all' || r.month >= `${new Date().getFullYear() - 10}`)
+  const rows = m.rows.filter((r) => range === 'all' || r.month >= `${new Date().getFullYear() - 10}`)
     .map((r) => ({ month: r.month, yoy: r.yoy != null ? r.yoy * 100 : null, debit: r.debit_bn }));
   const hot = (l.yoy ?? 0) >= 0.3;
   return (

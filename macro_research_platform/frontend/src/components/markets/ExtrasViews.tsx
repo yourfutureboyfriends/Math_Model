@@ -16,6 +16,7 @@ import { inkOn } from '../charts/EChart.lib';
 import { alpha } from '../charts/EChart.lib';
 import { color } from '../charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
+import type { AuctResponse, EiaHistoryResponse, EiaResponse, F13Response, InsdResponse, IpoResponse, WetrResponse, WirpResponse } from '@/types/markets/research';
 
 const enc = encodeURIComponent;
 const pc = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
@@ -36,7 +37,7 @@ function Frame<T>({ url, label, refresh = 0, children }: { url: string | null; l
 
 // ── WIRP ────────────────────────────────────────────────────────────────────
 export function WirpView() {
-  return <Frame<any> url="/api/v1/mkt/wirp" label="Pricing the FOMC path from fed funds futures…" refresh={900_000}>{(d) => {
+  return <Frame<WirpResponse> url="/api/v1/mkt/wirp" label="Pricing the FOMC path from fed funds futures…" refresh={900_000}>{(d) => {
     const path = d.path as { month: string; implied_rate: number }[];
     const next = d.meetings[0];
     return (
@@ -45,13 +46,13 @@ export function WirpView() {
           <Stat label="Fed funds target" value={d.target_lower != null ? `${fixedDp(d.target_lower, 2)}–${fixedDp(d.target_upper, 2)}%` : '—'} sub={`effective ${fixedDp(d.effective_rate, 2)}%`} />
           {next && <Stat label={`Next meeting ${next.meeting}`} value={next.p_hike > 0.5 ? `Hike ${pc(next.p_hike, 0)}` : next.p_cut > 0.5 ? `Cut ${pc(next.p_cut, 0)}` : `Hold ${pc(1 - next.p_hike - next.p_cut, 0)}`}
             sub={`${sgn(next.change_bp, 0, 'bp')} priced`} tone={next.p_hike > 0.5 ? 'down' : next.p_cut > 0.5 ? 'up' : undefined} />}
-          <Stat label="Priced by year-end" value={sgn(d.meetings.filter((m: any) => m.meeting.slice(0, 4) === String(new Date().getFullYear())).slice(-1)[0]?.cumulative_bp, 0, 'bp')} />
+          <Stat label="Priced by year-end" value={sgn(d.meetings.filter((m) => m.meeting.slice(0, 4) === String(new Date().getFullYear())).slice(-1)[0]?.cumulative_bp, 0, 'bp')} />
           <Stat label="Priced over the curve" value={sgn(d.meetings.slice(-1)[0]?.cumulative_bp, 0, 'bp')} sub={`to ${d.meetings.slice(-1)[0]?.meeting ?? '—'}`} />
         </div>
         <Panel title="Meeting-by-meeting probabilities">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs">
             <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Meeting</th><th className="text-right font-normal">Implied rate</th><th className="text-right font-normal">Move</th><th className="text-right font-normal">Cumulative</th><th className="text-left font-normal pl-4">Probabilities</th></tr></thead>
-            <tbody>{d.meetings.map((m: any) => (
+            <tbody>{d.meetings.map((m) => (
               <tr key={m.meeting} className="border-t border-border-subtle">
                 <td className="py-1 font-mono text-text-primary">{m.meeting}</td><td className="text-right font-mono">{fixedDp(m.implied_rate, 3)}%</td>
                 <td className={cn('text-right font-mono', m.change_bp > 2 ? 'text-red' : m.change_bp < -2 ? 'text-green' : '')}>{sgn(m.change_bp, 1, 'bp')}</td>
@@ -77,14 +78,14 @@ export function AuctView() {
     <div className="space-y-3">
       <div className="flex gap-1 text-xs">{['Bill', 'Note', 'Bond', 'TIPS', 'FRN'].map((k) => (
         <button key={k} onClick={() => setKind(k)} className={cn('px-2 py-0.5 border', kind === k ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>{k}s</button>))}</div>
-      <Frame<any> url={`/api/v1/mkt/auct?kind=${kind}&limit=40`} label="Loading auction results…">{(d) => (
+      <Frame<AuctResponse> url={`/api/v1/mkt/auct?kind=${kind}&limit=40`} label="Loading auction results…">{(d) => (
         <>
           <div className="border border-border overflow-x-auto">
             <table className="w-full text-xs">
               <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left px-2 py-1 font-normal">Auction</th><th className="text-left font-normal">Security</th><th className="text-right font-normal">Size $bn</th>
                 <th className="text-right font-normal">{kind === 'Bill' ? 'Rate' : 'High yield'}</th><th className="text-right font-normal">Bid/cover</th><th className="text-right font-normal">vs avg</th>
                 <th className="text-right font-normal">Indirect</th><th className="text-right font-normal">Direct</th><th className="text-right px-2 font-normal">Dealers</th></tr></thead>
-              <tbody>{d.auctions.map((a: any) => (
+              <tbody>{d.auctions.map((a) => (
                 <tr key={a.cusip + a.auction_date} className="border-t border-border-subtle">
                   <td className="px-2 py-1 font-mono text-text-secondary">{a.auction_date}</td><td className="text-text-primary">{a.term}{a.reopening ? <span className="text-text-tertiary"> (reopening)</span> : ''}</td>
                   <td className="text-right font-mono">{fixedDp(a.size_bn, 0)}</td><td className="text-right font-mono">{a.high_yield != null ? `${fixedDp(a.high_yield, 3)}%` : '—'}</td>
@@ -102,12 +103,12 @@ export function AuctView() {
 
 // ── EIA ─────────────────────────────────────────────────────────────────────
 export function EiaView() {
-  return <Frame<any> url="/api/v1/mkt/eia" label="Loading EIA weekly reports…">{(d) => (
+  return <Frame<EiaResponse> url="/api/v1/mkt/eia" label="Loading EIA weekly reports…">{(d) => (
     <div className="space-y-3">
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Panel title={`US petroleum stocks — week to ${d.week} (${d.units})`}>
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Product</th><th className="text-right font-normal">Stocks</th><th className="text-right font-normal">Weekly change</th><th className="text-right font-normal">vs year ago</th></tr></thead>
-            <tbody>{d.petroleum.map((p: any) => (
+            <tbody>{d.petroleum.map((p) => (
               <tr key={p.item} className="border-t border-border-subtle"><td className="py-1 text-text-primary">{p.item}</td><td className="text-right font-mono">{fixedDp(p.latest, 1)}</td>
                 <td className={cn('text-right font-mono', (p.change ?? 0) < 0 ? 'text-green' : (p.change ?? 0) > 0 ? 'text-red' : '')} title="A draw (negative) is usually bullish for prices">{sgn(p.change, 2)}</td>
                 <td className="text-right font-mono">{sgn(p.vs_year_ago_pct, 1, '%')}</td></tr>))}
@@ -118,7 +119,7 @@ export function EiaView() {
         </Panel>
         <Panel title={`Natural gas in storage — week to ${d.gas_week} (${d.gas_units})`}>
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Region</th><th className="text-right font-normal">Storage</th><th className="text-right font-normal">Injection</th><th className="text-right font-normal">vs 5-yr avg</th><th className="text-right font-normal">vs year ago</th></tr></thead>
-            <tbody>{d.gas.map((g: any) => (
+            <tbody>{d.gas.map((g) => (
               <tr key={g.region} className="border-t border-border-subtle"><td className="py-1 text-text-primary capitalize">{g.region}</td><td className="text-right font-mono">{g.latest?.toLocaleString()}</td>
                 <td className="text-right font-mono">{sgn(g.change, 0)}</td><td className="text-right font-mono">{sgn(g.vs_5yr_pct, 1, '%')}</td><td className="text-right font-mono">{sgn(g.vs_year_ago_pct, 1, '%')}</td></tr>))}</tbody></table></div>
         </Panel>
@@ -131,7 +132,7 @@ export function EiaView() {
 const EIA_COLORS = ['rgb(var(--c-bloomberg))', 'rgb(var(--c-blue))', 'rgb(var(--c-green))', 'rgb(var(--c-red))'];
 
 function EiaHistory() {
-  const { data, error, loading } = useJSON<any>('/api/v1/mkt/eia/history', 3_600_000);
+  const { data, error, loading } = useJSON<EiaHistoryResponse>('/api/v1/mkt/eia/history', 3_600_000);
   const [sel, setSel] = useState<string[]>(['WCRFPUS2', 'WCRRIUS2']);
   if (loading && !data) return <Loading label="Loading EIA weekly history…" />;
   if (error && !data) return <p className="text-[11px] text-text-tertiary">{error}</p>;
@@ -147,7 +148,7 @@ function EiaHistory() {
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs self-start">
           <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Series</th><th className="text-right font-normal">Latest</th>
             <th className="text-right font-normal">Week</th><th className="text-right font-normal">vs year ago</th><th className="text-right font-normal">vs 5y avg</th></tr></thead>
-          <tbody>{data.summary.map((r: any) => (
+          <tbody>{data.summary.map((r) => (
             <tr key={r.series} onClick={() => toggle(r.series)} className={cn('border-t border-border-subtle cursor-pointer', sel.includes(r.series) && 'bg-surface-3')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
               <td className="py-0.5 text-text-primary">{sel.includes(r.series) && <span className="inline-block w-2 h-2 mr-1.5 rounded-sm" style={{ background: EIA_COLORS[sel.indexOf(r.series)] }} />}{r.label} <span className="text-text-tertiary">{r.unit}</span></td>
               <td className="text-right font-mono">{r.latest?.toLocaleString(undefined, { maximumFractionDigits: 1 })}</td>
@@ -163,17 +164,17 @@ function EiaHistory() {
 // ── IPO ─────────────────────────────────────────────────────────────────────
 export function IpoView({ onOpen }: { onOpen: (s: string) => void }) {
   const [status, setStatus] = useState('all');
-  return <Frame<any> url="/api/v1/mkt/ipo" label="Loading the IPO calendar…" refresh={3_600_000}>{(d) => {
+  return <Frame<IpoResponse> url="/api/v1/mkt/ipo" label="Loading the IPO calendar…" refresh={3_600_000}>{(d) => {
     const today = localToday();
-    const rows = (d.ipos as any[]).filter((x) => status === 'all' || x.status === status);
-    const upcoming = (d.ipos as any[]).filter((x) => x.date >= today && x.status === 'expected');
+    const rows = d.ipos.filter((x) => status === 'all' || x.status === status);
+    const upcoming = d.ipos.filter((x) => x.date >= today && x.status === 'expected');
     return (
       <div className="space-y-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <Stat label="Upcoming" value={upcoming.length} sub="expected, next 45 days" />
           <Stat label="Expected to raise" value={`$${fmtBig(upcoming.reduce((a, x) => a + (x.value || 0), 0))}`} />
-          <Stat label="Priced, last 30 days" value={(d.ipos as any[]).filter((x) => x.date < today && x.status === 'priced').length} />
-          <Stat label="Withdrawn" value={(d.ipos as any[]).filter((x) => x.status === 'withdrawn').length} tone="down" />
+          <Stat label="Priced, last 30 days" value={d.ipos.filter((x) => x.date < today && x.status === 'priced').length} />
+          <Stat label="Withdrawn" value={d.ipos.filter((x) => x.status === 'withdrawn').length} tone="down" />
         </div>
         <div className="flex gap-1 text-xs">{['all', 'expected', 'priced', 'filed', 'withdrawn'].map((k) => (
           <button key={k} onClick={() => setStatus(k)} className={cn('px-2 py-0.5 border capitalize', status === k ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>{k}</button>))}</div>
@@ -185,7 +186,7 @@ export function IpoView({ onOpen }: { onOpen: (s: string) => void }) {
             <tbody>{rows.map((x, i) => (
               <tr key={`${x.symbol ?? x.name}-${x.date}-${i}`} className={cn('border-t border-border-subtle', x.date === today && 'bg-surface-3')}>
                 <td className="px-2 py-0.5 font-mono text-text-secondary">{x.date}</td>
-                <td>{x.symbol ? <button onClick={() => onOpen(x.symbol)} className="font-mono text-bloomberg hover:underline">{x.symbol}</button> : '—'}</td>
+                <td>{x.symbol ? <button onClick={() => onOpen(x.symbol ?? '')} className="font-mono text-bloomberg hover:underline">{x.symbol}</button> : '—'}</td>
                 <td className="text-text-primary">{x.name}</td><td className="text-text-tertiary">{x.exchange}</td>
                 <td className="text-right font-mono">{x.price ? `$${x.price}` : '—'}</td><td className="text-right font-mono">{x.shares ? fmtBig(x.shares) : '—'}</td>
                 <td className="text-right font-mono">{x.value ? `$${fmtBig(x.value)}` : '—'}</td>
@@ -199,7 +200,7 @@ export function IpoView({ onOpen }: { onOpen: (s: string) => void }) {
 
 // ── WETR ────────────────────────────────────────────────────────────────────
 /** Daily degree days: heating above the axis, cooling below, each with its 10-year normal as a tick. */
-function DegreeDays({ days }: { days: any[] }) {
+function DegreeDays({ days }: { days: WetrResponse['days'] }) {
   const t = useChartTheme();
   const option = useMemo(() => {
     const ax = axisStyle(t);
@@ -209,7 +210,7 @@ function DegreeDays({ days }: { days: any[] }) {
     return {
       legend: { top: 0, left: 0, data: ['Heating', 'Cooling', '10-year normal'] }, toolbox: { show: false },
       grid: { left: 8, right: 8, top: 28, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: any[]) => { const x = days[ps[0].dataIndex];
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: { dataIndex: number }[]) => { const x = days[ps[0].dataIndex];
         return `<b>${x.date}</b><br/>Heating ${fixedDp(x.hdd, 1)} <span style="opacity:.6">(normal ${fixedDp(x.hdd_normal, 1)})</span><br/>Cooling ${fixedDp(x.cdd, 1)} <span style="opacity:.6">(normal ${fixedDp(x.cdd_normal, 1)})</span>`; } },
       xAxis: { type: 'category', data: days.map((x) => x.date.slice(5)), ...ax, axisLine: { onZero: true, lineStyle: { color: t.borderStrong } }, splitLine: { show: false },
         axisLabel: { ...ax.axisLabel, fontFamily: t.mono } },
@@ -239,7 +240,7 @@ function RatePath({ path, effective }: { path: { month: string; implied_rate: nu
       series: [{ name: 'Implied rate', type: 'line', data: path.map((p) => p.implied_rate), symbol: 'circle', symbolSize: 6, lineStyle: { color: accent, width: 2.5 },
         itemStyle: { color: accent, borderColor: t.surface1, borderWidth: 1.5 },
         areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(accent, 0.18) }, { offset: 1, color: alpha(accent, 0) }] }, origin: 'start' },
-        endLabel: { show: true, formatter: (p: any) => `${fixedDp(p.value, 2)}%`, color: inkOn(accent), backgroundColor: accent, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono },
+        endLabel: { show: true, formatter: (p: { value: number }) => `${fixedDp(p.value, 2)}%`, color: inkOn(accent), backgroundColor: accent, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono },
         markLine: { symbol: 'none', silent: true, data: [{ yAxis: effective }], lineStyle: { color: t.mutedText, type: [4, 3] },
           label: { position: 'insideStartTop', formatter: `today ${fixedDp(effective, 2)}%`, color: t.mutedText, fontSize: 10 } } }],
     };
@@ -248,7 +249,7 @@ function RatePath({ path, effective }: { path: { month: string; implied_rate: nu
 }
 
 export function WetrView() {
-  return <Frame<any> url="/api/v1/mkt/wetr" label="Building degree days vs 10-year normals…">{(d) => {
+  return <Frame<WetrResponse> url="/api/v1/mkt/wetr" label="Building degree days vs 10-year normals…">{(d) => {
     const t = d.totals;
     return (
       <div className="space-y-3">
@@ -262,8 +263,8 @@ export function WetrView() {
           <div className="text-[10px] text-text-tertiary mt-1"><span className="text-blue">■</span> heating (up) · <span className="text-red">■</span> cooling (down) · <span className="text-text-primary">—</span> 10-year normal for that day</div>
         </Panel>
         <div className="border border-border overflow-x-auto">
-          <table className="w-full text-[11px] font-mono"><thead><tr className="text-text-tertiary"><th className="text-left px-2 font-normal">City (°F, daily mean)</th>{d.days.map((x: any) => <th key={x.date} className="font-normal px-1">{x.date.slice(5)}</th>)}</tr></thead>
-            <tbody>{d.cities.map((c: any) => (
+          <table className="w-full text-[11px] font-mono"><thead><tr className="text-text-tertiary"><th className="text-left px-2 font-normal">City (°F, daily mean)</th>{d.days.map((x) => <th key={x.date} className="font-normal px-1">{x.date.slice(5)}</th>)}</tr></thead>
+            <tbody>{d.cities.map((c) => (
               <tr key={c.city} className="border-t border-border-subtle"><td className="px-2 text-text-primary font-sans">{c.city}</td>
                 {c.temps.map((v: number | null, i: number) => <td key={i} className="text-center px-1" style={v == null ? undefined : { color: v >= 80 ? 'rgb(var(--c-red))' : v <= 45 ? 'rgb(var(--c-blue))' : undefined }}>{v == null ? '' : Math.round(v)}</td>)}</tr>))}</tbody></table>
         </div>
@@ -275,8 +276,8 @@ export function WetrView() {
 // ── INSD ────────────────────────────────────────────────────────────────────
 export function InsdView({ symbol }: { symbol: string }) {
   const [onlyMarket, setOnlyMarket] = useState(false);
-  return <Frame<any> url={`/api/v1/mkt/insd/${enc(symbol)}?limit=60`} label="Reading Form 4 filings from SEC EDGAR…">{(d) => {
-    const rows = (d.transactions as any[]).filter((x) => !onlyMarket || x.code === 'P' || x.code === 'S');
+  return <Frame<InsdResponse> url={`/api/v1/mkt/insd/${enc(symbol)}?limit=60`} label="Reading Form 4 filings from SEC EDGAR…">{(d) => {
+    const rows = d.transactions.filter((x) => !onlyMarket || x.code === 'P' || x.code === 'S');
     return (
       <div className="space-y-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -304,9 +305,9 @@ export function InsdView({ symbol }: { symbol: string }) {
 }
 
 // ── 13F ─────────────────────────────────────────────────────────────────────
-function Holdings13F({ d, onOpen }: { d: any; onOpen: (s: string) => void }) {
+function Holdings13F({ d, onOpen }: { d: F13Response; onOpen: (s: string) => void }) {
   const CHG: Record<string, string> = { new: 'text-green', added: 'text-green', reduced: 'text-red', unchanged: 'text-text-tertiary' };
-  const ranked = useMemo(() => d.holdings.map((h: any, i: number) => ({ ...h, rank: i + 1 })), [d]);
+  const ranked = useMemo(() => d.holdings.map((h, i) => ({ ...h, rank: i + 1 })), [d]);
   const { rows, th } = useSort(ranked);
   const top = Math.max(d.holdings[0]?.weight ?? 0, 0.01);
   return (
@@ -315,7 +316,7 @@ function Holdings13F({ d, onOpen }: { d: any; onOpen: (s: string) => void }) {
         <thead className="sticky top-0 bg-surface-1"><tr className="text-[10px] uppercase text-text-tertiary">
           {th('rank', '#', 'text-left px-2 py-1', false)}{th('issuer', 'Holding', 'text-left', false)}{th('ticker', 'Ticker', 'text-left', false)}
           {th('value', 'Value', 'text-right')}{th('weight', 'Weight')}{th('shares', 'Shares', 'text-right')}{th('shares_change_pct', 'Change q/q', 'text-right px-2')}</tr></thead>
-        <tbody>{rows.map((h: any) => (
+        <tbody>{rows.map((h) => (
           <tr key={h.cusip + (h.put_call ?? '')} className="border-t border-border-subtle hover:bg-surface-3">
             <td className="px-2 text-text-tertiary">{h.rank}</td><td className="text-text-primary">{h.issuer}{h.put_call ? <span className="text-amber"> ({h.put_call})</span> : ''}</td>
             <td>{h.ticker ? <button onClick={() => onOpen(h.ticker)} className="font-mono text-bloomberg hover:underline">{h.ticker}</button> : <span className="font-mono text-text-tertiary">{h.cusip}</span>}</td>
@@ -331,21 +332,21 @@ function Holdings13F({ d, onOpen }: { d: any; onOpen: (s: string) => void }) {
 
 export function ThirteenFView({ onOpen }: { onOpen: (s: string) => void }) {
   const [cik, setCik] = useState('0001067983');
-  return <Frame<any> url={`/api/v1/mkt/13f?cik=${cik}`} label="Reading 13F filings from SEC EDGAR…">{(d) => (
+  return <Frame<F13Response> url={`/api/v1/mkt/13f?cik=${cik}`} label="Reading 13F filings from SEC EDGAR…">{(d) => (
     <div className="space-y-3">
       <div className="mkt-controls flex flex-wrap items-center gap-2 text-xs">
         <select value={cik} onChange={(e) => setCik(e.target.value)} className="bg-surface-1 border border-border px-2 py-1 text-text-primary">
-          {d.managers.map((m: any) => <option key={m.cik} value={m.cik}>{m.name}</option>)}</select>
+          {d.managers.map((m) => <option key={m.cik} value={m.cik}>{m.name}</option>)}</select>
         <span className="text-text-tertiary">{d.filer} · quarter to {d.period} · filed {d.filed}{d.previous_period ? ` · vs ${d.previous_period}` : ''}</span>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Stat label="Reported value" value={`$${fmtBig(d.total_value)}`} sub="US-listed long positions" />
         <Stat label="Positions" value={d.positions} />
-        <Stat label="New / added" value={`${d.holdings.filter((h: any) => h.change === 'new').length} / ${d.holdings.filter((h: any) => h.change === 'added').length}`} tone="up" />
-        <Stat label="Reduced / sold out" value={`${d.holdings.filter((h: any) => h.change === 'reduced').length} / ${d.sold_out.length}`} tone="down" />
+        <Stat label="New / added" value={`${d.holdings.filter((h) => h.change === 'new').length} / ${d.holdings.filter((h) => h.change === 'added').length}`} tone="up" />
+        <Stat label="Reduced / sold out" value={`${d.holdings.filter((h) => h.change === 'reduced').length} / ${d.sold_out.length}`} tone="down" />
       </div>
       <Holdings13F d={d} onOpen={onOpen} />
-      {d.sold_out.length > 0 && <div className="text-xs text-red">Sold out: {d.sold_out.map((s: any) => s.issuer).join(', ')}</div>}
+      {d.sold_out.length > 0 && <div className="text-xs text-red">Sold out: {d.sold_out.map((s) => s.issuer).join(', ')}</div>}
       <div className="text-[10px] text-text-tertiary">{d.note} Source: {d.source}.</div>
     </div>)}</Frame>;
 }

@@ -6,6 +6,7 @@ import { LineChart } from '@/components/ui/LineChart';
 import { ErrorBox, Loading, Panel, Spark } from './shared';
 import { useJSON } from './shared.lib';
 import { fixedDp, signedPct as pct } from '@/lib/format';
+import type { DatedValue, EdgeBoardResponse, EdgeCotResponse, EdgeNowcastsResponse, EdgePortsResponse, EdgeTradeResponse } from '@/types/markets/insights';
 
 const num = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}`);
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red');
@@ -24,17 +25,17 @@ const KIND_EDGE: Record<string, string> = { Positioning: 'rgb(var(--c-blue))', '
 export function EdgeBoard({ onGo, onOpen }: { onGo: (fn: string, s?: string) => void; onOpen: (s: string) => void }) {
   const [kind, setKind] = useState('All');
   return (
-    <Frame<any> url="/api/v1/mkt/edge/board" label="Scanning positioning, prediction markets, trade and fund flows — the first build after a restart takes up to 2 min; later loads are instant…" refresh={1_800_000}>{(d) => {
-      const kinds = ['All', ...new Set<string>(d.signals.map((s: any) => s.kind))];
-      const list = d.signals.filter((s: any) => kind === 'All' || s.kind === kind);
-      const max = Math.max(1, ...d.signals.map((s: any) => s.score));
+    <Frame<EdgeBoardResponse> url="/api/v1/mkt/edge/board" label="Scanning positioning, prediction markets, trade and fund flows — the first build after a restart takes up to 2 min; later loads are instant…" refresh={1_800_000}>{(d) => {
+      const kinds = ['All', ...new Set<string>(d.signals.map((s) => s.kind))];
+      const list = d.signals.filter((s) => kind === 'All' || s.kind === kind);
+      const max = Math.max(1, ...d.signals.map((s) => s.score));
       return (
         <div className="space-y-2">
           <div className="mkt-controls flex flex-wrap items-center gap-1 text-[11px]">
             {kinds.map((k) => <button key={k} onClick={() => setKind(k)} className={cn('px-2 py-0.5 border', kind === k ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>{k}</button>)}
             <span className="ml-auto text-text-tertiary">{d.generated?.replace('T', ' ')} UTC</span>
           </div>
-          <ol className="space-y-1">{list.map((s: any, i: number) => (
+          <ol className="space-y-1">{list.map((s, i) => (
             <li key={i} className="border border-border bg-surface-1 rounded-md px-3 py-2 flex gap-3 items-start hover:bg-surface-2 transition-colors"
               style={{ borderLeft: `3px solid ${KIND_EDGE[s.kind] ?? 'rgb(var(--c-border))'}` }}>
               <span className="w-6 text-right font-mono text-bloomberg shrink-0">{i + 1}</span>
@@ -46,7 +47,7 @@ export function EdgeBoard({ onGo, onOpen }: { onGo: (fn: string, s?: string) => 
               <div className="w-20 shrink-0 text-right">
                 <div className="h-1.5 bg-surface-3"><div className="h-full bg-bloomberg" style={{ width: `${(s.score / max) * 100}%` }} /></div>
                 <div className="mt-1 flex justify-end gap-1">
-                  {s.symbol && <button onClick={() => onOpen(s.symbol)} className="text-[10px] font-mono text-bloomberg hover:underline">{s.symbol}</button>}
+                  {s.symbol && <button onClick={() => onOpen(s.symbol ?? '')} className="text-[10px] font-mono text-bloomberg hover:underline">{s.symbol}</button>}
                   {s.fn && <button onClick={() => onGo(s.fn)} className="text-[10px] font-mono text-text-tertiary hover:text-bloomberg">{s.fn} ›</button>}
                 </div>
               </div>
@@ -62,9 +63,9 @@ export function EdgeBoard({ onGo, onOpen }: { onGo: (fn: string, s?: string) => 
 export function CotView() {
   const [sel, setSel] = useState<string | null>(null);
   return (
-    <Frame<any> url="/api/v1/mkt/edge/cot" label="Loading CFTC positioning…">{(d) => {
-      const groups = [...new Set<string>(d.markets.map((m: any) => m.group))];
-      const cur = d.markets.find((m: any) => m.code === sel) ?? d.markets[0];
+    <Frame<EdgeCotResponse> url="/api/v1/mkt/edge/cot" label="Loading CFTC positioning…">{(d) => {
+      const groups = [...new Set<string>(d.markets.map((m) => m.group))];
+      const cur = d.markets.find((m) => m.code === sel) ?? d.markets[0];
       return (
         <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_520px] gap-3">
           <div className="space-y-2">
@@ -73,7 +74,7 @@ export function CotView() {
                 <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono">
                   <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Market</th><th className="text-left font-normal">Who</th><th className="text-right font-normal">Net</th>
                     <th className="text-right font-normal">% of OI</th><th className="font-normal w-40">3-year range</th><th className="text-right font-normal">1W</th><th className="text-right font-normal">4W</th><th className="font-normal">Trend</th></tr></thead>
-                  <tbody>{d.markets.filter((m: any) => m.group === g).map((m: any) => (
+                  <tbody>{d.markets.filter((m) => m.group === g).map((m) => (
                     <tr key={m.code} onClick={() => setSel(m.code)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-3', cur?.code === m.code && 'bg-surface-3')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                       <td className="py-0.5 font-sans text-text-primary">{m.market}{m.crowded && <span title={m.crowded === 'long' ? 'Most long (or least short) in 3 years' : 'Most short (or least long) in 3 years'}
                         className={cn('ml-1 text-[10px] px-1 border', m.crowded === 'long' ? 'border-green text-green' : 'border-red text-red')}>3y {m.crowded === 'long' ? 'high' : 'low'}</span>}</td>
@@ -81,7 +82,7 @@ export function CotView() {
                       <td className={cn('text-right', tone(m.net))}>{num(m.net)}</td><td className="text-right text-text-secondary">{m.pct_oi != null ? `${fixedDp((m.pct_oi * 100), 1)}%` : '—'}</td>
                       <td className="px-2"><RangeDot p={m.pct_3y} /></td>
                       <td className={cn('text-right', tone(m.chg_1w))}>{num(m.chg_1w)}</td><td className={cn('text-right', tone(m.chg_4w))}>{num(m.chg_4w)}</td>
-                      <td className="pl-2"><Spark values={m.history.slice(-52).map((h: any) => h.spec)} w={60} h={14} /></td></tr>))}</tbody>
+                      <td className="pl-2"><Spark values={m.history.slice(-52).map((h) => h.spec)} w={60} h={14} /></td></tr>))}</tbody>
                 </table></div>
               </Panel>))}
             <div className="text-[10px] text-text-tertiary">{d.note} {d.source}. Data as of {d.markets[0]?.date} (released the following Friday).</div>
@@ -89,7 +90,7 @@ export function CotView() {
           {cur && <Panel title={`${cur.market} — net positions, 3 years`}>
             <div className="mkt-chart-surface"><LineChart rows={cur.history} x="date" height={280} fmt={(v) => Math.round(v).toLocaleString()} lines={[{ key: 'spec', label: cur.spec_name, color: 'rgb(var(--c-bloomberg))' }, { key: 'other', label: cur.other_name, color: 'rgb(var(--c-blue))' }]} /></div>
             <div className="grid grid-cols-2 gap-2 text-[11px] mt-2">
-              {[[cur.spec_name, cur], [cur.other_name, cur.other]].map(([n, s]: any) => (
+              {([[cur.spec_name, cur], [cur.other_name, cur.other]] as const).map(([n, s]) => (
                 <div key={n} className="border border-border-subtle p-2"><div className="text-text-tertiary">{n}</div>
                   <div className="font-mono text-text-primary">{num(s.net)} <span className="text-text-tertiary">· {Math.round(s.pct_3y * 100)}th pct · z {s.z_3y >= 0 ? '+' : ''}{s.z_3y}</span></div>
                   <div className="text-text-tertiary">range {num(s.min_3y)} to {num(s.max_3y)}</div></div>))}
@@ -111,23 +112,23 @@ function RangeDot({ p }: { p: number }) {
 
 // ── NOW: nowcasts and trade from ship data ──────────────────────────────────
 export function NowView() {
-  const now = useJSON<any>('/api/v1/mkt/edge/nowcasts', 3_600_000);
-  const trade = useJSON<any>('/api/v1/mkt/edge/trade', 3_600_000);
-  const ports = useJSON<any>('/api/v1/mkt/edge/ports', 3_600_000);
+  const now = useJSON<EdgeNowcastsResponse>('/api/v1/mkt/edge/nowcasts', 3_600_000);
+  const trade = useJSON<EdgeTradeResponse>('/api/v1/mkt/edge/trade', 3_600_000);
+  const ports = useJSON<EdgePortsResponse>('/api/v1/mkt/edge/ports', 3_600_000);
   const [sortC, setSortC] = useState<'exports_yoy' | 'imports_yoy' | 'trade_value'>('exports_yoy');
   const n = now.data;
-  const lastOf = (s: any[] | null | undefined) => (s?.length ? s[s.length - 1] : null);
-  const infl = n?.infl_q ? Object.entries<any>(n.infl_q).slice(-2) : [];
-  const countries = useMemo(() => [...(trade.data?.countries ?? [])].filter((c: any) => (c.exports ?? 0) > 20 || (c.imports ?? 0) > 20)
-    .sort((a: any, b: any) => (b[sortC] ?? -9) - (a[sortC] ?? -9)), [trade.data, sortC]);
+  const lastOf = (s: DatedValue[] | null | undefined) => (s?.length ? s[s.length - 1] : null);
+  const infl = n?.infl_q ? Object.entries(n.infl_q).slice(-2) : [];
+  const countries = useMemo(() => [...(trade.data?.countries ?? [])].filter((c) => (c.exports ?? 0) > 20 || (c.imports ?? 0) > 20)
+    .sort((a, b) => (b[sortC] ?? -9) - (a[sortC] ?? -9)), [trade.data, sortC]);
   return (
     <div className="space-y-3">
       {now.error && !n && <ErrorBox msg={now.error} />}
       {n && <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-1.5">
-        {[['GDPNow (q/q ann.)', lastOf(n.gdpnow)?.value != null ? `${fixedDp(lastOf(n.gdpnow).value, 2)}%` : '—', `quarter from ${lastOf(n.gdpnow)?.date ?? '—'}`],
+        {[['GDPNow (q/q ann.)', lastOf(n.gdpnow)?.value != null ? `${fixedDp(lastOf(n.gdpnow)?.value, 2)}%` : '—', `quarter from ${lastOf(n.gdpnow)?.date ?? '—'}`],
           ['Weekly Economic Index', fixedDp(lastOf(n.wei)?.value, 2) ?? '—', `week of ${lastOf(n.wei)?.date ?? '—'}`],
           ['Financial conditions', fixedDp(lastOf(n.nfci)?.value, 2) ?? '—', (lastOf(n.nfci)?.value ?? 0) > 0 ? 'tighter than average' : 'looser than average'],
-          ...infl.flatMap(([q, s]: any) => [[`CPI nowcast ${q}`, s['CPI Inflation'] ? `${fixedDp(s['CPI Inflation'].latest, 2)}%` : '—', `core ${fixedDp(s['Core CPI Inflation']?.latest, 2) ?? '—'}%`],
+          ...infl.flatMap(([q, s]) => [[`CPI nowcast ${q}`, s['CPI Inflation'] ? `${fixedDp(s['CPI Inflation'].latest, 2)}%` : '—', `core ${fixedDp(s['Core CPI Inflation']?.latest, 2) ?? '—'}%`],
             [`PCE nowcast ${q}`, s['PCE Inflation'] ? `${fixedDp(s['PCE Inflation'].latest, 2)}%` : '—', `core ${fixedDp(s['Core PCE Inflation']?.latest, 2) ?? '—'}%`]]),
           ['World seaborne trade', pct(trade.data?.world_yoy?.trade_7d), `y/y, 7 days to ${trade.data?.as_of ?? '—'}`]].map(([k, v, sub]) => (
           <div key={k as string} className="border border-border bg-surface-1 px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{k}</div>
@@ -145,8 +146,8 @@ export function NowView() {
             : trade.error ? <ErrorBox msg={trade.error} /> : <Loading label="Loading PortWatch…" />}
         </Panel>
       </div>
-      {trade.data?.regions?.length > 0 && <Panel title={`Seaborne trade by region — last 4 weeks vs a year ago${(trade.data.regions[0]?.as_of ?? trade.data.as_of) ? ` (to ${trade.data.regions[0]?.as_of ?? trade.data.as_of})` : ''}`}>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5">{trade.data.regions.map((r: any) => (
+      {trade.data && trade.data.regions.length > 0 && <Panel title={`Seaborne trade by region — last 4 weeks vs a year ago${(trade.data.regions[0]?.as_of ?? trade.data.as_of) ? ` (to ${trade.data.regions[0]?.as_of ?? trade.data.as_of})` : ''}`}>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5">{trade.data.regions.map((r) => (
           <div key={r.region} className="border border-border-subtle px-2 py-1.5 text-[11px]"><div className="text-text-secondary truncate" title={r.region}>{r.region}</div>
             <div className="font-mono">exports <span className={tone(r.exports_yoy)}>{pct(r.exports_yoy)}</span> · imports <span className={tone(r.imports_yoy)}>{pct(r.imports_yoy)}</span></div></div>))}</div>
       </Panel>}
@@ -155,7 +156,7 @@ export function NowView() {
           {ports.error && !ports.data ? <ErrorBox msg={ports.error} /> : !ports.data ? <Loading label="Loading port activity from IMF PortWatch (first build up to 2 min)…" /> : (
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono">
               <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Port</th><th className="text-right font-normal">k tonnes/day</th><th className="text-right font-normal">y/y</th><th className="text-right font-normal">m/m</th><th className="text-right font-normal">Calls y/y</th><th className="font-normal">90 days</th></tr></thead>
-              <tbody>{ports.data.ports.map((p: any) => (
+              <tbody>{ports.data.ports.map((p) => (
                 <tr key={p.port} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-primary">{p.port} <span className="text-text-tertiary">{p.country}</span></td>
                   <td className="text-right">{Math.round(p.tonnes_day / 1000).toLocaleString()}</td><td className={cn('text-right', tone(p.yoy))}>{pct(p.yoy, 0)}</td>
                   <td className={cn('text-right', tone(p.mom))}>{pct(p.mom, 0)}</td><td className={cn('text-right', tone(p.calls_yoy))}>{pct(p.calls_yoy, 0)}</td>
@@ -170,7 +171,7 @@ export function NowView() {
                 <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Country</th>
                   {([['exports_yoy', 'Exports y/y'], ['imports_yoy', 'Imports y/y'], ['trade_value', 'Trade index']] as const).map(([k, l]) => (
                     <th key={k} onClick={() => setSortC(k)} className={cn('text-right font-normal cursor-pointer', sortC === k && 'text-bloomberg')}>{l}</th>))}</tr></thead>
-                <tbody>{countries.map((c: any) => (
+                <tbody>{countries.map((c) => (
                   <tr key={c.iso3} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-primary">{c.name}</td>
                     <td className={cn('text-right', tone(c.exports_yoy))}>{pct(c.exports_yoy, 0)}</td><td className={cn('text-right', tone(c.imports_yoy))}>{pct(c.imports_yoy, 0)}</td>
                     <td className="text-right text-text-secondary">{fixedDp(c.trade_value, 0)}</td></tr>))}</tbody>
@@ -185,11 +186,11 @@ export function NowView() {
 }
 
 function mergeDates(series: [string, { date: string; value: number }[] | null][]) {
-  const m = new Map<string, any>();
+  const m = new Map<string, { date: string } & Record<string, string | number>>();
   for (const [k, s] of series) for (const p of s ?? []) { const r = m.get(p.date) ?? { date: p.date }; r[k] = p.value; m.set(p.date, r); }
   // series dated on different weekdays: carry each forward so every row has every line
   const rows = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
   const last: Record<string, number> = {};
-  for (const r of rows) for (const [k] of series) { if (r[k] != null) last[k] = r[k]; else if (last[k] != null) r[k] = last[k]; }
+  for (const r of rows) for (const [k] of series) { if (r[k] != null) last[k] = r[k] as number; else if (last[k] != null) r[k] = last[k]; }
   return rows;
 }

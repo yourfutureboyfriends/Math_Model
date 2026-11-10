@@ -1,4 +1,4 @@
-import { useEffect,useRef,useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 function isVisibleSection(element: HTMLElement, container: HTMLElement) {
  for(let node: HTMLElement|null=element;node;node=node.parentElement){
   const style=getComputedStyle(node);

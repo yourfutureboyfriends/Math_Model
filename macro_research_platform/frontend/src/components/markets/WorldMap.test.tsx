@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect,it,vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import topo from '../../../public/world-atlas/countries-50m.json';
 import { WorldMap } from './WorldMap';
 vi.mock('./shared',()=>({useJSON:(url:string)=>({data:url.includes('/map/world')?{countries:{US:{name:'United States',change_ytd:.1}},sources:{}}:{economies:[]},loading:false,error:null}),Loading:()=>null,ErrorBox:()=>null,Chg:()=>null,fmtPct:String,fmtPrice:String}));

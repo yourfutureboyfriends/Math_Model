@@ -13,6 +13,7 @@ import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { pct, sign } from '@/components/markets/StandardViews.lib';
+import type { DsResponse, GeResponse, ImovResponse, IndexMover, MrrResponse, SdBands, TraResponse, VapResponse, WbResponse, WpeResponse } from '@/types/markets/research';
 
 export function Tile({ label, value, sub, cls }: { label: string; value: React.ReactNode; sub?: React.ReactNode; cls?: string }) {
   return (
@@ -31,13 +32,13 @@ export const Source = ({ children }: { children: React.ReactNode }) => <p classN
 // ── IMOV ─────────────────────────────────────────────────────────────────────
 export function ImovView({ onOpen }: { onOpen: (s: string) => void }) {
   const [code, setCode] = useStickyState<'SPX' | 'NDX' | 'INDU'>('imov.code', 'SPX');
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/imov/${code}`, 300_000);
+  const { data: d, error, loading } = useJSON<ImovResponse>(`/api/v1/mkt/imov/${code}`, 300_000);
   const pick = <div className="flex gap-1">{(['SPX', 'NDX', 'INDU'] as const).map((c) => <Chip key={c} on={code === c} onClick={() => setCode(c)}>{c}</Chip>)}</div>;
   if (loading && !d) return <div className="space-y-2">{pick}<Loading label="Pricing every member of the index…" /></div>;
   if (error && !d) return <div className="space-y-2">{pick}<ErrorBox msg={error} /></div>;
   if (!d) return null;
   const pts = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, 2)}`);
-  const Movers = ({ title, rows }: { title: string; rows: any[] }) => (
+  const Movers = ({ title, rows }: { title: string; rows: IndexMover[] }) => (
     <Panel title={title}>
       <table className="w-full text-2xs font-mono tabular-nums">
         <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Member</th><th className="text-right font-normal">Weight</th>
@@ -67,7 +68,7 @@ export function ImovView({ onOpen }: { onOpen: (s: string) => void }) {
         <Movers title="Biggest negative contributors" rows={d.laggards} />
       </div>
       <Panel title="Contribution by sector (bp of the index)">
-        <BarList data={d.sectors.map((s: any) => ({ label: s.sector, value: s.contrib_bps }))} diverging fmt={(v) => `${v > 0 ? '+' : ''}${fixedDp(v, 1)} bp`} labelWidth="11rem" />
+        <BarList data={d.sectors.map((s) => ({ label: s.sector, value: s.contrib_bps }))} diverging fmt={(v) => `${v > 0 ? '+' : ''}${fixedDp(v, 1)} bp`} labelWidth="11rem" />
       </Panel>
       {d.note && <Source>{d.note}</Source>}
       <Source>{d.source}</Source>
@@ -82,7 +83,7 @@ export function TraView({ onOpen }: { onOpen: (s: string) => void }) {
   const [custom, setCustom] = useState('');
   const [applied, setApplied] = useState('');
   const url = applied ? `/api/v1/mkt/tra?symbols=${encodeURIComponent(applied)}` : `/api/v1/mkt/tra?set=${set}`;
-  const { data: d, error, loading } = useJSON<any>(url, 1_800_000);
+  const { data: d, error, loading } = useJSON<TraResponse>(url, 1_800_000);
   const controls = (
     <div className="flex flex-wrap items-center gap-1">
       {Object.entries(SET_LABEL).map(([k, l]) => <Chip key={k} on={!applied && set === k} onClick={() => { setApplied(''); setSet(k); }}>{l}</Chip>)}
@@ -99,8 +100,8 @@ export function TraView({ onOpen }: { onOpen: (s: string) => void }) {
   // shade each cell by its rank within the column, so leaders and laggards read across periods
   const ranks: Record<string, Map<string, number>> = {};
   for (const p of d.periods) {
-    const vals = d.rows.filter((r: any) => r[p] != null).sort((a: any, b: any) => b[p] - a[p]);
-    ranks[p] = new Map(vals.map((r: any, i: number) => [r.symbol, vals.length > 1 ? i / (vals.length - 1) : 0.5]));
+    const vals = d.rows.filter((r) => r[p] != null).sort((a, b) => (b[p] as number) - (a[p] as number));
+    ranks[p] = new Map(vals.map((r, i) => [r.symbol, vals.length > 1 ? i / (vals.length - 1) : 0.5]));
   }
   return (
     <div className="space-y-3">
@@ -110,13 +111,13 @@ export function TraView({ onOpen }: { onOpen: (s: string) => void }) {
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Asset</th>
             {d.periods.map((p: string) => <th key={p} className="text-right font-normal px-1">{p}{p === '3Y' || p === '5Y' ? ' ann.' : ''}</th>)}
             <th className="text-right font-normal px-1">1Y vol</th></tr></thead>
-          <tbody>{d.rows.map((r: any) => (
+          <tbody>{d.rows.map((r) => (
             <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2">
               <td className="py-1 font-sans whitespace-nowrap"><span className="text-text-primary">{r.symbol}</span> <span className="text-text-tertiary">{r.name !== r.symbol ? r.name : ''}</span></td>
               {d.periods.map((p: string) => {
                 const rk = ranks[p].get(r.symbol);
                 const bg = rk == null ? undefined : rk <= 0.2 ? 'rgb(var(--c-green) / 0.12)' : rk >= 0.8 ? 'rgb(var(--c-red) / 0.12)' : undefined;
-                return <td key={p} className={cn('text-right px-1', sign(r[p]))} style={{ background: bg }}>{pct(r[p])}</td>;
+                return <td key={p} className={cn('text-right px-1', sign(r[p] as number | null))} style={{ background: bg }}>{pct(r[p] as number | null)}</td>;
               })}
               <td className="text-right px-1 text-text-secondary">{r.vol_1y != null ? `${fixedDp((r.vol_1y * 100), 1)}%` : '—'}</td></tr>))}</tbody>
         </table></div>
@@ -128,19 +129,19 @@ export function TraView({ onOpen }: { onOpen: (s: string) => void }) {
 
 // ── WPE ──────────────────────────────────────────────────────────────────────
 export function WpeView({ onOpen }: { onOpen: (s: string) => void }) {
-  const { data: d, error, loading } = useJSON<any>('/api/v1/mkt/wpe', 6 * 3_600_000);
+  const { data: d, error, loading } = useJSON<WpeResponse>('/api/v1/mkt/wpe', 6 * 3_600_000);
   if (loading && !d) return <Loading label="Loading country valuations…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
   const name = (iso: string) => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(iso) ?? iso; } catch { return iso; } };
-  const priced = d.rows.filter((r: any) => r.pe);
+  const priced = d.rows.filter((r) => r.pe);
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Tile label="Median P/E" value={fixedDp(d.median_pe, 1)} sub={`across ${priced.length} markets`} />
         <Tile label="Cheapest" value={priced[0] ? name(priced[0].iso) : '—'} sub={priced[0] ? `${fixedDp(priced[0].pe, 1)}× trailing` : ''} />
-        <Tile label="Most expensive" value={priced.at(-1) ? name(priced.at(-1).iso) : '—'} sub={priced.at(-1) ? `${fixedDp(priced.at(-1).pe, 1)}× trailing` : ''} />
-        <Tile label="United States vs median" value={pct(d.rows.find((r: any) => r.iso === 'US')?.vs_median, 0)} sub="premium of US P/E over the median market" />
+        <Tile label="Most expensive" value={priced[priced.length - 1] ? name(priced[priced.length - 1].iso) : '—'} sub={priced[priced.length - 1] ? `${fixedDp(priced[priced.length - 1].pe, 1)}× trailing` : ''} />
+        <Tile label="United States vs median" value={pct(d.rows.find((r) => r.iso === 'US')?.vs_median, 0)} sub="premium of US P/E over the median market" />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-3">
         <Panel title="Valuation by country (cheapest first)">
@@ -148,7 +149,7 @@ export function WpeView({ onOpen }: { onOpen: (s: string) => void }) {
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Market</th><th className="text-left font-normal">ETF</th>
               <th className="text-right font-normal">P/E</th><th className="text-right font-normal">Earnings yield</th><th className="text-right font-normal">Dividend yield</th>
               <th className="text-right font-normal">vs median</th><th className="text-right font-normal">1Y</th></tr></thead>
-            <tbody>{d.rows.map((r: any) => (
+            <tbody>{d.rows.map((r) => (
               <tr key={r.iso} onClick={() => onOpen(r.etf)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" title={r.name}>
                 <td className="py-1 font-sans text-text-primary">{name(r.iso)}</td><td className="text-text-secondary">{r.etf}</td>
                 <td className="text-right text-text-primary">{r.pe ? fixedDp(r.pe, 1) : '—'}</td>
@@ -159,7 +160,7 @@ export function WpeView({ onOpen }: { onOpen: (s: string) => void }) {
           </table></div>
         </Panel>
         <Panel title="P/E relative to the median market">
-          <BarList data={priced.map((r: any) => ({ label: name(r.iso), value: r.vs_median * 100 }))} diverging
+          <BarList data={priced.map((r) => ({ label: name(r.iso), value: r.vs_median * 100 }))} diverging
             fmt={(v) => `${v > 0 ? '+' : ''}${fixedDp(v, 0)}%`} labelWidth="8.5rem" posColor="#e66767" negColor="#199e70" />
         </Panel>
       </div>
@@ -171,12 +172,12 @@ export function WpeView({ onOpen }: { onOpen: (s: string) => void }) {
 // ── VAP ──────────────────────────────────────────────────────────────────────
 export function VapView({ symbol }: { symbol: string }) {
   const [days, setDays] = useState(120);
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/vap/${encodeURIComponent(symbol)}?days=${days}`, 1_800_000);
+  const { data: d, error, loading } = useJSON<VapResponse>(`/api/v1/mkt/vap/${encodeURIComponent(symbol)}?days=${days}`, 1_800_000);
   const pick = <div className="flex gap-1">{[[20, '1M'], [60, '3M'], [120, '6M'], [250, '1Y'], [500, '2Y']].map(([n, l]) => <Chip key={n} on={days === n} onClick={() => setDays(n as number)}>{l}</Chip>)}</div>;
   if (loading && !d) return <div className="space-y-2">{pick}<Loading label="Building the volume profile…" /></div>;
   if (error && !d) return <div className="space-y-2">{pick}<ErrorBox msg={error} /></div>;
   if (!d) return null;
-  const max = Math.max(...d.bins.map((b: any) => b.volume));
+  const max = Math.max(...d.bins.map((b) => b.volume));
   const bins = [...d.bins].reverse();                               // highest price at the top
   return (
     <div className="space-y-3">
@@ -189,7 +190,7 @@ export function VapView({ symbol }: { symbol: string }) {
       </div>
       <Panel title="Volume at price">
         <div className="space-y-px py-1" role="img" aria-label={`Volume profile of ${symbol}: most volume traded near ${fmtPrice(d.poc)}`}>
-          {bins.map((b: any) => {
+          {bins.map((b) => {
             const inVA = b.low >= d.value_low - 1e-9 && b.high <= d.value_high + 1e-9;
             const isPoc = d.poc >= b.low && d.poc <= b.high, hasLast = d.last >= b.low && d.last <= b.high;
             return (
@@ -224,7 +225,7 @@ function Field({ label, value, onChange, step = 'any', suffix }: { label: string
   );
 }
 
-export function OvmeView({ symbol, q }: { symbol: string; q: any }) {
+export function OvmeView({ symbol, q }: { symbol: string; q: { price?: number | null; dividend_yield?: number | null } | null | undefined }) {
   const money = (v: number) => (Math.abs(v) < 0.005 ? '0.00' : fixedDp(v, 2));   // option values: cents, not price-style decimals
   const spot0 = q?.price ?? 100;
   const [kind, setKind] = useState<OptionKind>('call');
@@ -299,7 +300,7 @@ export function MrrView({ onOpen }: { onOpen: (s: string) => void }) {
   const [code, setCode] = useStickyState<string>('mrr.code', 'SPX');
   const [period, setPeriod] = useStickyState<string>('mrr.period', 'YTD');
   const [sector, setSector] = useState<string | null>(null);
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/mrr/${code}?period=${period}`, 900_000);
+  const { data: d, error, loading } = useJSON<MrrResponse>(`/api/v1/mkt/mrr/${code}?period=${period}`, 900_000);
   const controls = (
     <div className="flex flex-wrap items-center gap-1">
       {MRR_INDICES.map((c) => <Chip key={c} on={code === c} onClick={() => { setCode(c); setSector(null); }}>{c}</Chip>)}
@@ -310,7 +311,7 @@ export function MrrView({ onOpen }: { onOpen: (s: string) => void }) {
   if (loading && !d) return <div className="space-y-2">{controls}<Loading label="Ranking every member of the index…" /></div>;
   if (error && !d) return <div className="space-y-2">{controls}<ErrorBox msg={error} /></div>;
   if (!d) return null;
-  const rows = sector ? d.rows.filter((r: any) => (r.sector || 'Other') === sector) : d.rows;
+  const rows = sector ? d.rows.filter((r) => (r.sector || 'Other') === sector) : d.rows;
   const b = d.index_return;
   return (
     <div className="space-y-3">
@@ -331,21 +332,21 @@ export function MrrView({ onOpen }: { onOpen: (s: string) => void }) {
               <th className="text-left font-normal">Sector</th>
               {MRR_PERIODS.map((p) => <th key={p} className={cn('text-right font-normal px-1', p === d.period && 'text-text-primary')}>{p}</th>)}
               <th className="text-right font-normal px-1">vs index</th></tr></thead>
-            <tbody>{rows.map((r: any) => {
-              const rel = b != null ? r[d.period] - b : null;
+            <tbody>{rows.map((r) => {
+              const rel = b != null ? (r[d.period] as number) - b : null;
               return (
                 <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" title={r.name}>
                   <td className="text-right pr-2 text-text-tertiary">{r.rank}</td>
                   <td className="py-1 font-sans whitespace-nowrap"><span className="text-text-primary">{r.symbol}</span> <span className="text-text-tertiary">{(r.name ?? '').slice(0, 22)}</span></td>
                   <td className="font-sans text-text-tertiary whitespace-nowrap max-w-[10rem] truncate">{r.sector ?? ''}</td>
-                  {MRR_PERIODS.map((p) => <td key={p} className={cn('text-right px-1', sign(r[p]), p === d.period && 'font-semibold')}>{pct(r[p])}</td>)}
+                  {MRR_PERIODS.map((p) => <td key={p} className={cn('text-right px-1', sign(r[p] as number | null), p === d.period && 'font-semibold')}>{pct(r[p] as number | null)}</td>)}
                   <td className={cn('text-right px-1', sign(rel))}>{pct(rel)}</td></tr>
               );
             })}</tbody>
           </table></div>
         </Panel>
         <Panel title={`Median member by sector (${d.period})`}>
-          <div className="space-y-0.5">{d.sectors.map((x: any) => (
+          <div className="space-y-0.5">{d.sectors.map((x) => (
             <button key={x.sector} onClick={() => setSector(sector === x.sector ? null : x.sector)}
               className={cn('w-full flex items-center justify-between gap-2 px-1.5 py-1 rounded-sm text-[11px] text-left hover:bg-surface-2', sector === x.sector && 'bg-surface-2')}>
               <span className="text-text-secondary truncate">{x.sector} <span className="text-text-tertiary">({x.count})</span></span>
@@ -363,7 +364,7 @@ const BAND_LABEL: Record<string, string> = { '-2sd': '−2σ', '-1sd': '−1σ',
 export function GeView({ symbol }: { symbol: string }) {
   const [years, setYears] = useStickyState('ge.years', 10);
   const [view, setView] = useStickyState<'pe' | 'ey'>('ge.view', 'pe');
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/ge/${encodeURIComponent(symbol)}?years=${years}`, 6 * 3_600_000);
+  const { data: d, error, loading } = useJSON<GeResponse>(`/api/v1/mkt/ge/${encodeURIComponent(symbol)}?years=${years}`, 6 * 3_600_000);
   const controls = (
     <div className="flex flex-wrap gap-1">
       {[5, 10, 15].map((y) => <Chip key={y} on={years === y} onClick={() => setYears(y)}>{y} years</Chip>)}
@@ -372,10 +373,10 @@ export function GeView({ symbol }: { symbol: string }) {
       <Chip on={view === 'ey'} onClick={() => setView('ey')}>Earnings yield</Chip>
     </div>
   );
-  const priceRows = useMemo(() => (d?.points ?? []).map((p: any) => ({
+  const priceRows = useMemo(() => (d ? d.points.map((p) => ({
     date: p.date, price: p.price,
     mean: p.eps > 0 ? p.eps * d.bands.mean : null, hi: p.eps > 0 ? p.eps * d.bands['+1sd'] : null,
-    lo: p.eps > 0 && d.bands['-1sd'] > 0 ? p.eps * d.bands['-1sd'] : null })), [d]);
+    lo: p.eps > 0 && d.bands['-1sd'] > 0 ? p.eps * d.bands['-1sd'] : null })) : []), [d]);
   if (loading && !d) return <div className="space-y-2">{controls}<Loading label="Reading earnings from SEC filings…" /></div>;
   if (error && !d) return <div className="space-y-2">{controls}<ErrorBox msg={error} /></div>;
   if (!d) return null;
@@ -402,7 +403,7 @@ export function GeView({ symbol }: { symbol: string }) {
           </Panel>
         ) : (
           <Panel title="Earnings yield (EPS ÷ price) — shows loss-making periods too">
-            <div className="mkt-chart-surface"><LineChart rows={d.points.map((p: any) => ({ date: p.date, ey: p.earnings_yield != null ? p.earnings_yield * 100 : null }))}
+            <div className="mkt-chart-surface"><LineChart rows={d.points.map((p) => ({ date: p.date, ey: p.earnings_yield != null ? p.earnings_yield * 100 : null }))}
               x="date" height={260} controls={false} fmt={(v) => `${fixedDp(v, 2)}%`} baseline={0}
               lines={[{ key: 'ey', label: 'Earnings yield', color: 'rgb(var(--c-bloomberg))' }]} /></div>
           </Panel>
@@ -417,7 +418,7 @@ export function GeView({ symbol }: { symbol: string }) {
         <table className="w-full text-2xs font-mono tabular-nums">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Band</th><th className="text-right font-normal">P/E</th>
             <th className="text-right font-normal">Implied price</th><th className="text-right font-normal">vs today</th></tr></thead>
-          <tbody>{Object.keys(BAND_LABEL).slice().reverse().map((k) => {
+          <tbody>{(Object.keys(BAND_LABEL) as (keyof SdBands)[]).slice().reverse().map((k) => {
             const px = d.band_prices[k];
             return <tr key={k} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-secondary">{BAND_LABEL[k]}</td>
               <td className="text-right">{x(d.bands[k])}</td><td className="text-right">{px != null ? fixedDp(px, 2) : '—'}</td>
@@ -434,15 +435,15 @@ export function GeView({ symbol }: { symbol: string }) {
 const REGION_LABEL: Record<string, string> = { americas: 'Americas', europe: 'Europe', mea: 'Middle East & Africa', apac: 'Asia-Pacific' };
 export function WbView() {
   const [region, setRegion] = useStickyState<string | null>('wb.region', null);
-  const { data: d, error, loading } = useJSON<any>('/api/v1/mkt/wb', 1_800_000);
+  const { data: d, error, loading } = useJSON<WbResponse>('/api/v1/mkt/wb', 1_800_000);
   if (loading && !d) return <Loading label="Loading government bond yields…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const rows = d.rows.filter((r: any) => !region || r.region === region);
+  const rows = d.rows.filter((r) => !region || r.region === region);
   const bp = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
   const y = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp(v, 2)}%`);
-  const live = d.rows.filter((r: any) => !r.stale);
-  const top = live.filter((r: any) => r.real_yield != null).sort((a: any, b: any) => b.real_yield - a.real_yield)[0];
+  const live = d.rows.filter((r) => !r.stale);
+  const top = live.filter((r) => r.real_yield != null).sort((a, b) => b.real_yield - a.real_yield)[0];
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
@@ -463,7 +464,7 @@ export function WbView() {
             <th className="text-right font-normal px-1">vs Bund bp</th><th className="text-right font-normal px-1">Policy</th><th className="text-right font-normal px-1">10Y − policy</th>
             <th className="text-right font-normal px-1">Inflation</th><th className="text-right font-normal px-1">Real 10Y</th><th className="text-right font-normal px-1">2Y</th>
             <th className="text-right font-normal px-1">2s10s</th><th className="text-left font-normal px-1">Rating</th><th className="text-left font-normal px-1">As of</th></tr></thead>
-          <tbody>{rows.map((r: any) => (
+          <tbody>{rows.map((r) => (
             <tr key={r.iso} className={cn('border-t border-border-subtle', r.stale && 'opacity-60')} title={r.source ?? ''}>
               <td className="py-1 font-sans whitespace-nowrap text-text-primary">{r.name}</td>
               <td className="text-right px-1 font-semibold">{y(r.yield_10y)}</td>
@@ -506,7 +507,7 @@ export function DsView({ symbol, onGo }: { symbol: string; onGo: (fn: string, s?
   const [query, setQuery] = useState('');
   const [form, setForm] = useState<string | null>(null);
   const url = query ? `/api/v1/mkt/ds/${encodeURIComponent(symbol)}?q=${encodeURIComponent(query)}${form ? `&forms=${form === '10-K' ? '10-K,20-F,40-F' : form}` : ''}&limit=15` : null;
-  const { data: d, error, loading } = useJSON<any>(url);
+  const { data: d, error, loading } = useJSON<DsResponse>(url);
   const run = (q: string) => { setInput(q); setQuery(q.trim()); };
   return (
     <div className="space-y-3">
@@ -531,7 +532,7 @@ export function DsView({ symbol, onGo }: { symbol: string; onGo: (fn: string, s?
             <button onClick={() => onGo('AI', symbol)} className="text-bloomberg hover:underline">Ask the AI assistant to summarise these filings →</button>
           </div>
           {!d.hits.length && <p className="text-xs text-text-secondary">Nothing in these filings matches — try other words.</p>}
-          <div className="space-y-2">{d.hits.map((h: any, i: number) => (
+          <div className="space-y-2">{d.hits.map((h, i) => (
             <div key={i} className="border border-border rounded-md bg-surface-1 px-3 py-2">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                 <div className="text-[11px]"><span className="font-semibold text-text-primary">{h.form}</span> <span className="text-text-tertiary">filed {h.filed}{h.period ? ` · period ${h.period}` : ''}</span>
@@ -543,7 +544,7 @@ export function DsView({ symbol, onGo }: { symbol: string; onGo: (fn: string, s?
           <Panel title="Filings searched">
             <table className="w-full text-2xs font-mono tabular-nums">
               <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Form</th><th className="text-left font-normal">Filed</th><th className="text-left font-normal">Period</th><th className="text-right font-normal">Passages</th><th /></tr></thead>
-              <tbody>{d.documents.map((x: any) => (
+              <tbody>{d.documents.map((x) => (
                 <tr key={x.url} className="border-t border-border-subtle"><td className="py-1">{x.form}</td><td>{x.filed}</td><td>{x.period ?? '—'}</td><td className="text-right">{x.passages}</td>
                   <td className="text-right"><a href={x.url} target="_blank" rel="noreferrer" className="text-bloomberg hover:underline font-sans">SEC ↗</a></td></tr>))}</tbody>
             </table>
