@@ -869,6 +869,8 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `InvestmentMemoSection.tsx` | Phase 8 — Investment Memo Section (Redesigned) |
 | `KeyMetricsSection.tsx` | Phase 5 — Key Metrics Section using the unified MetricCard |
 | `LiquiditySection.tsx` | Phase 8 — Liquidity Conditions Section (Redesigned) |
+| `MacroGlanceSection.lib.ts` | The tiles behind the Macro "At a glance" strip: values, one-line context and a tone, from the dashboard payload. |
+| `MacroGlanceSection.tsx` | Macro at a glance — the six numbers a reader wants before any panel: the regime (with confidence, how long it has |
 | `ModelAgreementSection.tsx` | Phase 8 — Model Agreement Section (Redesigned) |
 | `MorningBriefSection.tsx` | Morning Brief Section + Phase 4A Format Library |
 | `MyDeskSection.lib.ts` | — |

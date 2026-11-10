@@ -141,6 +141,14 @@
   background-size: 200% 100%; animation: mkt-shimmer 1.4s ease-in-out infinite; }
 @keyframes mkt-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .mkt-skeleton { animation: none; } }
+/* A panel that loads as you scroll: its name and a few shimmering lines, not an anonymous grey box. */
+.when-near-placeholder { margin: 12px; padding: 14px 16px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--surface-1); }
+.when-near-title { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-tertiary); margin-bottom: 14px; }
+.when-near-lines { display: grid; gap: 10px; }
+.when-near-lines span { height: 10px; border-radius: 4px; background: linear-gradient(90deg, rgb(var(--c-surface-3) / 0.6) 0%, rgb(var(--c-surface-3)) 40%, rgb(var(--c-surface-3) / 0.6) 80%); background-size: 200% 100%; animation: mkt-shimmer 1.4s linear infinite; }
+.when-near-lines span:nth-child(1) { width: 62%; } .when-near-lines span:nth-child(2) { width: 88%; } .when-near-lines span:nth-child(3) { width: 45%; }
+@media (prefers-reduced-motion: reduce) { .when-near-lines span { animation: none; } }
+.terminal-reduce-motion .when-near-lines span { animation: none; }
 
 /* Canvas maps sit in rounded frames */
 .mkt-root canvas.border { border-radius: 6px; }
@@ -2621,3 +2629,28 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 .terminal-reduce-motion .ml-link-flow, .terminal-reduce-motion .ml-node-halo, .terminal-reduce-motion .ml-card-bar { animation: none !important; }
 .ml-input { height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text-primary); font-size: 12px; outline: none; transition: border-color .15s; }
 .ml-input:focus { border-color: rgb(var(--c-blue) / .7); box-shadow: 0 0 0 3px rgb(var(--c-blue) / .15); }
+
+/* ── Macro "At a glance": six headline numbers, each a link to its panel ─────────────────────────────── */
+.glance { padding: 12px 16px 14px; }
+.glance-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.glance-title { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-tertiary); }
+.glance-asof { font-size: 10px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.glance-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1280px) { .glance-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .glance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.glance-tile { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--border-subtle); background: var(--surface-1); border-left: 3px solid var(--border-subtle);
+  transition: border-color .15s, background .15s; min-width: 0; }
+.glance-tile:hover { background: rgb(var(--c-surface-2)); border-color: var(--border); }
+.glance-tile:focus-visible { outline: 2px solid rgb(var(--c-blue)); outline-offset: 1px; }
+.glance-tile[data-tone="good"] { border-left-color: rgb(var(--c-green)); }
+.glance-tile[data-tone="bad"] { border-left-color: rgb(var(--c-red)); }
+.glance-tile[data-tone="warn"] { border-left-color: rgb(var(--c-amber)); }
+.glance-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 10px; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-tertiary); }
+.glance-label svg { opacity: 0; transition: opacity .15s; }
+.glance-tile:hover .glance-label svg, .glance-tile:focus-visible .glance-label svg { opacity: .8; }
+.glance-value { font-size: 20px; line-height: 1.15; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glance-sub { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glance-note { margin-top: 8px; font-size: 11px; color: rgb(var(--c-amber)); }

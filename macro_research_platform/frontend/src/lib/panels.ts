@@ -9,6 +9,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'my-desk': 'My Desk',
   'macro-model': 'Macro Model',
   'morning-brief': 'Daily Brief',
+  'macro-glance': 'At a Glance',
   'master-signal': 'Composite Signal',
   'key-metrics': 'Macro Indicators',
   anomalies: 'Anomaly Monitor',

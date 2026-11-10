@@ -23,6 +23,7 @@ export const navigation: NavSection[] = [
   {
     title: 'OVERVIEW',
     items: [
+      { id: 'macro-glance', label: 'At a Glance', icon: '◆', permission: 'master_signal', highlight: true },
       { id: 'macro-model', label: 'Macro Model', icon: '◆', permission: 'master_signal', highlight: true },
       { id: 'morning-brief', label: 'Morning Brief', icon: '☀', permission: 'master_signal', highlight: true },
       { id: 'economic-calendar', label: 'Economic Calendar', icon: '◆', permission: 'economic_calendar', highlight: true },
@@ -156,7 +157,7 @@ export type AreaId = 'macro' | 'trading' | 'quant';
 
 export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: string; ids: string[] }[] }[] = [
   { id: 'macro', label: 'Macro', desc: 'The macro model, regimes, signals, forecasts and the cycle', groups: [
-    { title: 'OVERVIEW', ids: ['macro-model', 'morning-brief', 'economic-calendar', 'master-signal', 'key-metrics', 'event-dataset',
+    { title: 'OVERVIEW', ids: ['macro-glance', 'macro-model', 'morning-brief', 'economic-calendar', 'master-signal', 'key-metrics', 'event-dataset',
       'anomalies', 'regime', 'regime-playbook', 'market-clock', 'global-markets', 'global-correlation', 'regional-macro'] },
     { title: 'SIGNALS', ids: ['ensemble', 'signal-stack', 'signal-story', 'signals', 'alt-data', 'stream-agreement', 'sector-allocation',
       'factor-rotation', 'cot-positioning', 'cta-trend', 'news-sentiment'] },

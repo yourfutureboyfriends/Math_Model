@@ -19,6 +19,7 @@ import { useMacroStore } from '@/store/macroStore';
 import { type HelpAnchor, PanelHelpPopover } from '@/components/ui/PanelHelpPopover';
 import { ResearchExpander } from '@/components/markets/ResearchExpander';
 import { WhenNear } from '@/components/ui/WhenNear';
+import { MacroGlanceSection } from '@/components/sections/macro/MacroGlanceSection';
 import { useHubMode } from '@/lib/hubMode';
 import { AllWeatherPanel, DebtCyclesPanel, EnvironmentsPanel, HolyGrailPanel, WorldOrderPanel } from '@/components/markets/BridgewaterViews';
 import {
@@ -251,40 +252,45 @@ const DashboardPanels = memo(function DashboardPanels() {
     <>
       {/* ── My Desk: role-tailored queue + key numbers ─────────────────────── */}
       <div id="my-desk" className="terminal-section">
-        <ErrorBoundary sectionName="My Desk"><WhenNear>
+        <ErrorBoundary sectionName="My Desk"><WhenNear label="My Desk">
           <MyDeskSection />
         </WhenNear></ErrorBoundary>
       </div>
 
+      {/* ── At a glance: regime, recession, signal, nowcast, rates, vol — each opens its panel ── */}
+      <div id="macro-glance" className="terminal-section">
+        <ErrorBoundary sectionName="At a Glance"><MacroGlanceSection /></ErrorBoundary>
+      </div>
+
       {/* ── Macro Model: the systematic model as one workflow ──────────────── */}
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Macro Model"><WhenNear ids={["macro-model"]}>
+        <ErrorBoundary sectionName="Macro Model"><WhenNear label="Macro Model" ids={["macro-model"]}>
           <MacroModelSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Morning Brief ─────────────────────────────────────────────────── */}
       <div id="morning-brief" className="terminal-section">
-        <ErrorBoundary sectionName="Morning Brief"><WhenNear>
+        <ErrorBoundary sectionName="Morning Brief"><WhenNear label="Morning Brief">
           <MorningBriefSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Overview ──────────────────────────────────────────────────────── */}
       <div id="master-signal" className="terminal-section">
-        <ErrorBoundary sectionName="Master Signal"><WhenNear>
+        <ErrorBoundary sectionName="Master Signal"><WhenNear label="Master Signal">
           <MasterSignalSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div id="key-metrics" className="terminal-section">
-        <ErrorBoundary sectionName="Macro Indicators"><WhenNear>
+        <ErrorBoundary sectionName="Macro Indicators"><WhenNear label="Macro Indicators">
           <KeyMetricsSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div id="event-dataset" className="terminal-section">
-        <ErrorBoundary sectionName="Macro Event Dataset"><WhenNear>
+        <ErrorBoundary sectionName="Macro Event Dataset"><WhenNear label="Macro Event Dataset">
           <Suspense fallback={<SectionSkeleton />}>
             <EventDatasetSection />
           </Suspense>
@@ -293,31 +299,31 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Anomalies strip (pinned top of Overview) ──────────────────────── */}
       <div id="anomalies-wrap" className="terminal-section">
-        <ErrorBoundary sectionName="Anomalies"><WhenNear ids={["anomalies"]}>
+        <ErrorBoundary sectionName="Anomalies"><WhenNear label="Anomalies" ids={["anomalies"]}>
           <AnomaliesStripSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div id="regime" className="terminal-section">
-        <ErrorBoundary sectionName="Regime"><WhenNear>
+        <ErrorBoundary sectionName="Regime"><WhenNear label="Regime">
           <RegimeSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div id="regime-playbook" className="terminal-section">
-        <ErrorBoundary sectionName="Regime Allocation"><WhenNear>
+        <ErrorBoundary sectionName="Regime Allocation"><WhenNear label="Regime Allocation">
           <RegimePlaybookSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div id="market-clock" className="terminal-section">
-        <ErrorBoundary sectionName="Market Hours"><WhenNear>
+        <ErrorBoundary sectionName="Market Hours"><WhenNear label="Market Hours">
           <MarketClockSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Global Equity Markets"><WhenNear ids={["global-markets"]}>
+        <ErrorBoundary sectionName="Global Equity Markets"><WhenNear label="Global Equity Markets" ids={["global-markets"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <GlobalMarketsSection />
           </Suspense>
@@ -325,7 +331,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Global Correlations"><WhenNear ids={["global-correlation"]}>
+        <ErrorBoundary sectionName="Global Correlations"><WhenNear label="Global Correlations" ids={["global-correlation"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <GlobalCorrelationSection />
           </Suspense>
@@ -333,7 +339,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Regional Macro"><WhenNear ids={["regional-macro"]}>
+        <ErrorBoundary sectionName="Regional Macro"><WhenNear label="Regional Macro" ids={["regional-macro"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <RegionalMacroSection />
           </Suspense>
@@ -344,7 +350,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="ensemble" className="terminal-section">
-        <ErrorBoundary sectionName="Ensemble"><WhenNear>
+        <ErrorBoundary sectionName="Ensemble"><WhenNear label="Ensemble">
           <Suspense fallback={<SectionSkeleton />}>
             <EnsembleSection />
           </Suspense>
@@ -352,7 +358,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="signal-stack" className="terminal-section">
-        <ErrorBoundary sectionName="Signal Breakdown"><WhenNear>
+        <ErrorBoundary sectionName="Signal Breakdown"><WhenNear label="Signal Breakdown">
           <Suspense fallback={<SectionSkeleton />}>
             <SignalStackSection />
           </Suspense>
@@ -360,7 +366,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Signal Performance"><WhenNear ids={["signal-scorecard"]}>
+        <ErrorBoundary sectionName="Signal Performance"><WhenNear label="Signal Performance" ids={["signal-scorecard"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <SignalScorecardSection />
           </Suspense>
@@ -368,7 +374,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="signal-story-wrap" className="terminal-section">
-        <ErrorBoundary sectionName="Signal Attribution"><WhenNear ids={["signal-story"]}>
+        <ErrorBoundary sectionName="Signal Attribution"><WhenNear label="Signal Attribution" ids={["signal-story"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <SignalStorySection />
           </Suspense>
@@ -377,7 +383,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Signals ───────────────────────────────────────────────────────── */}
       <div id="signals" className="terminal-section">
-        <ErrorBoundary sectionName="Signals"><WhenNear>
+        <ErrorBoundary sectionName="Signals"><WhenNear label="Signals">
           <Suspense fallback={<SectionSkeleton />}>
             <SignalsSection />
           </Suspense>
@@ -385,7 +391,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Alternative Data"><WhenNear ids={["alt-data"]}>
+        <ErrorBoundary sectionName="Alternative Data"><WhenNear label="Alternative Data" ids={["alt-data"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <AltDataSection />
           </Suspense>
@@ -393,7 +399,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Signal Agreement"><WhenNear ids={["stream-agreement"]}>
+        <ErrorBoundary sectionName="Signal Agreement"><WhenNear label="Signal Agreement" ids={["stream-agreement"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <StreamAgreementSection />
           </Suspense>
@@ -401,7 +407,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Factor OOS Validation"><WhenNear ids={["factor-validation"]}>
+        <ErrorBoundary sectionName="Factor OOS Validation"><WhenNear label="Factor OOS Validation" ids={["factor-validation"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <FactorValidationSection />
           </Suspense>
@@ -409,7 +415,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="model-agreement" className="terminal-section">
-        <ErrorBoundary sectionName="Model Agreement"><WhenNear>
+        <ErrorBoundary sectionName="Model Agreement"><WhenNear label="Model Agreement">
           <Suspense fallback={<SectionSkeleton />}>
             <ModelAgreementSection />
           </Suspense>
@@ -417,7 +423,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="sector-allocation" className="terminal-section">
-        <ErrorBoundary sectionName="Sector Allocation"><WhenNear>
+        <ErrorBoundary sectionName="Sector Allocation"><WhenNear label="Sector Allocation">
           <Suspense fallback={<SectionSkeleton />}>
             <SectorAllocationSection />
           </Suspense>
@@ -425,7 +431,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="factor-rotation" className="terminal-section">
-        <ErrorBoundary sectionName="Factor Performance"><WhenNear>
+        <ErrorBoundary sectionName="Factor Performance"><WhenNear label="Factor Performance">
           <Suspense fallback={<SectionSkeleton />}>
             <FactorRotationSection />
           </Suspense>
@@ -433,7 +439,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="COT Positioning"><WhenNear ids={["cot-positioning"]}>
+        <ErrorBoundary sectionName="COT Positioning"><WhenNear label="COT Positioning" ids={["cot-positioning"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <COTPositioningSection />
           </Suspense>
@@ -441,7 +447,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="cta-trend" className="terminal-section">
-        <ErrorBoundary sectionName="CTA Trend"><WhenNear>
+        <ErrorBoundary sectionName="CTA Trend"><WhenNear label="CTA Trend">
           <Suspense fallback={<SectionSkeleton />}>
             <CTATrendSection />
           </Suspense>
@@ -449,7 +455,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="news-sentiment" className="terminal-section">
-        <ErrorBoundary sectionName="News Sentiment"><WhenNear>
+        <ErrorBoundary sectionName="News Sentiment"><WhenNear label="News Sentiment">
           <Suspense fallback={<SectionSkeleton />}>
             <NewsSentimentSection />
           </Suspense>
@@ -458,7 +464,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Risk ──────────────────────────────────────────────────────────── */}
       <div id="risk-indicators" className="terminal-section">
-        <ErrorBoundary sectionName="Risk Indicators"><WhenNear>
+        <ErrorBoundary sectionName="Risk Indicators"><WhenNear label="Risk Indicators">
           <Suspense fallback={<SectionSkeleton />}>
             <RiskIndicatorsSection />
           </Suspense>
@@ -466,20 +472,20 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Fund Overview"><WhenNear ids={["fund-cockpit"]}>
+        <ErrorBoundary sectionName="Fund Overview"><WhenNear label="Fund Overview" ids={["fund-cockpit"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <FundCockpitSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Cycle & Systemic Risk"><WhenNear ids={["cycle-risk"]}>
+        <ErrorBoundary sectionName="Cycle & Systemic Risk"><WhenNear label="Cycle & Systemic Risk" ids={["cycle-risk"]}>
           <CycleRiskSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div id="risk-analytics" className="terminal-section">
-        <ErrorBoundary sectionName="Risk Analytics"><WhenNear>
+        <ErrorBoundary sectionName="Risk Analytics"><WhenNear label="Risk Analytics">
           <Suspense fallback={<SectionSkeleton />}>
             <RiskAnalyticsSection />
           </Suspense>
@@ -487,7 +493,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="VaR & Stress"><WhenNear ids={["var-stress"]}>
+        <ErrorBoundary sectionName="VaR & Stress"><WhenNear label="VaR & Stress" ids={["var-stress"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <VaRStressSection />
           </Suspense>
@@ -495,7 +501,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="What-if Scenarios"><WhenNear ids={["what-if"]}>
+        <ErrorBoundary sectionName="What-if Scenarios"><WhenNear label="What-if Scenarios" ids={["what-if"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <WhatIfSection />
           </Suspense>
@@ -503,7 +509,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Factor Exposure"><WhenNear ids={["factor-exposure"]}>
+        <ErrorBoundary sectionName="Factor Exposure"><WhenNear label="Factor Exposure" ids={["factor-exposure"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <FactorExposureSection />
           </Suspense>
@@ -511,7 +517,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="horizon-tension" className="terminal-section">
-        <ErrorBoundary sectionName="Horizon Tension"><WhenNear>
+        <ErrorBoundary sectionName="Horizon Tension"><WhenNear label="Horizon Tension">
           <Suspense fallback={<SectionSkeleton />}>
             <HorizonTensionSection />
           </Suspense>
@@ -519,7 +525,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="correlation" className="terminal-section">
-        <ErrorBoundary sectionName="Stock–Bond Correlation"><WhenNear>
+        <ErrorBoundary sectionName="Stock–Bond Correlation"><WhenNear label="Stock–Bond Correlation">
           <Suspense fallback={<SectionSkeleton />}>
             <CorrelationRegimeSection />
           </Suspense>
@@ -527,7 +533,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="correlation-matrix-wrap" className="terminal-section">
-        <ErrorBoundary sectionName="Correlation Matrix"><WhenNear ids={["correlation-matrix"]}>
+        <ErrorBoundary sectionName="Correlation Matrix"><WhenNear label="Correlation Matrix" ids={["correlation-matrix"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <CorrelationMatrixSection />
           </Suspense>
@@ -538,7 +544,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="debt-cycle" className="terminal-section">
-        <ErrorBoundary sectionName="Debt Cycle"><WhenNear>
+        <ErrorBoundary sectionName="Debt Cycle"><WhenNear label="Debt Cycle">
           <Suspense fallback={<SectionSkeleton />}>
             <DebtCycleSection />
           </Suspense>
@@ -549,7 +555,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="factor-decomposition" className="terminal-section">
-        <ErrorBoundary sectionName="Factor Decomposition"><WhenNear>
+        <ErrorBoundary sectionName="Factor Decomposition"><WhenNear label="Factor Decomposition">
           <Suspense fallback={<SectionSkeleton />}>
             <FactorDecompositionSection />
           </Suspense>
@@ -557,7 +563,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="risk-parity" className="terminal-section">
-        <ErrorBoundary sectionName="Risk Parity"><WhenNear>
+        <ErrorBoundary sectionName="Risk Parity"><WhenNear label="Risk Parity">
           <Suspense fallback={<SectionSkeleton />}>
             <RiskParitySection />
           </Suspense>
@@ -568,7 +574,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Risk Parity Comparison"><WhenNear ids={["risk-parity-compare"]}>
+        <ErrorBoundary sectionName="Risk Parity Comparison"><WhenNear label="Risk Parity Comparison" ids={["risk-parity-compare"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <RiskParityCompareSection />
           </Suspense>
@@ -576,7 +582,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="advanced" className="terminal-section">
-        <ErrorBoundary sectionName="Leading Indicators"><WhenNear>
+        <ErrorBoundary sectionName="Leading Indicators"><WhenNear label="Leading Indicators">
           <Suspense fallback={<SectionSkeleton />}>
             <AdvancedIndicatorsSection />
           </Suspense>
@@ -585,7 +591,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Forecasts ─────────────────────────────────────────────────────── */}
       <div id="valuation" className="terminal-section">
-        <ErrorBoundary sectionName="Valuation"><WhenNear>
+        <ErrorBoundary sectionName="Valuation"><WhenNear label="Valuation">
           <Suspense fallback={<SectionSkeleton />}>
             <ValuationSection />
           </Suspense>
@@ -593,7 +599,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="nowcast" className="terminal-section">
-        <ErrorBoundary sectionName="Nowcast"><WhenNear>
+        <ErrorBoundary sectionName="Nowcast"><WhenNear label="Nowcast">
           <Suspense fallback={<SectionSkeleton />}>
             <NowcastSection />
           </Suspense>
@@ -601,7 +607,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="yield-curve" className="terminal-section">
-        <ErrorBoundary sectionName="Yield Curve"><WhenNear>
+        <ErrorBoundary sectionName="Yield Curve"><WhenNear label="Yield Curve">
           <Suspense fallback={<SectionSkeleton />}>
             <YieldCurveSection />
           </Suspense>
@@ -609,7 +615,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="liquidity" className="terminal-section">
-        <ErrorBoundary sectionName="Liquidity"><WhenNear>
+        <ErrorBoundary sectionName="Liquidity"><WhenNear label="Liquidity">
           <Suspense fallback={<SectionSkeleton />}>
             <LiquiditySection />
           </Suspense>
@@ -617,7 +623,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="sentiment" className="terminal-section">
-        <ErrorBoundary sectionName="Market Sentiment"><WhenNear>
+        <ErrorBoundary sectionName="Market Sentiment"><WhenNear label="Market Sentiment">
           <Suspense fallback={<SectionSkeleton />}>
             <SentimentSection />
           </Suspense>
@@ -625,7 +631,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="expected-returns" className="terminal-section">
-        <ErrorBoundary sectionName="Expected Returns"><WhenNear>
+        <ErrorBoundary sectionName="Expected Returns"><WhenNear label="Expected Returns">
           <Suspense fallback={<SectionSkeleton />}>
             <ExpectedReturnsSection />
           </Suspense>
@@ -633,7 +639,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="gmo-forecasts" className="terminal-section">
-        <ErrorBoundary sectionName="Long-Run Return Assumptions"><WhenNear>
+        <ErrorBoundary sectionName="Long-Run Return Assumptions"><WhenNear label="Long-Run Return Assumptions">
           <Suspense fallback={<SectionSkeleton />}>
             <GMOForecastsSection />
           </Suspense>
@@ -641,7 +647,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="regime-transition" className="terminal-section">
-        <ErrorBoundary sectionName="Regime Transition"><WhenNear>
+        <ErrorBoundary sectionName="Regime Transition"><WhenNear label="Regime Transition">
           <Suspense fallback={<SectionSkeleton />}>
             <RegimeTransitionSection />
           </Suspense>
@@ -649,7 +655,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="regime-outlook-wrap" className="terminal-section">
-        <ErrorBoundary sectionName="Regime Outlook"><WhenNear ids={["regime-outlook"]}>
+        <ErrorBoundary sectionName="Regime Outlook"><WhenNear label="Regime Outlook" ids={["regime-outlook"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <RegimeOutlookSection />
           </Suspense>
@@ -657,7 +663,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Four Quadrants"><WhenNear ids={["quadrants"]}>
+        <ErrorBoundary sectionName="Four Quadrants"><WhenNear label="Four Quadrants" ids={["quadrants"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <QuadrantsSection />
           </Suspense>
@@ -668,7 +674,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="event-vol-wrap" className="terminal-section">
-        <ErrorBoundary sectionName="Event Volatility"><WhenNear ids={["event-vol"]}>
+        <ErrorBoundary sectionName="Event Volatility"><WhenNear label="Event Volatility" ids={["event-vol"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <EventVolSection />
           </Suspense>
@@ -676,55 +682,55 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
       {/* ── Portfolios: my picks, auto (paper) book, optimiser ────────────── */}
       <div id="portfolios" className="terminal-section">
-        <ErrorBoundary sectionName="Portfolios"><WhenNear>
+        <ErrorBoundary sectionName="Portfolios"><WhenNear label="Portfolios">
           <PortfoliosSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Strategy Lab: research models, combination, positions ─────────── */}
       <div id="strategy-lab" className="terminal-section">
-        <ErrorBoundary sectionName="Strategy Lab"><WhenNear>
+        <ErrorBoundary sectionName="Strategy Lab"><WhenNear label="Strategy Lab">
           <StrategyLabSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Quant Lab: build / backtest / deploy your own quant algos ─────────── */}
       <div id="quant-lab" className="terminal-section">
-        <ErrorBoundary sectionName="Quant Lab"><WhenNear>
+        <ErrorBoundary sectionName="Quant Lab"><WhenNear label="Quant Lab">
           <QuantLabSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Stock ideas (system suggestions) ──────────────────────────────── */}
       <div id="stock-ideas" className="terminal-section">
-        <ErrorBoundary sectionName="Stock Ideas"><WhenNear>
+        <ErrorBoundary sectionName="Stock Ideas"><WhenNear label="Stock Ideas">
           <StockIdeasSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Stock entry signals ───────────────────────────────────────────── */}
       <div id="stock-timing" className="terminal-section">
-        <ErrorBoundary sectionName="Stock Entry Signals"><WhenNear>
+        <ErrorBoundary sectionName="Stock Entry Signals"><WhenNear label="Stock Entry Signals">
           <StockTimingSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Position Manager"><WhenNear ids={["position-manager"]}>
+        <ErrorBoundary sectionName="Position Manager"><WhenNear label="Position Manager" ids={["position-manager"]}>
           <PositionManagerSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Entry model backtest ──────────────────────────────────────────── */}
       <div id="stock-backtest" className="terminal-section">
-        <ErrorBoundary sectionName="Entry Model Backtest"><WhenNear>
+        <ErrorBoundary sectionName="Entry Model Backtest"><WhenNear label="Entry Model Backtest">
           <StockBacktestSection />
         </WhenNear></ErrorBoundary>
       </div>
 
 
       <div id="trade-ideas" className="terminal-section">
-        <ErrorBoundary sectionName="Trade Ideas"><WhenNear>
+        <ErrorBoundary sectionName="Trade Ideas"><WhenNear label="Trade Ideas">
           <Suspense fallback={<SectionSkeleton />}>
             <TradeIdeasSection />
           </Suspense>
@@ -732,7 +738,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="trade-recommendations" className="terminal-section">
-        <ErrorBoundary sectionName="Allocation Recommendations"><WhenNear>
+        <ErrorBoundary sectionName="Allocation Recommendations"><WhenNear label="Allocation Recommendations">
           <Suspense fallback={<SectionSkeleton />}>
             <TradeRecommendationsSection />
           </Suspense>
@@ -740,7 +746,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="fund-governance" className="terminal-section">
-        <ErrorBoundary sectionName="Fund Governance"><WhenNear>
+        <ErrorBoundary sectionName="Fund Governance"><WhenNear label="Fund Governance">
           <Suspense fallback={<SectionSkeleton />}>
             <GovernanceSection />
           </Suspense>
@@ -748,7 +754,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Pitch Review"><WhenNear ids={["pitch-review"]}>
+        <ErrorBoundary sectionName="Pitch Review"><WhenNear label="Pitch Review" ids={["pitch-review"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PitchReviewSection />
           </Suspense>
@@ -756,7 +762,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Pre-Trade Desk"><WhenNear ids={["pretrade-desk"]}>
+        <ErrorBoundary sectionName="Pre-Trade Desk"><WhenNear label="Pre-Trade Desk" ids={["pretrade-desk"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PreTradeDeskSection />
           </Suspense>
@@ -764,7 +770,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="trade-lifecycle" className="terminal-section">
-        <ErrorBoundary sectionName="Trade Lifecycle"><WhenNear>
+        <ErrorBoundary sectionName="Trade Lifecycle"><WhenNear label="Trade Lifecycle">
           <Suspense fallback={<SectionSkeleton />}>
             <TradeLifecycleSection />
           </Suspense>
@@ -772,7 +778,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Trade Workflow"><WhenNear ids={["trade-workflow"]}>
+        <ErrorBoundary sectionName="Trade Workflow"><WhenNear label="Trade Workflow" ids={["trade-workflow"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <TradeWorkflowSection />
           </Suspense>
@@ -780,7 +786,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="scenario-analysis" className="terminal-section">
-        <ErrorBoundary sectionName="Scenario Analysis"><WhenNear>
+        <ErrorBoundary sectionName="Scenario Analysis"><WhenNear label="Scenario Analysis">
           <Suspense fallback={<SectionSkeleton />}>
             <ScenarioAnalysisSection />
           </Suspense>
@@ -788,7 +794,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="momentum-veto" className="terminal-section">
-        <ErrorBoundary sectionName="Momentum Filter"><WhenNear>
+        <ErrorBoundary sectionName="Momentum Filter"><WhenNear label="Momentum Filter">
           <Suspense fallback={<SectionSkeleton />}>
             <MomentumVetoSection />
           </Suspense>
@@ -796,7 +802,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Positions"><WhenNear ids={["portfolio-positions"]}>
+        <ErrorBoundary sectionName="Positions"><WhenNear label="Positions" ids={["portfolio-positions"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PositionsSection />
           </Suspense>
@@ -805,18 +811,18 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Portfolio ─────────────────────────────────────────────────────── */}
       <div id="portfolio" className="terminal-section">
-        <ErrorBoundary sectionName="Model Portfolio"><WhenNear>
+        <ErrorBoundary sectionName="Model Portfolio"><WhenNear label="Model Portfolio">
           <ModelSleeveSection />
         </WhenNear></ErrorBoundary>
       </div>
 
       <div id="performance-attribution" className="terminal-section">
-        <ErrorBoundary sectionName="Performance Attribution"><WhenNear>
+        <ErrorBoundary sectionName="Performance Attribution"><WhenNear label="Performance Attribution">
           <Suspense fallback={<SectionSkeleton />}>
             <PerformanceAttributionSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
-        <ErrorBoundary sectionName="Book analytics"><WhenNear>
+        <ErrorBoundary sectionName="Book analytics"><WhenNear label="Book analytics">
           <Suspense fallback={<SectionSkeleton />}>
             <PortfolioAnalyticsSection />
           </Suspense>
@@ -825,7 +831,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Equity Research ───────────────────────────────────────────────── */}
       <div id="equity-research" className="terminal-section">
-        <ErrorBoundary sectionName="Equity Research"><WhenNear>
+        <ErrorBoundary sectionName="Equity Research"><WhenNear label="Equity Research">
           <Suspense fallback={<SectionSkeleton />}>
             <EquityResearchSection />
           </Suspense>
@@ -833,7 +839,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="business-layer" className="terminal-section">
-        <ErrorBoundary sectionName="Strategy Summary"><WhenNear>
+        <ErrorBoundary sectionName="Strategy Summary"><WhenNear label="Strategy Summary">
           <Suspense fallback={<SectionSkeleton />}>
             <BusinessLayerSection />
           </Suspense>
@@ -842,7 +848,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Strategy ──────────────────────────────────────────────────────── */}
       <div id="fx-monitor" className="terminal-section">
-        <ErrorBoundary sectionName="FX Monitor"><WhenNear>
+        <ErrorBoundary sectionName="FX Monitor"><WhenNear label="FX Monitor">
           <Suspense fallback={<SectionSkeleton />}>
             <FXMonitorSection />
           </Suspense>
@@ -850,7 +856,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="commodities-dashboard" className="terminal-section">
-        <ErrorBoundary sectionName="Commodities Dashboard"><WhenNear>
+        <ErrorBoundary sectionName="Commodities Dashboard"><WhenNear label="Commodities Dashboard">
           <Suspense fallback={<SectionSkeleton />}>
             <CommoditiesDashboardSection />
           </Suspense>
@@ -858,7 +864,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="fixed-income-dashboard" className="terminal-section">
-        <ErrorBoundary sectionName="Fixed Income Dashboard"><WhenNear>
+        <ErrorBoundary sectionName="Fixed Income Dashboard"><WhenNear label="Fixed Income Dashboard">
           <Suspense fallback={<SectionSkeleton />}>
             <FixedIncomeDashboardSection />
           </Suspense>
@@ -866,7 +872,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="international" className="terminal-section">
-        <ErrorBoundary sectionName="Regional Equity Regimes"><WhenNear>
+        <ErrorBoundary sectionName="Regional Equity Regimes"><WhenNear label="Regional Equity Regimes">
           <Suspense fallback={<SectionSkeleton />}>
             <InternationalMacroSection />
           </Suspense>
@@ -874,7 +880,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="reflexivity" className="terminal-section">
-        <ErrorBoundary sectionName="Reflexivity"><WhenNear>
+        <ErrorBoundary sectionName="Reflexivity"><WhenNear label="Reflexivity">
           <Suspense fallback={<SectionSkeleton />}>
             <ReflexivitySection />
           </Suspense>
@@ -882,7 +888,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="transmission" className="terminal-section">
-        <ErrorBoundary sectionName="Transmission"><WhenNear>
+        <ErrorBoundary sectionName="Transmission"><WhenNear label="Transmission">
           <Suspense fallback={<SectionSkeleton />}>
             <TransmissionSection />
           </Suspense>
@@ -890,7 +896,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="economic-calendar" className="terminal-section">
-        <ErrorBoundary sectionName="Event Calendar"><WhenNear>
+        <ErrorBoundary sectionName="Event Calendar"><WhenNear label="Event Calendar">
           <Suspense fallback={<SectionSkeleton />}>
             <EventCalendarSection />
           </Suspense>
@@ -899,7 +905,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
 
       <div id="investment-memo" className="terminal-section">
-        <ErrorBoundary sectionName="Investment Memo"><WhenNear>
+        <ErrorBoundary sectionName="Investment Memo"><WhenNear label="Investment Memo">
           <Suspense fallback={<SectionSkeleton />}>
             <InvestmentMemoSection />
           </Suspense>
@@ -908,7 +914,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── System ────────────────────────────────────────────────────────── */}
       <div id="system-health" className="terminal-section">
-        <ErrorBoundary sectionName="System Health"><WhenNear>
+        <ErrorBoundary sectionName="System Health"><WhenNear label="System Health">
           <Suspense fallback={<SectionSkeleton />}>
             <SystemHealthSection />
           </Suspense>
@@ -916,7 +922,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div id="data-providers-wrap" className="terminal-section">
-        <ErrorBoundary sectionName="Data Providers"><WhenNear ids={["data-providers"]}>
+        <ErrorBoundary sectionName="Data Providers"><WhenNear label="Data Providers" ids={["data-providers"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <DataProvidersSection />
           </Suspense>
@@ -924,7 +930,7 @@ const DashboardPanels = memo(function DashboardPanels() {
       </div>
 
       <div className="terminal-section">
-        <ErrorBoundary sectionName="Audit & Compliance"><WhenNear ids={["system-audit"]}>
+        <ErrorBoundary sectionName="Audit & Compliance"><WhenNear label="Audit & Compliance" ids={["system-audit"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <SystemAuditSection />
           </Suspense>
@@ -933,7 +939,7 @@ const DashboardPanels = memo(function DashboardPanels() {
 
       {/* ── Developer Tools ───────────────────────────────────────────────── */}
       <div id="data-explorer" className="terminal-section">
-        <ErrorBoundary sectionName="Data Explorer"><WhenNear>
+        <ErrorBoundary sectionName="Data Explorer"><WhenNear label="Data Explorer">
           <Suspense fallback={<SectionSkeleton />}>
             <DataExplorerSection />
           </Suspense>

@@ -4,7 +4,7 @@
 // asks for its data when you are about to see it. Printing or a missing IntersectionObserver mounts at once.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-export function WhenNear({ children, minHeight = 220, ids }: { children: ReactNode; minHeight?: number; ids?: string[] }) {
+export function WhenNear({ children, minHeight = 220, ids, label }: { children: ReactNode; minHeight?: number; ids?: string[]; label?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
   useEffect(() => {
@@ -18,5 +18,12 @@ export function WhenNear({ children, minHeight = 220, ids }: { children: ReactNo
     return () => { io.disconnect(); window.removeEventListener('beforeprint', onPrint); window.removeEventListener('whennear:reveal', onReveal); };
   }, [near, ids]);
   if (near) return <>{children}</>;
-  return <div ref={ref} style={{ minHeight }} data-near-ids={ids?.join(' ')} className="mkt-skeleton opacity-40 m-3 rounded-lg" aria-hidden />;
+  // A named placeholder: while scrolling, the reader sees which panel is about to load instead of an empty box.
+  return (
+    <div ref={ref} style={{ minHeight }} data-near-ids={ids?.join(' ')} className="when-near-placeholder" role="status"
+      aria-label={label ? `${label} — loads as you scroll` : 'Panel loads as you scroll'}>
+      {label && <div className="when-near-title">{label}</div>}
+      <div className="when-near-lines" aria-hidden><span /><span /><span /></div>
+    </div>
+  );
 }
