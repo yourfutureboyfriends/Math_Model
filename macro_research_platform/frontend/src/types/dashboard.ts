@@ -615,6 +615,8 @@ export interface EventCalendarData {
   this_week?: CalendarEvent[];
   blackout_active?: boolean;
   minutes_to_next?: number;
+  /** FRED release-calendar entries behind the upcoming list. */
+  events?: { date: string; event: string; impact: string; release_id: number | null; source: string }[];
 }
 
 // ── Scenario Analysis ─────────────────────────────────────────────────────────

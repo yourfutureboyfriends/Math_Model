@@ -9,6 +9,7 @@ import { useJSON } from './shared.lib';
 import { useFollow } from './follow';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { ArbRow, PredArbCheckResponse, PredArbResponse, PredBookResponse, PredBrowseResponse, PredCrossResponse, PredEvent, PredEventSummary, PredHistoryResponse, PredMacroResponse, PredMarketSummary, PredMoversResponse, PredRelatedResponse } from '@/types/markets/predictions';
 
 const P = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp((v * 100), v < 0.01 || v > 0.99 ? 1 : 0)}%`);
 const PT = (v: number | null | undefined) => (v == null || Math.abs(v) < 0.005 ? '' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), 0)}pt`);
@@ -68,11 +69,11 @@ function Browse({ onOpen }: { onOpen: (o: Open) => void }) {
   useEffect(() => { const t = setTimeout(() => setDq(q), 300); return () => clearTimeout(t); }, [q]);
   useEffect(() => setN(60), [dq, venue, cat, sort, active]);
   const url = `/api/v1/mkt/pred/browse?q=${encodeURIComponent(dq)}&venue=${venue}&category=${encodeURIComponent(cat)}&sort=${sort}&limit=${n}&active=${active}&sports=${cat === 'Sports'}`;
-  const { data: d, error, loading } = useJSON<any>(url, 300_000);
+  const { data: d, error, loading } = useJSON<PredBrowseResponse>(url, 300_000);
   return (
     <div className="space-y-2">
       {d && <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5">
-        {Object.entries<any>(d.venues).flatMap(([v, s]) => [
+        {Object.entries(d.venues).flatMap(([v, s]) => [
           [`${v} — open events`, `${s.events.toLocaleString()}`, `${s.markets.toLocaleString()} outcomes`],
           [`${v} — 24h volume`, vol(v, s.volume_24h), v === 'Polymarket' ? 'USDC' : 'contracts ($1 each)']]).map(([k, val, sub]) => (
           <div key={k} className="border border-border bg-surface-1 px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{k}</div>
@@ -94,7 +95,7 @@ function Browse({ onOpen }: { onOpen: (o: Open) => void }) {
         <>
           <div className="text-[10px] text-text-tertiary">{d.total.toLocaleString()} events{loading ? ' · updating…' : ''}</div>
           <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2">
-            {d.events.map((e: any) => <EventCard key={`${e.venue}${e.id}`} e={e} onOpen={onOpen} />)}
+            {d.events.map((e) => <EventCard key={`${e.venue}${e.id}`} e={e} onOpen={onOpen} />)}
           </div>
           {d.total > d.events.length && <button onClick={() => setN(n + 60)} className="w-full border border-border py-1 text-[11px] text-text-secondary hover:text-text-primary">Show more ({(d.total - d.events.length).toLocaleString()} left)</button>}
           <div className="text-[10px] text-text-tertiary">Kalshi prices use the bid/ask midpoint when the quote is within 6¢, otherwise the last trade. Faded “thin” outcomes have a spread over 10¢ or under 100 traded today — treat their odds as indicative. {d.note} Source: {d.source}. As of {d.as_of?.replace('T', ' ')} UTC.</div>
@@ -103,23 +104,23 @@ function Browse({ onOpen }: { onOpen: (o: Open) => void }) {
   );
 }
 
-function EventCard({ e, onOpen }: { e: any; onOpen: (o: Open) => void }) {
+function EventCard({ e, onOpen }: { e: PredEventSummary; onOpen: (o: Open) => void }) {
   return (
     <button onClick={() => onOpen({ venue: e.venue, id: e.id })} className="text-left border border-border bg-surface-1 rounded-md p-2.5 hover:bg-surface-2 transition-colors">
       <div className="flex justify-between gap-2 items-start"><span className="text-xs font-semibold text-text-primary">{e.title}</span><Venue v={e.venue} /></div>
       <div className="text-[10px] text-text-tertiary mb-1">{e.category} · 24h {vol(e.venue, e.volume_24h)}{e.end ? ` · closes ${e.end}` : ''}{e.n_markets > 4 ? ` · ${e.n_markets} outcomes` : ''}</div>
-      {e.markets.map((m: any) => <OutcomeRow key={m.id} m={m} />)}
+      {e.markets.map((m) => <OutcomeRow key={m.id} m={m} />)}
     </button>
   );
 }
 
-function OutcomeRow({ m }: { m: any }) {
+function OutcomeRow({ m }: { m: PredMarketSummary }) {
   const multi = !m.binary && m.outcomes?.length > 2;
   return (
     <div className={cn('flex items-center gap-2 text-[11px] py-0.5', m.thin && 'opacity-60')}
       title={m.thin ? 'Thin market: wide spread or little trading — the price may be stale' : m.spread != null ? `Spread ${fixedDp((m.spread * 100), 1)}¢` : undefined}>
       <span className="flex-1 min-w-0 truncate text-text-secondary">{m.label}{m.thin && <span className="ml-1 text-[10px] text-amber">thin</span>}</span>
-      {multi ? <span className="font-mono text-text-primary">{m.outcomes.map((o: any) => `${o.name} ${P(o.price)}`).join(' · ')}</span> : <>
+      {multi ? <span className="font-mono text-text-primary">{m.outcomes.map((o) => `${o.name} ${P(o.price)}`).join(' · ')}</span> : <>
         <span className="w-20 h-1.5 bg-surface-3 rounded-full overflow-hidden"><span className="block h-full bg-bloomberg" style={{ width: `${m.yes * 100}%` }} /></span>
         <span className="w-11 text-right font-mono text-text-primary">{P(m.yes)}</span>
         <span className={cn('w-10 text-right font-mono', tone(m.chg_1d))}>{PT(m.chg_1d)}</span></>}
@@ -129,14 +130,14 @@ function OutcomeRow({ m }: { m: any }) {
 
 // ── One event: outcomes, history, order book, rules ─────────────────────────
 function EventDetail({ venue, id, onClose }: { venue: string; id: string; onClose: () => void }) {
-  const { data: e, error } = useJSON<any>(`/api/v1/mkt/pred/event/${venue}/${encodeURIComponent(id)}`, 300_000);
+  const { data: e, error } = useJSON<PredEvent>(`/api/v1/mkt/pred/event/${venue}/${encodeURIComponent(id)}`, 300_000);
   const [sel, setSel] = useState<string | null>(null);
   const [span, setSpan] = useState('1m');
   const fol = useFollow('pred');
   const key = `${venue}:${id}`;
-  const m = e?.markets?.find((x: any) => x.id === sel) ?? e?.markets?.[0];
-  const hist = useJSON<any>(m ? `/api/v1/mkt/pred/history/${venue}/${encodeURIComponent(m.id)}?series=${m.series ?? ''}&span=${span}` : null, 300_000);
-  const book = useJSON<any>(m ? `/api/v1/mkt/pred/book/${venue}/${encodeURIComponent(m.id)}` : null, 30_000);
+  const m = e?.markets?.find((x) => x.id === sel) ?? e?.markets?.[0];
+  const hist = useJSON<PredHistoryResponse>(m ? `/api/v1/mkt/pred/history/${venue}/${encodeURIComponent(m.id)}?series=${m.series ?? ''}&span=${span}` : null, 300_000);
+  const book = useJSON<PredBookResponse>(m ? `/api/v1/mkt/pred/book/${venue}/${encodeURIComponent(m.id)}` : null, 30_000);
   return (
     <Panel title={e ? e.title : 'Loading…'} className="self-start 2xl:sticky 2xl:top-2" right={<div className="flex gap-1 text-[11px]">
       {e && <button onClick={() => fol.toggle(key, e.title, `${venue} · ${e.category}`)} className={cn('px-2 border', fol.isFollowed(key) ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>{fol.isFollowed(key) ? '★ Following' : '☆ Follow'}</button>}
@@ -149,10 +150,10 @@ function EventDetail({ venue, id, onClose }: { venue: string; id: string; onClos
           <div className="max-h-56 overflow-auto border border-border-subtle">
             <table className="w-full font-mono"><thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary">
               <th className="text-left font-normal px-1">Outcome</th><th className="text-right font-normal">Yes</th><th className="text-right font-normal">Bid</th><th className="text-right font-normal">Ask</th><th className="text-right font-normal">Spread</th><th className="text-right font-normal">24h</th><th className="text-right font-normal px-1">Vol 24h</th></tr></thead>
-              <tbody>{e.markets.map((x: any) => (
+              <tbody>{e.markets.map((x) => (
                 <tr key={x.id} onClick={() => setSel(x.id)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', x.id === m?.id && 'bg-bloomberg/10')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
-                  <td className="px-1 py-0.5 font-sans text-text-primary truncate max-w-[220px]" title={x.question}>{x.binary ? x.label : x.outcomes.map((o: any) => o.name).join(' / ')}</td>
-                  <td className="text-right">{x.binary ? P(x.yes) : x.outcomes.map((o: any) => P(o.price)).join(' / ')}</td>
+                  <td className="px-1 py-0.5 font-sans text-text-primary truncate max-w-[220px]" title={x.question}>{x.binary ? x.label : x.outcomes.map((o) => o.name).join(' / ')}</td>
+                  <td className="text-right">{x.binary ? P(x.yes) : x.outcomes.map((o) => P(o.price)).join(' / ')}</td>
                   <td className="text-right text-text-secondary">{P(x.bid)}</td><td className="text-right text-text-secondary">{P(x.ask)}</td>
                   <td className={cn('text-right', x.thin ? 'text-amber' : 'text-text-tertiary')}>{x.spread != null ? `${fixedDp((x.spread * 100), 1)}¢` : '—'}</td>
                   <td className={cn('text-right', tone(x.chg_1d))}>{PT(x.chg_1d)}</td><td className="text-right px-1">{big(x.volume_24h)}</td></tr>))}</tbody></table>
@@ -172,20 +173,20 @@ function EventDetail({ venue, id, onClose }: { venue: string; id: string; onClos
   );
 }
 
-function Book({ b, err }: { b: any; err: string | null }) {
+function Book({ b, err }: { b: PredBookResponse | null; err: string | null }) {
   if (err && !b) return <ErrorBox msg={err} />;
   if (!b) return <Loading label="Loading order book…" />;
   const rows = Math.min(10, Math.max(b.bids.length, b.asks.length));
-  const max = Math.max(1, ...b.bids.slice(0, 10).map((x: any) => x.size), ...b.asks.slice(0, 10).map((x: any) => x.size));
+  const max = Math.max(1, ...b.bids.slice(0, 10).map((x) => x.size), ...b.asks.slice(0, 10).map((x) => x.size));
   if (!rows) return <div className="text-text-tertiary">The order book is empty.</div>;
   const spread = b.best_bid != null && b.best_ask != null ? b.best_ask - b.best_bid : null;
   return (
     <div>
       <div className="flex justify-between text-text-tertiary mb-0.5"><span>Order book (Yes) — size in {b.unit}</span><span>spread {spread != null ? `${fixedDp((spread * 100), 1)}¢` : '—'}</span></div>
       <div className="grid grid-cols-2 gap-1 font-mono">
-        {[['Bids', b.bids, 'bg-green/20', 'text-green'], ['Asks', b.asks, 'bg-red/20', 'text-red']].map(([name, side, bg, fg]: any) => (
+        {([['Bids', b.bids, 'bg-green/20', 'text-green'], ['Asks', b.asks, 'bg-red/20', 'text-red']] as const).map(([name, side, bg, fg]) => (
           <div key={name}><div className="text-text-tertiary">{name}</div>
-            {side.slice(0, 10).map((x: any, i: number) => (
+            {side.slice(0, 10).map((x, i) => (
               <div key={i} className="relative flex justify-between px-1">
                 <span className={cn('absolute inset-y-0 left-0', bg)} style={{ width: `${(x.size / max) * 100}%` }} />
                 <span className={cn('relative', fg)}>{fixedDp((x.price * 100), 1)}¢</span><span className="relative">{big(x.size)}</span></div>))}</div>))}
@@ -197,14 +198,14 @@ function Book({ b, err }: { b: any; err: string | null }) {
 // ── Movers ──────────────────────────────────────────────────────────────────
 function Movers({ onOpen }: { onOpen: (o: Open) => void }) {
   const [sports, setSports] = useState(false);
-  const { data: d, error } = useJSON<any>(`/api/v1/mkt/pred/movers?sports=${sports}`, 300_000);
+  const { data: d, error } = useJSON<PredMoversResponse>(`/api/v1/mkt/pred/movers?sports=${sports}`, 300_000);
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return <Loading label="Finding today's biggest moves…" />;
   return (
     <Panel title="Biggest 24-hour moves" right={<label className="text-[11px] text-text-secondary"><input type="checkbox" checked={sports} onChange={(e) => setSports(e.target.checked)} /> include live sports</label>}>
       <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono">
         <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Event</th><th className="text-left font-normal">Outcome</th><th className="text-right font-normal">Now</th><th className="text-right font-normal">24h</th><th className="text-right font-normal">Vol 24h</th><th className="text-right font-normal">Closes</th></tr></thead>
-        <tbody>{d.rows.map((r: any, i: number) => (
+        <tbody>{d.rows.map((r, i) => (
           <tr key={i} onClick={() => onOpen({ venue: r.venue, id: r.event_id })} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
             <td className="py-0.5 font-sans text-text-primary max-w-[340px] truncate"><Venue v={r.venue} /> {r.event}</td>
             <td className="font-sans text-text-secondary max-w-[200px] truncate">{r.label}</td><td className="text-right">{P(r.yes)}</td>
@@ -217,21 +218,21 @@ function Movers({ onOpen }: { onOpen: (o: Open) => void }) {
 
 // ── Same question on both venues ────────────────────────────────────────────
 function Cross({ onOpen }: { onOpen: (o: Open) => void }) {
-  const { data: d, error } = useJSON<any>('/api/v1/mkt/pred/cross', 300_000);
+  const { data: d, error } = useJSON<PredCrossResponse>('/api/v1/mkt/pred/cross', 300_000);
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return <Loading label="Matching events across Kalshi and Polymarket…" />;
   return (
     <div className="space-y-2">
       <div className="text-[10px] text-text-tertiary">{d.note}</div>
       {!d.pairs.length && <div className="text-text-tertiary text-[11px]">No overlapping questions right now.</div>}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">{d.pairs.map((p: any, i: number) => (
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">{d.pairs.map((p, i) => (
         <div key={i} className="border border-border bg-surface-1 rounded-md p-2.5 text-[11px]">
           <div className="grid grid-cols-2 gap-2 mb-1">
             <button onClick={() => onOpen({ venue: 'Polymarket', id: p.poly.id })} className="text-left hover:underline"><Venue v="Polymarket" /> <span className="text-text-primary">{p.poly.title}</span></button>
             <button onClick={() => onOpen({ venue: 'Kalshi', id: p.kalshi.id })} className="text-left hover:underline"><Venue v="Kalshi" /> <span className="text-text-primary">{p.kalshi.title}</span></button>
           </div>
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Outcome</th><th className="text-right font-normal">Poly</th><th className="text-right font-normal">Kalshi</th><th className="text-right font-normal">Gap</th></tr></thead>
-            <tbody>{p.outcomes.map((o: any, j: number) => (
+            <tbody>{p.outcomes.map((o, j) => (
               <tr key={j} className="border-t border-border-subtle"><td className="font-sans text-text-secondary truncate max-w-[220px]">{o.label}</td>
                 <td className="text-right">{P(o.poly)}</td><td className="text-right">{P(o.kalshi)}</td>
                 <td className={cn('text-right', Math.abs(o.gap) >= 0.05 ? 'text-amber font-semibold' : 'text-text-tertiary')}>{PT(o.gap) || '0'}</td></tr>))}</tbody></table></div>
@@ -250,8 +251,8 @@ function Arb() {
   const [pFee, setPFee] = useState(0);
   const [onlyPos, setOnlyPos] = useState(true);
   const [sel, setSel] = useState<number | null>(null);
-  const { data: d, error } = useJSON<any>(`/api/v1/mkt/pred/arb?kalshi_fee=${kFee}&poly_fee=${pFee}`, 120_000);
-  const rows = (d?.rows ?? []).filter((r: any) => !onlyPos || r.edge > 0);
+  const { data: d, error } = useJSON<PredArbResponse>(`/api/v1/mkt/pred/arb?kalshi_fee=${kFee}&poly_fee=${pFee}`, 120_000);
+  const rows = (d?.rows ?? []).filter((r) => !onlyPos || r.edge > 0);
   return (
     <div className="space-y-2">
       <Panel title="Polymarket ↔ Kalshi arbitrage" right={
@@ -274,7 +275,7 @@ function Arb() {
                 <thead><tr className="text-text-tertiary">
                   {['Question', 'Trade', 'YES', 'NO', 'Edge/ct', 'Size', 'Profit', 'Ann.', 'vs UST', 'Closes', ''].map((h) => <th key={h} className={cn('font-normal px-1.5 whitespace-nowrap', h === 'Question' || h === 'Trade' ? 'text-left' : 'text-right')}>{h}</th>)}
                 </tr></thead>
-                <tbody>{rows.map((r: any, i: number) => {
+                <tbody>{rows.map((r, i) => {
                   const x = r.executable;
                   const beats = r.annualized != null && r.treasury_yield != null ? r.annualized > r.treasury_yield : null;
                   return (<Fragment key={i}>
@@ -305,7 +306,7 @@ function Arb() {
   );
 }
 
-function ArbDetail({ r }: { r: any }) {
+function ArbDetail({ r }: { r: ArbRow }) {
   const x = r.executable;
   return (
     <div className="mt-2 border border-border bg-surface-1 p-2 text-[11px] space-y-2">
@@ -332,7 +333,7 @@ function ArbDetail({ r }: { r: any }) {
 function ArbCheck({ kFee, pFee }: { kFee: number; pFee: number }) {
   const [poly, setPoly] = useState('');
   const [kal, setKal] = useState('');
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = useState<PredArbCheckResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -358,7 +359,7 @@ function ArbCheck({ kFee, pFee }: { kFee: number; pFee: number }) {
         <div className="mt-2 text-[11px] space-y-1">
           <div><Venue v="Polymarket" /> {res.poly.question} — bid {C(res.poly.bid)} / ask {C(res.poly.ask)} · closes {res.poly.end}</div>
           <div><Venue v="Kalshi" /> {res.kalshi.question} — bid {C(res.kalshi.bid)} / ask {C(res.kalshi.ask)} · closes {res.kalshi.end}</div>
-          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full font-mono"><tbody>{res.directions.map((d: any) => (
+          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full font-mono"><tbody>{res.directions.map((d) => (
             <tr key={d.dir} className="border-t border-border-subtle">
               <td className="font-sans text-text-secondary">{DIR[d.dir]}</td><td className="text-right">{C(d.yes_price)} + {C(d.no_price)}</td>
               <td className={cn('text-right', d.edge > 0 ? 'text-green' : 'text-text-tertiary')}>edge {C(d.edge)}</td>
@@ -372,7 +373,7 @@ function ArbCheck({ kFee, pFee }: { kFee: number; pFee: number }) {
 
 // ── Macro & Fed ─────────────────────────────────────────────────────────────
 function Macro({ onOpen }: { onOpen: (o: Open) => void }) {
-  const { data: d, error } = useJSON<any>('/api/v1/mkt/pred/macro', 300_000);
+  const { data: d, error } = useJSON<PredMacroResponse>('/api/v1/mkt/pred/macro', 300_000);
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return <Loading label="Loading Fed and macro markets…" />;
   const f = d.fed;
@@ -383,7 +384,7 @@ function Macro({ onOpen }: { onOpen: (o: Open) => void }) {
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_260px] gap-3 text-[11px]">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Outcome</th>
             <th className="text-right font-normal">Polymarket</th><th className="text-right font-normal">Kalshi</th><th className="text-right font-normal">Fed funds futures</th><th className="text-right font-normal">Max gap</th></tr></thead>
-            <tbody>{f.rows.map((r: any) => {
+            <tbody>{f.rows.map((r) => {
               const v = [r.polymarket, r.kalshi, r.futures ?? (f.futures ? 0 : null)].filter((x) => x != null) as number[];
               const gap = v.length > 1 ? Math.max(...v) - Math.min(...v) : null;
               return (
@@ -394,15 +395,15 @@ function Macro({ onOpen }: { onOpen: (o: Open) => void }) {
             })}</tbody></table></div>
           <div className="space-y-1 text-text-secondary">
             {f.futures && <div>Target range <span className="font-mono text-text-primary">{fixedDp(f.futures.target_lower, 2)}–{fixedDp(f.futures.target_upper, 2)}%</span>; futures imply <span className="font-mono text-text-primary">{f.futures.change_bp >= 0 ? '+' : ''}{fixedDp(f.futures.change_bp, 1)}bp</span>.</div>}
-            {f.kalshi_thresholds?.length ? <div>{f.kalshi_note}: {f.kalshi_thresholds.map((t: any) => <span key={t.above} className="font-mono text-text-primary"> above {fixedDp(t.above, 2)}% {P(t.p)};</span>)}</div> : null}
+            {f.kalshi_thresholds?.length ? <div>{f.kalshi_note}: {f.kalshi_thresholds.map((t) => <span key={t.above} className="font-mono text-text-primary"> above {fixedDp(t.above, 2)}% {P(t.p)};</span>)}</div> : null}
             <div className="text-text-tertiary">{d.note}</div>
           </div>
         </div>
       </Panel>
-      {Object.entries<any[]>(d.groups).map(([g, evs]) => (
+      {Object.entries(d.groups).map(([g, evs]) => (
         <Panel key={g} title={`${g} — ${evs.length} most-traded`}>
           <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-2">
-            {evs.slice(0, 12).map((e: any) => <EventCard key={`${e.venue}${e.id}`} e={{ ...e, n_markets: e.markets.length, markets: e.markets.slice(0, 4) }} onOpen={onOpen} />)}</div>
+            {evs.slice(0, 12).map((e) => <EventCard key={`${e.venue}${e.id}`} e={{ ...e, n_markets: e.markets.length, markets: e.markets.slice(0, 4) }} onOpen={onOpen} />)}</div>
         </Panel>))}
     </div>
   );
@@ -428,9 +429,9 @@ function Following({ onOpen }: { onOpen: (o: Open) => void }) {
 
 export function RelatedOdds({ terms, title = 'Prediction markets', limit = 5, className }: { terms: string[]; title?: string; limit?: number; className?: string }) {
   const q = terms.filter(Boolean).join(',');
-  const { data } = useJSON<any>(q ? `/api/v1/mkt/pred/related?q=${encodeURIComponent(q)}&limit=${limit}` : null, 600_000);
+  const { data } = useJSON<PredRelatedResponse>(q ? `/api/v1/mkt/pred/related?q=${encodeURIComponent(q)}&limit=${limit}` : null, 600_000);
   if (!data?.events?.length) return null;          // nothing relevant: stay out of the way
-  const open = (e: any) => {
+  const open = (e: PredEventSummary) => {
     try { sessionStorage.setItem('pred_open', JSON.stringify({ venue: e.venue, id: e.id, q: e.title })); } catch { /* storage unavailable */ }
     window.location.hash = '#mkt/pred';
     window.scrollTo({ top: 0 });
@@ -440,13 +441,13 @@ export function RelatedOdds({ terms, title = 'Prediction markets', limit = 5, cl
       <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-border-subtle">
         <span className="text-[10px] uppercase tracking-wider text-text-tertiary font-semibold">{title}</span>
         <span className="text-[10px] text-text-tertiary">Kalshi · Polymarket — real-money odds</span></div>
-      <div className="divide-y divide-border-subtle">{data.events.map((e: any) => (
+      <div className="divide-y divide-border-subtle">{data.events.map((e) => (
         <button key={`${e.venue}${e.id}`} onClick={() => open(e)} className="w-full text-left px-2.5 py-1.5 hover:bg-surface-2 transition-colors">
           <div className="flex items-start gap-1.5"><span className="text-[11px] text-text-primary font-medium flex-1 min-w-0">{e.title}</span><Venue v={e.venue} /></div>
-          {e.markets.slice(0, 3).map((m: any) => (
+          {e.markets.slice(0, 3).map((m) => (
             <div key={m.id} className="flex items-center gap-1.5 text-[10px]">
-              <span className="flex-1 min-w-0 truncate text-text-secondary">{m.binary ? m.label : m.outcomes.map((o: any) => o.name).join(' / ')}</span>
-              <span className="font-mono text-text-primary">{m.binary ? P(m.yes) : m.outcomes.map((o: any) => P(o.price)).join(' / ')}</span>
+              <span className="flex-1 min-w-0 truncate text-text-secondary">{m.binary ? m.label : m.outcomes.map((o) => o.name).join(' / ')}</span>
+              <span className="font-mono text-text-primary">{m.binary ? P(m.yes) : m.outcomes.map((o) => P(o.price)).join(' / ')}</span>
               <span className={cn('w-8 text-right font-mono', tone(m.chg_1d))}>{PT(m.chg_1d)}</span></div>))}
           <div className="text-[10px] text-text-tertiary">24h {vol(e.venue, e.volume_24h)}{e.end ? ` · closes ${e.end}` : ''}</div>
         </button>))}</div>
