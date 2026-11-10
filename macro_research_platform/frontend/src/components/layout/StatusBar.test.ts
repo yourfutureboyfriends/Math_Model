@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactMoney } from './StatusBar';
+import { compactMoney } from './StatusBar.lib';
 
 describe('account bar figures', () => {
   it('abbreviates and signs money', () => {

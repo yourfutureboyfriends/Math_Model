@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { symbolOf } from '@/components/layout/HoverCard';
+import { symbolOf } from '@/components/layout/HoverCard.lib';
 
 const cell = (text: string, opts: { mono?: boolean; inPanel?: boolean } = {}) => {
   const panel = document.createElement('div');

@@ -10,8 +10,10 @@
  */
 import { useMemo, useState } from 'react';
 import { fetchJSONWithDeadline } from '@/lib/fetchDeadline';
-import { fmtPrice } from './shared';
-import { EChart, axisStyle, useChartTheme } from '@/components/charts/EChart';
+import { fmtPrice } from './shared.lib';
+import { EChart } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
 
 type Scn = { name: string; probability: number; growth_shift: number; wacc_shift: number; fcf_multiplier: number };

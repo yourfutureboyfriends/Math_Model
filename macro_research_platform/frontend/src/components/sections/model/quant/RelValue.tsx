@@ -10,8 +10,15 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { KpiStrip } from '@/components/ui/KpiStrip';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { ErrorNote, Field, Pills, api, inputCls, num, pct, spct, tone, usd } from './shared';
+import { ErrorNote, Field, Pills, inputCls } from './shared';
+import { pct } from '@/lib/format';
+import { tone } from './shared.lib';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { usd } from './shared.lib';
+import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 type Meta = { universes: { id: string; label: string }[] };
 
 type Sub = 'pairs' | 'mm';
@@ -47,13 +54,13 @@ function Pairs({ meta }: { meta: Meta }) {
   const runScan = async () => {
     setBusy('scan'); setErr(null);
     const q = preset === 'custom' ? `symbols=${encodeURIComponent(custom)}` : `preset=${preset}`;
-    try { setScan(await api(`/api/v1/quant/pairs/scan?${q}&years=${years}`)); } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+    try { setScan(await api(`/api/v1/quant/pairs/scan?${q}&years=${years}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   const runBt = async (over: Partial<typeof p> = {}) => {
     const q = { ...p, ...over };
     setP(q); setBusy('bt'); setErr(null);
     const qs = new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)])).toString();
-    try { setBt(await api(`/api/v1/quant/pairs/backtest?${qs}`)); } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+    try { setBt(await api(`/api/v1/quant/pairs/backtest?${qs}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   const set = (k: keyof typeof p) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setP({ ...p, [k]: k === 'a' || k === 'b' ? e.target.value.toUpperCase() : Number(e.target.value) });
@@ -199,7 +206,7 @@ function MarketMaking() {
   const run = async () => {
     setBusy(true); setErr(null);
     const qs = new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)])).toString();
-    try { setR(await api(`/api/v1/quant/mm?${qs}`)); } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    try { setR(await api(`/api/v1/quant/mm?${qs}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const set = (k: keyof typeof p) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setP({ ...p, [k]: k === 'symbol' ? e.target.value.toUpperCase() : k === 'interval' ? e.target.value : Number(e.target.value) });

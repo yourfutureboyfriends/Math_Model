@@ -7,14 +7,15 @@
  */
 import { marketTag, marketTitle } from '@/lib/marketTag';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Briefcase, ChevronDown, ChevronUp, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { Donut } from '@/components/ui/Donut';
 import { BarList } from '@/components/ui/BarList';
 import { KpiStrip } from '@/components/ui/KpiStrip';
-import { openChart } from '@/components/ui/ChartModal';
+import { openChart } from '@/components/ui/ChartModal.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 interface Position {
   id: number;
@@ -68,8 +69,8 @@ export function PositionsSection() {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       setData(await r.json());
       setError(null);
-    } catch (e: any) {
-      setError(e.message || 'failed');
+    } catch (e) {
+      setError(errorMessage(e) || 'failed');
     } finally {
       setLoading(false);
     }

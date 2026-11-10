@@ -1,7 +1,9 @@
 // World markets at a glance: equity indices, rates & volatility, currencies, commodities,
 // crypto — last price, 1-day / 1-month / YTD change and a 3-month sparkline. Click any row
 // to open its workstation.
-import { Chg, ErrorBox, Loading, Panel, Spark, fmtPrice, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel, Spark } from './shared';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 export function OverviewView({ onOpen }: { onOpen: (s: string) => void }) {

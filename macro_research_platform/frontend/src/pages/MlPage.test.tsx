@@ -12,8 +12,11 @@ type ChartOption={series?:Array<{type?:string;data?:unknown[]}>;tooltip?:{format
 const charts=vi.hoisted(()=>({options:[] as ChartOption[]}));
 vi.mock('@/hooks/useNeuralStream',()=>({useNeuralStream:()=>({status:'open',error:null,reconnects:0,gaps:{}})}));
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({token:'t',user:{username:'ui',role:'quant'},isAuthenticated:true})}));
+vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({token:'t',user:{username:'ui',role:'quant'},isAuthenticated:true})}));
 vi.mock('@/components/ml/ui/EChart',()=>({
  EChart:(p:{option:ChartOption;ariaLabel?:string})=>{charts.options.push(p.option);return <div role="img" aria-label={p.ariaLabel}/>;},
+}));
+vi.mock('@/components/ml/ui/chartHelpers',()=>({
  axisStyle:()=>({axisLabel:{}}),
  chartTheme:()=>({series:['#3987e5','#f0a020','#40c040','#e05050'],muted:'#777',mutedText:'#999',textStrong:'#fff',surface:'#111',border:'#333',red:'#e05050',green:'#40c040',amber:'#f0a020',outcome:'rgba(9,9,9,.1)'}),
  useChartTheme:()=>({series:['#3987e5','#f0a020'],textStrong:'#fff'}),

@@ -4,8 +4,11 @@ import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { BarList } from '@/components/ui/BarList';
-import { ErrorBox, Loading, Panel, useJSON } from './shared';
-import { Chip, Source, Tile, pct, sign } from './StandardViews';
+import { ErrorBox, Loading, Panel } from './shared';
+import { useJSON } from './shared.lib';
+import { Chip, Source, Tile } from './StandardViews';
+import { pct } from './StandardViews.lib';
+import { sign } from './StandardViews.lib';
 import { useStickyState } from '@/lib/stickyState';
 import { fixedDp } from '@/lib/format';
 

@@ -13,12 +13,13 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { PanelGroup, PanelResizeHandle, Panel as RPanel } from 'react-resizable-panels';
 import { Download, Pause, Play, RefreshCw } from 'lucide-react';
 import { fixedDp, pct } from '@/lib/format';
-import { EChart, axisStyle, chartTheme } from '@/components/ml/ui/EChart';
+import { EChart } from '@/components/ml/ui/EChart';
+import { axisStyle, chartTheme } from '@/components/ml/ui/chartHelpers';
 import { DataGrid } from '@/components/ml/ui/DataGrid';
 import { Hint, Panel, RangeSlider, Segmented, Stat } from '@/components/ml/ui/Controls';
 import { DriftBullet } from '@/components/ml/DriftBullet';
 import { StreamBadge } from '@/components/ml/StreamBadge';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { useNeuralStream } from '@/hooks/useNeuralStream';
 import { AutonomousStatus } from '@/components/ml/AutonomousStatus';
 import { OnlineDataStatus } from '@/components/ml/OnlineDataStatus';
@@ -29,6 +30,7 @@ import { NeuralFlow } from '@/components/ml/NeuralFlow';
 import { SignalBoard, TaskHero } from '@/components/ml/SignalBoard';
 import { mlQueryClient, send, useFeaturesQ, useHistoryQ, useInputsQ, useKnowledgeQ, useRegistryQ, useTaskQ, useTasksQ, useVisualizerQ } from '@/components/ml/api';
 import { KNOWN_TASKS, ML_TABS, type Weights, ensemble, forward, setMlTab, setMlTask, skillText, useMlTab, useMlTask, validWeights } from '@/components/ml/mlShared';
+import { errorMessage } from '@/lib/errors';
 
 const MODEL_ORDER = ['champion', 'network', 'factor_logit', 'factor_network', 'forest', 'boosting', 'regime_switch', 'deep_sequence', 'sections', 'autonomous_tft', 'average'];
 const SHORT: Record<string, string> = { champion: 'Logistic', network: 'Neural net', factor_logit: 'Factor', factor_network: 'Factor NN', forest: 'Forest',
@@ -508,7 +510,7 @@ function Registry() {
   const reg = useRegistryQ();
   const [msg, setMsg] = useState<string | null>(null);
   if (!reg.data) return reg.isError ? <Training d={{ reason: (reg.error as Error).message }} onRetry={() => reg.refetch()} /> : <Skeleton />;
-  const act = async (task: string, method: 'POST' | 'DELETE') => { setMsg(null); try { await send(`/api/v1/ml/tasks/${task}/promote`, method); setMsg(method === 'POST' ? `Promoted for ${task}.` : `${task} returned to its champion.`); } catch (e: any) { setMsg(e.message); } };
+  const act = async (task: string, method: 'POST' | 'DELETE') => { setMsg(null); try { await send(`/api/v1/ml/tasks/${task}/promote`, method); setMsg(method === 'POST' ? `Promoted for ${task}.` : `${task} returned to its champion.`); } catch (e) { setMsg(errorMessage(e)); } };
   const byTask: Record<string, any> = {};
   for (const s of reg.data.stages) (byTask[s.task] ??= { task: s.task, title: s.task_title, models: {} }).models[s.model] = s;
   const rows = Object.values(byTask);
@@ -543,7 +545,7 @@ function Registry() {
 function Knowledge() {
   const k = useKnowledgeQ();
   const [msg, setMsg] = useState<string | null>(null);
-  const act = async (s: string, method: 'POST' | 'DELETE') => { try { await send(`/api/v1/ml/knowledge/${s}/approve`, method); setMsg(`${s} ${method === 'POST' ? 'approved' : 'removed'}`); } catch (e: any) { setMsg(e.message); } };
+  const act = async (s: string, method: 'POST' | 'DELETE') => { try { await send(`/api/v1/ml/knowledge/${s}/approve`, method); setMsg(`${s} ${method === 'POST' ? 'approved' : 'removed'}`); } catch (e) { setMsg(errorMessage(e)); } };
   if (!k.data) return k.isError ? <Training d={{ reason: (k.error as Error).message }} /> : <Skeleton />;
   const res = k.data.scan?.results ?? [];
   const t = chartTheme();

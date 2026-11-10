@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 type Sliders = { equity_pct: number; rates_bp: number; credit_bp: number; commodities_pct: number; usd_pct: number; vix_pts: number };
 const ZERO: Sliders = { equity_pct: 0, rates_bp: 0, credit_bp: 0, commodities_pct: 0, usd_pct: 0, vix_pts: 0 };
@@ -71,7 +72,7 @@ export function WhatIfSection() {
         const j = await r.json();
         if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `HTTP ${r.status}`);
         if (n === seq.current) setRes(j);               // a newer drag supersedes an older answer
-      } catch (e: any) { if (n === seq.current) setErr(e?.message || 'Scenario failed'); }
+      } catch (e) { if (n === seq.current) setErr(errorMessage(e) || 'Scenario failed'); }
       finally { if (n === seq.current) setBusy(false); }
     }, 450);
     return () => clearTimeout(t);

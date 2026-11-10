@@ -8,12 +8,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bell, BookOpen, Briefcase, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
-import { openLbo } from '@/components/pe/peShared';
+import { openLbo } from '@/components/pe/peShared.lib';
 import { ContextStrip } from '@/components/markets/ContextStrip';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CommandLine } from '@/components/markets/CommandLine';
 import { FUNCTIONS, MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, findFunction, parseCommand } from '@/components/markets/functions';
-import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, WorkspaceTabs, useHelp } from '@/components/markets/Chrome';
+import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, WorkspaceTabs } from '@/components/markets/Chrome';
+import { useHelp } from '@/components/markets/Chrome.lib';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
 import { CorrView, FrdView, OsaView, RrgView, SeasView } from '@/components/markets/AnalyticsViews';
 import { EcoGlobalView, EcstView, SiView, SplcView } from '@/components/markets/DataViews';
@@ -36,14 +37,18 @@ import { MonitorHome } from '@/components/markets/Monitor';
 import { toTerminal } from '@/components/markets/bbg';
 import { setMarketsSkin, useMarketsSkin } from '@/lib/theme';
 import { OverviewView } from '@/components/markets/OverviewView';
-import { Chart, Financials, News, useQuote } from '@/components/markets/TickerView';
+import { Chart, Financials, News } from '@/components/markets/TickerView';
+import { useQuote } from '@/components/markets/TickerView.lib';
 import { MoversView, ScreenerView } from '@/components/markets/ScreenerView';
 import { AnrView, BetaView, DcfView, DvdView, ErnView, FundHoldingsView, HdsView, HpView, NotApplicable, OmonView, RvView } from '@/components/markets/SecurityFunctions';
 import { BtmmView, CmdtyView, CompView, CryptoView, EvtsView, GcView, ImapView, NewsView, WcrsView } from '@/components/markets/GlobalFunctions';
-import { AlertsView, JournalView, TeamNotes, WatchlistsView, useAddToWatchlist } from '@/components/markets/MyTools';
+import { AlertsView, JournalView, TeamNotes, WatchlistsView } from '@/components/markets/MyTools';
+import { useAddToWatchlist } from '@/components/markets/MyTools.lib';
 import { LiveNumber } from '@/components/ui/LiveNumber';
 import { useLiveQuote } from '@/lib/cryptoStream';
-import { ErrorBox, Loading, SourceScope, SourcesBar, TYPE_COLOR, fmtPrice } from '@/components/markets/shared';
+import { ErrorBox, Loading, SourceScope, SourcesBar } from '@/components/markets/shared';
+import { TYPE_COLOR } from '@/components/markets/shared.lib';
+import { fmtPrice } from '@/components/markets/shared.lib';
 import { WorldMap } from '@/components/markets/WorldMap';
 import { PageSections } from '@/components/markets/PageSections';
 import { DsView, GeView, ImovView, MrrView, OvmeView, TraView, VapView, WbView, WpeView } from '@/components/markets/StandardViews';
@@ -51,14 +56,15 @@ import { EaView, EcfcView, EmView, FomcView, FwcvView } from '@/components/marke
 import { BorrowView, CrprView, DarkView, LeagView, ProbView } from '@/components/markets/GapViews';
 import { AlphaLabView, ProofView } from '@/components/markets/AlphaLabView';
 import { BondView, CdsaView, CdsxView, ExthView, SwapView, TranView } from '@/components/markets/FreeDataViews';
-import { ViewTools,useMarketDisplay } from '@/components/markets/ViewTools';
+import { ViewTools } from '@/components/markets/ViewTools';
+import { useMarketDisplay } from '@/components/markets/ViewTools.lib';
 import { tableCSV } from '@/lib/tableData';
 import { AiChat, RightRail } from '@/components/markets/RightRail';
 
-export { parseMarketsHash, goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
-export type { MarketsRoute } from '@/lib/marketsRoute';
 import { goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
+import { DEFAULT_LP, LAYOUTS, LINKS, Link, Pane, loadLP, popOutToLaunchpad, saveLP } from '@/pages/MarketsPage.lib';
 
 function countryTerms(iso?: string): string[] {
   const code = (iso || 'US').toUpperCase();
@@ -209,7 +215,7 @@ export function SecurityView({ fn, symbol, onGo, compact = false }: { fn: string
   if (q.error && !d) return <ErrorBox onRetry={q.retry} msg={/HTTP 5\d\d|unavailable|fetch/i.test(q.error) ? `${q.error} The data service may be restarting — reopen the security in a moment.` : `${q.error} Try the command line to search by name.`} />;
   if (!d) return null;
   const lbo = () => { openLbo(symbol); setHubMode('pe'); };     // the PE workbench, loaded with this company
-  const watch = async () => { try { const n = await addToWatch(symbol); if (n) setNote(`Added to “${n}”.`); } catch (e: any) { setNote(e.message); } };
+  const watch = async () => { try { const n = await addToWatch(symbol); if (n) setNote(`Added to “${n}”.`); } catch (e) { setNote(errorMessage(e)); } };
   const tk = 'px-2 py-0.5 text-[11px] border border-border hover:border-bloomberg hover:text-bloomberg';
   if (compact) {
     const up = (d.change ?? 0) >= 0;
@@ -415,32 +421,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
   );
 }
 
-// ── LP: multi-window launchpad ───────────────────────────────────────────────
-type Link = 'red' | 'green' | 'blue' | 'yellow';
-type Pane = { fn: string; symbol?: string; link?: Link | null };
-const LINKS: (Link | null)[] = [null, 'red', 'green', 'blue', 'yellow'];
 const LINK_RGB: Record<Link, string> = { red: '239 68 68', green: '34 197 94', blue: '59 130 246', yellow: '250 204 21' };
-const LP_KEY = 'mkt_lp_v2';
-const LAYOUTS: Record<string, { n: number; cls: string; h: string }> = {
-  '1x1': { n: 1, cls: 'grid-cols-1', h: 'h-[calc(100vh-230px)]' }, '2x1': { n: 2, cls: 'grid-cols-1 xl:grid-cols-2', h: 'h-[calc(100vh-230px)]' },
-  '2x2': { n: 4, cls: 'grid-cols-1 xl:grid-cols-2', h: 'h-[calc((100vh-240px)/2)]' }, '3x2': { n: 6, cls: 'grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3', h: 'h-[calc((100vh-240px)/2)]' },
-};
-const DEFAULT_LP = { layout: '2x2', panes: [{ fn: 'W', link: 'red' }, { fn: 'GP', symbol: 'AAPL', link: 'red' }, { fn: 'DES', symbol: 'AAPL', link: 'red' },
-  { fn: 'WIRP' }, { fn: 'N' }, { fn: 'WEI' }] as Pane[] };
-function loadLP(): { layout: string; panes: Pane[] } {
-  try { const j = JSON.parse(localStorage.getItem(LP_KEY) || ''); if(Array.isArray(j?.panes)&&j.panes.length&&LAYOUTS[j.layout]){const panes=j.panes.filter((p:any)=>p&&typeof p.fn==='string'&&findFunction(p.fn)&&(!p.symbol||typeof p.symbol==='string')).slice(0,6).map((p:Pane)=>({...p,link:LINKS.includes(p.link??null)?p.link:null}));if(panes.length)return {layout:j.layout,panes};} } catch { /* first run */ }
-  return DEFAULT_LP;
-}
-function saveLP(v: { layout: string; panes: Pane[] }) { try { localStorage.setItem(LP_KEY, JSON.stringify(v)); } catch { /* storage unavailable */ } }
-
-/** Put a function into the first launchpad window and open the launchpad ("pop out"). */
-export function popOutToLaunchpad(fn: string, symbol?: string) {
-  const st = loadLP();
-  const panes = [{ fn, symbol }, ...st.panes].slice(0, 6);
-  saveLP({ ...st, panes });
-  goMarkets('LP');
-}
-
 async function resolveCommand(text: string): Promise<Pane | null> {
   const p = parseCommand(text);
   if (p.fn && !p.fn.security) return { fn: p.fn.code };

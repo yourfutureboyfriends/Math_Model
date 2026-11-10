@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { ErrorBox, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel } from './shared';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);

@@ -6,7 +6,9 @@ import { Workbench } from '@/components/pe/Workbench';
 import { Pipeline } from '@/components/pe/Pipeline';
 import { Precedents } from '@/components/pe/Comparables';
 import { Performance, Waterfall } from '@/components/pe/FundTools';
-import { PE_TABS, setPeTab, usePeTab } from '@/components/pe/peShared';
+import { usePeTab } from '@/components/pe/peShared.lib';
+import { setPeTab } from '@/components/pe/peShared.lib';
+import { PE_TABS } from '@/components/pe/peShared.lib';
 
 // Where each tool sits in the area's workflow (Underwrite → Compare → Review), shown above its name
 const STAGE: Record<string, string> = { companies: 'Source', funds: 'Select funds', 'real-estate': 'Source & develop', workbench: 'Underwrite', pipeline: 'Compare', precedents: 'Compare', waterfall: 'Review', performance: 'Review' };

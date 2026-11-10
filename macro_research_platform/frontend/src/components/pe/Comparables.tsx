@@ -4,8 +4,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Card, NumField, api, xx } from './peShared';
+import { Card, NumField } from './peShared';
+import { xx } from './peShared.lib';
+import { api } from './peShared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 type Stats = { low: number; q1: number; median: number; q3: number; high: number; n: number } | null;
 
@@ -97,9 +100,9 @@ export function Precedents() {
   useEffect(() => { load(); }, [load]);
   const add = async () => {
     try { await api('/api/v1/pe/precedents', f); setF({ ...EMPTY, sector: f.sector, currency: f.currency }); setErr(null); load(); }
-    catch (e: any) { setErr(e.message); }
+    catch (e) { setErr(errorMessage(e)); }
   };
-  const del = async (id: number) => { try { await api(`/api/v1/pe/precedents/${id}`, undefined, 'DELETE'); load(); } catch (e: any) { setErr(e.message); } };
+  const del = async (id: number) => { try { await api(`/api/v1/pe/precedents/${id}`, undefined, 'DELETE'); load(); } catch (e) { setErr(errorMessage(e)); } };
   const shown = (rows ?? []).filter((r) => !filter || `${r.target} ${r.acquirer ?? ''} ${r.sector ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   const text = (k: keyof typeof EMPTY, label: string, w = '') => (
     <label className={cn('block', w)}><span className="block text-[10.5px] text-text-tertiary mb-0.5">{label}</span>

@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {ErrorBox,useJSON} from './shared';
+import {ErrorBox} from './shared';
+import { useJSON } from './shared.lib';
 export function VesselEvents({query}:{query:string}){
  const [open,setOpen]=useState(false),[kind,setKind]=useState('port_visit');
  const feed=useJSON<any>(open?`/api/v1/mkt/ship/events/${encodeURIComponent(query)}?kind=${kind}&days=90`:null);

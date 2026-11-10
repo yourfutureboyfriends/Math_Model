@@ -4,7 +4,12 @@
 // and typed date ranges above the plot.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EChart, type ECharts, alpha, axisStyle, color, inkOn, useChartTheme } from '@/components/charts/EChart';
+import { EChart, type ECharts } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
+import { inkOn } from '../charts/EChart.lib';
+import { alpha } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
 
 export interface ChartLine { key: string; label: string; color: string }

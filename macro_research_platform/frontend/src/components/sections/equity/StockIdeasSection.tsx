@@ -9,6 +9,8 @@ import { Lightbulb, Loader2, RefreshCw, Star } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { marketTag, marketTitle } from '@/lib/marketTag';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
+import { openStockAnalysis } from '@/components/sections/equity/StockIdeasSection.lib';
 
 const px = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
 const pct = (v: number | null | undefined, d = 0) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
@@ -19,11 +21,6 @@ const CLASS_TONE: Record<string, string> = {
   Developed: 'border-[#3987e5]/50 text-[#3987e5]', Emerging: 'border-[#c98500]/50 text-[#c98500]',
   Frontier: 'border-[#199e70]/50 text-[#199e70]', Standalone: 'border-border text-text-tertiary',
 };
-
-/** Open a symbol in the Stock Entry Signals panel. */
-export function openStockAnalysis(symbol: string) {
-  window.dispatchEvent(new CustomEvent('stock-analyse', { detail: symbol }));
-}
 
 function MarketTag({ r }: { r: any }) {
   return (
@@ -49,7 +46,7 @@ export function StockIdeasSection() {
       const j = await r.json();
       if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
       setData(j); setError(null);
-    } catch (e: any) { setError(e?.message || 'Unavailable'); }
+    } catch (e) { setError(errorMessage(e) || 'Unavailable'); }
   }, []);
 
   useEffect(() => { load(); }, [load]);

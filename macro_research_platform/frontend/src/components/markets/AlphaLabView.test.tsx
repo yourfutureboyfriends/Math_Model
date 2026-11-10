@@ -13,6 +13,20 @@ vi.mock('./shared', async (importOriginal) => ({
     error: null, loading: false,
   }),
 }));
+vi.mock('./useSort', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => ({
+    data: url?.includes('/proof') ? fx.proof : mock.state === 'computing' ? { status: 'computing', started_seconds_ago: 42, note: 'building' } : fx.alphalab,
+    error: null, loading: false,
+  }),
+}));
+vi.mock('./shared.lib', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => ({
+    data: url?.includes('/proof') ? fx.proof : mock.state === 'computing' ? { status: 'computing', started_seconds_ago: 42, note: 'building' } : fx.alphalab,
+    error: null, loading: false,
+  }),
+}));
 vi.mock('@/components/ui/LineChart', () => ({ LineChart: () => <div data-chart /> }));
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;

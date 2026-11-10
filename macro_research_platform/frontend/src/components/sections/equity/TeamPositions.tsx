@@ -8,6 +8,7 @@ import { Check, Minus, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { panelLabel } from '@/lib/panels';
 import { apiCall } from '@/lib/http';
+import { errorMessage } from '@/lib/errors';
 
 const call = apiCall;
 const inputCls = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary focus:border-bloomberg outline-none';
@@ -52,7 +53,7 @@ export function TeamPositions() {
       .catch((e) => setErr(e.message));
   }, []);
   useEffect(load, [load]);
-  const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); load(); } catch (e: any) { setErr(e.message); } };
+  const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   const holderOf = new Map<string, string>();
   d.positions.forEach((p: any) => p.holders.forEach((h: string) => holderOf.set(h, p.title)));

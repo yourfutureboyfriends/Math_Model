@@ -1,13 +1,15 @@
 /** Shared navigation and accessibility tools for every terminal area. Local view history contains no API data. */
 import { useEffect, useState } from 'react';
 import { ArrowUp, Bookmark, PanelLeft, Search } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { TableExplorer } from './TableExplorer';
 import { type SavedView, preference, savedViews } from '@/lib/workspaceState';
 import { currentFund } from '@/lib/fund';
 import { setWorkspace, useWorkspace } from '@/lib/focusMode';
 import { HUB_MODES, isDashboardMode, setHubMode, useHubMode } from '@/lib/hubMode';
-import { PE_TABS, setPeTab, usePeTab } from '@/components/pe/peShared';
+import { usePeTab } from '../pe/peShared.lib';
+import { setPeTab } from '../pe/peShared.lib';
+import { PE_TABS } from '../pe/peShared.lib';
 
 function decodeHash(hash: string) { try { return decodeURIComponent(hash); } catch { return hash; } }
 type View = SavedView;

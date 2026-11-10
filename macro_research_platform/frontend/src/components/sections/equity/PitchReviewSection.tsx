@@ -9,6 +9,7 @@ import { Loader2, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { fixedDp, num } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const inputCls = 'w-full bg-surface-1 border border-border px-2 py-1 text-xs font-mono text-text-primary focus:border-bloomberg outline-none';
 const spct = (v?: number | null) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`);
@@ -33,10 +34,10 @@ export function PitchReviewSection() {
   const [notes, setNotes] = useState('');
 
   const load = useCallback(async () => {
-    try { setList(await call('/api/v1/pitches')); setErr(null); } catch (e: any) { setErr(e.message); }
+    try { setList(await call('/api/v1/pitches')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  const open = async (id: number) => { setBusy(true); try { setSel(await call(`/api/v1/pitches/${id}`)); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const open = async (id: number) => { setBusy(true); try { setSel(await call(`/api/v1/pitches/${id}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
 
   const toBody = () => {
     const f = form;
@@ -60,12 +61,12 @@ export function PitchReviewSection() {
         ? await call(`/api/v1/pitches/${form._revise}/versions`, 'POST', { body: toBody(), note: form.note || '' })
         : await call('/api/v1/pitches', 'POST', { symbol: form.symbol, title: form.title || form.symbol, body: toBody() });
       setForm(null); await load(); await open(p.id);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const act = async (path: string, body?: any) => {
     setBusy(true); setErr(null);
     try { const p = await call(`/api/v1/pitches/${sel.id}/${path}`, 'POST', body); await load(); await open(p.id); setNotes(''); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const revise = () => {
     const c = sel.current;

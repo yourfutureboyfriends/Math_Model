@@ -2,7 +2,8 @@
 // G10 FX dashboard using macroStore for live prices
 
 import { useState } from 'react';
-import { fxTicker, openChart } from '@/components/ui/ChartModal';
+import { fxTicker } from '@/components/ui/ChartModal.lib';
+import { openChart } from '@/components/ui/ChartModal.lib';
 import { Card } from '@/components/ui/Card';
 import { SourceTag } from '@/components/ui/SourceTag';
 import { CsvButton } from '@/components/ui/CsvButton';

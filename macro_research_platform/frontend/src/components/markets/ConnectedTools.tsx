@@ -1,9 +1,12 @@
 import {useState} from 'react';
 import {ResearchTable as Table} from './ResearchTable';
-import {useAuth} from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import {readArchive} from '@/lib/researchArchive';
 import {saveResearchRecord,workflowRequest} from '@/lib/serverResearch';
-import {ErrorBox,Panel,useJSON} from './shared';
+import {ErrorBox,Panel} from './shared';
+import { useJSON } from './shared.lib';
+import { errorMessage } from '@/lib/errors';
+import { parseCSV } from '@/components/markets/ConnectedTools.lib';
 const input='bg-surface-2 border border-border rounded px-2 py-1 text-xs';
 const button='border border-border rounded px-3 py-1 text-xs text-bloomberg disabled:opacity-40';
 const number=(v:any,d=3)=>typeof v==='number'&&Number.isFinite(v)?v.toLocaleString(undefined,{maximumFractionDigits:d}):'Unavailable';
@@ -20,12 +23,12 @@ export function ConnectedTools({archive,onRecordsChanged,owner,canWrite}:{archiv
  const [forecast,setForecast]=useState(''),[adjustments,setAdjustments]=useState(''),[quality,setQuality]=useState<any>(null);
  const [alias,setAlias]=useState(''),[evidence,setEvidence]=useState('');
  const data=useJSON<any>(!open?null:tab==='Records & monitoring'?'/api/v1/workflows/research':tab==='Performance'?(user?.role==='admin'?'/api/v1/workflows/performance':null):tab==='Validation'?'/api/v1/workflows/validation':null,tab==='Performance'||tab==='Records & monitoring'?15000:0);
- const act=async(fn:()=>Promise<any>)=>{setBusy(true);setError(null);setStatus('');setResult(null);try{const j=await fn();if(j!==undefined)setResult(j);}catch(e:any){setError(e.message);}finally{setBusy(false);}};
+ const act=async(fn:()=>Promise<any>)=>{setBusy(true);setError(null);setStatus('');setResult(null);try{const j=await fn();if(j!==undefined)setResult(j);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
  const captureRows=archive.filter(r=>r.kind==='valuation');
  const changeTab=(t:string)=>{setTab(t);setResult(null);setError(null);setStatus('');setHistory(null);};
  const importLocal=async()=>{const observations=readArchive(`research.archive.v1:${owner}`);let theses:any[]=[];try{const t=JSON.parse(localStorage.getItem(`research.thesis.v1:${owner}`)||'[]');if(Array.isArray(t))theses=t;}catch{throw Error('Browser thesis backup is not readable. Export it before attempting migration.');}
  const existing=new Set((data.data?.records??[]).map((r:any)=>r.id));let imported=0,skipped=0;const failures:string[]=[];
- for(const [kind,rows] of [['observation',observations],['thesis',theses]] as const){for(const item of rows){if(!item?.id)continue;const id=String(item.id);if(existing.has(id)){skipped++;continue;}try{await saveResearchRecord(kind,{...item,id});imported++;}catch(e:any){failures.push(`${id}: ${e.message}`);}}}
+ for(const [kind,rows] of [['observation',observations],['thesis',theses]] as const){for(const item of rows){if(!item?.id)continue;const id=String(item.id);if(existing.has(id)){skipped++;continue;}try{await saveResearchRecord(kind,{...item,id});imported++;}catch(e){failures.push(`${id}: ${errorMessage(e)}`);}}}
  await onRecordsChanged();data.retry();setStatus(`Imported ${imported}; ${skipped} existing IDs left unchanged; ${failures.length} failed. Browser backups were retained.`);if(failures.length)setError(failures.slice(0,3).join(' · '));};
  return <Panel title="Connected investment workflows" right={<button className={button} onClick={()=>setOpen(!open)} aria-expanded={open}>{open?'Close tools':'Open tools'}</button>}>
  {!open?<p className="text-xs text-text-tertiary">Server records, scheduled monitoring, valuation attribution, security identities, earnings quality, liquidity, reconciliation, model validation and performance.</p>:<div className="space-y-3">
@@ -67,12 +70,4 @@ export function ConnectedTools({archive,onRecordsChanged,owner,canWrite}:{archiv
  {tab==='Performance'&&<div>{user?.role!=='admin'&&<p className="text-xs">Process-wide performance diagnostics require an administrator account.</p>}<p className="text-xs">{data.data?.note}</p><Metrics values={[["Uptime seconds",data.data?.uptime_seconds],["Active upstream work",data.data?.upstream_work?.inflight],["Upstream capacity",data.data?.upstream_work?.capacity],["Market cache entries",data.data?.market_cache?.entries],["Background refreshes",data.data?.market_cache?.background_refreshes],["Async cache entries",data.data?.async_cache_entries]]}/><Table rows={data.data?.routes??[]} columns={[["route","Endpoint template"],["requests","Requests"],["mean_ms","Mean ms"],["p50_ms","Recent median ms"],["p95_ms","Recent p95 ms"],["errors_5xx","Server failures"],["errors_4xx","Client errors"]]}/><p className="text-xs mt-3">Measured backend stages (nested/concurrent durations overlap; do not sum them as request latency).</p><Table rows={Object.entries(data.data?.stages??{}).map(([name,stats]:[string,any])=>({name,...stats}))} columns={[["name","Stage"],["calls","Calls"],["errors","Failures"],["p95_ms","Recent p95 ms"]]}/><Table rows={Object.entries(data.data?.counters??{}).map(([name,value])=>({name,value}))} columns={[["name","Cache / worker counter"],["value","Count"]]}/></div>}
  </div>}
  </Panel>;
-}
-export function parseCSV(text:string,holdings=true){
- const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;
- for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===','&&!quoted){row.push(cell.trim());cell='';}else if(c==='\n'&&!quoted){row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell='';}else if(c!=='\r')cell+=c;}
- if(quoted)throw Error('Unclosed CSV quote.');row.push(cell.trim());if(row.some(Boolean))rows.push(row);
- const headers=(rows.shift()??[]).map(s=>s.replace(/^\uFEFF/,'').toLowerCase());const required=holdings?['symbol','quantity','currency']:['issued_at','actual_at','trained_through','probability','actual'];
- if(required.some(h=>!headers.includes(h))||new Set(headers).size!==headers.length)throw Error(`CSV requires unique headers: ${required.join(', ')}.`);
- return rows.map((r,i)=>{if(r.length!==headers.length)throw Error(`CSV row ${i+2} has the wrong number of fields.`);return Object.fromEntries(headers.map((h,j)=>{if(['quantity','cash','price','market_value','fx_rate','probability','actual','benchmark_probability'].includes(h)){if(r[j]===''){if(['cash','price','market_value','fx_rate','benchmark_probability'].includes(h))return [h,undefined];throw Error(`Missing numeric value on row ${i+2}.`);}const v=Number(r[j]);if(!Number.isFinite(v))throw Error(`Invalid number on row ${i+2}.`);return[h,v];}return[h,r[j]];}));});
 }

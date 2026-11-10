@@ -13,34 +13,11 @@
 // * The session survives a page reload (sessionStorage — cleared when the tab closes) until
 //   the token expires.
 
+import { AuthContext, AuthState, User } from '@/context/AuthContext.lib';
 import { currentFund } from '@/lib/fund';
 import { resetFundCache } from '@/lib/fundBrand';
-import { type ReactNode, createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
-interface User {
-  username: string;
-  role: string;
-  display_name: string;
-  permissions: string[];
-}
-
-interface AuthState {
-  user: User | null;
-  token: string | null;
-  isAuthenticated: boolean;
-  mustChangePassword?: boolean;
-  mfaEnrollmentRequired?: boolean;   // the administrator requires two-factor and this account has none yet
-}
-
-interface AuthContextType extends AuthState {
-  login: (username: string, password: string, otp?: string, fund?: string) => Promise<void>;
-  mfaEnrolled: () => void;
-  logout: () => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
-  hasPermission: (permission: string) => boolean;
-}
-
-const AuthContext = createContext<AuthContextType | null>(null);
 const SESSION_KEY = 'macro_session';
 const EMPTY: AuthState = { user: null, token: null, isAuthenticated: false };
 
@@ -259,10 +236,3 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-}

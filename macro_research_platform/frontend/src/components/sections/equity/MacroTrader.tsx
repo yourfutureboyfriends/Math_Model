@@ -6,11 +6,18 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { KpiStrip } from '@/components/ui/KpiStrip';
 import { Donut } from '@/components/ui/Donut';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { ErrorNote, Field, Pills, api, inputCls, num, pct, spct, tone, usd } from '@/components/sections/model/quant/shared';
+import { ErrorNote, Field, Pills, inputCls } from '@/components/sections/model/quant/shared';
+import { pct } from '@/lib/format';
+import { tone } from '../model/quant/shared.lib';
+import { num } from '../model/quant/shared.lib';
+import { spct } from '../model/quant/shared.lib';
+import { usd } from '../model/quant/shared.lib';
+import { api } from '../model/quant/shared.lib';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const NAMES: Record<string, string> = { SPY: 'US equity', EFA: 'Developed ex-US', EEM: 'EM equity', TLT: 'Long Treasuries',
   IEF: 'Intermediate Treasuries', TIP: 'TIPS', LQD: 'IG credit', HYG: 'HY credit', GLD: 'Gold', DBC: 'Commodities' };
@@ -40,7 +47,7 @@ function Live() {
 
   const act = async (what: string, fn: () => Promise<any>) => {
     setBusy(what); setErr(null);
-    try { await fn(); load(); } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+    try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   if (!d) return err ? <ErrorNote msg={err} /> : <div className="flex items-center gap-2 text-2xs text-text-tertiary p-3"><Loader2 className="w-3 h-3 animate-spin" />Loading the macro book…</div>;
   const s = d.settings;
@@ -138,7 +145,7 @@ function Settings({ s, onSaved }: { s: any; onSaved: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
     setErr(null);
-    try { await api('/api/v1/macro-trader/settings', { method: 'PUT', json: f }); onSaved(); } catch (e: any) { setErr(e.message); }
+    try { await api('/api/v1/macro-trader/settings', { method: 'PUT', json: f }); onSaved(); } catch (e) { setErr(errorMessage(e)); }
   };
   return (
     <div className="p-3 bg-surface-1 border border-border">

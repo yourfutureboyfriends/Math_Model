@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 const pct = (v: number | null | undefined, dp = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), dp)}%`);
@@ -24,8 +25,8 @@ export function PerformanceAttributionSection() {
     try {
       const r = await fetch('/api/v1/portfolio/attribution');
       setData(r.ok ? await r.json() : { available: false, reason: `HTTP ${r.status}` });
-    } catch (e: any) {
-      setData({ available: false, reason: e?.message || 'failed' });
+    } catch (e) {
+      setData({ available: false, reason: errorMessage(e) || 'failed' });
     } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);

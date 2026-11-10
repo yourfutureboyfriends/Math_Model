@@ -6,7 +6,10 @@ import { cn } from '@/lib/utils';
 import { REGIONS, REGION_CCYS, REGION_MARKETS, type Region, setRegion, useRegion } from '@/lib/region';
 import { toTerminal } from './bbg';
 import { Chart } from './TickerView';
-import { Chg, ErrorBox, Loading, Panel, fmtBig, fmtPrice, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel } from './shared';
+import { fmtBig } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { MarketClock } from './MarketClock';
 import { fixedDp } from '@/lib/format';
 

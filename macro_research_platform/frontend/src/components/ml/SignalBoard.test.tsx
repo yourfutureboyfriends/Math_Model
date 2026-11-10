@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SignalBoard } from './SignalBoard';
-import { WIDE, sceneLayout } from './ResearchGraphCanvas';
+import { WIDE, sceneLayout } from './ResearchGraphCanvas.lib';
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });

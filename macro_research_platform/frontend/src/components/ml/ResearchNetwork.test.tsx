@@ -5,7 +5,8 @@ import {ResearchNetwork} from './ResearchNetwork';
 import {type StreamFrame,useMlStreamStore} from '@/store/mlStreamStore';
 const state=vi.hoisted(()=>({data:null as any,error:null as any,isLoading:false,live:null as boolean|null}));
 vi.mock('./api',()=>({useResearchGraphQ:(live=false)=>{state.live=live;return {data:state.data,error:state.error,isLoading:state.isLoading,isFetching:false,refetch:vi.fn()};}}));
-vi.mock('./ui/EChart',()=>({EChart:()=><div aria-label="Graph canvas"/>,useChartTheme:()=>({series:['#00f','#f90'],textStrong:'#fff'})}));
+vi.mock('./ui/EChart',()=>({EChart:()=><div aria-label="Graph canvas"/>}));
+vi.mock('./ui/chartHelpers',()=>({useChartTheme:()=>({series:['#00f','#f90'],textStrong:'#fff'})}));
 // research_graph.py:117 sets revision to a hash of the payload, so different content always means a
 // different revision. The panel memoises on it; a fixture that reused one revision across two graphs
 // would be asserting a state the backend cannot produce.

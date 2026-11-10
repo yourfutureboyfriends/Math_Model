@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {useChartTheme} from './ui/EChart';
+import {useChartTheme} from './ui/chartHelpers';
 import {ResearchGraphCanvas} from './ResearchGraphCanvas';
 import {useResearchGraphQ} from './api';
 import {useStreamedPayload} from '@/store/mlStreamStore';

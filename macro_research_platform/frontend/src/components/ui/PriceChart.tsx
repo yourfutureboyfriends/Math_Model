@@ -7,7 +7,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, RotateCcw } from 'lucide-react';
 import { cn, localToday } from '@/lib/utils';
-import { EChart, type ECharts, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart, type ECharts } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
+import { alpha } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
 
 export interface Bar { t: string; o: number; h: number; l: number; c: number; v: number }

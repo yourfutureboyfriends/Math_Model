@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BarList } from '@/components/ui/BarList';
 import { Award, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 interface StateStat { avg_forward_return: number; count: number; }
 interface Scorecard {
@@ -35,8 +36,8 @@ export function SignalScorecardSection() {
     try {
       const r = await fetch('/api/v1/signals/backtest');
       setData(r.ok ? await r.json() : { available: false, reason: `HTTP ${r.status}`, signals: [] });
-    } catch (e: any) {
-      setData({ available: false, reason: e?.message || 'failed', signals: [] });
+    } catch (e) {
+      setData({ available: false, reason: errorMessage(e) || 'failed', signals: [] });
     } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);

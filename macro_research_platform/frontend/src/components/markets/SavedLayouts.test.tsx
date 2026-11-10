@@ -1,7 +1,8 @@
 import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {expect,it,vi} from 'vitest';
-import {SavedLayouts,readSavedLayouts,validResearchLayout} from './SavedLayouts';
+import { SavedLayouts } from './SavedLayouts';
+import { readSavedLayouts, validResearchLayout } from './SavedLayouts.lib';
 it('rejects malformed and recursively nested saved layouts',()=>{
  expect(validResearchLayout({layout:'2x2',panes:[{fn:'LP'}]})).toBe(false);
  expect(validResearchLayout({layout:'2x2',panes:[{fn:'GP',link:'unknown'}]})).toBe(false);

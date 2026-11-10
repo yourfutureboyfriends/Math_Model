@@ -1,17 +1,25 @@
 // Three separate paper traders: Macro (asset-class model book + macro algos), Fundamental (stocks chosen on company
 // fundamentals) and Technical (stocks on price/volume + the stock entry-model book). api/quant/trader.py keeps them apart.
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { Loader2, RefreshCw, Square } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { KpiStrip } from '@/components/ui/KpiStrip';
 import { Donut } from '@/components/ui/Donut';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { ErrorNote, Pills, api, money, num, pct, spct, tone, usd } from '@/components/sections/model/quant/shared';
+import { ErrorNote, Pills } from '@/components/sections/model/quant/shared';
+import { pct } from '@/lib/format';
+import { tone } from '../model/quant/shared.lib';
+import { num } from '../model/quant/shared.lib';
+import { spct } from '../model/quant/shared.lib';
+import { money } from '../model/quant/shared.lib';
+import { usd } from '../model/quant/shared.lib';
+import { api } from '../model/quant/shared.lib';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { LivePerformance } from './LivePerformance';
+import { errorMessage } from '@/lib/errors';
 
 const STATUS: Record<string, string> = {
   'on track': 'border-green/50 text-green', 'too early': 'border-border text-text-tertiary',
@@ -92,7 +100,7 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
   const [showAll, setShowAll] = useState(false);
   const stop = async (dep: any) => {
     if (!(await ask({ title: `Stop “${dep.name}”?`, body: 'Its paper record ends today.', confirmLabel: 'Stop', danger: true }))) return;
-    try { await api(`/api/v1/quant/trader/deployments/${dep.id}`, { method: 'DELETE' }); load(true); } catch (e: any) { setErr(e.message); }
+    try { await api(`/api/v1/quant/trader/deployments/${dep.id}`, { method: 'DELETE' }); load(true); } catch (e) { setErr(errorMessage(e)); }
   };
   if (!d) return err ? <ErrorNote msg={err} /> : <div className="flex items-center gap-2 text-2xs text-text-tertiary p-3"><Loader2 className="w-3 h-3 animate-spin" />Updating deployed algos…</div>;
   const pending = (d.pending ?? []) as any[];

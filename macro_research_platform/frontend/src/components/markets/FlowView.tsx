@@ -6,7 +6,8 @@ import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { NUMERIC_TO_ISO2 } from '@/lib/topo';
 import { LineChart } from '@/components/ui/LineChart';
-import { ErrorBox, Loading, Panel, useJSON } from './shared';
+import { ErrorBox, Loading, Panel } from './shared';
+import { useJSON } from './shared.lib';
 
 import {atlasGeometry} from './atlasGeometry';
 import {type FlowLayer,countryFlowValues} from './flowModel';

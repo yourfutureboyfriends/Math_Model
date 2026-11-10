@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Network, RefreshCw } from 'lucide-react';
+import { errorMessage } from '@/lib/errors';
 
 export function DataProvidersSection() {
   const [providers, setProviders] = useState<any[] | null>(null);
@@ -19,7 +20,7 @@ export function DataProvidersSection() {
     try {
       const res = await fetch('/api/v1/providers').then((r) => r.json());
       setProviders(res?.providers ?? []);
-    } catch (e: any) { setReason(e?.message || 'Failed.'); setProviders(null); }
+    } catch (e) { setReason(errorMessage(e) || 'Failed.'); setProviders(null); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);

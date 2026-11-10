@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { fixedDp, pct } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500'];
 const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
@@ -47,7 +48,7 @@ export function StockBacktestSection() {
       const j = await r.json();
       if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
       setData(j); setError(null);
-    } catch (e: any) { setError(e?.message || 'Unavailable'); }
+    } catch (e) { setError(errorMessage(e) || 'Unavailable'); }
   }, []);
 
   useEffect(() => { load(); }, [load]);

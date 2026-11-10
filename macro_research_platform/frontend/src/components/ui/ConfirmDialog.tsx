@@ -3,12 +3,12 @@
  * embedded browsers and desktop shells suppress (returning false/null without showing anything, so the
  * action silently never happens).
  *
- *   const [dialog, ask] = useConfirm();
+ *   const [dialog, ask] = useConfirm();          // from '@/components/ui/useConfirm'
  *   if (!(await ask({ title: 'Delete “X”?', confirmLabel: 'Delete', danger: true }))) return;
  *   const cap = await ask({ title: 'Paper capital', input: { label: 'USD', defaultValue: '1000000', type: 'number' } });
  *   ...render {dialog} somewhere in the component.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface AskOptions {
@@ -20,17 +20,10 @@ export interface AskOptions {
   input?: { label: string; defaultValue?: string; type?: 'text' | 'number' };
 }
 
-type Pending = { opts: AskOptions; resolve: (v: any) => void } | null;
+/** What the dialog resolves to: true / false for a confirmation, the text (or null when cancelled) for an input. */
+export type Answer = boolean | string | null;
 
-export function useConfirm(): [JSX.Element | null, (o: AskOptions) => Promise<any>] {
-  const [pending, setPending] = useState<Pending>(null);
-  const ask = useCallback((opts: AskOptions) => new Promise<any>((resolve) => setPending({ opts, resolve })), []);
-  const close = (v: any) => { pending?.resolve(v); setPending(null); };
-  const dialog = pending ? <ConfirmDialog opts={pending.opts} onClose={close} /> : null;
-  return [dialog, ask];
-}
-
-function ConfirmDialog({ opts, onClose }: { opts: AskOptions; onClose: (v: any) => void }) {
+export function ConfirmDialog({ opts, onClose }: { opts: AskOptions; onClose: (v: Answer) => void }) {
   const [value, setValue] = useState(opts.input?.defaultValue ?? '');
   const ok = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);

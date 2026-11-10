@@ -6,8 +6,11 @@ import { LineChart } from '@/components/ui/LineChart';
 import { BarList } from '@/components/ui/BarList';
 import { useStickyState } from '@/lib/stickyState';
 import { SpfPanel } from './GapViews';
-import { ErrorBox, Loading, Panel, useJSON } from './shared';
-import { Chip, Source, Tile, pct, sign } from './StandardViews';
+import { ErrorBox, Loading, Panel } from './shared';
+import { useJSON } from './shared.lib';
+import { Chip, Source, Tile } from './StandardViews';
+import { pct } from './StandardViews.lib';
+import { sign } from './StandardViews.lib';
 import { fixedDp } from '@/lib/format';
 
 const rate = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${fixedDp(v, d)}%`);

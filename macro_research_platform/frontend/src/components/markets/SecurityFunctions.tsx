@@ -6,8 +6,16 @@ import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { Donut } from '@/components/ui/Donut';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { EChart, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
-import { Chg, ErrorBox, Loading, Panel, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
+import { EChart } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
+import { alpha } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
+import { Chg, ErrorBox, Loading, Panel } from './shared';
+import { fmtBig } from './shared.lib';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 
 import { ExpectationsPanel } from './ExpectationsPanel';
 import { DcfScenarioLab } from './DcfScenarioLab';

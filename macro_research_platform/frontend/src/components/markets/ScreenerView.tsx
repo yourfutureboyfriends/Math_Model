@@ -4,7 +4,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { REGION_MARKETS, useRegion } from '@/lib/region';
-import { Chg, EmptyState, ErrorBox, Loading, MarketStatCard, Panel, fmtBig, fmtPrice, useJSON, useSort } from './shared';
+import { Chg, EmptyState, ErrorBox, Loading, MarketStatCard, Panel } from './shared';
+import { useSort } from './useSort';
+import { fmtBig } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const MAJOR: Record<string, string> = { GBp: 'GBP', GBX: 'GBP', ZAc: 'ZAR', ILA: 'ILS' };

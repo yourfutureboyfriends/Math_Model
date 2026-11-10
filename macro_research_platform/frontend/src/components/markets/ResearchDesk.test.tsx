@@ -3,7 +3,10 @@ import {ResearchDesk} from './ResearchDesk';
 const server=vi.hoisted(()=>({rows:[] as any[]}));
 vi.mock('@/lib/serverResearch',()=>({loadServerResearch:async()=>({observations:[],theses:server.rows}),saveResearchRecord:async(_kind:string,r:any)=>{const saved={...r,_serverVersion:(r._serverVersion??0)+1};server.rows=[...server.rows.filter(x=>x.id!==r.id),saved];return saved;},saveServerObservation:vi.fn()}));
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'tester'}})}));
+vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({user:{username:'tester'}})}));
 vi.mock('./shared',()=>({Panel:({title,children}:any)=><section><h2>{title}</h2>{children}</section>,ErrorBox:({msg}:any)=>msg?<p>{msg}</p>:null,useJSON:()=>({data:{watchlists:[],alerts:[]}})}));
+vi.mock('./useSort', ()=>({Panel:({title,children}:any)=><section><h2>{title}</h2>{children}</section>,ErrorBox:({msg}:any)=>msg?<p>{msg}</p>:null,useJSON:()=>({data:{watchlists:[],alerts:[]}})}));
+vi.mock('./shared.lib', ()=>({Panel:({title,children}:any)=><section><h2>{title}</h2>{children}</section>,ErrorBox:({msg}:any)=>msg?<p>{msg}</p>:null,useJSON:()=>({data:{watchlists:[],alerts:[]}})}));
 it('creates, edits and preserves a thesis across remounts',async()=>{
  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);localStorage.clear();server.rows=[];const host=document.createElement('div');document.body.append(host);let root=createRoot(host);
  const click=async(text:string)=>act(async()=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===text)!.click());

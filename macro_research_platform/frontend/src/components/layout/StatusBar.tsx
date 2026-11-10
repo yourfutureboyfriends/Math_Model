@@ -10,8 +10,9 @@
 // Click it to open Positions. Polled every minute while the page is visible (/api/v1/desk/account).
 import { useEffect, useState } from 'react';
 import { openPanel } from '@/lib/commands';
-import { EXCHANGES, sessionState } from '@/components/markets/MarketClock';
-import { useAuth } from '@/context/AuthContext';
+import { sessionState } from '../markets/MarketClock.lib';
+import { EXCHANGES } from '../markets/MarketClock.lib';
+import { useAuth } from '@/context/AuthContext.lib';
 import { currentFund } from '@/lib/fund';
 import { loadFunds } from '@/lib/fundBrand';
 import { cn } from '@/lib/utils';
@@ -19,31 +20,13 @@ import { selectMeta, useMacroStore } from '@/store/macroStore';
 import { TickerTape } from './TickerTape';
 import { AlertsButton } from './LivePopups';
 import { fixedDp } from '@/lib/format';
+import { DOCK_HEIGHT, compactMoney, useTapeVisible } from '@/components/layout/StatusBar.lib';
 
 // Exchanges on the clock row, east to west — the order the trading day opens.
 const CLOCKS: [string, string][] = [
   ['ASX', 'SYD'], ['TSE', 'TYO'], ['HKEX', 'HKG'], ['SSE', 'SHA'], ['NSE', 'BOM'], ['TADAWUL', 'RUH'],
   ['JSE', 'JNB'], ['XETRA', 'FRA'], ['LSE', 'LDN'], ['NYSE', 'NYC'], ['B3', 'SAO'],
 ];
-const TAPE_KEY = 'ui_tape';
-
-export const DOCK_HEIGHT = { withTape: 48, withoutTape: 24 };
-
-export function useTapeVisible(): [boolean, (v: boolean) => void] {
-  const read = () => { try { return localStorage.getItem(TAPE_KEY) !== 'off'; } catch { return true; } };
-  const [on, setOn] = useState(read);
-  useEffect(() => {
-    const h = () => setOn(read());
-    window.addEventListener('ui-tape', h);
-    return () => window.removeEventListener('ui-tape', h);
-  }, []);
-  const set = (v: boolean) => {
-    try { localStorage.setItem(TAPE_KEY, v ? 'on' : 'off'); } catch { /* storage unavailable */ }
-    window.dispatchEvent(new Event('ui-tape'));
-  };
-  return [on, set];
-}
-
 function WorldClocks() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t); }, []);
@@ -68,13 +51,6 @@ function WorldClocks() {
 type Account = { available: boolean; base_currency?: string; nav?: number; day_pnl?: number | null; day_pnl_pct?: number | null;
   unrealized_pnl?: number | null; gross_pct?: number | null; net_pct?: number | null; positions?: number; limits?: string };
 
-/** 1,234,567 → 1.23M; signed when asked. */
-export function compactMoney(v: number | null | undefined, signed = false): string {
-  if (v == null || !Number.isFinite(v)) return '—';
-  const a = Math.abs(v);
-  const s = a >= 1e9 ? `${fixedDp((a / 1e9), 2)}B` : a >= 1e6 ? `${fixedDp((a / 1e6), 2)}M` : a >= 1e4 ? `${fixedDp((a / 1e3), 1)}K` : fixedDp(a, 0);
-  return `${v < 0 ? '−' : signed && v > 0 ? '+' : ''}${s}`;
-}
 const pct0 = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp((v * 100), 0)}%`);
 const toneOf = (v: number | null | undefined) => (v == null || v === 0 ? 'text-text-secondary' : v > 0 ? 'text-green' : 'text-red');
 

@@ -1,37 +1,10 @@
-import { type SourceMeta, sourceMeta } from './dataEvidence';
-import { fetchJSONWithDeadline } from '@/lib/fetchDeadline';
+import { type SourceMeta } from './dataEvidence';
 // Shared bits for the Markets mode: data hook, number formats that respect the instrument
 // (FX/crypto precision, currency), change colouring, compact market caps.
-import { type ReactNode, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { MiniChart } from '@/components/charts/MiniChart';
-import { fixedDp } from '@/lib/format';
-
-/** A readable message from a FastAPI error body (string detail, or a list of validation errors). */
-export function apiError(j: any, status: number): string {
-  const d = j?.detail;
-  if (typeof d === 'string') return d;
-  if (Array.isArray(d) && d.length) {
-    return d.map((e: any) => {
-      const field = Array.isArray(e?.loc) ? String(e.loc[e.loc.length - 1]).replace(/_/g, ' ') : 'input';
-      return `${field}: ${String(e?.msg ?? 'invalid').replace(/^Input should be /, 'must be ')}`;
-    }).join('; ');
-  }
-  return `Request failed (HTTP ${status}).`;
-}
-
-// Messages the API returned with 404 — "this doesn't apply / isn't published for this instrument",
-// not a failure — so ErrorBox can show them as a neutral note instead of a red error.
-const NOT_APPLICABLE = new Set<string>();
-
-// ── Where each screen's numbers come from ──────────────────────────────────────────────────────────────────────────
-// Every useJSON inside a <SourceScope> reports its response's source, delay, date and stale flag; <SourcesBar> lists
-// them for that screen (each launchpad pane has its own scope).
-type RequestMeta={url:string;loading:boolean;refreshing:boolean;error:string|null;updatedAt:number|null;retry:()=>void};
-type Registry = { request:(id:number,m:RequestMeta|null)=>void; requests:()=>RequestMeta[]; set: (id: number, m: SourceMeta | null) => void; subscribe: (fn: () => void) => () => void; all: () => SourceMeta[] };
-const SourceCtx = createContext<Registry | null>(null);
-let _metaId = 0;
-
+import { NOT_APPLICABLE, Registry, RequestMeta, SourceCtx, fmtPct } from '@/components/markets/shared.lib';
 
 export function SourceScope({ children }: { children: ReactNode }) {
   const reg = useMemo<Registry>(() => {
@@ -101,72 +74,6 @@ export function SourcesBar({ className, extra }: { className?: string; extra?: R
   );
 }
 
-export function useJSON<T = any>(url: string | null, refreshMs = 0) {
-  const reg=useContext(SourceCtx),metaId=useRef(++_metaId);
-  const [revision,reload]=useState(0);
-  const retry=useCallback(()=>reload(n=>n+1),[]);
-  type State={url:string|null;data:T|null;error:string|null;refreshError:string|null;loading:boolean;refreshing:boolean;updatedAt:number|null};
-  const [state,setState]=useState<State>({url:null,data:null,error:null,refreshError:null,loading:false,refreshing:false,updatedAt:null});
-  const snapshot=useRef(state);snapshot.current=state;
-  useEffect(()=>{
-    if(!url){setState({url:null,data:null,error:null,refreshError:null,loading:false,refreshing:false,updatedAt:null});return;}
-    let live=true,inFlight=false,timer:ReturnType<typeof setTimeout>|undefined;
-    const controller=new AbortController();
-    const load=async(first:boolean,attempt=0)=>{
-      if(!live||inFlight)return;inFlight=true;
-      const previous=snapshot.current.url===url?snapshot.current.data:null;
-      setState(s=>s.url===url?{...s,loading:s.data==null,refreshing:s.data!=null,error:null,refreshError:null}:{url,data:null,error:null,refreshError:null,loading:true,refreshing:false,updatedAt:null});
-      try{
-        const {response,json,invalid}=await fetchJSONWithDeadline(url,controller.signal);
-        if(!response.ok)throw Object.assign(new Error(apiError(json,response.status)),{status:response.status,transient:response.status>=500||response.status===429});
-        if(invalid)throw new Error(`Invalid response (HTTP ${response.status}).`);
-        if(live)setState({url,data:json,error:null,refreshError:null,loading:false,refreshing:false,updatedAt:Date.now()});
-      }catch(e:any){
-        if(!live||e.name==='AbortError')return;
-        if(first&&!previous&&(e.transient||e instanceof TypeError)&&attempt<3){timer=setTimeout(()=>load(true,attempt+1),[1500,4000,9000][attempt]);return;}
-        if(e.status===404)NOT_APPLICABLE.add(e.message);
-        setState(s=>({url,data:s.url===url?s.data:null,error:previous?null:e.message,refreshError:previous?e.message:null,loading:false,refreshing:false,updatedAt:s.url===url?s.updatedAt:null}));
-      }finally{inFlight=false;}
-    };
-    load(true);
-    const interval=refreshMs>0?setInterval(()=>{if(!document.hidden)load(false);},refreshMs):undefined;
-    return()=>{live=false;controller.abort();clearInterval(interval);clearTimeout(timer);};
-  },[url,refreshMs,revision]);
-  const active=state.url===url?state:{url,data:null,error:null,refreshError:null,loading:!!url,refreshing:false,updatedAt:null};
-  useEffect(()=>{
-    if(!reg)return;
-    const id=metaId.current,m=sourceMeta(active.data);
-    reg.set(id,m?{...m,stale:m.stale||!!active.refreshError,fetchedAt:active.updatedAt??undefined}:null);
-    reg.request(id,url?{url,loading:active.loading,refreshing:active.refreshing,error:active.error??active.refreshError,updatedAt:active.updatedAt,retry}:null);
-    return()=>{reg.set(id,null);reg.request(id,null);};
-  },[reg,url,active.data,active.error,active.refreshError,active.loading,active.refreshing,active.updatedAt,retry]);
-  return {...active,current:active.data!=null&&state.url===url,retry};
-}
-
-export function decimalsFor(price: number | null | undefined, type?: string): number {
-  if (price == null) return 2;
-  const a = Math.abs(price);
-  if (type === 'FX') return a >= 20 ? 3 : 5;
-  if (a >= 1000) return 2;
-  if (a >= 1) return 2;
-  if (a >= 0.01) return 4;
-  return 8;
-}
-
-export const fmtPrice = (v: number | null | undefined, type?: string) =>
-  v == null || !Number.isFinite(v) ? '—' : v.toLocaleString(undefined, { minimumFractionDigits: decimalsFor(v, type), maximumFractionDigits: decimalsFor(v, type) });
-
-export const fmtPct = (v: number | null | undefined, d = 2) =>
-  v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`;
-
-export function fmtBig(v: number | null | undefined, ccy?: string | null): string {
-  if (v == null || !Number.isFinite(v)) return '—';
-  const a = Math.abs(v);
-  const s = a >= 1e12 ? `${fixedDp((v / 1e12), 2)}T` : a >= 1e9 ? `${fixedDp((v / 1e9), 2)}B` : a >= 1e6 ? `${fixedDp((v / 1e6), 1)}M`
-    : a >= 1e3 ? `${fixedDp((v / 1e3), 1)}K` : fixedDp(v, 0);
-  return ccy ? `${s} ${ccy}` : s;
-}
-
 export function Chg({ v, d = 2, className }: { v: number | null | undefined; d?: number; className?: string }) {
   return <span className={cn('font-mono tabular-nums', v == null ? 'text-text-tertiary' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : 'text-text-secondary', className)}>{fmtPct(v, d)}</span>;
 }
@@ -218,11 +125,6 @@ export function ErrorBox({ msg,onRetry }: { msg: string | null;onRetry?:()=>void
     </div>) : null;
 }
 
-export const TYPE_COLOR: Record<string, string> = {
-  Stock: 'text-blue', ETF: 'text-green', Fund: 'text-green', Index: 'text-amber', FX: 'text-purple',
-  Crypto: 'text-bloomberg', Future: 'text-purple', Option: 'text-red',
-};
-
 /** A value that flashes green/red for a moment when it ticks up/down (terminal monitors). */
 export function Flash({ value, children, className }: { value: number | null | undefined; children: React.ReactNode; className?: string }) {
   const prev = useRef<number | null | undefined>(value);
@@ -237,37 +139,6 @@ export function Flash({ value, children, className }: { value: number | null | u
   }, [value]);
   return <span key={n} className={cn(cls, className)}>{children}</span>;
 }
-
-/** Click-to-sort for any table: `useSort(rows)` returns the sorted rows and a header factory.
- *  First click sorts descending for numbers (biggest first) and ascending for text; again flips. */
-export function useSort<T extends Record<string, any>>(rows: T[] | undefined, initial?: { key: string; dir: 1 | -1 }) {
-  const [s, setS] = useState<{ key: string; dir: 1 | -1 } | null>(initial ?? null);
-  const sorted = useMemo(() => {
-    const r = [...(rows ?? [])];
-    if (!s) return r;
-    const val = (x: T) => {
-      const v = s.key.split('.').reduce((o: any, k) => (o == null ? o : o[k]), x);
-      return typeof v === 'number' && !Number.isFinite(v) ? null : typeof v === 'string' ? v.toLowerCase() : v;
-    };
-    return r.sort((a, b) => {
-      const va = val(a), vb = val(b);
-      if (va == null && vb == null) return 0;
-      if (va == null) return 1;                              // blanks always last
-      if (vb == null) return -1;
-      return (va < vb ? -1 : va > vb ? 1 : 0) * s.dir;
-    });
-  }, [rows, s]);
-  const toggleSort=(key:string,numeric:boolean)=>setS(p=>p?.key===key?{key,dir:(p.dir*-1) as 1|-1}:{key,dir:numeric?-1:1});
-  const th = (key: string, label: React.ReactNode, className = '', numeric = true) => (
-    <th className={cn('font-normal cursor-pointer select-none hover:text-text-primary whitespace-nowrap', className)} aria-sort={s?.key === key ? (s.dir > 0 ? 'ascending' : 'descending') : undefined}
-      tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggleSort(key,numeric);}}} onClick={()=>toggleSort(key,numeric)} title="Sort · Enter or Space">
-      {label}{s?.key === key ? <span className="text-bloomberg ml-0.5">{s.dir > 0 ? '▲' : '▼'}</span> : null}</th>
-  );
-  return { rows: sorted, th, sort: s };
-}
-
-/** Instrument type from a Yahoo symbol, for lists that only carry symbols (FX needs 4–5 decimals). */
-export const symType = (s?: string | null) => (s && s.endsWith('=X') ? 'FX' : undefined);
 
 /** A plain data summary; callers provide the unit and meaning rather than inferring an investment signal. */
 export function MarketStatCard({label,value,note}:{label:string;value:ReactNode;note?:ReactNode}){

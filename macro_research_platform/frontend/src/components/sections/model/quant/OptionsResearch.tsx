@@ -7,10 +7,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, FlaskConical, Loader2, Lock, Play, RotateCcw, ShieldAlert, Square, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { LineChart } from '@/components/ui/LineChart';
 import { CATEGORICAL, OTHER_GRAY } from '@/lib/chartPalette';
-import { ErrorNote, Pills, api, num, pct, spct } from './shared';
+import { ErrorNote, Pills } from './shared';
+import { pct } from '@/lib/format';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const BASE = '/api/v1/quant/options-research';

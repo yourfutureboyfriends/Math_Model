@@ -48,6 +48,7 @@ beforeEach(() => {
       conviction: null,
       agreement: null,
       riskBudget: null,
+      mode: null,
     },
     meta: {
       latestDate: null,

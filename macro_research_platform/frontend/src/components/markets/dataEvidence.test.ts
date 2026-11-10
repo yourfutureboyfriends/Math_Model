@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { sourceMeta } from './dataEvidence';
 import { recentFix, selectVesselReports, shipPhase, validPosition } from './trackerQuality';
-import { pageEvidence } from './PageEvidence';
+import { pageEvidence } from './PageEvidence.lib';
 import { FUNCTIONS } from './functions';
 it('keeps missing provenance visible without inferring live or current observations',()=>{
  const m=sourceMeta({rows:[]})!;

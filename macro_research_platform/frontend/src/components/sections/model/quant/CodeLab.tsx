@@ -5,7 +5,7 @@
  */
 import { modelForDeploy } from '@/lib/governedDeploy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { Loader2, Play, Rocket, Save, ShieldAlert, ShieldCheck, Terminal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
@@ -16,8 +16,17 @@ import { DeepReport } from './DeepReport';
 import { LeanOptimizer } from './LeanOptimizer';
 import { TEMPLATES } from './templates';
 import { Attribution, Capacity, Charts, Heatmap, Risk, Signal, Trades, Validation } from './ResearchPanels';
-import { ErrorNote, Field, api, inputCls, money, num, pct, spct, tone, usd } from './shared';
+import { ErrorNote, Field, inputCls } from './shared';
+import { pct } from '@/lib/format';
+import { tone } from './shared.lib';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { money } from './shared.lib';
+import { usd } from './shared.lib';
+import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
+import { COST_DEFAULTS } from '@/components/sections/model/quant/CodeLab.lib';
 
 export const STARTER = `# Global configured equities; USD valuations/FX and venue costs supplied by Macro Terminal.
 # Server-job strategy. Account sessions use ACWI's observed calendar.
@@ -138,11 +147,6 @@ def strategy(data, core_share=0.30, weight_mode="buffered", picks=30,
 `;
 
 export const UNIVERSE_LIMIT = 80;   // api/quant/codelab.py UNIVERSE_LIMIT: larger lists run on the server
-export const COST_DEFAULTS = { capital: 1_000_000, commission_bps: 0.35, spread_mult: 1, impact_coef_bps: 11.21, borrow_fee: 0.003,
-  financing_spread: 0.01, cash_spread: 0, no_trade_band: 0.0025, delist_haircut: 0, fx_cost_bps: 2,
-  fx_hedge_cost_bps: 15, dividend_wht: 1, wht_treaty_cap: 0.15, board_lots: 1, exec_price: 0, max_participation: 0.1,
-  borrow_tiers: 1, maintenance_margin: 0.25, commission_per_share: 0, commission_min: 0, commission_max_pct: 0, crypto_fee_bps: 10 };
-
 // Broker fee models (approximate public pricing, 2025; check your broker's schedule). `spread_mult` > 1 for
 // payment-for-order-flow brokers: no commission, but fills slightly worse than the quoted midpoint model.
 const BROKERS: { id: string; name: string; set: Partial<Costs>; note: string }[] = [
@@ -458,7 +462,7 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
         setAnalysis(a);
         storeRun(r, a);
       }
-    } catch (e: any) { setErr(e.message); } finally { setStatus(null); setBusy(false); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setStatus(null); setBusy(false); }
   };
 
   const isQc = code.includes('QCAlgorithm');
@@ -502,12 +506,12 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
         const { checks } = await call(sh.worker, { type: 'checks' }, 'checked', 600_000);
         full = mergeChecks(full, checks);
         setResult(full);
-      } catch (e: any) {
-        setNote(`Result shown; the extra checks did not finish (${e.message}).`);
+      } catch (e) {
+        setNote(`Result shown; the extra checks did not finish (${errorMessage(e)}).`);
       }
       setStatus(null);
       storeRun(full, a);
-    } catch (e: any) { setErr(e.message); setStatus(null); } finally { setBusy(false); }
+    } catch (e) { setErr(errorMessage(e)); setStatus(null); } finally { setBusy(false); }
   }, [code, runCosts, mc, name]);   // eslint-disable-line react-hooks/exhaustive-deps
   const primaryRun = leanFirst ? runLean : run;
 
@@ -519,7 +523,7 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
         ? await api('/api/v1/quant/strategies', { json: { spec } })
         : await api(`/api/v1/quant/strategies/${strategyId}`, { method: 'PUT', json: { spec } });
       setStrategyId(j.id); setNote(`Saved “${j.name}”.`); onSaved();
-    } catch (e: any) { setErr(e.message); }
+    } catch (e) { setErr(errorMessage(e)); }
   };
   const deploy = async () => {
     if (!(await ask({ title: `Deploy “${name || 'this strategy'}”?`, confirmLabel: 'Deploy',
@@ -527,14 +531,14 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
         ? "This QuantConnect algorithm runs on real LEAN: the server re-runs it on QuantConnect's own engine through each latest close; the paper book follows LEAN's returns and holds LEAN's final positions."
         : 'The server re-runs your code daily in a locked-down sandbox.'} No real orders are placed.` }))) return;
     let gov: { model_id?: number } | null;
-    try { gov = await modelForDeploy(ask); } catch (e: any) { setErr(e.message); return; }
+    try { gov = await modelForDeploy(ask); } catch (e) { setErr(errorMessage(e)); return; }
     if (gov === null) return;
     setErr(null); setBusy(true); setStatus('Deploying…');
     try {
       const d = await api('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'code', name: name || 'Code strategy', code, costs: runCosts }, capital, strategy_id: strategyId, ...gov } });
       const label = ({ macro: 'Macro', fundamental: 'Fundamental', technical: 'Technical' } as Record<string, string>)[d.book] ?? 'Macro';
       setNote(`Deployed “${d.name}” to the ${label} Quant Trader — live from the session after ${d.deployed_at}.${d.preparing ? ' Its backtest is being prepared in the background (a large universe can take a few minutes) — it already shows in the trader as preparing.' : ''}`);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); setStatus(null); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); setStatus(null); }
   };
   const loadTemplate = async (id: string) => {
     const t = TEMPLATES.find((x) => x.id === id);
@@ -1026,7 +1030,6 @@ function MonteCarlo({ mc }: { mc: any }) {
   );
 }
 
-export { usd };
 
 
 /** QuantConnect compatibility report for an imported LEAN algorithm (static — nothing is executed to produce it). */
@@ -1074,9 +1077,9 @@ function CustomData() {
     try {
       await api('/api/v1/quant/custom-data', { method: 'POST', json: { name: n, csv: await file.text() } });
       setName(''); load();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
-  const del = async (n: string) => { try { await api(`/api/v1/quant/custom-data/${n}`, { method: 'DELETE' }); load(); } catch (e: any) { setErr(e.message); } };
+  const del = async (n: string) => { try { await api(`/api/v1/quant/custom-data/${n}`, { method: 'DELETE' }); load(); } catch (e) { setErr(errorMessage(e)); } };
   return (
     <details className="text-[11px]">
       <summary className="cursor-pointer text-text-tertiary">Custom data {list?.length ? `(${list.length})` : ''}</summary>

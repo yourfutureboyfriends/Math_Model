@@ -11,7 +11,10 @@
  * change (what-if sliders, or replaying history month by month) the flow changes with them.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EChart, alpha, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart } from '@/components/charts/EChart';
+import { useChartTheme } from '../charts/EChart.lib';
+import { alpha } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
 import { type Weights, connectionSignals, forward, selectedPrediction } from './mlShared';
 import { fixedDp } from '@/lib/format';
 

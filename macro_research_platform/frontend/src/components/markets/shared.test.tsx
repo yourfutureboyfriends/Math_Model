@@ -1,5 +1,7 @@
 import { act } from 'react';import { type Root,createRoot } from 'react-dom/client';import { afterEach,beforeEach,expect,it,vi } from 'vitest';
-import { Panel,SourceScope,SourcesBar,useJSON,useSort } from './shared';
+import { Panel, SourceScope, SourcesBar } from './shared';
+import { useJSON } from './shared.lib';
+import { useSort } from './useSort';
 let host:HTMLDivElement,root:Root;const response=(data:unknown,status=200)=>({ok:status<400,status,json:async()=>data});
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();vi.unstubAllGlobals();});
@@ -17,7 +19,7 @@ it('keeps old data after refresh failure and surfaces a retry control',async()=>
  await act(async()=>{Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Retry feeds')!.click();});expect(host.querySelector('output')?.textContent).toBe('fresh');expect(host.querySelector('[data-error]')?.textContent).toBe('');
 });
 it('does not overlap polling requests and cancels on unmount',async()=>{
- vi.useFakeTimers();const fetcher=vi.fn(()=>new Promise(()=>{}));vi.stubGlobal('fetch',fetcher);await act(async()=>root.render(<Probe url="/slow" interval={1000}/>));await act(async()=>vi.advanceTimersByTime(5000));expect(fetcher).toHaveBeenCalledTimes(1);
+ vi.useFakeTimers();const fetcher=vi.fn((_url:string,_init?:RequestInit)=>new Promise<Response>(()=>{}));vi.stubGlobal('fetch',fetcher);await act(async()=>root.render(<Probe url="/slow" interval={1000}/>));await act(async()=>vi.advanceTimersByTime(5000));expect(fetcher).toHaveBeenCalledTimes(1);
  const signal=fetcher.mock.calls[0][1]?.signal; // fetch receives an AbortSignal for cleanup.
  act(()=>root.unmount());expect((signal as AbortSignal).aborted).toBe(true);root=createRoot(host);
 });

@@ -4,7 +4,9 @@
  * app's tokens.
  */
 import { useMemo } from 'react';
-import { EChart, color, useChartTheme } from './EChart';
+import { EChart } from './EChart';
+import { useChartTheme } from './EChart.lib';
+import { color } from './EChart.lib';
 
 export function Gauge({ value, min, max, bands, minLabel, maxLabel, height = 130, ariaLabel }: {
   value: number; min: number; max: number; bands: [number, string][]; minLabel?: string; maxLabel?: string; height?: number; ariaLabel: string;

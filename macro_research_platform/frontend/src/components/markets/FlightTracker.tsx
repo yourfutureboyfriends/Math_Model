@@ -11,9 +11,12 @@ import { useStickyState } from '@/lib/stickyState';
 import { LineChart } from '@/components/ui/LineChart';
 import { useFollow } from './follow';
 import { cn } from '@/lib/utils';
-import { ErrorBox, Loading, useJSON } from './shared';
+import { ErrorBox, Loading } from './shared';
+import { useJSON } from './shared.lib';
 import { Photos } from './Photos';
-import { LiveMap, type LiveMapHandle, type MapBounds, type MapLine, type MapMarker, type MapPoint, greatCircle, project } from './LiveMap';
+import { LiveMap, type LiveMapHandle, type MapBounds, type MapLine, type MapMarker, type MapPoint } from './LiveMap';
+import { project } from './LiveMap.lib';
+import { greatCircle } from './LiveMap.lib';
 import { fixedDp } from '@/lib/format';
 
 const AIRPORTS: [string, string, number, number][] = [

@@ -14,12 +14,14 @@ import { CommandPalette } from './CommandPalette';
 import { AlertsPanel } from './AlertsPanel';
 import { KeyboardShortcutsHelp } from './KeyboardShortcutsHelp';
 import { ModelInfoPanel } from './ModelInfoPanel';
-import { BottomDock, DOCK_HEIGHT, useTapeVisible } from './StatusBar';
+import { BottomDock } from './StatusBar';
+import { useTapeVisible } from './StatusBar.lib';
+import { DOCK_HEIGHT } from './StatusBar.lib';
 import { LivePopups } from './LivePopups';
 import { HoverCards } from './HoverCard';
 import { BlackoutBanner } from '../EconomicCalendar';
 import { cn } from '@/lib/utils';
-import { revealNear } from '@/components/ui/WhenNear';
+import { revealNear } from '../ui/WhenNear.lib';
 import { revealPanel } from '@/lib/focusMode';
 import { ErrorBoundary } from '../ErrorBoundary';
 

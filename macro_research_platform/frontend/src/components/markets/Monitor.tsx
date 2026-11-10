@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { toTerminal } from './bbg';
-import { Chg, Flash, Spark, fmtPrice, useJSON } from './shared';
+import { Chg, Flash, Spark } from './shared';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { MarketClock } from './MarketClock';
 import { fixedDp } from '@/lib/format';
 

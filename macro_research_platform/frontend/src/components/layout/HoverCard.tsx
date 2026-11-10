@@ -9,23 +9,16 @@
 // symbol, so a false candidate costs one cached lookup and shows nothing. Esc or moving away closes it.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BarChart3, Bell, FileText, Newspaper } from 'lucide-react';
-import { openChart } from '@/components/ui/ChartModal';
+import { openChart } from '../ui/ChartModal.lib';
 import { goMarkets } from '@/lib/marketsRoute';
 import { pushPopup } from '@/lib/popups';
 import { cn } from '@/lib/utils';
 import { MiniChart } from '@/components/charts/MiniChart';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
+import { symbolOf } from '@/components/layout/HoverCard.lib';
 
 const DWELL_MS = 450, CLOSE_MS = 220, TTL_MS = 60_000;
-const TICKER = /^(?=.*[A-Z])[A-Z0-9^][A-Z0-9.\-=^]{0,11}$/;
-const STOP = new Set(('BUY SELL LONG SHORT HOLD OK NA N/A HIGH LOW MED MEDIUM WARN BLOCK PASS FAIL CASH ETF UTC LIVE AUTO ' +
-  'YES NO ON OFF NEW OPEN CLOSED PRE POST ALL TOTAL NAV PNL VAR CVAR ES PM QUANT RISK ADMIN GO MOVE NEWS ECO MIN MAX ' +
-  'AVG YTD MTD QTD YOY MOM DES CN GP HP TAPE ALERTS LINK POLL DATA DLYD WORLD REGIME UP DOWN FLAT STALE DONE IDEA ' +
-  'US EA ROW EU UK EM DM APAC EMEA AMER G7 G10 ' +
-  'DE JP CA AU GB FR IT ES CN IN BR MX KR CH SE NL HK SG TW ZA SA ' +             // country codes (DE is also Deere)
-  'GC CL NQ TY HY IG FX ' +                                                   // futures roots and labels (CL is also Colgate)
-  'USD EUR GBP JPY CHF CNY HKD AUD CAD NZD SEK NOK DKK INR KRW BRL MXN ZAR SGD TWD').split(' '));
-
 type Quote = Record<string, any>;
 const quoteCache = new Map<string, { at: number; q: Quote | null }>();
 const sparkCache = new Map<string, { at: number; s: number[] }>();
@@ -63,22 +56,6 @@ async function getPosition(sym: string): Promise<any[]> {
     } catch { positionsCache = { at: Date.now(), rows: [] }; }
   }
   return positionsCache.rows.filter((p) => String(p.symbol).toUpperCase() === sym);
-}
-
-/** The ticker an element stands for, or null. */
-export function symbolOf(el: Element | null): string | null {
-  if (!el) return null;
-  const tagged = el.closest('[data-symbol]');
-  if (tagged) return (tagged.getAttribute('data-symbol') || '').toUpperCase() || null;
-  const leaf = el as HTMLElement;
-  if (leaf.childElementCount > 0 || !leaf.closest('.terminal-section, .mkt-root')) return null;
-  if (!leaf.closest('td, .font-mono') && !leaf.classList.contains('font-mono')) return null;
-  const t = (leaf.textContent || '').trim();
-  if (t.length < 2 || t.length > 12 || !TICKER.test(t) || STOP.has(t)) return null;
-  if (/^\d+[DWMQY]$/.test(t)) return null;                 // chart periods: 1M, 3Y …
-  if (/^\d[\d,]*(\.\d+)?[KMBT]$/.test(t)) return null;     // abbreviated numbers: 19.6K, 2.3B (not 7203.T)
-  if (/^[A-Z]+$/.test(t) && t.length > 5) return null;     // plain words (REFLATION, BULLISH); real tickers are ≤ 5 letters
-  return t;
 }
 
 const fmt = (v: number | null | undefined, d = 2) =>
@@ -120,7 +97,7 @@ function AlertForm({ sym, price, onDone }: { sym: string; price?: number; onDone
       pushPopup({ id: `alert-set:${sym}:${kind}:${value}:${Date.now()}`, kind: 'alert', title: `Alert set: ${sym} ${kind} ${value}`,
         body: 'Checked every five minutes; it pops up here when it triggers.', tone: 'neutral' });
       onDone();
-    } catch (e2: any) { setErr(e2?.message || 'Could not set the alert'); }
+    } catch (e2) { setErr(errorMessage(e2) || 'Could not set the alert'); }
   };
   return (
     <form onSubmit={submit} className="mt-2 pt-2 border-t border-border-subtle">

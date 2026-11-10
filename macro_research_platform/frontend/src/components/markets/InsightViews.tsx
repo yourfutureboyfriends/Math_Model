@@ -3,9 +3,14 @@
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { EChart, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
 import { Gauge } from '@/components/charts/Gauge';
-import { ErrorBox, Loading, Panel, Spark, fmtBig, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, Spark } from './shared';
+import { fmtBig } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp, signedPct as pct } from '@/lib/format';
 
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red');

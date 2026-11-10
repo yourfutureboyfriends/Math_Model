@@ -1,5 +1,7 @@
 import {useState} from 'react';
-import {ErrorBox,Loading,Panel,fmtPrice,useJSON} from './shared';
+import {ErrorBox,Loading,Panel} from './shared';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 const cash=(n:any)=>typeof n==='number'&&Number.isFinite(n)?new Intl.NumberFormat('en',{style:'currency',currency:'USD',notation:'compact',maximumFractionDigits:2}).format(n):'Unknown';
 const managers=[['0001067983','Berkshire Hathaway'],['0001350694','Bridgewater'],['0001037389','Renaissance'],['0001336528','Pershing Square'],['0001423053','Citadel Advisors']];

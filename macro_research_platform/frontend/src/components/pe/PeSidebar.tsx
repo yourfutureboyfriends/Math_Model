@@ -1,6 +1,8 @@
 import { BookMarked, Building2, Calculator, GitBranch, Landmark, Layers, Search, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { PE_TABS,setPeTab,usePeTab } from './peShared';
+import { usePeTab } from './peShared.lib';
+import { setPeTab } from './peShared.lib';
+import { PE_TABS } from './peShared.lib';
 const ICONS={companies:Search,funds:Landmark,'real-estate':Building2,workbench:Calculator,pipeline:GitBranch,precedents:BookMarked,waterfall:Layers,performance:TrendingUp};
 /** Fund identity is supplied by the common shell, as in Markets and Macro. */
 export function PeSidebar({ collapsed=false }: { collapsed?:boolean }) {

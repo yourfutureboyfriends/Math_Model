@@ -11,7 +11,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { ChangePasswordScreen } from './components/account/AccountPanels';
 import { DiagnosticsPanel } from './components/dev/DiagnosticsPanel';
 import { ChartModal } from './components/ui/ChartModal';
-import { useAuth } from './context/AuthContext';
+import { useAuth } from './context/AuthContext.lib';
 // each mode loads on first use: the sign-in screen and the Research view no longer download Markets mode (and vice versa)
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const MarketsPage = lazy(() => import('./pages/MarketsPage').then((m) => ({ default: m.MarketsPage })));

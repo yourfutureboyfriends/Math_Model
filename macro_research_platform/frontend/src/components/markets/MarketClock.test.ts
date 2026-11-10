@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXCHANGES, sessionState } from './MarketClock';
+import { EXCHANGES, sessionState } from './MarketClock.lib';
 
 const ex = (code: string) => EXCHANGES.find((e) => e.code === code)!;
 

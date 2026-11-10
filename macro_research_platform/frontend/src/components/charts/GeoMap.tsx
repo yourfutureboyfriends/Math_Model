@@ -9,11 +9,14 @@
  *  - tooltips on every country, point and line; click and hover events by numeric country id or point id.
  */
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { geoCentroid, geoEqualEarth } from 'd3-geo';
-import { feature } from 'topojson-client';
-import { EChart, type ECharts, alpha, color, echarts, useChartTheme } from './EChart';
+import { geoEqualEarth } from 'd3-geo';
+import { EChart } from './EChart';
+import { type ECharts } from './echartsCore';
+import { useChartTheme } from './EChart.lib';
+import { alpha } from './EChart.lib';
+import { color } from './EChart.lib';
+import { WORLD, countryLabel, loadWorld } from '@/components/charts/GeoMap.lib';
 
-export const WORLD = 'world-equal-earth';
 export type GeoPoint = { id: string; lon: number; lat: number; size: number; color: string; tip?: string; label?: string; pulse?: boolean; selected?: boolean };
 export type GeoLine = { id: string; from: [number, number]; to: [number, number]; color: string; width: number; tip?: string };
 export type GeoMapHandle = { zoom: (factor: number) => void; reset: () => void; focus: (lon: number, lat: number, zoom: number) => void;
@@ -23,25 +26,6 @@ export type GeoMapHandle = { zoom: (factor: number) => void; reset: () => void; 
 const projection = geoEqualEarth();
 const PROJ = { project: (p: number[]) => projection(p as [number, number]) as number[], unproject: (p: number[]) => projection.invert!(p as [number, number]) as number[],
   stream: projection.stream };
-
-let world: Promise<Record<string, [number, number]>> | null = null;
-/** Register the world map once; resolves to each country's centroid (lon, lat) by numeric id. */
-export function loadWorld(): Promise<Record<string, [number, number]>> {
-  world ??= fetch('/world-atlas/countries-50m.json').then((r) => r.json()).then((topo) => {
-    const fc = feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection;
-    const centroids: Record<string, [number, number]> = {};
-    fc.features = fc.features.filter((f) => String(f.id) !== '010').map((f) => {            // Antarctica off
-      const id = String(f.id ?? f.properties?.name);
-      centroids[id] = geoCentroid(f as never) as [number, number];
-      return { ...f, properties: { name: id, label: (f.properties as any)?.name ?? id } };
-    });
-    echarts.registerMap(WORLD, fc as never);
-    (loadWorld as any).labels = Object.fromEntries(fc.features.map((f) => [f.properties!.name, f.properties!.label]));
-    return centroids;
-  }).catch((e) => { world = null; throw e; });
-  return world;
-}
-export const countryLabel = (id: string): string => (loadWorld as any).labels?.[id] ?? id;
 
 export const GeoMap = forwardRef<GeoMapHandle, {
   height?: number; fills?: Record<string, string>; regionTip?: (id: string, name: string) => string; selected?: string | null;

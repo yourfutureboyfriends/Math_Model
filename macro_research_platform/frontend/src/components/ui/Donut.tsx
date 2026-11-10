@@ -11,7 +11,9 @@
 
 import { useMemo, useState } from 'react';
 import { CATEGORICAL, OTHER_GRAY } from '@/lib/chartPalette';
-import { EChart, type ECharts, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart, type ECharts } from '@/components/charts/EChart';
+import { useChartTheme } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
 
 export interface DonutDatum { label: string; value: number; sub?: string }

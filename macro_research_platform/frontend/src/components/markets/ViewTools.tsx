@@ -1,13 +1,7 @@
 import { useState } from 'react';
 import { AlignJustify, Copy, Focus, Table2 } from 'lucide-react';
-import { useContentDensity } from '@/lib/contentDensity';
 import { TableExplorer } from '@/components/layout/TableExplorer';
 export type MarketDensity='compact'|'comfortable';
-export function useMarketDisplay(){
- const {density,setDensity}=useContentDensity();
- const [focused,setFocused]=useState(false);
- return {density,setDensity,focused,setFocused};
-}
 /** View-level actions apply to every market function, security page and launchpad. */
 export function ViewTools({density,onDensity,focused,onFocus,code,onHelp}:{density:MarketDensity;onDensity:(v:MarketDensity)=>void;focused:boolean;onFocus:()=>void;code:string;onHelp:()=>void}){
  const [tables,setTables]=useState(false),[status,setStatus]=useState('');

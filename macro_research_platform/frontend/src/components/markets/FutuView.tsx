@@ -1,7 +1,9 @@
 // FUTU: real-time order book, tick-by-tick trades with the exchange's direction, capital flow by order size and the
 // Hong Kong broker queue — from the user's own FutuOpenD gateway. Read-only: nothing here can place an order.
 import { cn } from '@/lib/utils';
-import { ErrorBox, Loading, Panel, fmtBig, useJSON } from './shared';
+import { ErrorBox, Loading, Panel } from './shared';
+import { fmtBig } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;

@@ -4,32 +4,17 @@
 // crawl; a click opens the chart.
 //
 // Data: the shared market feed (lib/marketPulse — Yahoo Finance, delayed, polled once a minute).
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { openChart } from '@/components/ui/ChartModal';
+import { memo, useMemo } from 'react';
+import { openChart } from '../ui/ChartModal.lib';
 import { type PulseRow, SHORT, TAPE_SECTIONS, fmtPulseChange, fmtPulsePrice, useMarketPulse } from '@/lib/marketPulse';
 import { cn } from '@/lib/utils';
 import { MiniChart } from '@/components/charts/MiniChart';
+import { useTickFlash } from '@/components/layout/TickerTape.lib';
 
 /** A tiny 60-day sparkline coloured by the period's direction. */
 function MiniSpark({ data }: { data: number[] }) {
   if (data.length < 2) return null;
   return <MiniChart values={data} width={36} height={12} area={false} dot={false} />;
-}
-
-/** Flash class for a value that changed since the last render ('flash-up' / 'flash-down' for 1.2 s). */
-export function useTickFlash(value: number | null | undefined): string {
-  const prev = useRef(value);
-  const [flash, setFlash] = useState('');
-  useEffect(() => {
-    if (value != null && prev.current != null && value !== prev.current) {
-      setFlash(value > prev.current ? 'flash-up' : 'flash-down');
-      prev.current = value;
-      const t = setTimeout(() => setFlash(''), 1200);
-      return () => clearTimeout(t);
-    }
-    prev.current = value;
-  }, [value]);
-  return flash;
 }
 
 const Quote = memo(function Quote({ r }: { r: PulseRow }) {

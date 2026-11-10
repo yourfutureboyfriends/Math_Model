@@ -7,8 +7,18 @@ import { LineChart } from '@/components/ui/LineChart';
 import { PriceChart } from '@/components/ui/PriceChart';
 import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { EChart, axisStyle, color, inkOn, over, useChartTheme } from '@/components/charts/EChart';
-import { Chg, ErrorBox, Loading, Panel, Spark, fmtBig, fmtPct, fmtPrice, useJSON, useSort } from './shared';
+import { EChart } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
+import { inkOn } from '../charts/EChart.lib';
+import { over } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
+import { Chg, ErrorBox, Loading, Panel, Spark } from './shared';
+import { useSort } from './useSort';
+import { fmtBig } from './shared.lib';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const Bp = ({ v }: { v: number | null | undefined }) => (

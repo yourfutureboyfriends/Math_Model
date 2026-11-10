@@ -7,7 +7,11 @@ import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
 import { useApiData } from '@/hooks/useApiData';
 import { fmtProbability, fmtRate } from '@/utils/format';
-import { EChart, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart } from '@/components/charts/EChart';
+import { axisStyle } from '@/components/charts/EChart.lib';
+import { useChartTheme } from '@/components/charts/EChart.lib';
+import { alpha } from '@/components/charts/EChart.lib';
+import { color } from '@/components/charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
 
 interface YieldPoint {

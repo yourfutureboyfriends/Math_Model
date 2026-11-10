@@ -11,7 +11,7 @@ import { LineChart } from '@/components/ui/LineChart';
 import { BarList } from '@/components/ui/BarList';
 import { Briefcase, RefreshCw } from 'lucide-react';
 import { actorHeaders } from '@/lib/actor';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { fmtPct, fmtPrice, fmtSignal } from '@/utils/format';
 
 type Tab = 'nav' | 'limits' | 'rebalance' | 'orders' | 'scorecard';

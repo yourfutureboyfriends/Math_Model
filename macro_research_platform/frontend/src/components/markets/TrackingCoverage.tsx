@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {ErrorBox,Loading,Panel,useJSON} from './shared';
+import {ErrorBox,Loading,Panel} from './shared';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 const age=(n:number|null)=>n==null?'—':n<120?`${Math.round(n)}s`:`${Math.round(n/60)}m`;
 /** Source availability is separate from traffic. Opening this panel never buys REST observations. */

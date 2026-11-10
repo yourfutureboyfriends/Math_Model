@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { ErrorBox, Loading, Panel, Spark, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, Spark } from './shared';
+import { useJSON } from './shared.lib';
 import { fixedDp, signedPct as pct } from '@/lib/format';
 
 const num = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}`);

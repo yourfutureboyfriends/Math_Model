@@ -4,9 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Chart } from './TickerView';
-import { Chg, Loading, apiError, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
+import { Chg, Loading } from './shared';
+import { fmtBig } from './shared.lib';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
+import { apiError } from './shared.lib';
 import { Gauge } from '@/components/charts/Gauge';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const enc = encodeURIComponent;
 
@@ -117,7 +123,7 @@ export function OrderTicket({ q }: { q: any }) {
       if (!r.ok) throw new Error(apiError(j, r.status));
       setMsg({ ok: true, text: `Paper ${side} of ${+fixedDp(shares, 4)} ${q.symbol} at ${fmtPrice(px, q.type)} recorded in My Portfolio.` });
       setQty(''); setPreview(false); reload();
-    } catch (e: any) { setMsg({ ok: false, text: e.message }); } finally { setBusy(false); }
+    } catch (e) { setMsg({ ok: false, text: errorMessage(e) }); } finally { setBusy(false); }
   };
   const positionLine = (
     <div className="text-[11px] border border-border-subtle rounded px-2 py-1.5" aria-label="Your position">

@@ -1,14 +1,5 @@
 import { useState } from 'react';
-import { findFunction } from './functions';
-export type ResearchLayout = {layout:string;panes:{fn:string;symbol?:string;link?:'red'|'green'|'blue'|'yellow'|null}[]};
-const KEY='mkt.savedResearchLayouts.v1';
-type Saved={name:string;value:ResearchLayout};
-export function validResearchLayout(value:any):value is ResearchLayout {
- return !!value && ['1x1','2x1','2x2','3x2'].includes(value.layout) && Array.isArray(value.panes) && value.panes.length>0 && value.panes.length<=6 && value.panes.every((p:any)=>p&&typeof p.fn==='string'&&!!findFunction(p.fn)&&p.fn!=='LP'&&(p.symbol===undefined||typeof p.symbol==='string'&&p.symbol.length<=128)&&[undefined,null,'red','green','blue','yellow'].includes(p.link));
-}
-export function readSavedLayouts():Saved[]{
- try {const rows=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(rows)?rows.filter((r:any)=>typeof r?.name==='string'&&r.name.trim().length>0&&r.name.length<=48&&validResearchLayout(r.value)).slice(0,12):[];}catch{return [];}
-}
+import { KEY, type ResearchLayout, type Saved, readSavedLayouts } from '@/components/markets/SavedLayouts.lib';
 export function SavedLayouts({value,onRestore}:{value:ResearchLayout;onRestore:(value:ResearchLayout)=>void}){
  const [rows,setRows]=useState(readSavedLayouts),[name,setName]=useState(''),[selected,setSelected]=useState(''),[status,setStatus]=useState('');
  const [removed,setRemoved]=useState<Saved|null>(null);

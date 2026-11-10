@@ -9,6 +9,7 @@ import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { fixedDp, num } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const bp = (v?: number | null) => (v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, 1)}`);
 const costTone = (v?: number | null) => (v == null ? 'text-text-tertiary' : v > 0 ? 'text-red' : v < 0 ? 'text-green' : 'text-text-secondary');
@@ -97,7 +98,7 @@ function CorporateActions() {
   const apply = async (p: any) => {
     setBusy(`${p.book}${p.symbol}${p.ex_date}`); setErr(null);
     try { await call('/api/v1/corporate-actions/apply', 'POST', { book: p.book, symbol: p.symbol, ex_date: p.ex_date, ratio: p.ratio }); load(); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   if (!d) return <div className="p-3 text-xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   return (

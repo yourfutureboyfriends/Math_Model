@@ -2,8 +2,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { ErrorBox, Loading, Panel, apiError, fmtBig, useJSON } from './shared';
+import { ErrorBox, Loading, Panel } from './shared';
+import { fmtBig } from './shared.lib';
+import { useJSON } from './shared.lib';
+import { apiError } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const enc = encodeURIComponent;
 const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
@@ -230,7 +234,7 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(apiError(j, r.status));
         if (live) setRes({key,data:j,error:null,loading:false});
-      } catch (e: any) { if (live) setRes((r) => ({ ...r, error: e.message, loading: false })); }
+      } catch (e) { if (live) setRes((r) => ({ ...r, error: errorMessage(e), loading: false })); }
     }, 600);
     return () => { live = false;controller.abort();clearTimeout(t); };
   }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps

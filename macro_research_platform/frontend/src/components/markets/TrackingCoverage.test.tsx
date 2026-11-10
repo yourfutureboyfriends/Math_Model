@@ -4,6 +4,8 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {MaritimeTrade,TrackingCoverage} from './TrackingCoverage';
 const fixture=vi.hoisted(()=>({feeds:{} as Record<string,any>,urls:[] as (string|null)[]}));
 vi.mock('./shared',async original=>({...await original<typeof import('./shared')>(),useJSON:(url:string|null)=>{fixture.urls.push(url);return {data:fixture.feeds[url??'']??null,loading:false,error:null,retry:vi.fn()};}}));
+vi.mock('./useSort', async original=>({...await original<typeof import('./shared')>(),useJSON:(url:string|null)=>{fixture.urls.push(url);return {data:fixture.feeds[url??'']??null,loading:false,error:null,retry:vi.fn()};}}));
+vi.mock('./shared.lib', async original=>({...await original<typeof import('./shared')>(),useJSON:(url:string|null)=>{fixture.urls.push(url);return {data:fixture.feeds[url??'']??null,loading:false,error:null,retry:vi.fn()};}}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);fixture.feeds={};fixture.urls=[];host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();});

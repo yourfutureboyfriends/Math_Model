@@ -1,10 +1,16 @@
 // Analytics functions: SEAS (seasonality), CORR (correlation matrix), RRG (relative rotation),
 // FRD (FX forwards) and OSA (option strategy builder).
 import { useMemo, useRef, useState } from 'react';
-import { EChart, type ECharts, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart, type ECharts } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
+import { alpha } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
 import { cn } from '@/lib/utils';
 import { toTerminal } from './bbg';
-import { ErrorBox, Loading, Panel, fmtPrice, useJSON } from './shared';
+import { ErrorBox, Loading, Panel } from './shared';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp, signedPct as pct } from '@/lib/format';
 
 const enc = encodeURIComponent;

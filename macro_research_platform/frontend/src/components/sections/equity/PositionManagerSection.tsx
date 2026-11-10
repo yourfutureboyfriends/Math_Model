@@ -11,6 +11,7 @@ import { Loader2, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const ACTION_TONE: Record<string, string> = {
   EXIT: 'bg-red text-white', TRIM: 'bg-amber text-bg', TIGHTEN: 'border border-amber text-amber',
@@ -258,7 +259,7 @@ export function PositionManagerSection() {
         if (mg.available === false) throw new Error(mg.reason);
         setEntry(ec); setCheck(mg);
       }
-    } catch (e2: any) { setErr(e2?.message || 'Could not analyse the position'); } finally { setBusy(false); }
+    } catch (e2) { setErr(errorMessage(e2) || 'Could not analyse the position'); } finally { setBusy(false); }
   };
 
   const rows: any[] = book?.positions ?? [];

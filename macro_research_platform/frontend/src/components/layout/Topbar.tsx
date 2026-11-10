@@ -13,9 +13,10 @@ import { DataHealthIndicator } from '@/components/DataHealthIndicator';
 import { DataIntegrityIndicator } from '@/components/DataIntegrityIndicator';
 import { FundSwitcher } from './FundSwitcher';
 import { GlobalCommand } from './GlobalCommand';
-import { useTickFlash } from './TickerTape';
-import { EXCHANGES, sessionState } from '@/components/markets/MarketClock';
-import { openChart } from '@/components/ui/ChartModal';
+import { useTickFlash } from './TickerTape.lib';
+import { sessionState } from '../markets/MarketClock.lib';
+import { EXCHANGES } from '../markets/MarketClock.lib';
+import { openChart } from '../ui/ChartModal.lib';
 import { type PulseRow, SHORT, STRIP_SYMBOLS, fmtPulseChange, fmtPulsePrice, useMarketPulse } from '@/lib/marketPulse';
 import {
   fmtChange,

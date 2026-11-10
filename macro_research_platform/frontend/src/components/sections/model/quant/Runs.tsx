@@ -8,10 +8,16 @@ import { GitCompare, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { CodeResults } from './CodeLab';
-import { ErrorNote, api, num, pct, spct, usd } from './shared';
+import { ErrorNote } from './shared';
+import { pct } from '@/lib/format';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { usd } from './shared.lib';
+import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 export function Runs({ onOpenCode }: { onOpenCode: (code: string, name: string) => void }) {
   const [rows, setRows] = useState<any[] | null>(null);
@@ -24,14 +30,14 @@ export function Runs({ onOpenCode }: { onOpenCode: (code: string, name: string) 
   useEffect(load, [load]);
 
   const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? s : [...s, id]));
-  const view = async (id: number) => { setCmp(null); setErr(null); try { setOpen(await api(`/api/v1/quant/code/runs/${id}`)); } catch (e: any) { setErr(e.message); } };
+  const view = async (id: number) => { setCmp(null); setErr(null); try { setOpen(await api(`/api/v1/quant/code/runs/${id}`)); } catch (e) { setErr(errorMessage(e)); } };
   const compare = async () => {
     setOpen(null); setErr(null);
-    try { setCmp(await Promise.all(sel.map((id) => api(`/api/v1/quant/code/runs/${id}`)))); } catch (e: any) { setErr(e.message); }
+    try { setCmp(await Promise.all(sel.map((id) => api(`/api/v1/quant/code/runs/${id}`)))); } catch (e) { setErr(errorMessage(e)); }
   };
   const del = async (r: any) => {
     if (!(await ask({ title: `Delete run “${r.label}”?`, body: 'The stored result is removed (the trial registry still counts it).', confirmLabel: 'Delete', danger: true }))) return;
-    try { await api(`/api/v1/quant/code/runs/${r.id}`, { method: 'DELETE' }); setSel((s) => s.filter((x) => x !== r.id)); load(); } catch (e: any) { setErr(e.message); }
+    try { await api(`/api/v1/quant/code/runs/${r.id}`, { method: 'DELETE' }); setSel((s) => s.filter((x) => x !== r.id)); load(); } catch (e) { setErr(errorMessage(e)); }
   };
 
   return (

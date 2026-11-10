@@ -5,17 +5,19 @@
  * making) lives alongside. Reads /api/v1/quant/* (api/routers/quant.py).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { ArrowLeftRight, BookOpen, CandlestickChart, Code2, FlaskConical, History, Library as LibraryIcon, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { CodeLab, STARTER } from './quant/CodeLab';
 import { Library } from './quant/Library';
 import { OptionsEngine } from './quant/OptionsEngine';
 import { OptionsResearch } from './quant/OptionsResearch';
 import { RelValue } from './quant/RelValue';
 import { Runs } from './quant/Runs';
-import { ErrorNote, api } from './quant/shared';
+import { ErrorNote } from './quant/shared';
+import { api } from './quant/shared.lib';
+import { errorMessage } from '@/lib/errors';
 
 const TABS = [
   ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
@@ -85,7 +87,7 @@ function Mine({ rows, me, isAdmin, onOpen, onChanged }: { rows: any[]; me?: stri
   const [dialog, ask] = useConfirm();
   const del = async (s: any) => {
     if (!(await ask({ title: `Delete “${s.name}”?`, body: 'The saved code is removed. Deployments already running keep their frozen copy.', confirmLabel: 'Delete', danger: true }))) return;
-    try { await api(`/api/v1/quant/strategies/${s.id}`, { method: 'DELETE' }); onChanged(); } catch (e: any) { setErr(e.message); }
+    try { await api(`/api/v1/quant/strategies/${s.id}`, { method: 'DELETE' }); onChanged(); } catch (e) { setErr(errorMessage(e)); }
   };
   const code = rows.filter((s) => s.spec?.kind === 'code');
   const legacy = rows.filter((s) => s.spec?.kind !== 'code');

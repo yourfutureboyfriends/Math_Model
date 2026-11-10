@@ -11,6 +11,7 @@ import { Grid3x3, RefreshCw } from 'lucide-react';
 import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const WINDOWS = [30, 90, 252];
 
@@ -36,10 +37,10 @@ export function CorrelationMatrixSection() {
         setReason('Timed out — data feed slow.'); setData(null);
       } else if (!res.available) { setReason(res.reason || 'Unavailable.'); setData(null); }
       else setData(res);
-    } catch (e: any) {
+    } catch (e) {
       if (attempt < 6) { setTimeout(() => load(w, attempt + 1), Math.min(30_000, 2000 * 2 ** attempt)); return; }   // network error / 5xx while the server restarts
      
-      setReason(e?.message || 'Failed to load.'); setData(null);
+      setReason(errorMessage(e) || 'Failed to load.'); setData(null);
     } finally { setLoading(false); }
   }, []);
 

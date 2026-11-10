@@ -5,6 +5,8 @@ import {InstitutionalMacro} from './InstitutionalMacro';
 const mocks=vi.hoisted(()=>({request:vi.fn(),save:vi.fn(),retry:vi.fn()}));
 vi.mock('@/lib/serverResearch',()=>({workflowRequest:mocks.request,saveResearchRecord:mocks.save}));
 vi.mock('./shared',async original=>({...await original<typeof import('./shared')>(),useJSON:()=>({data:{events:[],views:[]},error:null,retry:mocks.retry})}));
+vi.mock('./useSort', async original=>({...await original<typeof import('./shared')>(),useJSON:()=>({data:{events:[],views:[]},error:null,retry:mocks.retry})}));
+vi.mock('./shared.lib', async original=>({...await original<typeof import('./shared')>(),useJSON:()=>({data:{events:[],views:[]},error:null,retry:mocks.retry})}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);mocks.request.mockReset();host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();});

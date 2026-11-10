@@ -3,7 +3,7 @@
 
 import { Activity, AlertTriangle, ArrowRightLeft, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { HeatGrid } from '@/components/ui/HeatGrid';
-import { openChart } from '@/components/ui/ChartModal';
+import { openChart } from '@/components/ui/ChartModal.lib';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { TrendSignalsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';

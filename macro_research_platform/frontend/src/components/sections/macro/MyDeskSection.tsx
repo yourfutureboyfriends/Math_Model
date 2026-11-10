@@ -11,12 +11,12 @@
  */
 import { TeamNotes } from '@/components/markets/MyTools';
 import { ArrowRight, CheckCircle2, LayoutDashboard } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { type Desk, type DeskLimit, type DeskPrint, useDesk } from '@/hooks/useDesk';
 import { FREQ_LABEL } from '@/hooks/useFreshness';
 import { fmtPct } from '@/utils/format';
-import { panelLabel } from '@/lib/panels';
 import { fixedDp } from '@/lib/format';
+import { deskPanelLabel } from '@/components/sections/macro/MyDeskSection.lib';
 
 const PRIORITY_DOT: Record<string, string> = { high: 'bg-red', medium: 'bg-amber', info: 'bg-text-tertiary' };
 const STATUS_TONE: Record<string, string> = { OK: 'text-green', WARN: 'text-amber', BREACH: 'text-red' };
@@ -254,8 +254,6 @@ function BookPnl({ fund }: { fund: any }) {
     </table></div>
   );
 }
-
-export const deskPanelLabel = (id: string) => panelLabel(id);
 
 export function MyDeskSection() {
   const { user } = useAuth();

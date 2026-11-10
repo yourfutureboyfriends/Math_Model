@@ -6,7 +6,11 @@ import { ValuationCapture } from './ValuationCapture';
 // actually change the answer, sees bear / base / bull at once, and a blended fair value with its range.
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { ErrorBox, Loading, Panel, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
+import { ErrorBox, Loading, Panel } from './shared';
+import { fmtBig } from './shared.lib';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { PriceOutlook } from './SecurityFunctions';
 import { fixedDp } from '@/lib/format';
 

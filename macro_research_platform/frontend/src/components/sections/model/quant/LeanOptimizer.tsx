@@ -6,8 +6,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ErrorNote, Field, api, inputCls, num, spct, tone } from './shared';
+import { ErrorNote, Field, inputCls } from './shared';
+import { tone } from './shared.lib';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 type Param = { name: string; default: string | null };
 
@@ -65,7 +70,7 @@ export function LeanOptimizer({ code, disabled }: { code: string; disabled?: boo
       }
       if (j.state !== 'done') throw new Error(j.state === 'cancelled' ? 'Cancelled.' : (j.error || 'The optimisation failed.'));
       setRes(j.result);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); setStatus(null); setJobId(null); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); setStatus(null); setJobId(null); }
   };
   const cancel = () => { if (jobId) api(`/api/v1/quant/code/jobs/${jobId}`, { method: 'DELETE' }).catch(() => {}); };
 

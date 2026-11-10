@@ -9,12 +9,13 @@ import { TeamPositions } from './TeamPositions';
 import { BrokerLink } from './BrokerLink';
 import { Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { forgetFundLogo } from '@/lib/fundLogo';
 import { BrandShape, Letterhead } from '@/components/layout/FundIdentity';
 import { currentFund } from '@/lib/fund';
 import { apiCall } from '@/lib/http';
 import { fixedDp, num } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 // what the signed-in person's position allows in this fund (buttons greyed out; the server enforces it regardless)
 const CapsCtx = createContext<Record<string, boolean> | null>(null);
@@ -64,7 +65,7 @@ function Overview({ g, reload }: { g: any; reload: () => void }) {
   const setup = async () => {
     if (!(await ask({ title: 'Configure THIS fund', confirmLabel: 'Configure', body: 'Configure THIS fund as Moriah Capital Partners (Phase I): GBP base, cash benchmark, £25,000 paper notional, governance on, proposed instruments, budget and milestones from the plan?' }))) return;
     setBusy(true);
-    try { await call('/api/v1/governance/setup/moriah', 'POST'); setMsg('Configured.'); reload(); sc.load(); } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
+    try { await call('/api/v1/governance/setup/moriah', 'POST'); setMsg('Configured.'); reload(); sc.load(); } catch (e) { setMsg(errorMessage(e)); } finally { setBusy(false); }
   };
   const p = st.risk_policy;
   return (
@@ -122,7 +123,7 @@ function LogoUpload() {
       try {
         await call(`/api/v1/funds/${encodeURIComponent(currentFund())}/logo`, 'PUT', { variant, data_base64: String(reader.result) });
         forgetFundLogo(currentFund()); setMsg('Updated — reload to see it everywhere.');
-      } catch (x: any) { setMsg(x.message); }
+      } catch (x) { setMsg(errorMessage(x)); }
     };
     reader.readAsDataURL(file);
   };
@@ -151,7 +152,7 @@ function ModelDetail({ id, g, onChange }: { id: number; g: any; onChange: () => 
   if (!m) return <div className="text-2xs text-text-tertiary p-2">{err ?? 'Loading…'}</div>;
   const next = m.next_gate;
   const info = next ? g.gates[next] : null;
-  const act = async (fn: () => Promise<any>) => { try { await fn(); setNote(''); setChecks({}); load(); onChange(); } catch (e: any) { setErr(e.message); } };
+  const act = async (fn: () => Promise<any>) => { try { await fn(); setNote(''); setChecks({}); load(); onChange(); } catch (e) { setErr(errorMessage(e)); } };
   return (
     <div className="p-2 space-y-2 text-2xs">
       {dialog}
@@ -244,7 +245,7 @@ function G1DataReport({ id, dataset, onUse }: { id: number; dataset: string; onU
   const run = async () => {
     setBusy(true); setErr(null);
     try { setRep(await call(`/api/v1/governance/models/${id}/g1-report?symbols=${encodeURIComponent(syms)}&implementation=${encodeURIComponent(impl)}&start=${start}`)); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const tone = (s: string) => (s === 'pass' ? 'text-green' : s === 'warn' ? 'text-amber' : 'text-red');
   return (
@@ -287,7 +288,7 @@ function Models({ g }: { g: any }) {
   const [open, setOpen] = useState<number | null>(null);
   const [f, setF] = useState<any>(EMPTY);
   const [msg, setMsg] = useState<string | null>(null);
-  const create = async () => { try { const m = await call('/api/v1/governance/models', 'POST', f); setF(EMPTY); setMsg(null); load(); setOpen(m.id); } catch (e: any) { setMsg(e.message); } };
+  const create = async () => { try { const m = await call('/api/v1/governance/models', 'POST', f); setF(EMPTY); setMsg(null); load(); setOpen(m.id); } catch (e) { setMsg(errorMessage(e)); } };
   return (
     <div className="space-y-2 text-xs">
       <Box title="G0 — new research proposal (economic mechanism, target, horizon, dataset, null hypothesis)">
@@ -324,7 +325,7 @@ function Instruments() {
   const can = useCan();
   const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/instruments');
   const [f, setF] = useState({ symbol: '', name: '', asset_class: '', theme: '', currency: '', tradable: true, note: '' });
-  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e: any) { setErr(e.message); } };
+  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   return (
     <div className="space-y-2 text-xs">
       {err && <div className="text-amber text-2xs">{err}</div>}
@@ -360,7 +361,7 @@ function Controls({ reload }: { reload: () => void }) {
   const { dialog, say } = useSay();
   const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/controls');
   const [busy, setBusy] = useState(false);
-  const act = async (fn: () => Promise<any>) => { setBusy(true); try { await fn(); load(); reload(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const act = async (fn: () => Promise<any>) => { setBusy(true); try { await fn(); load(); reload(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   return (
     <div className="space-y-2 text-xs">
@@ -508,7 +509,7 @@ function DueDiligence() {
   const bk = useLoad<any>('/api/v1/governance/backup');
   const [busy, setBusy] = useState<string | null>(null);
   const [only, setOnly] = useState<string | null>(null);
-  const act = async (k: string, url: string) => { setBusy(k); try { await call(url, 'POST'); bk.load(); load(); } catch (e: any) { setErr(e.message); } finally { setBusy(null); } };
+  const act = async (k: string, url: string) => { setBusy(k); try { await call(url, 'POST'); bk.load(); load(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   const sections = Array.from(new Set(d.answers.map((a: any) => a.section))) as string[];
   return (
@@ -553,7 +554,7 @@ function Budget() {
   const can = useCan();
   const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/budget');
   const [f, setF] = useState({ date: new Date().toISOString().slice(0, 10), category: '', amount: '', currency: 'GBP', description: '' });
-  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e: any) { setErr(e.message); } };
+  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   return (
     <div className="space-y-2 text-xs">
@@ -584,7 +585,7 @@ function Roadmap() {
   const can = useCan();
   const { dialog, say } = useSay();
   const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/milestones');
-  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e: any) { setErr(e.message); } };
+  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   const plans = Array.from(new Set(d.milestones.map((m: any) => m.plan))) as string[];
   return (
@@ -614,7 +615,7 @@ function Licences() {
   const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/data-sources');
   const [edit, setEdit] = useState<any>(null);
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
-  const save = async () => { try { await call('/api/v1/governance/data-sources/review', 'POST', edit); setEdit(null); load(); } catch (e: any) { setErr(e.message); } };
+  const save = async () => { try { await call('/api/v1/governance/data-sources/review', 'POST', edit); setEdit(null); load(); } catch (e) { setErr(errorMessage(e)); } };
   return (
     <div className="space-y-2 text-xs">
       <div className="text-[10px] text-amber">{d.note}</div>

@@ -5,7 +5,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { NUMERIC_TO_ISO2 as FALLBACK_NUMERIC, type Topology } from '@/lib/topo';
-import { Chg, ErrorBox, Loading, fmtPct, fmtPrice, useJSON } from './shared';
+import { Chg, ErrorBox, Loading } from './shared';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { Globe3D } from './Globe3D';
 import { LiveTV } from './LiveTV';
 import { EXCHANGES, exchangeById } from './exchanges';

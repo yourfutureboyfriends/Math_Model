@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { GeoMap, type GeoPoint } from '@/components/charts/GeoMap';
-import { ErrorBox, Loading, Panel, Spark, useJSON } from './shared';
+import { ErrorBox, Loading, Panel, Spark } from './shared';
+import { useJSON } from './shared.lib';
 import { LineChart } from '@/components/ui/LineChart';
 import { FlightTracker } from './FlightTracker';
 import { MaritimeTrade } from './TrackingCoverage';

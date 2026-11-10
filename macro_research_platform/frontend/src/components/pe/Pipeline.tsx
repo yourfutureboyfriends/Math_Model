@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, MessageSquarePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { amt, api, irrTone, openDeal, pct, unitFor, xx } from './peShared';
+import { irrTone } from './peShared.lib';
+import { unitFor } from './peShared.lib';
+import { amt } from './peShared.lib';
+import { xx } from './peShared.lib';
+import { pct } from './peShared.lib';
+import { api } from './peShared.lib';
+import { openDeal } from './peShared.lib';
+import { errorMessage } from '@/lib/errors';
 
 export function Pipeline() {
   const [deals, setDeals] = useState<any[] | null>(null);
@@ -16,13 +23,13 @@ export function Pipeline() {
 
   const load = useCallback(() => api('/api/v1/pe/deals').then((j) => { setDeals(j.deals); setStages(j.stages); setErr(null); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
-  const show = async (id: number) => { try { setOpen(await api(`/api/v1/pe/deals/${id}`)); } catch (e: any) { setErr(e.message); } };
+  const show = async (id: number) => { try { setOpen(await api(`/api/v1/pe/deals/${id}`)); } catch (e) { setErr(errorMessage(e)); } };
   const move = async (id: number, stage: string) => {
-    try { const d = await api(`/api/v1/pe/deals/${id}/stage`, { stage }); if (open?.id === id) setOpen(d); load(); } catch (e: any) { setErr(e.message); }
+    try { const d = await api(`/api/v1/pe/deals/${id}/stage`, { stage }); if (open?.id === id) setOpen(d); load(); } catch (e) { setErr(errorMessage(e)); }
   };
   const addNote = async () => {
     if (!open || !text.trim()) return;
-    try { setOpen(await api(`/api/v1/pe/deals/${open.id}/notes`, { text })); setText(''); load(); } catch (e: any) { setErr(e.message); }
+    try { setOpen(await api(`/api/v1/pe/deals/${open.id}/notes`, { text })); setText(''); load(); } catch (e) { setErr(errorMessage(e)); }
   };
 
   if (err && !deals) return <div className="text-xs text-red">{err}<button className="ml-2 underline" onClick={load}>Retry</button></div>;

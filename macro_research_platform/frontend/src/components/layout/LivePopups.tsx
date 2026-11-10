@@ -12,7 +12,7 @@
 import { startUsageTracking } from '@/lib/usageTracker';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { openChart } from '@/components/ui/ChartModal';
+import { openChart } from '../ui/ChartModal.lib';
 import { goMarkets } from '@/lib/marketsRoute';
 import { getHubMode, isDashboardMode } from '@/lib/hubMode';
 import { openPanel } from '@/lib/commands';

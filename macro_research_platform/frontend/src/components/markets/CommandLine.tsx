@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FUNCTIONS, MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, parseCommand } from './functions';
-import { TYPE_COLOR, useJSON } from './shared';
+import { TYPE_COLOR } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { resolveCommands } from '@/lib/commands';
 
 interface Hit { symbol: string; name: string; type: string; exchange?: string; sector?: string }

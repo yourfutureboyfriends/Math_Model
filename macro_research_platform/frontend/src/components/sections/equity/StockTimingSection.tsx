@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { revealPanel } from '@/lib/focusMode';
 import { marketTag, marketTitle } from '@/lib/marketTag';
 import { fixedDp, pct } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 
 const COMPONENTS: { key: string; label: string; source: string }[] = [
@@ -103,8 +104,8 @@ export function StockTimingSection() {
       if (!r.ok || !j) throw new Error((typeof j?.detail === 'string' && j.detail) || `HTTP ${r.status}`);
       if (j.available === false) throw new Error(j.reason || 'No data');
       setData(j);
-    } catch (e: any) {
-      setError(e?.message || 'Unavailable'); setData(null);
+    } catch (e) {
+      setError(errorMessage(e) || 'Unavailable'); setData(null);
     } finally { setBusy(false); }
   }, []);
 

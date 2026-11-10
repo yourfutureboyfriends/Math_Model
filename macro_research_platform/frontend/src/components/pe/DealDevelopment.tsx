@@ -1,4 +1,5 @@
-import { Card, NumField, amt } from './peShared';
+import { Card, NumField } from './peShared';
+import { amt } from './peShared.lib';
 const CHECKS: Record<string, string> = {earnings:'Quality of earnings',cash:'Working capital and cash conversion',debt:'Debt, leases and lender terms',tax:'Tax structure and loss utilization',commercial:'Commercial plan and exit comparables',legal:'Legal and execution diligence'};
 export function DealDevelopment({inputs, set, unit, ccy}: {inputs:any;set:(patch:any)=>void;unit:number;ccy:string}) {
   const kind = unit === 1e6 ? 'm' : 'num';

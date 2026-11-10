@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, GitBranch, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
+import { errorMessage } from '@/lib/errors';
 
 export function RegimeOutlookSection() {
   const [data, setData] = useState<any>(null);
@@ -24,9 +25,9 @@ export function RegimeOutlookSection() {
       if (!res) { if (attempt < 6) { setTimeout(() => load(attempt + 1), Math.min(30_000, 2000 * 2 ** attempt)); return; } setReason('Timed out.'); setData(null); }
       else if (!res.available) { setReason(res.reason || 'Unavailable.'); setData(null); }
       else setData(res);
-    } catch (e: any) {
+    } catch (e) {
       if (attempt < 6) { setTimeout(() => load(attempt + 1), Math.min(30_000, 2000 * 2 ** attempt)); return; }   // network error / 5xx while the server restarts
-      setReason(e?.message || 'Failed.'); setData(null); }
+      setReason(errorMessage(e) || 'Failed.'); setData(null); }
     finally { setLoading(false); }
   }, []);
 

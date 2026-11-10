@@ -6,14 +6,25 @@ import {readLboDraft} from './peDraft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, Loader2, Save, Search, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Card, IrrGrid, Kpi, NumField, amt, api, download, irrTone, onOpenDeal, pct, spct, takePendingSymbol, unitFor, xx } from './peShared';
+import { Card, IrrGrid, Kpi, NumField } from './peShared';
+import { irrTone } from './peShared.lib';
+import { unitFor } from './peShared.lib';
+import { amt } from './peShared.lib';
+import { xx } from './peShared.lib';
+import { spct } from './peShared.lib';
+import { pct } from './peShared.lib';
+import { download } from './peShared.lib';
+import { api } from './peShared.lib';
+import { onOpenDeal } from './peShared.lib';
+import { takePendingSymbol } from './peShared.lib';
 
 import { DealDevelopment, UnderwritingResults } from './DealDevelopment';
 import { Comparables, MacroBackdrop } from './Comparables';
 import { useInputHistory } from './useInputHistory';
 import { currentFund } from '@/lib/fund';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 type Inputs = Record<string, any>;
 const KIND_LABEL: Record<string, string> = { tla: 'Term loan A', tlb: 'Term loan B', notes: 'Senior notes', mezz: 'Mezzanine (PIK)' };
@@ -56,7 +67,7 @@ export function Workbench() {
     try {
       const d = await api(`/api/v1/pe/deals/${id}`);
       setInputs(d.inputs); setDeal({ id: d.id, name: d.name, stage: d.stage }); setSources(null); setMarket(null); setSym(d.symbol ?? '');
-    } catch (e: any) { setErr(e.message); }
+    } catch (e) { setErr(errorMessage(e)); }
   }), [setInputs]);
 
   // Re-run the model whenever an assumption changes (debounced; only the latest run is shown)
@@ -84,7 +95,7 @@ export function Workbench() {
     try {
       const j = await api(`/api/v1/pe/company/${encodeURIComponent(s)}?premium=${premium}`);
       setInputs(j.inputs); setSources(j.sources); setMarket(j); setDeal({ name: j.inputs.name });
-    } catch (e: any) { setErr(e.message); } finally { setLoadingCo(false); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setLoadingCo(false); }
   };
   const saveDeal = async () => {
     if (!inputs) return;
@@ -93,12 +104,12 @@ export function Workbench() {
       const d = deal.id ? await api(`/api/v1/pe/deals/${deal.id}`, body, 'PUT') : await api('/api/v1/pe/deals', body);
       setDeal({ id: d.id, name: d.name, stage: d.stage });
       setNote(`Saved to the pipeline (${d.stage}).`); setTimeout(() => setNote(null), 3000);
-    } catch (e: any) { setErr(e.message); }
+    } catch (e) { setErr(errorMessage(e)); }
   };
   const exportXlsx = async () => {
     if (!inputs) return;
     try { await download('/api/v1/pe/lbo/excel', { inputs: { ...inputs, name: deal.name || inputs.name }, sources }, `LBO - ${deal.name || inputs.name || 'deal'}.xlsx`); }
-    catch (e: any) { setErr(e.message); }
+    catch (e) { setErr(errorMessage(e)); }
   };
 
   const n = Number(inputs?.years ?? 7);

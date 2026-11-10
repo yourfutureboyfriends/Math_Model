@@ -7,6 +7,7 @@ import { AlertTriangle, Calendar, Shield, Target, TrendingUp } from 'lucide-reac
 import { fmtProbability } from '@/utils/format';
 import { api } from '@/lib/apiClient';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 interface Priority {
   type: string;
@@ -405,7 +406,7 @@ function BriefDelivery() {
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail || `HTTP ${r.status}`);
       setMsg(j.error ? j.error : `Sent: ${Object.entries(j.sent ?? {}).map(([k, ok]) => `${k} ${ok ? '✓' : '✗'}`).join(', ')}`);
-    } catch (e: any) { setMsg(e.message); } finally { setSending(false); }
+    } catch (e) { setMsg(errorMessage(e)); } finally { setSending(false); }
   };
   return (
     <span className="text-2xs text-text-tertiary inline-flex items-center gap-2"

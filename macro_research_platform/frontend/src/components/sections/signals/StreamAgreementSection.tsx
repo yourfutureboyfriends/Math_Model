@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Layers, Minus, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
+import { errorMessage } from '@/lib/errors';
 
 const STREAM_LABEL: Record<string, string> = {
   macro: 'Macro Drivers', intermarket: 'Intermarket Action', flows: 'Capital Flows',
@@ -35,9 +36,9 @@ export function StreamAgreementSection() {
       if (!res) { if (attempt < 6) { setTimeout(() => load(attempt + 1), Math.min(30_000, 2000 * 2 ** attempt)); return; } setReason('Timed out.'); setData(null); }
       else if (res.available === false) { setReason(res.reason || 'Unavailable.'); setData(null); }
       else setData(res);
-    } catch (e: any) {
+    } catch (e) {
       if (attempt < 6) { setTimeout(() => load(attempt + 1), Math.min(30_000, 2000 * 2 ** attempt)); return; }   // network error / 5xx while the server restarts
-      setReason(e?.message || 'Failed.'); setData(null); }
+      setReason(errorMessage(e) || 'Failed.'); setData(null); }
     finally { setLoading(false); }
   }, []);
 

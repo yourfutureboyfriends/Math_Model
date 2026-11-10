@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { AlertTriangle, Info, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fixedDp, num } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const pct = (v?: number | null, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${fixedDp((v * 100), d)}%`);
 const spct = (v?: number | null, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
@@ -56,7 +57,7 @@ export function PreTradeDeskSection() {
       const j = await res.json();
       if (!res.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `HTTP ${res.status}`);
       setR(j);
-    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
 
   const verdictTone = r?.assessment?.verdict === 'feasible' ? 'border-green text-green' : r?.assessment?.blocking ? 'border-red text-red' : 'border-amber text-amber';

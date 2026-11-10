@@ -4,10 +4,6 @@
 // asks for its data when you are about to see it. Printing or a missing IntersectionObserver mounts at once.
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-/** Ask the panel holding element `id` (or every panel, with '*') to mount now — the sidebar does this before it
- *  scrolls to a panel whose anchor lives inside the panel's own component. */
-export function revealNear(id: string) { window.dispatchEvent(new CustomEvent('whennear:reveal', { detail: id })); }
-
 export function WhenNear({ children, minHeight = 220, ids }: { children: ReactNode; minHeight?: number; ids?: string[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');

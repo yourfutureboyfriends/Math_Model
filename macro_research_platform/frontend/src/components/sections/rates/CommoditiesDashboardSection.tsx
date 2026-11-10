@@ -3,7 +3,7 @@
 // REFACTORED: Now uses useApiData hook instead of direct fetch()
 
 import { memo } from 'react';
-import { openChart } from '@/components/ui/ChartModal';
+import { openChart } from '@/components/ui/ChartModal.lib';
 import { Card } from '@/components/ui/Card';
 import { SourceTag } from '@/components/ui/SourceTag';
 import { CsvButton } from '@/components/ui/CsvButton';

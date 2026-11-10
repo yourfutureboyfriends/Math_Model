@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight, KeyRound, LogOut, Star } from 'lucide-react';
 import { SidebarIdentity } from './SidebarIdentity';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { AccountDialog } from '@/components/account/AccountPanels';
 import { useDesk } from '@/hooks/useDesk';
 import { panelLabel } from '@/lib/panels';

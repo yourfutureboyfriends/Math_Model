@@ -2,7 +2,7 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 import { Logo, Wordmark } from './layout/Logo';
 import { ArrowRight, BarChart3, Eye, EyeOff, Layers, Lock, ShieldCheck } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { currentFund } from '@/lib/fund';
 import { type FundInfo, applyBrand, cachedFunds } from '@/lib/fundBrand';
 import { fixedDp } from '@/lib/format';

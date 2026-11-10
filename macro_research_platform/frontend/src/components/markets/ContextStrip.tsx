@@ -5,8 +5,9 @@ import { Bell, BookOpen, Briefcase, Compass, MessageSquare, Scale, Wallet } from
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
 import { openPanel } from '@/lib/commands';
-import { openDeal, openLbo } from '@/components/pe/peShared';
-import { useJSON } from './shared';
+import { openLbo } from '../pe/peShared.lib';
+import { openDeal } from '../pe/peShared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const TONE: Record<string, string> = { overweight: 'text-green', underweight: 'text-red', neutral: 'text-text-secondary' };

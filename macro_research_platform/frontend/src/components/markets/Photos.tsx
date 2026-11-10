@@ -1,7 +1,7 @@
 // Photos of a vessel or an aircraft, shown in the terminal with their credit line (Wikimedia
 // Commons images are freely licensed; airframe photos come from airport-data.com via adsbdb).
 import { useState } from 'react';
-import { useJSON } from './shared';
+import { useJSON } from './shared.lib';
 
 export function Photos({ kind, imo, name, hex, registration }: { kind: 'ship' | 'aircraft'; imo?: string | number | null; name?: string | null; hex?: string; registration?: string | null }) {
   const q = kind === 'ship'

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 interface FactorRow {
   factor: string; label: string; proxy: string;
@@ -33,8 +34,8 @@ export function FactorExposureSection() {
     try {
       const r = await fetch('/api/v1/risk/factor-exposure');
       setData(r.ok ? await r.json() : { available: false, reason: `HTTP ${r.status}`, factors: [] });
-    } catch (e: any) {
-      setData({ available: false, reason: e?.message || 'failed', factors: [] });
+    } catch (e) {
+      setData({ available: false, reason: errorMessage(e) || 'failed', factors: [] });
     } finally { setLoading(false); }
   }, []);
 

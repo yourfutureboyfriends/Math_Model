@@ -6,8 +6,14 @@ import { cn } from '@/lib/utils';
 import { toTerminal } from './bbg';
 import { Chart } from './TickerView';
 import { AnalystGauge, EarningsCard, NewsList, OrderTicket, SimilarStocks } from './InstrumentOverview';
-import { Flash, Loading, fmtBig, fmtPct, fmtPrice, symType, useJSON } from './shared';
-import { RelatedOdds, predTerms } from './PredMarkets';
+import { Flash, Loading } from './shared';
+import { symType } from './shared.lib';
+import { fmtBig } from './shared.lib';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
+import { RelatedOdds } from './PredMarkets';
+import { predTerms } from './PredMarkets.lib';
 import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;

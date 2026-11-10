@@ -4,8 +4,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { EChart, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
-import { ErrorBox, Loading, Panel, fmtBig, fmtPrice, useJSON } from './shared';
+import { EChart } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
+import { color } from '../charts/EChart.lib';
+import { ErrorBox, Loading, Panel } from './shared';
+import { fmtBig } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const enc = encodeURIComponent;

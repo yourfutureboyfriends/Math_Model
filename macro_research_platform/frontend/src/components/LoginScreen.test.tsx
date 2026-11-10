@@ -4,6 +4,7 @@ import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { LoginScreen } from './LoginScreen';
 const mocks=vi.hoisted(()=>({login:vi.fn().mockResolvedValue(undefined)}));
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({login:mocks.login})}));
+vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({login:mocks.login})}));
 let host:HTMLDivElement;let root:ReturnType<typeof createRoot>;
 beforeEach(()=>{
  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);localStorage.clear();sessionStorage.clear();mocks.login.mockClear();

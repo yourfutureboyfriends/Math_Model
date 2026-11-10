@@ -8,7 +8,10 @@ import { cn } from '@/lib/utils';
 import { BarList } from '@/components/ui/BarList';
 import { LineChart } from '@/components/ui/LineChart';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { num, pct, spct, usd } from './shared';
+import { pct } from '@/lib/format';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { usd } from './shared.lib';
 
 const Card = ({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) => (
   <div className="p-3 bg-surface-1 border border-border text-[11px] space-y-2">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rawField } from './OptionsEngine';
+import { rawField } from './OptionsEngine.lib';
 
 describe('rawField', () => {
   it('returns the exact text of a nested object, keeping 1.0 as written', () => {

@@ -11,12 +11,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cpu, History, RefreshCw, Send, Settings2 } from 'lucide-react';
 import { LineChart } from '@/components/ui/LineChart';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp, pct } from '@/lib/format';
 import { MacroDataQuality } from './MacroDataQuality';
 import { TimeMachine } from './TimeMachine';
 import { EvidenceResults } from '@/components/markets/EvidenceResults';
+import { errorMessage } from '@/lib/errors';
 
 // Categorical slots validated on the dark surface (#0d1117): fixed order, never cycled.
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500'];
@@ -142,7 +143,7 @@ export function MacroModelSection() {
       if (!m.state || !m.portfolios) throw new Error('Model response incomplete');
       if (sequence !== loadSequence.current) return;
       setData(m); setMeta(p); setParams(m.params);
-    } catch (e: any) { if (sequence === loadSequence.current) setError(e?.message || 'Model unavailable'); }
+    } catch (e) { if (sequence === loadSequence.current) setError(errorMessage(e) || 'Model unavailable'); }
     finally { if (sequence === loadSequence.current) setBusy(false); }
   }, [economy]);
   useEffect(() => { setData(null); load(); return () => { loadSequence.current++; }; }, [load]); // eslint-disable-line react-hooks/exhaustive-deps -- loadSequence is a request counter, not a DOM node
@@ -173,7 +174,7 @@ export function MacroModelSection() {
       if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
       if (j.available === false || !j.state) throw new Error(j.reason || 'Model response incomplete');
       if (sequence === loadSequence.current) setData(j);
-    } catch (e: any) { if (sequence === loadSequence.current) setError(e?.message); } finally { if (sequence === loadSequence.current) setBusy(false); }
+    } catch (e) { if (sequence === loadSequence.current) setError(errorMessage(e)); } finally { if (sequence === loadSequence.current) setBusy(false); }
   };
 
   const orderCall = async (path: 'preview' | 'stage') => {
@@ -184,7 +185,7 @@ export function MacroModelSection() {
       const j = await r.json();
       if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
       path === 'preview' ? setOrders(j) : setStaged(j);
-    } catch (e: any) { setError(e?.message); } finally { setBusy(false); }
+    } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
 
   const port = data?.portfolios?.[which];

@@ -10,6 +10,7 @@ import { BarList } from '@/components/ui/BarList';
 import { CalendarClock, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const pct = (v: number) => `${fixedDp((v * 100), 1)}%`;
 
@@ -26,9 +27,9 @@ export function EventVolSection() {
       if (!res) { if (attempt < 6) { setTimeout(() => load(attempt + 1), Math.min(30_000, 2000 * 2 ** attempt)); return; } setReason('Timed out.'); setData(null); }
       else if (!res.available) { setReason(res.reason || 'Unavailable.'); setData(res.next_event ? res : null); }
       else setData(res);
-    } catch (e: any) {
+    } catch (e) {
       if (attempt < 6) { setTimeout(() => load(attempt + 1), Math.min(30_000, 2000 * 2 ** attempt)); return; }   // network error / 5xx while the server restarts
-      setReason(e?.message || 'Failed.'); setData(null); }
+      setReason(errorMessage(e) || 'Failed.'); setData(null); }
     finally { setLoading(false); }
   }, []);
 

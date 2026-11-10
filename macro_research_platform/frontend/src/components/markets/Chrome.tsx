@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { setMarketsSkin, setUpDown, useMarketsSkin, useUpDown } from '@/lib/theme';
 import { FUNCTIONS, type MktFunction, findFunction } from './functions';
 import { toTerminal } from './bbg';
-import { useJSON } from './shared';
+import { useJSON } from './shared.lib';
 
 const SECTOR_KEYS: [string, string, string][] = [
   ['GOVT', 'GC', 'Government bonds: yield curves'], ['CORP', 'BTMM', 'Credit spreads & money markets'], ['M-MKT', 'BTMM', 'Money markets'],
@@ -96,11 +96,6 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
       <p className="text-text-tertiary">All functions: {FUNCTIONS.map((f) => f.code).join(' · ')}</p>
     </div>
   );
-}
-
-export function useHelp() {
-  const [open, setOpen] = useState(false);
-  return { open, toggle: () => setOpen((o) => !o), close: () => setOpen(false) };
 }
 
 /** Up colour: green (US/Europe) or red (Hong Kong, China, Japan, Korea — Futubull's default there). */

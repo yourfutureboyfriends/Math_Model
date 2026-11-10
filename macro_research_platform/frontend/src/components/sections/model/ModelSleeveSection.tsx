@@ -4,9 +4,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Donut } from '@/components/ui/Donut';
 import { BarList } from '@/components/ui/BarList';
-import { openChart } from '@/components/ui/ChartModal';
+import { openChart } from '@/components/ui/ChartModal.lib';
 import { PieChart, RefreshCw } from 'lucide-react';
 import { fixedDp, pct } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 interface Holding {
   symbol: string;
@@ -51,8 +52,8 @@ export function ModelSleeveSection() {
       const j = await r.json().catch(() => null);
       if (!r.ok || !j?.holdings) throw new Error((typeof j?.detail === 'string' && j.detail) || `HTTP ${r.status}`);
       setData(j);
-    } catch (e: any) {
-      setError(e?.message || 'Unavailable');
+    } catch (e) {
+      setError(errorMessage(e) || 'Unavailable');
     } finally { setBusy(false); }
   }, [which]);
 

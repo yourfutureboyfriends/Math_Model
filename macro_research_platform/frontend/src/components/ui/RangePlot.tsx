@@ -3,7 +3,9 @@
 // the estimate and interval are printed beside each row and the tooltip gives the note.
 
 import { useMemo } from 'react';
-import { EChart, axisStyle, useChartTheme } from '@/components/charts/EChart';
+import { EChart } from '@/components/charts/EChart';
+import { axisStyle } from '../charts/EChart.lib';
+import { useChartTheme } from '../charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
 
 export interface RangeDatum { label: string; value: number; lo: number; hi: number; note?: string }

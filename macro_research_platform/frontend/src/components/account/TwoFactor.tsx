@@ -2,8 +2,9 @@
 // require it for every account and reset a user's device. Backend: /api/auth/mfa*, /api/admin/security/mfa.
 import { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { apiCall } from '@/lib/http';
+import { errorMessage } from '@/lib/errors';
 
 const call = apiCall;
 const input = 'w-full bg-bg border border-border rounded px-3 py-2 text-text-primary font-mono focus:border-bloomberg focus:outline-none';
@@ -22,7 +23,7 @@ export function TwoFactorPanel({ onEnrolled }: { onEnrolled?: () => void }) {
     if (user?.role === 'admin') call('/api/admin/security/mfa').then(setPolicy).catch(() => setPolicy(null));
   }, [user?.role]);
   useEffect(load, [load]);
-  const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); } catch (e: any) { setErr(e.message); } };
+  const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); } catch (e) { setErr(errorMessage(e)); } };
   if (!st) return <div className="text-xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   return (
     <div className="space-y-3 text-xs">

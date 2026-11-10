@@ -7,13 +7,14 @@ import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { PriceChart } from '@/components/ui/PriceChart';
-import { Chg, ErrorBox, Loading, Panel, TYPE_COLOR, fmtBig, fmtPct, fmtPrice, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel } from './shared';
+import { TYPE_COLOR } from './shared.lib';
+import { fmtBig } from './shared.lib';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
-
-export function useQuote(symbol: string) {
-  return useJSON<any>(`/api/v1/mkt/quote/${encodeURIComponent(symbol)}`, 60_000);
-}
 
 export function QuoteHeader({ d: polled }: { d: any }) {
   const d = useLiveQuote(polled);

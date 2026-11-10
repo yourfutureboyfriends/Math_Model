@@ -4,7 +4,10 @@
  * not stretched; hover shows the value (and its label when given) in a tooltip that escapes the table cell.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { EChart, alpha, color, useChartTheme } from './EChart';
+import { EChart } from './EChart';
+import { useChartTheme } from './EChart.lib';
+import { alpha } from './EChart.lib';
+import { color } from './EChart.lib';
 
 export function MiniChart({ values, width, height = 20, labels, fmt, colour, area = true, dot = true, ariaLabel, fill = false }: {
   values?: (number | null)[]; width?: number | string; height?: number; labels?: string[]; fmt?: (v: number) => string;

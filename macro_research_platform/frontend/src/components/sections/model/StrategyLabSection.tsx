@@ -9,8 +9,9 @@ import { LineChart } from '@/components/ui/LineChart';
 import { Donut } from '@/components/ui/Donut';
 import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { openChart } from '@/components/ui/ChartModal';
+import { openChart } from '@/components/ui/ChartModal.lib';
 import { fixedDp, pct } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const PRIMARY = ['trend', 'sector_momentum', 'low_vol', 'residual_momentum', 'auto_book'];
 const SHORT: Record<string, string> = {
@@ -36,7 +37,7 @@ export function StrategyLabSection() {
       const j = await r.json();
       if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
       setData(j); setErr(null);
-    } catch (e: any) { setErr(e?.message || 'Unavailable'); }
+    } catch (e) { setErr(errorMessage(e) || 'Unavailable'); }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {

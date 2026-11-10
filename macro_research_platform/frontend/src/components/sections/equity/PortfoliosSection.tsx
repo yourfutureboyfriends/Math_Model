@@ -7,17 +7,18 @@
 //   * Optimiser: six weighting methods on either book or any tickers, ranked walk-forward.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { Activity, Briefcase, CheckCircle2, Cpu, Globe2, Loader2, MinusCircle, Play, Plus, RefreshCw, Scale, X, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
 import { Donut } from '@/components/ui/Donut';
 import { stableColors } from '@/lib/chartPalette';
-import { openStockAnalysis } from './StockIdeasSection';
+import { openStockAnalysis } from './StockIdeasSection.lib';
 import { MacroTrader } from './MacroTrader';
 import { FundamentalQuantTrader, MacroQuantTrader, TechnicalQuantTrader } from './QuantTrader';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { fixedDp, pct } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#8a63d2', '#d0457a', '#6b7280'];
 const usd = (v: number | null | undefined, d = 0) =>
@@ -60,7 +61,7 @@ function MyPortfolio() {
   const load = useCallback(async () => {
     setLoading(true);
     try { setData(await getJSON('/api/v1/portfolio/model-review')); setErr(null); }
-    catch (e: any) { setErr(e.message); }
+    catch (e) { setErr(errorMessage(e)); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -78,7 +79,7 @@ function MyPortfolio() {
       });
       setForm({ symbol: '', quantity: '', avg_cost: '' });
       await load();
-    } catch (e: any) { setErr(e.message); }
+    } catch (e) { setErr(errorMessage(e)); }
     finally { setSaving(false); }
   };
 
@@ -173,13 +174,13 @@ function AutoLive() {
   const [dialog, ask] = useConfirm();
 
   const load = useCallback(async () => {
-    try { setData(await getJSON('/api/v1/auto/status')); setErr(null); } catch (e: any) { setErr(e.message); }
+    try { setData(await getJSON('/api/v1/auto/status')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
 
   const act = async (label: string, url: string, init: RequestInit) => {
     setBusy(label);
-    try { await getJSON(url, init); await load(); setEdit(null); } catch (e: any) { setErr(e.message); }
+    try { await getJSON(url, init); await load(); setEdit(null); } catch (e) { setErr(errorMessage(e)); }
     finally { setBusy(null); }
   };
   const s = data?.settings;
@@ -379,7 +380,7 @@ function AutoBacktest() {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try { setData(await getJSON('/api/v1/auto/backtest')); setErr(null); } catch (e: any) { setErr(e.message); }
+    try { setData(await getJSON('/api/v1/auto/backtest')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -389,7 +390,7 @@ function AutoBacktest() {
   }, [data?.status?.running, data?.available, load]);
   const rerun = async () => {
     try { await getJSON('/api/v1/auto/backtest/run', { method: 'POST' }); setData((d: any) => ({ ...(d ?? {}), status: { running: true } })); }
-    catch (e: any) { setErr(e.message); }
+    catch (e) { setErr(errorMessage(e)); }
   };
 
   if (!data) return err ? <div className="p-2 text-xs text-amber border border-amber/30">{err}</div>
@@ -527,7 +528,7 @@ function Optimiser() {
       const q = new URLSearchParams({ source, max_weight: String(maxW) });
       if (source === 'custom') q.set('symbols', symbols);
       setData(await getJSON(`/api/v1/portfolio/optimize?${q}`));
-    } catch (e: any) { setErr(e.message); }
+    } catch (e) { setErr(errorMessage(e)); }
     finally { setLoading(false); }
   };
 

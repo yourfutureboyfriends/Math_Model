@@ -14,6 +14,22 @@ vi.mock('./shared', async (importOriginal) => ({
     return { data: key ? (fx as any)[key] : null, error: null, loading: false };
   },
 }));
+vi.mock('./useSort', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => {
+    if (url) mock.urls.push(url);
+    const key = url?.includes('/search?') ? 'transearch' : url?.includes('/call/') ? null : url?.match(/\/mkt\/(swap|cdsx|cdsa|exth|tran)\b/)?.[1];
+    return { data: key ? (fx as any)[key] : null, error: null, loading: false };
+  },
+}));
+vi.mock('./shared.lib', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => {
+    if (url) mock.urls.push(url);
+    const key = url?.includes('/search?') ? 'transearch' : url?.includes('/call/') ? null : url?.match(/\/mkt\/(swap|cdsx|cdsa|exth|tran)\b/)?.[1];
+    return { data: key ? (fx as any)[key] : null, error: null, loading: false };
+  },
+}));
 vi.mock('@/components/ui/LineChart', () => ({ LineChart: ({ lines }: { lines: { label: string }[] }) => <div data-chart>{lines.map((l) => l.label).join('|')}</div> }));
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
@@ -48,8 +64,8 @@ it('EXTH switches session and size filter', async () => {
   expect(host.textContent).toContain('Biggest gainers');
   click('After hours');
   click('Over $10B');
-  expect(mock.urls.at(-1)).toContain('session=AFTER_MARKET');
-  expect(mock.urls.at(-1)).toContain('min_cap=10000000000');
+  expect(mock.urls[mock.urls.length-1]).toContain('session=AFTER_MARKET');
+  expect(mock.urls[mock.urls.length-1]).toContain('min_cap=10000000000');
 });
 
 it('TRAN shows the latest call and searches across calls', async () => {
@@ -58,6 +74,6 @@ it('TRAN shows the latest call and searches across calls', async () => {
   const input = host.querySelector<HTMLInputElement>('[aria-label="Search calls"]')!;
   act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'azure growth'); input.dispatchEvent(new Event('input', { bubbles: true })); });
   act(() => { input.form!.requestSubmit(); });
-  expect(mock.urls.at(-1)).toContain('/search?q=azure%20growth');
+  expect(mock.urls[mock.urls.length-1]).toContain('/search?q=azure%20growth');
   expect(host.querySelectorAll('mark').length).toBeGreaterThan(0);
 });

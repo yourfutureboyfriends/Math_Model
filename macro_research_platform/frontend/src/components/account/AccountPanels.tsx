@@ -7,7 +7,7 @@ import { TwoFactorPanel } from './TwoFactor';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KeyRound, Terminal, Users, X } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 
 interface Policy { min_length: number; rules: string[] }
 

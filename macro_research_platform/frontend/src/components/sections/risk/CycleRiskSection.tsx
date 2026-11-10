@@ -10,11 +10,15 @@
  * Reads /api/v1/risk/cycle.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { EChart, alpha, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart } from '@/components/charts/EChart';
+import { useChartTheme } from '@/components/charts/EChart.lib';
+import { alpha } from '@/components/charts/EChart.lib';
+import { color } from '@/components/charts/EChart.lib';
 import { Activity, RefreshCw } from 'lucide-react';
 import { fixedDp, pct } from '@/lib/format';
 import { setHubMode } from '@/lib/hubMode';
 import { setMlTab, setMlTask } from '@/components/ml/mlShared';
+import { errorMessage } from '@/lib/errors';
 
 type Point = { date: string; value: number };
 
@@ -175,7 +179,7 @@ export function CycleRiskSection() {
       const j = await r.json();
       if (!r.ok) throw new Error(j?.detail || `HTTP ${r.status}`);
       setData(j);
-    } catch (e: any) { setError(e?.message || 'Failed to load'); }
+    } catch (e) { setError(errorMessage(e) || 'Failed to load'); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);

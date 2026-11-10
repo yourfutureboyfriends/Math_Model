@@ -3,7 +3,7 @@
 // outlets about that country's economy. Embedded with YouTube's privacy-enhanced player, with sound requested by default.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { useJSON } from './shared';
+import { useJSON } from './shared.lib';
 
 type Channel = { channel_id: string; channel: string; focus: string; countries: string[]; region: string; live: boolean; video_id: string | null; title: string | null };
 type Clip = { video_id: string; title: string; channel: string; age?: string | null; published?: string | null; live?: boolean };

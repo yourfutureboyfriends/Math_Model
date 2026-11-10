@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { WorkspaceTools } from './WorkspaceTools';
 import { setHubMode } from '@/lib/hubMode';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'tester'}})}));
+vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({user:{username:'tester'}})}));
 let container:HTMLDivElement;let root:ReturnType<typeof createRoot>;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);localStorage.clear();window.location.hash='';vi.spyOn(window,'scrollTo').mockImplementation(()=>{});container=document.createElement('div');document.body.append(container);root=createRoot(container);});
 afterEach(()=>{act(()=>root.unmount());container.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});

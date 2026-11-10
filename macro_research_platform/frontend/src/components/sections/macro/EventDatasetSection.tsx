@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const f = (v: number | null | undefined, d = 2) => (v == null ? '—' : fixedDp(v, d));
 const sel = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary outline-none';
@@ -28,7 +29,7 @@ export function EventDatasetSection() {
   const rebuild = async () => {
     setBusy(true);
     try { const r = await fetch('/api/v1/research/events/rebuild', { method: 'POST' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); setD(null); setS(null); setNonce((n) => n + 1); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const assets: string[] = d ? Object.keys(d.assets) : [];
   const show = ['USDJPY=X', 'EURUSD=X', 'CSPX.L', 'IDTL.L', 'SGLN.L', 'DGS2'];

@@ -3,8 +3,13 @@
 // Reads /api/v1/pe/fund/{waterfall,performance}.
 import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Card, Kpi, NumField, api, pct, spct, xx } from './peShared';
+import { Card, Kpi, NumField } from './peShared';
+import { xx } from './peShared.lib';
+import { spct } from './peShared.lib';
+import { pct } from './peShared.lib';
+import { api } from './peShared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 type Flow = { date: string; amount: number };
 
@@ -42,7 +47,7 @@ export function Waterfall() {
     if (c.bad || d.bad) { setErr(`${c.bad + d.bad} line(s) not understood — use "YYYY-MM-DD, amount".`); return; }
     setBusy(true); setErr(null);
     try { setRes(await api('/api/v1/pe/fund/waterfall', { contributions: c.flows, distributions: d.flows, ...terms })); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const example = useRef({ contrib, dist });
   const isExample = contrib === example.current.contrib && dist === example.current.dist;
@@ -108,7 +113,7 @@ export function Performance() {
     if (f.bad) { setErr(`${f.bad} line(s) not understood — use "YYYY-MM-DD, amount" (negative = capital called).`); return; }
     setBusy(true); setErr(null);
     try { setRes(await api('/api/v1/pe/fund/performance', { flows: f.flows, nav: nav ?? 0, nav_date: navDate, index: index.trim() || null })); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const example = useRef(flows);
   const isExample = flows === example.current;

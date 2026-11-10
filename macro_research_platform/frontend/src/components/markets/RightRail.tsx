@@ -5,8 +5,13 @@ import { Bot, ChevronRight, List, Loader2, Send, Sparkles, Wrench } from 'lucide
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
 import { openPanel } from '@/lib/commands';
-import { ErrorBox, Loading, Spark, apiError, fmtPrice, symType, useJSON } from './shared';
+import { ErrorBox, Loading, Spark } from './shared';
+import { symType } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
+import { apiError } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage, isAbort } from '@/lib/errors';
 
 const KEY = 'mkt_rail';
 
@@ -129,8 +134,8 @@ export function AiChat({ context, compact }: { context?: string; compact?: boole
       if (!r.ok) throw new Error(apiError(j, r.status));
       if(!mounted.current)return;
       setTurns([...next, { role: 'assistant', content: j.reply, tools: j.tool_calls, citations: j.citations, meta: `${j.model} · ${j.seconds}s` }]);
-    } catch (e: any) {
-      if(mounted.current)setTurns([...next,{role:'assistant',content:e.name==='AbortError'?'Request stopped.':`⚠ ${e.message}`}]);
+    } catch (e) {
+      if(mounted.current)setTurns([...next,{role:'assistant',content:isAbort(e)?'Request stopped.':`⚠ ${errorMessage(e)}`}]);
     } finally { if(mounted.current)setBusy(false); }
   };
   if (status && !status.available) {

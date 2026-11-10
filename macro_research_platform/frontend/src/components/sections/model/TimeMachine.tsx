@@ -9,7 +9,11 @@
  * or click anywhere on it to travel, or use the arrow keys.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EChart, type ECharts, alpha, axisStyle, color, useChartTheme } from '@/components/charts/EChart';
+import { EChart, type ECharts } from '@/components/charts/EChart';
+import { axisStyle } from '@/components/charts/EChart.lib';
+import { useChartTheme } from '@/components/charts/EChart.lib';
+import { alpha } from '@/components/charts/EChart.lib';
+import { color } from '@/components/charts/EChart.lib';
 import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';

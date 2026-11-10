@@ -1,4 +1,5 @@
-import {Panel,fmtPrice} from './shared';
+import {Panel} from './shared';
+import { fmtPrice } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 const pct=(v:any)=>typeof v==='number'&&Number.isFinite(v)?`${fixedDp((v*100), 1)}%`:'Unavailable';
 export function ExpectationsPanel({data:d}:{data:any}){return <Panel title="What today’s price requires">

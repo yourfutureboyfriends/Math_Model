@@ -7,10 +7,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Ban, BookOpen, Loader2, Octagon, Play, RefreshCw, ShieldCheck, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import { LineChart } from '@/components/ui/LineChart';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { ErrorNote, Field, Pills, api, inputCls, num, pct, spct, usd } from './shared';
+import { ErrorNote, Field, Pills, inputCls } from './shared';
+import { pct } from '@/lib/format';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { usd } from './shared.lib';
+import { api } from './shared.lib';
+import { errorMessage } from '@/lib/errors';
+import { rawField } from '@/components/sections/model/quant/OptionsEngine.lib';
 
 const BASE = '/api/v1/quant/options-engine';
 type View = 'configs' | 'books' | 'backtest';
@@ -25,27 +32,7 @@ const btn = 'inline-flex items-center gap-1 px-2 py-1 text-2xs border border-bor
 const primary = 'inline-flex items-center gap-1 px-2 py-1 text-2xs bg-bloomberg text-bg disabled:opacity-40';
 
 function parse(text: string): any {
-  try { return JSON.parse(text); } catch (e: any) { throw new Error(`Not valid JSON: ${e.message}`); }
-}
-
-/** The raw JSON text of a top-level key, byte for byte. A configuration id is the SHA-256 of its canonical JSON, and
- *  JSON.parse → JSON.stringify rewrites 1.0 as 1, so an export must reach the server exactly as the server wrote it. */
-export function rawField(text: string, key: string): string | null {
-  const at = text.indexOf(`"${key}":`);
-  if (at < 0) return null;
-  let i = at + key.length + 3;
-  while (/\s/.test(text[i] ?? '')) i++;
-  const open = text[i];
-  if (open !== '{' && open !== '[') return null;
-  let depth = 0, inStr = false;
-  for (let j = i; j < text.length; j++) {
-    const ch = text[j];
-    if (inStr) { if (ch === '\\') j++; else if (ch === '"') inStr = false; continue; }
-    if (ch === '"') inStr = true;
-    else if (ch === '{' || ch === '[') depth++;
-    else if ((ch === '}' || ch === ']') && --depth === 0) return text.slice(i, j + 1);
-  }
-  return null;
+  try { return JSON.parse(text); } catch (e) { throw new Error(`Not valid JSON: ${errorMessage(e)}`); }
 }
 
 /** POST a body whose `field` is pasted JSON, sent as typed rather than re-serialised. */
@@ -111,7 +98,7 @@ function Configs({ rows, meta, canReview, canTrade, reload, onBook }: any) {
   const importExport = async (text: string) => {
     setBusy(true); setErr(null);
     try { const r = await postRaw(`${BASE}/configs`, 'export', text); setPaste(''); setOpen(r.config_id); reload(); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
 
   return (
@@ -126,7 +113,7 @@ function Configs({ rows, meta, canReview, canTrade, reload, onBook }: any) {
             <Upload className="w-3 h-3" />Import pasted export</button>
           <button disabled={busy || !meta?.defaults} className={btn} onClick={async () => {
             try { const raw = rawField(await (await fetch(`${BASE}/meta`)).text(), 'defaults'); if (!raw) throw new Error('No defaults in /meta'); importExport(raw); }
-            catch (e: any) { setErr(e.message); }
+            catch (e) { setErr(errorMessage(e)); }
           }}>Import engine defaults</button>
           {busy && <Loader2 className="w-3 h-3 animate-spin self-center" />}
         </div>
@@ -247,7 +234,7 @@ function BookDetail({ b, canReview, canTrade, reload }: any) {
   const runTick = async () => {
     setBusy(true); setErr(null);
     try { const r = await postRaw(`${BASE}/books/${b.id}/tick`, 'data', tick.trim()); setLast(r); reload(); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const stop = () => { setErr(null); api(`${BASE}/books/${b.id}/stop`, { json: { reason, acknowledge: ack } }).then(reload).catch((e) => setErr(e.message)); };
 
@@ -305,7 +292,7 @@ function Backtest({ configs, onDone }: { configs: any[]; onDone: () => void }) {
   const run = async () => {
     setBusy(true); setErr(null); setRes(null);
     try { setRes(await postRaw(`${BASE}/backtest`, 'data', data.trim(), { config_id: cid, capital: Number(capital) })); onDone(); }
-    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+    catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const nav = (res?.record ?? []).filter((r: any) => Number.isFinite(r.nav)).map((r: any) => ({ d: String(r.asof).slice(0, 10), nav: r.nav / Number(capital) }));
   const m = res?.metrics;

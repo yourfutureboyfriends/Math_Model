@@ -2,12 +2,18 @@
  *  with Monte Carlo sizing. Reads /api/v1/quant/library. */
 import { modelForDeploy } from '@/lib/governedDeploy';
 import { useEffect, useState } from 'react';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { BarChart3, Code2, Loader2, Rocket } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ErrorNote, api, num, pct, spct, tone } from './shared';
+import { ErrorNote } from './shared';
+import { pct } from '@/lib/format';
+import { tone } from './shared.lib';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { api } from './shared.lib';
 import { CodeResults } from './CodeLab';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 const STYLE: Record<string, string> = { quant: 'Quant', multi: 'Multi-manager', market_maker: 'Market maker', macro: 'Macro', fundamental: 'Fundamental' };
 
@@ -65,7 +71,7 @@ export function Library({ onOpenCode, canDeploy }: { onOpenCode: (code: string, 
       const r = await api(`/api/v1/quant/library/${id}`);
       setRes((x) => ({ ...x, [id]: r }));
       load();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   const deploy = async (s: any) => {
     const raw = await ask({ title: `Deploy “${s.name}”`, body: 'Paper trading only — no real orders.', confirmLabel: 'Deploy',
@@ -73,13 +79,13 @@ export function Library({ onOpenCode, canDeploy }: { onOpenCode: (code: string, 
     const cap = Number(raw);
     if (!raw || !(cap > 0)) return;
     let gov: { model_id?: number } | null;
-    try { gov = await modelForDeploy(ask); } catch (e: any) { setErr(e.message); return; }
+    try { gov = await modelForDeploy(ask); } catch (e) { setErr(errorMessage(e)); return; }
     if (gov === null) return;
     setErr(null);
     try {
       const d = await api('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'library', library: s.id, name: s.name }, capital: cap, ...gov } });
       setNote(`Deployed “${d.name}” to the ${d.book} Quant Trader — live from the session after ${d.deployed_at}.${d.preparing ? ' Its backtest is being prepared in the background (a large universe can take a few minutes) — it already shows in the trader as preparing.' : ''}`);
-    } catch (e: any) { setErr(e.message); }
+    } catch (e) { setErr(errorMessage(e)); }
   };
 
   if (!rows) return err ? <ErrorNote msg={err} /> : <div className="flex items-center gap-2 text-2xs text-text-tertiary"><Loader2 className="w-3 h-3 animate-spin" />Loading the library…</div>;

@@ -1,6 +1,7 @@
 import { act } from 'react';import { createRoot } from 'react-dom/client';import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { FUNCTIONS } from './functions';import { MarketBody,MarketsPage,SecurityBody } from '@/pages/MarketsPage';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'audit',role:'viewer'}})}));
+vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({user:{username:'audit',role:'viewer'}})}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{
  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);localStorage.clear();sessionStorage.clear();

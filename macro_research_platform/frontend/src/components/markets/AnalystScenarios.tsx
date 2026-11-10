@@ -1,4 +1,5 @@
-import {Panel,fmtPrice} from './shared';
+import {Panel} from './shared';
+import { fmtPrice } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 const pc=(v:any)=>typeof v==='number'&&Number.isFinite(v)?`${fixedDp((v*100), 1)}%`:'Unavailable';
 export function AnalystScenarios({data:d}:{data:any}){if(!d)return null;const risk=d.risk??{};return <Panel title="Probability-weighted DCF scenarios">

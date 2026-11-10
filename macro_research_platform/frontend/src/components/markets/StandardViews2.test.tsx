@@ -14,6 +14,22 @@ vi.mock('./shared', async (importOriginal) => ({
     return { data: key ? fx[key] : null, error: null, loading: false };
   },
 }));
+vi.mock('./useSort', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => {
+    if (url) mock.urls.push(url);
+    const key = url?.match(/\/mkt\/(fwcv|ecfc|fomc|em|ea)\b/)?.[1] as keyof typeof fx | undefined;
+    return { data: key ? fx[key] : null, error: null, loading: false };
+  },
+}));
+vi.mock('./shared.lib', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => {
+    if (url) mock.urls.push(url);
+    const key = url?.match(/\/mkt\/(fwcv|ecfc|fomc|em|ea)\b/)?.[1] as keyof typeof fx | undefined;
+    return { data: key ? fx[key] : null, error: null, loading: false };
+  },
+}));
 vi.mock('@/components/ui/LineChart', () => ({ LineChart: ({ lines }: { lines: { label: string }[] }) => <div data-chart>{lines.map((l) => l.label).join('|')}</div> }));
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
@@ -46,7 +62,7 @@ it('FOMC shows the range, the dots against futures and the decisions', async () 
 
 it('EM lays out quarters by fiscal year and switches to revenue', async () => {
   await act(async () => root.render(<EmView symbol="AAPL" />));
-  const last = fx.em.rows.at(-1)!;
+  const last = fx.em.rows[fx.em.rows.length-1]!;
   expect(host.textContent).toContain(`FY${last.fiscal_year}`);
   click('Revenue');
   expect(host.textContent).toContain('revenue by fiscal quarter');
@@ -57,5 +73,5 @@ it('EARN summarises the season and requests other indices', async () => {
   expect(host.textContent).toContain(`${fx.ea.reported} of ${fx.ea.members}`);
   expect(host.textContent).toContain('Biggest share reactions');
   click('NDX');
-  expect(mock.urls.at(-1)).toContain('/ea/NDX');
+  expect(mock.urls[mock.urls.length-1]).toContain('/ea/NDX');
 });

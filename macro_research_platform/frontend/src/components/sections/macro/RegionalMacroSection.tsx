@@ -12,6 +12,7 @@ import { BarList } from '@/components/ui/BarList';
 import { useApiData } from '@/hooks/useApiData';
 import { Globe, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 
 type Cell = { value: number | null; period: string | null; source: string; state: string; status: string;
               next_expected_release?: string | null; qoq?: number | null };
@@ -78,7 +79,7 @@ export function RegionalMacroSection() {
       const j = await r.json();
       if (!r.ok) throw new Error(j?.detail || `HTTP ${r.status}`);
       setData(j);
-    } catch (e: any) { setError(e?.message || 'Failed to load'); }
+    } catch (e) { setError(errorMessage(e) || 'Failed to load'); }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);

@@ -4,7 +4,11 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, Loader2, Microscope } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
-import { ErrorNote, Pills, api, num, pct, spct } from './shared';
+import { ErrorNote, Pills } from './shared';
+import { pct } from '@/lib/format';
+import { num } from './shared.lib';
+import { spct } from './shared.lib';
+import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 
 const MLAB = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

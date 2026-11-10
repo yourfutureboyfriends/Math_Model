@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { useConfirm } from '@/components/ui/useConfirm';
 import { apiCall } from '@/lib/http';
+import { errorMessage } from '@/lib/errors';
 
 const call = apiCall;
 const btn = 'px-2 py-1 border border-border hover:border-bloomberg text-2xs disabled:opacity-40';
@@ -22,7 +23,7 @@ export function BrokerLink() {
   const [dialog, ask] = useConfirm();
   const load = useCallback(() => { call('/api/v1/broker/ibkr').then(setSt).catch((e) => setErr(e.message)); }, []);
   useEffect(load, [load]);
-  const run = async (k: string, fn: () => Promise<any>) => { setBusy(k); setErr(null); try { await fn(); } catch (e: any) { setErr(e.message); } finally { setBusy(null); } };
+  const run = async (k: string, fn: () => Promise<any>) => { setBusy(k); setErr(null); try { await fn(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); } };
   if (!st) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   const ready = st.flex_configured || st.gateway?.authenticated;
   return (

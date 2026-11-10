@@ -8,6 +8,7 @@
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { errorMessage } from '@/lib/errors';
 
 // The world view is the Markets ECO component, loaded only when shown.
 const EcoGlobalView = lazy(() => import('@/components/markets/DataViews').then((m) => ({ default: m.EcoGlobalView })));
@@ -88,8 +89,8 @@ export function EventCalendarSection({ data: initial }: Props) {
       const j = await r.json();
       if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
       setData(j); setError(j.error ?? null);
-    } catch (e: any) {
-      setError(e?.message || 'Calendar unavailable');
+    } catch (e) {
+      setError(errorMessage(e) || 'Calendar unavailable');
     }
   }, []);
 

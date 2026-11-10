@@ -2,15 +2,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Plus, Trash2, X } from 'lucide-react';
 import { cn, localToday } from '@/lib/utils';
-import { Chg, ErrorBox, Loading, Panel, Spark, apiError, fmtPct, fmtPrice, symType, useJSON } from './shared';
+import { Chg, ErrorBox, Loading, Panel, Spark } from './shared';
+import { symType } from './shared.lib';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
+import { call } from '@/components/markets/MyTools.lib';
 
-async function call(url: string, method = 'GET', body?: unknown) {
-  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(apiError(j, r.status));
-  return j;
-}
 const inp = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary';
 
 // ── W ────────────────────────────────────────────────────────────────────────
@@ -27,16 +27,16 @@ export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
   const save = async (symbols: string[], name?: string) => {
     if (!list) return;
     try { const u = await call(`/api/v1/mkt/watchlists/${list.id}`, 'PUT', { symbols, name }); setLists((ls) => ls!.map((l) => (l.id === u.id ? u : l))); setErr(null); }
-    catch (e: any) { setErr(e.message); }
+    catch (e) { setErr(errorMessage(e)); }
   };
   const create = async () => {
     const name = window.prompt('Name for the new watchlist?', 'New list');
     if (!name) return;
-    try { const w = await call('/api/v1/mkt/watchlists', 'POST', { name, symbols: [] }); setLists((ls) => [...(ls ?? []), w]); setActive(w.id); } catch (e: any) { setErr(e.message); }
+    try { const w = await call('/api/v1/mkt/watchlists', 'POST', { name, symbols: [] }); setLists((ls) => [...(ls ?? []), w]); setActive(w.id); } catch (e) { setErr(errorMessage(e)); }
   };
   const remove = async () => {
     if (!list || !window.confirm(`Delete the watchlist “${list.name}”?`)) return;
-    try { await call(`/api/v1/mkt/watchlists/${list.id}`, 'DELETE'); setActive(null); load(); } catch (e: any) { setErr(e.message); }
+    try { await call(`/api/v1/mkt/watchlists/${list.id}`, 'DELETE'); setActive(null); load(); } catch (e) { setErr(errorMessage(e)); }
   };
   if (!lists) return err ? <ErrorBox msg={err} onRetry={load} /> : <Loading label="Loading watchlists…" />;
   return (
@@ -53,7 +53,7 @@ export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
         <Panel title={list.read_only ? `${list.name} — shared by ${list.shared_by}` : list.name} right={list.read_only ? <span className="text-2xs text-text-tertiary">read-only</span> : <div className="flex items-center gap-2">
           <label className="text-2xs text-text-tertiary inline-flex items-center gap-1 cursor-pointer" title="Colleagues see this list (read-only) in their watchlists">
             <input type="checkbox" checked={!!list.shared} onChange={async (e) => {
-              try { const u = await call(`/api/v1/mkt/watchlists/${list.id}`, 'PUT', { shared: e.target.checked }); setLists((ls) => ls!.map((l) => (l.id === u.id ? { ...l, ...u } : l))); } catch (e2: any) { setErr(e2.message); }
+              try { const u = await call(`/api/v1/mkt/watchlists/${list.id}`, 'PUT', { shared: e.target.checked }); setLists((ls) => ls!.map((l) => (l.id === u.id ? { ...l, ...u } : l))); } catch (e2) { setErr(errorMessage(e2)); }
             }} />Share with team</label>
           <button onClick={() => { const n = window.prompt('Rename watchlist', list.name); if (n) save(list.symbols, n); }} className="text-2xs text-text-tertiary hover:text-text-primary">Rename</button>
           <button onClick={remove} className="text-2xs text-text-tertiary hover:text-red">Delete</button></div>}>
@@ -80,18 +80,6 @@ export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
   );
 }
 
-export function useAddToWatchlist() {
-  return useCallback(async (symbol: string) => {
-    const j = await call('/api/v1/mkt/watchlists');
-    const lists = (j.watchlists as any[]).filter((l) => !l.read_only);
-    const target = lists.length === 1 ? lists[0] : lists.find((l) => l.name === window.prompt(`Add ${symbol} to which list?\n${lists.map((l) => l.name).join(', ')}`, lists[0]?.name));
-    if (!target) return null;
-    if (target.symbols.includes(symbol)) return target.name;
-    await call(`/api/v1/mkt/watchlists/${target.id}`, 'PUT', { symbols: [...target.symbols, symbol] });
-    return target.name;
-  }, []);
-}
-
 // ── ALRT ─────────────────────────────────────────────────────────────────────
 export function AlertsView({ seed }: { seed?: string }) {
   const [data, setData] = useState<any>(null);
@@ -116,10 +104,10 @@ export function AlertsView({ seed }: { seed?: string }) {
       await call('/api/v1/mkt/alerts', 'POST', { ...form, symbol: isField ? form.symbol.trim() : form.symbol.toUpperCase(), value: Number(form.value || 0) });
       setForm({ ...form, value: '', note: '' }); load();
       if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-    } catch (e2: any) { setErr(e2.message); } finally { setBusy(false); }
+    } catch (e2) { setErr(errorMessage(e2)); } finally { setBusy(false); }
   };
-  const del = async (id: number) => { try{await call(`/api/v1/mkt/alerts/${id}`,'DELETE');load();}catch(e:any){setErr(e.message);} };
-  const check = async () => { setBusy(true); try { await call('/api/v1/mkt/alerts/check', 'POST'); load(); } catch (e: any) { setErr(e.message); } finally { setBusy(false); } };
+  const del = async (id: number) => { try{await call(`/api/v1/mkt/alerts/${id}`,'DELETE');load();}catch(e){setErr(errorMessage(e));} };
+  const check = async () => { setBusy(true); try { await call('/api/v1/mkt/alerts/check', 'POST'); load(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   return (
     <div className="space-y-3">
       <Panel title="New alert">
@@ -195,11 +183,11 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
     try {
       if (editing) await call(`/api/v1/mkt/journal/${editing}`, 'PUT', body); else await call('/api/v1/mkt/journal', 'POST', body);
       setForm(blank()); setEditing(null); load();
-    } catch (e2: any) { setErr(e2.message); }
+    } catch (e2) { setErr(errorMessage(e2)); }
   };
   const edit = (r: any) => { setEditing(r.id); setForm({ ...r, quantity: r.quantity ?? '', entry: r.entry ?? '', exit: r.exit ?? '', tags: (r.tags ?? []).join(', '), thesis: r.thesis ?? '', outcome: r.outcome ?? '',
     premortem: r.premortem ?? '', stop: r.stop ?? '', target: r.target ?? '', confidence: r.confidence ?? '', review_date: r.review_date ?? '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const del = async (id: number) => { if (window.confirm('Delete this journal entry?')) { try{await call(`/api/v1/mkt/journal/${id}`,'DELETE');load();}catch(e:any){setErr(e.message);} } };
+  const del = async (id: number) => { if (window.confirm('Delete this journal entry?')) { try{await call(`/api/v1/mkt/journal/${id}`,'DELETE');load();}catch(e){setErr(errorMessage(e));} } };
   const st = data?.stats;
   return (
     <div className="space-y-3">
@@ -277,9 +265,9 @@ export function TeamNotes({ target, title = 'Team notes' }: { target: string; ti
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim()) return;
-    try { await call('/api/v1/mkt/notes', 'POST', { target, text }); setText(''); load(); } catch (e2: any) { setErr(e2.message); }
+    try { await call('/api/v1/mkt/notes', 'POST', { target, text }); setText(''); load(); } catch (e2) { setErr(errorMessage(e2)); }
   };
-  const del = async (id: number) => { try { await call(`/api/v1/mkt/notes/${id}`, 'DELETE'); load(); } catch (e2: any) { setErr(e2.message); } };
+  const del = async (id: number) => { try { await call(`/api/v1/mkt/notes/${id}`, 'DELETE'); load(); } catch (e2) { setErr(errorMessage(e2)); } };
   return (
     <Panel title={`${title} · ${target}`}>
       <form onSubmit={add} className="flex gap-2 mb-2">

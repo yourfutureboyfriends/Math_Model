@@ -617,10 +617,13 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 
 | File | What it does |
 |---|---|
+| `EChart.lib.ts` | — |
 | `EChart.tsx` | Apache ECharts in React — the platform's one chart engine. Themed from the app's CSS tokens (re-themed when the |
 | `Gauge.tsx` | Semicircular gauge (Apache ECharts) for a single reading on a banded scale — risk regime, analyst consensus. |
+| `GeoMap.lib.ts` | — |
 | `GeoMap.tsx` | World map on Apache ECharts — the platform's one map engine. Countries come from the bundled world-atlas |
 | `MiniChart.tsx` | Sparkline on Apache ECharts (SVG renderer: light enough for a chart in every table row). Starts only when it |
+| `echartsCore.ts` | The ECharts build the platform uses: every chart type and component it draws, registered once. Import `echarts` from |
 
 ### `frontend/src/components/dev/`
 
@@ -639,6 +642,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `FundSwitcher.tsx` | Read-only identity in the terminal. Fund selection is available only before sign-in. |
 | `GlobalCommand.tsx` | The Research-mode <GO> line in the topbar (Markets mode has its own, larger command line on the page; both use |
 | `Header.tsx` | Legacy page header (the app uses Topbar). |
+| `HoverCard.lib.ts` | — |
 | `HoverCard.tsx` | Security hover cards: rest the pointer on a ticker anywhere — the tape, the quote board, a table cell — and a card |
 | `KeyboardShortcutsHelp.tsx` | UPGRADE-6: Keyboard Shortcuts Help Overlay |
 | `LivePopups.tsx` | Live pop-ups: toasts in the bottom-right corner (above the ticker tape) that make the screen feel alive — |
@@ -647,9 +651,11 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `ModelInfoPanel.tsx` | ModelInfoPanel — auditable model documentation ("Model Info"). |
 | `Sidebar.tsx` | UPGRADE-9: Terminal Sidebar — Hedge Fund Workflow Organization |
 | `SidebarIdentity.tsx` | — |
+| `StatusBar.lib.ts` | — |
 | `StatusBar.tsx` | Bottom dock: the world ticker tape over a terminal status bar. |
 | `TableExplorer.tsx` | — |
 | `TerminalShell.tsx` | UPGRADE-6: Terminal Shell with Keyboard Shortcuts — Analyst Workflow |
+| `TickerTape.lib.ts` | — |
 | `TickerTape.tsx` | Live ticker tape: a continuously scrolling strip of ~50 instruments, ordered the way the trading day travels round |
 | `Topbar.tsx` | Bloomberg Terminal Topbar — 64px total (40px main + 24px ticker) |
 | `WorkspaceBar.tsx` | Workspace tabs above the dashboard: one navigation group at a time (or the role's focus |
@@ -667,8 +673,10 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `AnalyticsViews.tsx` | Analytics functions: SEAS (seasonality), CORR (correlation matrix), RRG (relative rotation), |
 | `AtlasMap2D.tsx` | The atlas's flat world map, on the shared ECharts GeoMap (Equal Earth): country shading by the chosen layer, |
 | `BridgewaterViews.tsx` | Bridgewater research frameworks — used in Markets mode (ENVR, AWP, DCYC, HGRL, WPWR) and embedded in the macro |
+| `Chrome.lib.ts` | — |
 | `Chrome.tsx` | Classic terminal chrome for the Markets mode: yellow market-sector keys, amber function |
 | `CommandLine.tsx` | Bloomberg-style command line with friendly autocomplete. Type a ticker, a company name, a |
+| `ConnectedTools.lib.ts` | — |
 | `ConnectedTools.tsx` | — |
 | `ContextStrip.tsx` | Context strip on a stock's page: what the rest of the platform knows about it, each item a link to where it |
 | `DataViews.tsx` | Functions built on free alternatives to paid data: SI (short selling: FINRA + short |
@@ -691,16 +699,21 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `InsightViews.tsx` | Market internals: VOL (volatility complex), BRDT (S&P 500 breadth), IMPM (earnings implied moves), |
 | `InstitutionalMacro.tsx` | — |
 | `InstrumentOverview.tsx` | Brokerage-style instrument overview (DES): chart + order ticket, key statistics with a |
+| `LiveMap.lib.ts` | Great-circle points between two lon/lat positions (for route arcs). |
 | `LiveMap.tsx` | LiveMap: a pannable, zoomable world map on canvas (web Mercator) for live traffic — tens of |
 | `LiveTV.tsx` | Live TV for MAP: official live streams of business and news channels (the selected country's own |
+| `MarketClock.lib.ts` | — |
 | `MarketClock.tsx` | World market hours: each major exchange's session in its own time zone — open / lunch break / |
 | `MarketsSidebar.tsx` | Sidebar for the Markets mode: every market-wide function by group, the open instrument's |
 | `Monitor.tsx` | Terminal launchpad: a dense multi-panel monitor — world indices, rates, FX, commodities, |
+| `MyTools.lib.ts` | — |
 | `MyTools.tsx` | Your tools: W (watchlists), ALRT (alerts), JRNL (trading journal) + the alert toast. |
 | `OverviewView.tsx` | World markets at a glance: equity indices, rates & volatility, currencies, commodities, |
+| `PageEvidence.lib.ts` | — |
 | `PageEvidence.tsx` | — |
 | `PageSections.tsx` | — |
 | `Photos.tsx` | Photos of a vessel or an aircraft, shown in the terminal with their credit line (Wikimedia |
+| `PredMarkets.lib.ts` | ── Related odds: a compact panel for other screens ───────────────────────── |
 | `PredMarkets.tsx` | PRED: prediction markets — every open event on Kalshi and Polymarket, searchable, with price |
 | `QuoteWorkstation.tsx` | Futubull-style quote workstation (DES): watchlist on the left (↑/↓ steps through it), a dense |
 | `RegionViews.tsx` | Regions and countries: the region bar (GLOBAL / AMERICAS / EUROPE / MID EAST & AFRICA / |
@@ -709,13 +722,16 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `ResearchTable.tsx` | — |
 | `ResearchViews.tsx` | CF (company filings), CRED (credit spreads), FAC (factor exposures) and PORT (portfolio risk). |
 | `RightRail.tsx` | Brokerage-style right rail: a live watchlist and the AI research assistant, always at hand. |
+| `SavedLayouts.lib.ts` | — |
 | `SavedLayouts.tsx` | — |
 | `ScreenerView.tsx` | Movers and a global equity screener over 22 markets (Yahoo's screener): any region(s), |
 | `SecurityFunctions.tsx` | — |
 | `ShipTracker.tsx` | — |
+| `StandardViews.lib.ts` | — |
 | `StandardViews.tsx` | Screens modelled on standard Bloomberg functions the platform lacked (backend: api/marketdata/bbgplus.py): |
 | `StandardViews2.tsx` | More standard Bloomberg screens (backend: api/marketdata/bbgstd.py): |
 | `TerminalPlus.tsx` | CHART (formula charts), DATA (BDP / BDH grids), OVDV (vol surface), CDR (exchange hours), ILBE (breakevens), |
+| `TickerView.lib.ts` | — |
 | `TickerView.tsx` | Instrument workstation — works for ANY instrument: quote header, interactive chart, |
 | `ToolkitViews.tsx` | TECH (technical analysis), SPRD (pairs / spreads), CBRT (central bank rates), ECOS (FRED explorer). |
 | `TrackerOverview.tsx` | — |
@@ -724,6 +740,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `ValuationCapture.tsx` | — |
 | `ValuationHub.tsx` | — |
 | `VesselEvents.tsx` | — |
+| `ViewTools.lib.ts` | — |
 | `ViewTools.tsx` | — |
 | `WorldMap.tsx` | MAP — every country coloured by markets, economy, policy or risk. Markets: USD country-ETF |
 | `atlasGeometry.ts` | Fixed projection and cached paths: pointer motion and resize never rebuild country geometry. |
@@ -734,9 +751,11 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `flowModel.ts` | — |
 | `follow.ts` | Following: ships and aircraft you want to keep an eye on, with your own notes. Kept per browser |
 | `functions.ts` | Markets functions — Bloomberg-style mnemonics with plain-English names. Security functions |
+| `shared.lib.ts` | A readable message from a FastAPI error body (string detail, or a list of validation errors). |
 | `shared.tsx` | — |
 | `shipEvidence.ts` | — |
 | `trackerQuality.ts` | UI guards continue to age retained responses when a refresh fails. |
+| `useSort.tsx` | Client-side table sorting with a clickable, accessible header cell. |
 
 ### `frontend/src/components/ml/`
 
@@ -749,6 +768,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `ModularNetwork.tsx` | — |
 | `NeuralFlow.tsx` | Neural-network signal flow — a live, animated view of one network's forward pass (Apache ECharts). |
 | `OnlineDataStatus.tsx` | — |
+| `ResearchGraphCanvas.lib.ts` | The evidence pipeline, left to right (or top to bottom on a narrow pane). |
 | `ResearchGraphCanvas.tsx` | — |
 | `ResearchNetwork.tsx` | — |
 | `SignalBoard.tsx` | The ML workbench's two summary surfaces, both read from /api/v1/ml/tasks: |
@@ -765,6 +785,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Controls.tsx` | Controls for the ML workbench on Radix primitives: slider, segmented toggle, tooltip; plus panel and stat tile. |
 | `DataGrid.tsx` | Data grid on TanStack Table: sortable columns, a quick filter, column visibility, sticky header, dense rows, |
 | `EChart.tsx` | The ML workbench uses the platform's shared chart engine. |
+| `chartHelpers.ts` | The ML workbench's chart theme helpers — the platform's shared ones, re-exported so the workbench (and its tests) |
 
 ### `frontend/src/components/pe/`
 
@@ -778,6 +799,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Pipeline.tsx` | Deal pipeline: the fund's saved LBO cases by stage — headline returns from their last run, stage moves, notes and |
 | `Workbench.tsx` | — |
 | `peDraft.ts` | Browser drafts are untrusted: validate before handing them to the financial editor. |
+| `peShared.lib.ts` | — |
 | `peShared.tsx` | Shared pieces of the PE area: number formats, small inputs, the API helpers, and the PE tab / "open this deal" |
 | `useInputHistory.ts` | — |
 
@@ -785,6 +807,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 
 | File | What it does |
 |---|---|
+| `MemoizedSection.lib.ts` | Custom comparison function for sections with complex data |
 | `MemoizedSection.tsx` | Performance-optimized Section Wrapper |
 | `index.ts` | Section component barrel — Phase 4 Domain Organization + Phase 5A Code Splitting |
 
@@ -819,6 +842,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `QuantTrader.tsx` | Three separate paper traders: Macro (asset-class model book + macro algos), Fundamental (stocks chosen on company |
 | `SectorAllocationSection.tsx` | Phase 8 — Sector Allocation Section with Earnings Revision Overlay + Phase 1E Store Integration |
 | `StockBacktestSection.tsx` | Entry Model Backtest — does the stock entry signal actually work? A walk-forward replay of |
+| `StockIdeasSection.lib.ts` | Open a symbol in the Stock Entry Signals panel. |
 | `StockIdeasSection.tsx` | Stock Ideas — suggestions generated by the system across the global universe: ~3,000 of the |
 | `StockTimingSection.tsx` | Stock Entry Signals — buy / wait / avoid for any stock, with the evidence behind it, |
 | `TeamPositions.tsx` | Team & positions — the fund's organisation by tier: each position's purpose, the platform role it acts as, the |
@@ -847,6 +871,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `LiquiditySection.tsx` | Phase 8 — Liquidity Conditions Section (Redesigned) |
 | `ModelAgreementSection.tsx` | Phase 8 — Model Agreement Section (Redesigned) |
 | `MorningBriefSection.tsx` | Morning Brief Section + Phase 4A Format Library |
+| `MyDeskSection.lib.ts` | — |
 | `MyDeskSection.tsx` | MyDeskSection — the first thing each user sees, tailored to their job. |
 | `NowcastSection.tsx` | Phase 8 — GDP Nowcast Section (Redesigned) |
 | `QuadrantsSection.tsx` | QuadrantsSection — Bridgewater Four Quadrants (Phase 1). |
@@ -886,15 +911,18 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 
 | File | What it does |
 |---|---|
+| `CodeLab.lib.ts` | — |
 | `CodeLab.tsx` | Code Lab — write a strategy in Python, test it in the browser (Pyodide worker), see it net of every |
 | `DeepReport.tsx` | In-depth backtest analysis — the same report for every automated book: Quant Lab strategies and the algos in the |
 | `LeanOptimizer.tsx` | Parameter optimisation on real LEAN (QuantConnect's optimizer): every combination of the algorithm's get_parameter |
 | `Library.tsx` | Strategy library — institutional strategies as code, each walk-forward optimised net of costs, |
+| `OptionsEngine.lib.ts` | The raw JSON text of a top-level key, byte for byte. A configuration id is the SHA-256 of its canonical JSON, and |
 | `OptionsEngine.tsx` | Options decision engine — paper and research only. Import a configuration exported from Options research, |
 | `OptionsResearch.tsx` | Options research — staged experiments on four defined-risk option strategies (bull put credit, bull call debit, |
 | `RelValue.tsx` | Relative value & market making — the two businesses quant trading firms are best known for. |
 | `ResearchPanels.tsx` | Research-grade result panels for a Code Lab run (api/quant/codelab.py evaluate()): |
 | `Runs.tsx` | Stored Code Lab runs: every run is saved (newest 50 per user, /api/v1/quant/code/runs). Reopen one, or tick two to |
+| `shared.lib.ts` | — |
 | `shared.tsx` | Shared helpers for the Quant Lab and the two paper traders: API calls, number formats, |
 | `templates.ts` | Starter templates for the Code Lab — one per way of writing a strategy. Each runs as-is. |
 
@@ -961,6 +989,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Badge.tsx` | Phase 2 — Terminal Badge Component |
 | `BarList.tsx` | Horizontal bar list — magnitude by label, or a diverging comparison around zero |
 | `Card.tsx` | Phase 2 — Terminal Card Component |
+| `ChartModal.lib.ts` | — |
 | `ChartModal.tsx` | Click-to-chart: any panel can open the full interactive PriceChart for an instrument by |
 | `ComputedTag.tsx` | ComputedTag — data-trust provenance tag for dashboard-computed panels. |
 | `ConfirmDialog.tsx` | In-app confirmation (and optional single input) — replaces window.confirm / window.prompt, which some |
@@ -985,13 +1014,16 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `SourceTag.tsx` | SourceTag — data-trust layer |
 | `Sparkline.tsx` | Terminal sparkline on Apache ECharts (via MiniChart): full-width line coloured by direction, hover readout of the |
 | `Table.tsx` | Phase 2 — Terminal Table Component |
+| `WhenNear.lib.ts` | Ask the panel holding element `id` (or every panel, with '*') to mount now — the sidebar does this before it |
 | `WhenNear.tsx` | Mounts its children only once they come within ~1.5 screens of the viewport, then keeps them mounted. |
 | `index.ts` | UI Components — Phase 8 UI Polish |
+| `useConfirm.tsx` | The hook behind ConfirmDialog: `const [dialog, ask] = useConfirm()`, render {dialog}, then `await ask({...})`. |
 
 ### `frontend/src/context/`
 
 | File | What it does |
 |---|---|
+| `AuthContext.lib.ts` | — |
 | `AuthContext.tsx` | AuthContext — JWT-based role authentication |
 
 ### `frontend/src/hooks/`
@@ -1025,6 +1057,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `cryptoStream.ts` | Live crypto ticks streamed straight from Coinbase's free public WebSocket (no key, no server hop): every trade moves |
 | `devLog.ts` | Diagnostic logging that only prints in development builds (connection and fetch chatter stays out of production consoles). |
 | `earningsInsights.ts` | Changes use absolute prior EPS so negative estimates retain a meaningful direction. |
+| `errors.ts` | Reading a caught value safely: `catch (e)` gives `unknown`, and code only ever wants its message. |
 | `fetchDeadline.ts` | Bound both response headers and body reading, including unresponsive local proxies. |
 | `focusMode.ts` | Workspaces: which dashboard panels are shown. 'all', 'focus' (the signed-in role's panels: |
 | `format.ts` | Shared display formatters for panels. Missing or non-finite values show as "—". |
@@ -1060,7 +1093,9 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 
 | File | What it does |
 |---|---|
+| `DashboardPage.lib.ts` | — |
 | `DashboardPage.tsx` | Dashboard Page — Main terminal dashboard with all sections |
+| `MarketsPage.lib.ts` | — |
 | `MarketsPage.tsx` | — |
 | `MlPage.tsx` | ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries: |
 | `PrivateEquityPage.tsx` | Private investment sourcing: direct equity, fund selection, property and buyout underwriting. |
@@ -1097,12 +1132,19 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `csv.ts` | CSV export helpers (data-trust / reporting). |
 | `format.ts` | Format Library — Single Source of Truth for Number Formatting |
 
-## Files without a description (53)
+## Files without a description (75)
 
+- `frontend/src/components/charts/EChart.lib.ts`
+- `frontend/src/components/charts/GeoMap.lib.ts`
+- `frontend/src/components/layout/HoverCard.lib.ts`
 - `frontend/src/components/layout/SidebarIdentity.tsx`
+- `frontend/src/components/layout/StatusBar.lib.ts`
 - `frontend/src/components/layout/TableExplorer.tsx`
+- `frontend/src/components/layout/TickerTape.lib.ts`
 - `frontend/src/components/layout/WorkspaceHeader.tsx`
 - `frontend/src/components/markets/AnalystScenarios.tsx`
+- `frontend/src/components/markets/Chrome.lib.ts`
+- `frontend/src/components/markets/ConnectedTools.lib.ts`
 - `frontend/src/components/markets/ConnectedTools.tsx`
 - `frontend/src/components/markets/DisclosedCapital.tsx`
 - `frontend/src/components/markets/EvidenceForm.tsx`
@@ -1112,18 +1154,25 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 - `frontend/src/components/markets/FlightTracker.tsx`
 - `frontend/src/components/markets/Globe3D.tsx`
 - `frontend/src/components/markets/InstitutionalMacro.tsx`
+- `frontend/src/components/markets/MarketClock.lib.ts`
+- `frontend/src/components/markets/MyTools.lib.ts`
+- `frontend/src/components/markets/PageEvidence.lib.ts`
 - `frontend/src/components/markets/PageEvidence.tsx`
 - `frontend/src/components/markets/PageSections.tsx`
 - `frontend/src/components/markets/ResearchDesk.tsx`
 - `frontend/src/components/markets/ResearchTable.tsx`
+- `frontend/src/components/markets/SavedLayouts.lib.ts`
 - `frontend/src/components/markets/SavedLayouts.tsx`
 - `frontend/src/components/markets/SecurityFunctions.tsx`
 - `frontend/src/components/markets/ShipTracker.tsx`
+- `frontend/src/components/markets/StandardViews.lib.ts`
+- `frontend/src/components/markets/TickerView.lib.ts`
 - `frontend/src/components/markets/TrackerOverview.tsx`
 - `frontend/src/components/markets/TrackingCoverage.tsx`
 - `frontend/src/components/markets/ValuationCapture.tsx`
 - `frontend/src/components/markets/ValuationHub.tsx`
 - `frontend/src/components/markets/VesselEvents.tsx`
+- `frontend/src/components/markets/ViewTools.lib.ts`
 - `frontend/src/components/markets/ViewTools.tsx`
 - `frontend/src/components/markets/flowModel.ts`
 - `frontend/src/components/markets/shared.tsx`
@@ -1141,9 +1190,15 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 - `frontend/src/components/pe/DealDevelopment.tsx`
 - `frontend/src/components/pe/PeSidebar.tsx`
 - `frontend/src/components/pe/Workbench.tsx`
+- `frontend/src/components/pe/peShared.lib.ts`
 - `frontend/src/components/pe/useInputHistory.ts`
+- `frontend/src/components/sections/macro/MyDeskSection.lib.ts`
 - `frontend/src/components/sections/model/MacroDataQuality.tsx`
+- `frontend/src/components/sections/model/quant/CodeLab.lib.ts`
+- `frontend/src/components/sections/model/quant/shared.lib.ts`
+- `frontend/src/components/ui/ChartModal.lib.ts`
 - `frontend/src/components/ui/CorrelationHeatmap.tsx`
+- `frontend/src/context/AuthContext.lib.ts`
 - `frontend/src/hooks/useTabNavigation.ts`
 - `frontend/src/lib/contentDensity.ts`
 - `frontend/src/lib/researchArchive.ts`
@@ -1151,4 +1206,6 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 - `frontend/src/lib/tableData.ts`
 - `frontend/src/lib/topo.ts`
 - `frontend/src/lib/workspaceState.ts`
+- `frontend/src/pages/DashboardPage.lib.ts`
+- `frontend/src/pages/MarketsPage.lib.ts`
 - `frontend/src/pages/MarketsPage.tsx`

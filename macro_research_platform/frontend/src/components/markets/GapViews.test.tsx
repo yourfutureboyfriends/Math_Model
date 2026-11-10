@@ -15,6 +15,24 @@ vi.mock('./shared', async (importOriginal) => ({
     return { data: key ? fx[key] : null, error: null, loading: false };
   },
 }));
+vi.mock('./useSort', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => {
+    if (url) mock.urls.push(url);
+    const m = url?.match(/\/mkt\/(borrow|dark|prob|crpr|leag|spf)(\/[^?]+)?/);
+    const key = (m ? (m[1] === 'borrow' && m[2] ? 'borrowone' : m[1]) : undefined) as keyof typeof fx | undefined;
+    return { data: key ? fx[key] : null, error: null, loading: false };
+  },
+}));
+vi.mock('./shared.lib', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./shared')>()),
+  useJSON: (url: string | null) => {
+    if (url) mock.urls.push(url);
+    const m = url?.match(/\/mkt\/(borrow|dark|prob|crpr|leag|spf)(\/[^?]+)?/);
+    const key = (m ? (m[1] === 'borrow' && m[2] ? 'borrowone' : m[1]) : undefined) as keyof typeof fx | undefined;
+    return { data: key ? fx[key] : null, error: null, loading: false };
+  },
+}));
 vi.mock('@/components/ui/LineChart', () => ({ LineChart: ({ lines }: { lines: { label: string }[] }) => <div data-chart>{lines.map((l) => l.label).join('|')}</div> }));
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;

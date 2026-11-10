@@ -7,8 +7,12 @@ import { useStickyState } from '@/lib/stickyState';
 import { cn } from '@/lib/utils';
 import { BarList } from '@/components/ui/BarList';
 import { type OptionKind, blackScholes, impliedVol } from '@/lib/blackScholes';
-import { ErrorBox, Loading, Panel, fmtPct, fmtPrice, useJSON } from './shared';
+import { ErrorBox, Loading, Panel } from './shared';
+import { fmtPct } from './shared.lib';
+import { fmtPrice } from './shared.lib';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { pct, sign } from '@/components/markets/StandardViews.lib';
 
 export function Tile({ label, value, sub, cls }: { label: string; value: React.ReactNode; sub?: React.ReactNode; cls?: string }) {
   return (
@@ -22,8 +26,6 @@ export function Tile({ label, value, sub, cls }: { label: string; value: React.R
 export function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button onClick={onClick} className={cn('px-2 py-0.5 border rounded-sm text-[11px]', on ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary hover:text-text-primary')}>{children}</button>;
 }
-export const sign = (v: number | null | undefined) => (v == null ? '' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
-export const pct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
 export const Source = ({ children }: { children: React.ReactNode }) => <p className="text-[10px] text-text-tertiary leading-relaxed">{children}</p>;
 
 // ── IMOV ─────────────────────────────────────────────────────────────────────

@@ -1,10 +1,12 @@
 import {useState} from 'react';
 import {EvidenceForm} from './EvidenceForm';
 import {EvidenceResults} from './EvidenceResults';
-import {useAuth} from '@/context/AuthContext';
+import { useAuth } from '@/context/AuthContext.lib';
 import {saveResearchRecord,workflowRequest} from '@/lib/serverResearch';
-import {ErrorBox,Panel,useJSON} from './shared';
+import {ErrorBox,Panel} from './shared';
+import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import { errorMessage } from '@/lib/errors';
 const field='bg-surface-2 border border-border rounded-lg px-3 py-2 text-xs';
 const button='rounded-lg border border-border px-3 py-2 text-xs text-bloomberg disabled:opacity-40';
 const examples:Record<string,unknown>={
@@ -40,7 +42,7 @@ export function EvidenceWorkbench({archive,canWrite,onRecordsChanged}:{archive:a
  const inbox=useJSON<any>(open&&tab==='Inbox'?'/api/v1/workflows/inbox':null);
  const coverage=useJSON<any>(open&&tab==='Capture audit'?'/api/v1/workflows/capture-coverage':null);
  const change=(t:string)=>{setTab(t);setResult(null);setError(null);setDrafts(p=>({...p,[tab]:draft}));setDraft(drafts[t]??(examples[t]?JSON.stringify(examples[t],null,2):''));};
- const run=async(fn:()=>Promise<any>)=>{setBusy(true);setError(null);setResult(null);try{setResult(await fn());}catch(e:any){setError(e.message);}finally{setBusy(false);}};
+ const run=async(fn:()=>Promise<any>)=>{setBusy(true);setError(null);setResult(null);try{setResult(await fn());}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
  return <Panel title="Evidence, history & research inbox" right={<button className={button} aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Close evidence tools':'Open evidence tools'}</button>}>
  {!open?<p className="text-xs text-text-tertiary">Capture checksums, historical cutoffs, offline replay, independent-source comparisons, prospective estimates, tracker events and timestamped execution evidence.</p>:<div className="space-y-3">
  <div role="tablist" aria-label="Evidence workbench" className="flex flex-wrap gap-2">{['Inbox','Capture audit','Estimate history','Experiment history',...Object.keys(examples)].map(t=><button role="tab" aria-selected={t===tab} key={t} disabled={busy} className={button} onClick={()=>change(t)}>{t}</button>)}</div>
