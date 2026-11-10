@@ -26,6 +26,7 @@ import { ResearchNetwork } from '@/components/ml/ResearchNetwork';
 import { LiveModularFlow } from '@/components/ml/LiveModularFlow';
 import { ModularNetwork } from '@/components/ml/ModularNetwork';
 import { NeuralFlow } from '@/components/ml/NeuralFlow';
+import { SignalBoard, TaskHero } from '@/components/ml/SignalBoard';
 import { mlQueryClient, send, useFeaturesQ, useHistoryQ, useInputsQ, useVisualizerQ, useKnowledgeQ, useRegistryQ, useTaskQ, useTasksQ } from '@/components/ml/api';
 import { KNOWN_TASKS, ML_TABS, ensemble, forward, validWeights, setMlTab, setMlTask, skillText, useMlTab, useMlTask, type Weights } from '@/components/ml/mlShared';
 
@@ -63,7 +64,8 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
   const tab = useMlTab();
   const t = ML_TABS.find((x) => x.id === tab) ?? ML_TABS[0];
   const [busy, setBusy] = useState(false);
-  const notReady = (tasks ?? []).filter((x) => !x.ready);
+  // tasks nobody is fitting: a warm-up in progress marks its tasks training or queued
+  const notReady = (tasks ?? []).filter((x) => !x.ready && !x.training && !x.queued);
   const perTask = !['overview', 'registry', 'knowledge', 'method'].includes(tab);
   return (
     <div className="ml-toolbar">
@@ -131,7 +133,8 @@ function Overview({ tasks }: { tasks: any[] | undefined }) {
     { header: 'Used for', accessorKey: 'used_for', cell: (c) => <span className="text-text-tertiary">{c.getValue()}</span> },
   ];
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
+      <SignalBoard tasks={tasks} />
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
         <Stat label="Tasks live" value={`${ready.length}/${rows.length}`} delta={ready.length < rows.length ? 'training or queued' : 'all trained this month'} />
         <Stat label="Models per task" value={models.length || '—'} delta={models.length ? 'simple → deep, walk-forward' : 'none trained yet'} />
@@ -272,8 +275,9 @@ function ModelLab({ period, picked }: { period: string; picked: string[] }) {
 
 // ── Network visualizer ────────────────────────────────────────────────────────
 function Visualizer() {
- const [view,setView]=useState('research');
- return <div className="space-y-3"><p className="text-xs text-[var(--text-secondary)]">One evidence map and one live model view. Specialist modules are parts of the same model; baseline models remain for validation.</p><Segmented label="Research workspace" value={view} onChange={setView} options={[{value:'research',label:'Research map'},{value:'live',label:'Live model'}]}/>{view==='research'?<ResearchNetwork/>:<><LiveModularFlow/><details className="rounded border p-3"><summary className="cursor-pointer text-xs">Model architecture and baseline diagnostics</summary><ModularNetwork/><ShallowVisualizer/></details></>}</div>;
+ const [view,setView]=useState(()=>{try{return localStorage.getItem('ml_viz_view')==='research'?'research':'live';}catch{return 'live';}});
+ useEffect(()=>{try{localStorage.setItem('ml_viz_view',view);}catch{/* storage unavailable */}},[view]);
+ return <div className="space-y-3"><div className="flex flex-wrap items-center gap-3"><Segmented label="Research workspace" value={view} onChange={setView} options={[{value:'live',label:'Live model'},{value:'research',label:'Research map'}]}/><p className="text-xs text-text-tertiary">{view==='live'?'Measured signal moving through the deep modular network, month by month.':'The evidence trail from data sources to saved forecasts; signals flow along each link.'} Specialist modules are parts of the same model; baseline models remain for validation.</p></div>{view==='research'?<ResearchNetwork/>:<><LiveModularFlow/><details className="rounded border p-3"><summary className="cursor-pointer text-xs">Model architecture and baseline diagnostics</summary><ModularNetwork/><ShallowVisualizer/></details></>}</div>;
 
 }
 function ShallowVisualizer() {
@@ -744,6 +748,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       <nav className="ml-tabs" role="tablist" aria-label="Machine learning">
         {ML_TABS.map((x) => <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setMlTab(x.id)}>{x.label}</button>)}
       </nav>
+      {['lab', 'sections', 'visualizer', 'explain', 'monitoring'].includes(tab) && <TaskHero tasks={tasksQ.data} />}
       {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. Retrying…</div></div>}
       {tab === 'overview' && <Overview tasks={tasksQ.data} />}
       {tab === 'lab' && <ModelLab period={period} picked={picked} />}

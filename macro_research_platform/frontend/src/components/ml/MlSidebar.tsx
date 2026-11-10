@@ -24,7 +24,8 @@ export function MlSidebar({ collapsed = false }: { collapsed?: boolean }) {
           <button key={t.task} onClick={() => { setMlTask(t.task); if (tab === 'overview' || tab === 'knowledge' || tab === 'method' || tab === 'registry') setMlTab('lab'); }}
             className={cn('mx-2 w-[calc(100%-1rem)] flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left hover:bg-surface-3', sel === t.task && 'bg-surface-3')}>
             <span className="text-[11px] truncate text-text-secondary">{t.title}</span>
-            <span className="text-[11px] font-mono text-text-primary">{t.ready ? pct(t.signal.probability) : '—'}</span>
+            {t.ready ? <span className="text-[11px] font-mono text-text-primary">{pct(t.signal.probability)}</span>
+              : <span className={cn('text-[10px] shrink-0', t.training ? 'text-blue' : 'text-text-tertiary')}>{t.training ? 'training…' : t.queued ? 'queued' : '—'}</span>}
           </button>))}
       </>}
     </nav>

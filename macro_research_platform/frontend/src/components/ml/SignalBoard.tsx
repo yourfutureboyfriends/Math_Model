@@ -1,0 +1,95 @@
+/**
+ * The ML workbench's two summary surfaces, both read from /api/v1/ml/tasks:
+ *  - SignalBoard: one card per task on the overview — served probability, a gauge with the base rate and the
+ *    shallow networks' range, the serving model and its out-of-sample skill; tasks being fitted say so.
+ *  - TaskHero: the selected task's served signal as a header strip on the per-task tabs.
+ */
+import { pct } from '@/lib/format';
+import { Hint } from './ui/Controls';
+import { KNOWN_TASKS, setMlTab, setMlTask, skillText, useMlTask } from './mlShared';
+
+const MODEL_LABEL: Record<string, string> = {
+  champion: 'Logistic', network: 'Neural net', factor_logit: 'Factor', factor_network: 'Factor NN', forest: 'Forest', boosting: 'Boosting',
+  regime_switch: 'Regime', deep_sequence: 'Deep GRU', sections: 'Sections', autonomous_tft: 'Autonomous TFT', average: 'Average',
+};
+const modelLabel = (m?: string | null) => (m ? MODEL_LABEL[m] ?? m : '—');
+const clamp = (v: number) => Math.max(0, Math.min(100, v * 100));
+const tone = (v: number | null | undefined) => (v === null || v === undefined ? '' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
+
+/** Probability gauge: fill = served probability, band = the networks' range, tick = the base rate. */
+export function Gauge({ p, range, base }: { p: number; range?: [number, number] | null; base?: number | null }) {
+  return (
+    <div>
+      <div className="ml-gauge" role="img" aria-label={`Probability ${pct(p)}${base !== null && base !== undefined ? `, base rate ${pct(base)}` : ''}`}>
+        {range && <span className="ml-gauge-range" style={{ left: `${clamp(range[0])}%`, width: `${Math.max(0.8, clamp(range[1]) - clamp(range[0]))}%` }} />}
+        <span className="ml-gauge-fill" style={{ width: `${clamp(p)}%` }} />
+        {base !== null && base !== undefined && <span className="ml-gauge-base" style={{ left: `calc(${clamp(base)}% - 1px)` }} title={`Base rate ${pct(base)}`} />}
+      </div>
+      <div className="ml-gauge-scale mt-1"><span>0%</span><span>{base !== null && base !== undefined ? `base ${pct(base)}` : ''}</span><span>100%</span></div>
+    </div>
+  );
+}
+
+function Busy({ t }: { t: any }) {
+  const state = t.training ? 'training' : t.queued ? 'queued' : 'waiting';
+  const text = t.training ? `Fitting models and walk-forward record${t.training_since ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - t.training_since) / 60))} min` : ''}`
+    : t.queued ? 'Queued — fitted after the tasks ahead of it' : 'Not fitted this month yet';
+  return <><div className="ml-card-busy" data-state={state} role="status">{text}</div>{t.training && <span className="ml-card-bar" aria-hidden />}</>;
+}
+
+export function SignalBoard({ tasks }: { tasks: any[] | undefined }) {
+  const sel = useMlTask();
+  const rows = (tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }))) as any[];
+  return (
+    <div className="ml-board" aria-label="Served signal per task">
+      {rows.map((t) => {
+        const s = t.signal;
+        const open = () => { setMlTask(t.task); setMlTab('lab'); };
+        return (
+          <button key={t.task} type="button" className="ml-card" data-selected={sel === t.task} onClick={open} title={t.question ?? undefined}>
+            <div className="ml-card-title">{t.title}</div>
+            {t.ready && s ? <>
+              <div className="flex items-end justify-between gap-2">
+                <span className="ml-card-value">{pct(s.probability)}</span>
+                <span className={`font-mono text-[11px] ${tone(s.skill_vs_base_rate)}`}>skill {skillText(s.skill_vs_base_rate)}</span>
+              </div>
+              <Gauge p={s.probability} range={t.network_range} base={t.base_rate} />
+              <div className="ml-card-meta">
+                {s.model === 'autonomous_tft'
+                  ? <Hint text="Promoted by automated evidence gates without a PM or risk approval"><span className="ml-pill" data-tone="warn">{modelLabel(s.model)} · no sign-off</span></Hint>
+                  : <span className="ml-pill" data-tone="prod">{modelLabel(s.model)}</span>}
+                {t.flags?.length ? <span className="ml-pill" data-tone="warn">⚠ {t.flags.length} data</span> : <span className="ml-pill" data-tone="ok">data ✓</span>}
+                {t.as_of && <span className="ml-auto font-mono">{t.as_of}</span>}
+              </div>
+            </> : <Busy t={t} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function TaskHero({ tasks }: { tasks: any[] | undefined }) {
+  const sel = useMlTask();
+  const t = tasks?.find((x) => x.task === sel) ?? KNOWN_TASKS.find((x) => x.task === sel);
+  if (!t) return null;
+  const s = t.ready ? t.signal : null;
+  return (
+    <section className="ml-hero" aria-label="Selected task">
+      <div className="min-w-0">
+        <div className="text-[10px] uppercase tracking-[.1em] text-text-tertiary">Selected task</div>
+        <div className="text-[15px] font-semibold text-text-primary">{t.title}</div>
+        {t.question && <div className="ml-hero-q">{t.question}</div>}
+        {s && <div className="mt-2 max-w-[420px]"><Gauge p={s.probability} range={t.network_range} base={t.base_rate} /></div>}
+      </div>
+      {s ? (
+        <div className="ml-hero-figs">
+          <div className="ml-hero-fig"><b>{pct(s.probability)}</b><span>served</span></div>
+          <div className="ml-hero-fig"><b className={tone(s.skill_vs_base_rate)}>{skillText(s.skill_vs_base_rate)}</b><span>skill vs base</span></div>
+          <div className="ml-hero-fig"><b className="text-[15px]">{modelLabel(s.model)}</b><span>{s.model === 'autonomous_tft' ? 'no sign-off' : 'serving'}</span></div>
+          {t.as_of && <div className="ml-hero-fig"><b className="text-[15px]">{t.as_of}</b><span>inputs as of</span></div>}
+        </div>
+      ) : <div className="ml-card-busy" data-state={t.training ? 'training' : 'queued'}>{t.training ? 'Training this task now' : t.queued ? 'Queued for training' : 'Not fitted this month yet'}</div>}
+    </section>
+  );
+}

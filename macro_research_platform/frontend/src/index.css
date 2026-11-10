@@ -2543,3 +2543,81 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
   background-image: linear-gradient(to right, rgb(var(--c-blue) / 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgb(var(--c-blue) / 0.22) 1px, transparent 1px);
   background-size: 48px 48px; transform: perspective(260px) rotateX(62deg); transform-origin: bottom;
   -webkit-mask-image: linear-gradient(to top, black 10%, transparent 95%); mask-image: linear-gradient(to top, black 10%, transparent 95%); }
+
+/* ── ML workbench v2: one accent, layered surfaces, a hero band and a signal board ──────────────────────────────
+   Restyles the shared ML pieces (toolbar, tabs, panels, stats) so every tab changes together; charts are untouched. */
+.ml-shell { --ml-accent: var(--c-blue); gap: 14px; padding: 14px 16px 28px; }
+.ml-toolbar { padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px;
+  background: radial-gradient(90% 140% at 0% 0%, rgb(var(--ml-accent) / .16), transparent 55%), radial-gradient(60% 120% at 100% 0%, rgb(var(--c-bloomberg) / .08), transparent 60%), var(--surface-1);
+  box-shadow: 0 14px 34px -26px rgb(0 0 0 / .7); }
+.ml-toolbar-title { flex-direction: column; align-items: flex-start; gap: 2px; }
+.ml-toolbar-title h1 { font-size: 18px; letter-spacing: -.015em; display: flex; align-items: center; gap: 8px; }
+.ml-toolbar-title h1::before { content: ""; width: 8px; height: 8px; border-radius: 999px; background: rgb(var(--ml-accent)); box-shadow: 0 0 0 4px rgb(var(--ml-accent) / .18), 0 0 14px rgb(var(--ml-accent) / .8); animation: ml-breathe 2.8s ease-in-out infinite; }
+.ml-toolbar-title span { font-size: 11.5px; white-space: normal; }
+.ml-tabs { gap: 3px; padding: 4px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-1); width: fit-content; max-width: 100%; }
+.ml-tabs button { padding: 6px 12px; border-radius: 8px; border-bottom: 0; font-size: 12px; transition: background .15s, color .15s; }
+.ml-tabs button:hover { background: var(--surface-2); }
+.ml-tabs button[aria-selected="true"] { background: rgb(var(--ml-accent) / .16); color: var(--text-primary); box-shadow: inset 0 0 0 1px rgb(var(--ml-accent) / .5); font-weight: 600; }
+.ml-shell .ml-panel { border-radius: 14px; background: linear-gradient(180deg, rgb(var(--c-surface-2) / .7), transparent 96px), var(--surface-1);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .03), 0 16px 36px -30px rgb(0 0 0 / .8); transition: border-color .2s; }
+.ml-shell .ml-panel:hover { border-color: rgb(var(--ml-accent) / .35); }
+.ml-shell .ml-panel-head { padding: 12px 16px 10px; border-bottom-color: var(--border-subtle); }
+.ml-shell .ml-panel-head h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ml-shell .ml-panel-head h3::before { content: ""; flex-shrink: 0; width: 3px; height: 13px; border-radius: 2px; background: rgb(var(--ml-accent)); }
+.ml-shell .ml-panel-body { padding: 14px 16px; }
+.ml-shell .ml-stat { position: relative; overflow: hidden; border-radius: 12px; padding: 12px 14px;
+  background: linear-gradient(160deg, rgb(var(--ml-accent) / .07), transparent 60%), var(--surface-1); }
+.ml-shell .ml-stat::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: linear-gradient(90deg, rgb(var(--ml-accent)), transparent 70%); opacity: .8; }
+.ml-shell .ml-stat-value { font-size: 24px; letter-spacing: -.01em; }
+.ml-shell .ml-btn { border-radius: 8px; height: 28px; }
+.ml-shell .ml-btn[data-variant="primary"] { background: rgb(var(--ml-accent)); border-color: rgb(var(--ml-accent)); box-shadow: 0 4px 14px -6px rgb(var(--ml-accent) / .8); }
+.ml-shell .ml-seg { border-radius: 9px; }
+.ml-shell .ml-seg-item { border-radius: 7px; }
+.ml-shell .ml-seg-item[data-state="on"] { background: rgb(var(--ml-accent) / .18); color: var(--text-primary); box-shadow: inset 0 0 0 1px rgb(var(--ml-accent) / .45); }
+@keyframes ml-breathe { 50% { box-shadow: 0 0 0 7px rgb(var(--ml-accent) / .06), 0 0 18px rgb(var(--ml-accent) / .9); } }
+
+/* signal board — one card per task on the overview */
+.ml-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.ml-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 13px; text-align: left; min-width: 0;
+  border: 1px solid var(--border); border-radius: 14px; overflow: hidden; cursor: pointer;
+  background: radial-gradient(120% 90% at 100% 0%, rgb(var(--ml-accent) / .10), transparent 60%), var(--surface-1);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.ml-card:hover, .ml-card:focus-visible { transform: translateY(-2px); border-color: rgb(var(--ml-accent) / .55); box-shadow: 0 18px 36px -24px rgb(var(--ml-accent) / .55); outline: none; }
+.ml-card[data-selected="true"] { border-color: rgb(var(--ml-accent) / .7); box-shadow: inset 0 0 0 1px rgb(var(--ml-accent) / .35); }
+.ml-card-title { font-size: 12px; font-weight: 600; color: var(--text-primary); line-height: 1.3; }
+.ml-card-value { font-family: var(--font-data); font-size: 30px; font-weight: 600; line-height: 1; letter-spacing: -.02em; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.ml-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-tertiary); }
+.ml-gauge { position: relative; height: 8px; border-radius: 999px; background: var(--surface-3); overflow: visible; }
+.ml-gauge-range { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: rgb(var(--ml-accent) / .28); }
+.ml-gauge-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, rgb(var(--ml-accent) / .55), rgb(var(--ml-accent))); transition: width .6s cubic-bezier(.2,.8,.2,1); }
+.ml-gauge-base { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 1px; background: var(--text-secondary); }
+.ml-gauge-scale { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text-tertiary); font-family: var(--font-data); }
+.ml-card-busy { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-secondary); min-height: 52px; }
+.ml-card-busy::before { content: ""; width: 9px; height: 9px; border-radius: 999px; background: rgb(var(--ml-accent)); animation: ml-breathe 1.6s ease-in-out infinite; }
+.ml-card-busy[data-state="queued"]::before { background: var(--text-tertiary); animation: none; }
+.ml-card-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, rgb(var(--ml-accent)), transparent); background-size: 200% 100%; animation: ml-scan 1.8s linear infinite; }
+@keyframes ml-scan { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* task header strip on the per-task tabs */
+.ml-hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 24px; padding: 14px 16px;
+  border: 1px solid var(--border); border-radius: 14px; background: linear-gradient(110deg, rgb(var(--ml-accent) / .12), transparent 55%), var(--surface-1); }
+.ml-hero-q { font-size: 11.5px; color: var(--text-secondary); margin-top: 3px; line-height: 1.45; }
+.ml-hero-figs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 22px; }
+.ml-hero-fig { display: flex; flex-direction: column; gap: 3px; }
+.ml-hero-fig b { font-family: var(--font-data); font-size: 22px; font-weight: 600; color: var(--text-primary); line-height: 1; font-variant-numeric: tabular-nums; }
+.ml-hero-fig span { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-tertiary); }
+@media (max-width: 760px) { .ml-hero { grid-template-columns: 1fr; } }
+
+/* research evidence map: links carry moving signal */
+.ml-link-flow { stroke-dasharray: 3 14; animation: ml-link 1.6s linear infinite; }
+.ml-link-flow[data-observed="true"] { animation-duration: 1s; }
+@keyframes ml-link { to { stroke-dashoffset: -34; } }
+.ml-node-halo { transform-box: fill-box; transform-origin: center; animation: ml-halo 2.4s ease-out infinite; }
+@keyframes ml-halo { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+@media (prefers-reduced-motion: reduce) {
+  .ml-toolbar-title h1::before, .ml-card-busy::before, .ml-card-bar, .ml-link-flow, .ml-node-halo { animation: none !important; }
+  .ml-card, .ml-gauge-fill { transition: none; }
+}
+.terminal-reduce-motion .ml-link-flow, .terminal-reduce-motion .ml-node-halo, .terminal-reduce-motion .ml-card-bar { animation: none !important; }
+.ml-input { height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text-primary); font-size: 12px; outline: none; transition: border-color .15s; }
+.ml-input:focus { border-color: rgb(var(--c-blue) / .7); box-shadow: 0 0 0 3px rgb(var(--c-blue) / .15); }

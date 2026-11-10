@@ -822,7 +822,8 @@ def summary() -> List[Dict[str, Any]]:
         d = cached(name)
         if not d:
             out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": False,
-                        "training": name in _training})
+                        "training": name in _training, "queued": name in _queued and name not in _training,
+                        "training_since": _training.get(name)})
             continue
         bt = d.get("backtest") or {}
         out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": True,
@@ -832,12 +833,32 @@ def summary() -> List[Dict[str, Any]]:
                                    "skill": (v.get("record") or {}).get("skill_vs_base_rate")} for k, v in d["models"].items()},
                     "best_by_record": d.get("best_by_record"), "overall": bt.get("overall"),
                     "promotion": d["promotion"]["status"], "data_ok": d["data_checks"]["ok"], "flags": d["data_checks"]["flags"],
-                    "month": d["month"]})
+                    "month": d["month"], "base_rate": d.get("positive_share"), "as_of": d.get("as_of_inputs")})
     return out
 
 
+_queued: set = set()
+
+
 def run_all() -> Dict[str, Any]:
-    return {name: bool(run(name).get("available")) for name in TASKS}
+    """Every task in turn (the scheduled and post-restart warm-up). Each task is shown as queued, then training, so
+    the page does not present a warm-up in progress as tasks nobody is fitting."""
+    _queued.update(TASKS)
+    out = {}
+    try:
+        for name in TASKS:
+            _queued.discard(name)
+            mine = name not in _training
+            if mine:
+                _training[name] = time.time()
+            try:
+                out[name] = bool(run(name).get("available"))
+            finally:
+                if mine:
+                    _training.pop(name, None)
+    finally:
+        _queued.clear()
+    return out
 
 
 def input_history(name: str, months: int = 480) -> Optional[Dict[str, Any]]:
