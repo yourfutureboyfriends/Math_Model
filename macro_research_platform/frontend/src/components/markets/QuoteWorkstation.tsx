@@ -15,6 +15,7 @@ import { useJSON } from './shared.lib';
 import { RelatedOdds } from './PredMarkets';
 import { predTerms } from './PredMarkets.lib';
 import { fixedDp } from '@/lib/format';
+import type { MarketQuote, ProfileResponse, QuoteSnapshot, QuotesResponse, TapeResponse, Watchlist } from '@/types/markets/quote';
 
 const enc = encodeURIComponent;
 
@@ -36,9 +37,9 @@ const upDown = (v: number | null | undefined) => (v == null ? 'text-text-tertiar
 
 // ── Left: watchlist ─────────────────────────────────────────────────────────
 export function WatchColumn({ current, onOpen }: { current?: string; onOpen: (s: string) => void }) {
-  const [lists, setLists] = useState<any[]>([]);
+  const [lists, setLists] = useState<Watchlist[]>([]);
   const [idx, setIdx] = useState(() => { try { return Number(localStorage.getItem('mkt_ws_list') ?? 0) || 0; } catch { return 0; } });
-  const [quotes, setQuotes] = useState<Record<string, any>>({});
+  const [quotes, setQuotes] = useState<Record<string, QuoteSnapshot>>({});
   const load = useCallback(() => fetch('/api/v1/mkt/watchlists').then((r) => r.json()).then((j) => setLists(j.watchlists ?? [])).catch(() => {}), []);
   useEffect(() => { load(); const t = setInterval(load, 120_000); return () => clearInterval(t); }, [load]);
   useEffect(() => { try { localStorage.setItem('mkt_ws_list', String(idx)); } catch { /* storage unavailable */ } }, [idx]);
@@ -50,7 +51,7 @@ export function WatchColumn({ current, onOpen }: { current?: string; onOpen: (s:
     if (!symsKey) return;
     let live = true;
     const get = () => fetch(`/api/v1/mkt/quotes?symbols=${enc(symsKey)}`).then((r) => r.json())
-      .then((j) => live && setQuotes(Object.fromEntries((j.quotes ?? []).map((q: any) => [q.symbol, q])))).catch(() => {});
+      .then((j: QuotesResponse) => live && setQuotes(Object.fromEntries((j.quotes ?? []).map((q) => [q.symbol, q])))).catch(() => {});
     get();
     const t = setInterval(() => document.visibilityState === 'visible' && get(), 30_000);
     return () => { live = false; clearInterval(t); };
@@ -84,7 +85,7 @@ export function WatchColumn({ current, onOpen }: { current?: string; onOpen: (s:
         {syms.map((s) => { const q = quotes[s]; const on = s === current; return (
           <li key={s}><button onClick={() => onOpen(s)} className={cn('w-full grid grid-cols-[1fr_auto_auto] gap-x-2 items-center px-2 py-1 text-left border-l-2 hover:bg-surface-3',
             on ? 'border-bloomberg bg-surface-3' : 'border-transparent')}>
-            <span className="min-w-0"><span className="block truncate text-text-primary">{q?.name ?? s}</span><span className="block text-[10px] text-text-tertiary font-mono truncate">{toTerminal(s)}</span></span>
+            <span className="min-w-0"><span className="block truncate text-text-primary">{s}</span><span className="block text-[10px] text-text-tertiary font-mono truncate">{toTerminal(s)}</span></span>
             <span className={cn('font-mono tabular-nums text-right', upDown(q?.change_1d))}><Flash value={q?.price}>{q ? fmtPrice(q.price, symType(s)) : '…'}</Flash></span>
             <span className={cn('font-mono tabular-nums text-right w-14 px-1 text-[11px]', q?.change_1d == null ? 'text-text-tertiary' : q.change_1d >= 0 ? 'bg-green/15 text-green' : 'bg-red/15 text-red')}>
               {q?.change_1d == null ? '—' : `${q.change_1d >= 0 ? '+' : ''}${fixedDp((q.change_1d * 100), 2)}%`}</span>
@@ -97,7 +98,7 @@ export function WatchColumn({ current, onOpen }: { current?: string; onOpen: (s:
 }
 
 // ── Centre: dense quote panel ───────────────────────────────────────────────
-function quoteCells(q: any) {
+function quoteCells(q: MarketQuote) {
   const ext = q.market_state === 'PRE' || q.market_state === 'PREPRE' ? { label: 'Pre-market', p: q.pre_market_price, c: q.pre_market_change_pct }
     : (q.market_state === 'POST' || q.market_state === 'POSTPOST' || q.market_state === 'CLOSED') && q.post_market_price ? { label: 'After hours', p: q.post_market_price, c: q.post_market_change_pct } : null;
   // vs previous close: tinted only when both are known
@@ -132,7 +133,7 @@ function RangeBar({ label, lo, hi, v, type }: { label: string; lo?: number | nul
   );
 }
 
-function QuoteHeaderDense({ q, vwap }: { q: any; vwap?: number | null }) {
+function QuoteHeaderDense({ q, vwap }: { q: MarketQuote; vwap?: number | null }) {
   const { ext, cells } = quoteCells(q);
   // company fields mean nothing for a currency, an index or a coin
   const companyOnly = new Set(['Mkt cap', 'P/E TTM', 'P/E fwd', 'Float', 'Div yield', 'EPS TTM', 'Turnover %']);
@@ -184,8 +185,8 @@ function BookBox({ q }: { q: any }) {
 }
 
 function TapeBoxes({ symbol, q }: { symbol: string; q: any }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/tape/${enc(symbol)}`, 60_000);
-  const maxV = useMemo(() => Math.max(1, ...(data?.profile ?? []).map((b: any) => b.volume)), [data]);
+  const { data, error, loading } = useJSON<TapeResponse>(`/api/v1/mkt/tape/${enc(symbol)}`, 60_000);
+  const maxV = useMemo(() => Math.max(1, ...(data?.profile ?? []).map((b) => b.volume)), [data]);
   if (loading && !data) return <Box title="Intraday"><Loading /></Box>;
   if (error && !data) return <Box title="Intraday"><p className="text-[11px] text-text-tertiary">{error}</p></Box>;
   if (!data) return null;
@@ -203,9 +204,9 @@ function TapeBoxes({ symbol, q }: { symbol: string; q: any }) {
       </Box>
       <Box title="Volume by price" right={<span className="text-[10px] text-text-tertiary normal-case tracking-normal">{data.date}</span>}>
         <div className="space-y-px">
-          {[...data.profile].reverse().map((b: any, i: number) => {
+          {[...data.profile].reverse().map((b, i) => {
             const here = q.price >= b.price_low && q.price < b.price_high;
-            const atVwap = data.vwap >= b.price_low && data.vwap < b.price_high;
+            const atVwap = data.vwap != null && data.vwap >= b.price_low && data.vwap < b.price_high;
             return (
               <div key={i} className="grid grid-cols-[52px_1fr] items-center gap-1 text-[10px] font-mono">
                 <span className={cn('text-right tabular-nums', here ? 'text-bloomberg font-semibold' : 'text-text-tertiary')}>{fmtPrice((b.price_low + b.price_high) / 2, q.type)}</span>
@@ -219,7 +220,7 @@ function TapeBoxes({ symbol, q }: { symbol: string; q: any }) {
         <div className="max-h-64 overflow-y-auto">
           <table className="w-full text-[11px] font-mono tabular-nums">
             <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Time</th><th className="text-right font-normal">Price</th><th className="text-right font-normal">Volume</th></tr></thead>
-            <tbody>{data.prints.map((p: any, i: number) => (
+            <tbody>{data.prints.map((p, i) => (
               <tr key={i}><td className="text-text-tertiary">{p.time}</td><td className={cn('text-right', p.side > 0 ? 'text-green' : p.side < 0 ? 'text-red' : 'text-text-secondary')}>{fmtPrice(p.price, q.type)}</td>
                 <td className="text-right text-text-secondary">{fmtBig(p.volume)}</td></tr>))}</tbody>
           </table>
@@ -243,7 +244,7 @@ function usePinned(ref: React.RefObject<HTMLElement>) {
   return pinned;
 }
 
-function PinnedQuote({ q, show }: { q: any; show: boolean }) {
+function PinnedQuote({ q, show }: { q: MarketQuote; show: boolean }) {
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   return (
     <div className="sticky z-20 h-0" style={{ top: 'var(--topbar-height)' }} aria-hidden={!show}>
@@ -267,10 +268,10 @@ function PinnedQuote({ q, show }: { q: any; show: boolean }) {
 // ── The workstation ─────────────────────────────────────────────────────────
 type Tab = 'overview' | 'news' | 'peers';
 
-export function QuoteWorkstation({ q, onOpen, onGo }: { q: any; onOpen: (s: string) => void; onGo: (fn: string, s?: string) => void }) {
+export function QuoteWorkstation({ q, onOpen, onGo }: { q: MarketQuote; onOpen: (s: string) => void; onGo: (fn: string, s?: string) => void }) {
   const [tab, setTab] = useState<Tab>('overview');
-  const p = useJSON<any>(`/api/v1/mkt/profile/${enc(q.symbol)}`);
-  const tape = useJSON<any>(`/api/v1/mkt/tape/${enc(q.symbol)}`, 60_000);
+  const p = useJSON<ProfileResponse>(`/api/v1/mkt/profile/${enc(q.symbol)}`);
+  const tape = useJSON<TapeResponse>(`/api/v1/mkt/tape/${enc(q.symbol)}`, 60_000);
   const isEquity = q.type === 'Stock';
   const headRef = useRef<HTMLDivElement>(null);
   const pinned = usePinned(headRef);

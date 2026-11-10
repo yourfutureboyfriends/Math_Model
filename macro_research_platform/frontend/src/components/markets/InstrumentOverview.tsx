@@ -13,6 +13,9 @@ import { apiError } from './shared.lib';
 import { Gauge } from '@/components/charts/Gauge';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { CompanyNewsResponse, MarketQuote, ProfileResponse, QuoteSnapshot, QuotesResponse } from '@/types/markets/quote';
+import type { AnrResponse, ErnResponse, RvResponse } from '@/types/markets/security';
+import type { PortfolioPositionsResponse } from '@/types/markets/research';
 
 const enc = encodeURIComponent;
 
@@ -42,7 +45,7 @@ function RangeBar({ low, high, value, label, type }: { low?: number | null; high
   );
 }
 
-export function KeyStats({ q, p }: { q: any; p: any }) {
+export function KeyStats({ q, p }: { q: MarketQuote; p: ProfileResponse | null | undefined }) {
   const v = p?.valuation ?? {};
   const equity = q.type === 'Stock';
   const all: [string, string, boolean][] = [
@@ -66,21 +69,23 @@ export function KeyStats({ q, p }: { q: any; p: any }) {
   );
 }
 
+/** This symbol's position aggregated across books. */
+type Holding = { quantity: number; avg_cost: number | null; market_value: number | null; unrealized_pnl: number | null; books: number };
 /** The fund's holding in this symbol (Positions) and the fund's NAV, for the ticket's position line and preview. */
 function useHolding(symbol: string) {
-  const [pos, setPos] = useState<any | null | undefined>(undefined);       // undefined = loading, null = none
+  const [pos, setPos] = useState<Holding | null | undefined>(undefined);       // undefined = loading, null = none
   const [nav, setNav] = useState<number | null>(null);
   const loadNav = useCallback(() => {
     fetch('/api/v1/desk/account').then((r) => (r.ok ? r.json() : null)).then((j) => setNav(j?.available ? j.nav : null)).catch(() => {});
   }, []);
   const load = useCallback(() => {
-    fetch('/api/v1/portfolio/positions').then((r) => (r.ok ? r.json() : null)).then((j) => {
-      const mine = (j?.positions ?? []).filter((p: any) => String(p.symbol).toUpperCase() === symbol.toUpperCase());
+    fetch('/api/v1/portfolio/positions').then((r) => (r.ok ? r.json() : null)).then((j: PortfolioPositionsResponse | null) => {
+      const mine = (j?.positions ?? []).filter((p) => String(p.symbol).toUpperCase() === symbol.toUpperCase());
       if (!mine.length) { setPos(null); return; }
       // several books can hold the same line: one aggregate (cost-weighted average)
-      const qty = mine.reduce((a: number, p: any) => a + Number(p.quantity || 0), 0);
-      const cost = mine.reduce((a: number, p: any) => a + Number(p.quantity || 0) * Number(p.avg_cost || 0), 0);
-      const sum = (k: string) => (mine.every((p: any) => p[k] != null) ? mine.reduce((a: number, p: any) => a + p[k], 0) : null);
+      const qty = mine.reduce((a: number, p) => a + Number(p.quantity || 0), 0);
+      const cost = mine.reduce((a: number, p) => a + Number(p.quantity || 0) * Number(p.avg_cost || 0), 0);
+      const sum = (k: 'market_value' | 'unrealized_pnl') => (mine.every((p) => p[k] != null) ? mine.reduce((a: number, p) => a + (p[k] as number), 0) : null);
       setPos({ quantity: qty, avg_cost: qty ? cost / qty : null, market_value: sum('market_value'), unrealized_pnl: sum('unrealized_pnl'), books: mine.length });
     }).catch(() => setPos(null));
     loadNav();
@@ -176,10 +181,10 @@ export function OrderTicket({ q }: { q: any }) {
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
         <label className="text-text-tertiary">Order type
-          <select value={type} onChange={(e) => setType(e.target.value as any)} className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-1.5 text-text-primary">
+          <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-1.5 text-text-primary">
             <option value="market">Market</option><option value="limit">Limit</option></select></label>
         <label className="text-text-tertiary">Buy in
-          <select value={mode} onChange={(e) => setMode(e.target.value as any)} className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-1.5 text-text-primary">
+          <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-1.5 text-text-primary">
             <option value="shares">Units</option><option value="amount">{q.currency ?? 'Amount'}</option></select></label>
       </div>
       {type === 'limit' && <label className="block text-xs text-text-tertiary">Limit price
@@ -203,7 +208,7 @@ export function OrderTicket({ q }: { q: any }) {
 }
 
 export function AnalystGauge({ symbol, price }: { symbol: string; price?: number | null }) {
-  const { data, loading } = useJSON<any>(`/api/v1/mkt/anr/${enc(symbol)}`);
+  const { data, loading } = useJSON<AnrResponse>(`/api/v1/mkt/anr/${enc(symbol)}`);
   if (loading && !data) return <Loading />;
   const s = data?.summary?.[0];
   const rm = data?.recommendation_mean;                 // Yahoo: 1 = strong buy … 5 = strong sell
@@ -213,10 +218,10 @@ export function AnalystGauge({ symbol, price }: { symbol: string; price?: number
   // an empty latest-month breakdown falls back to Yahoo's mean rating
   const useCounts = total > 0 || rm == null;
   if (useCounts && total === 0) return <p className="text-xs text-text-tertiary">No analyst coverage.</p>;
-  const n = useCounts ? total : data.analysts ?? 0;
+  const n = useCounts ? total : data?.analysts ?? 0;
   const score = useCounts ? (counts[0] * 1 + counts[1] * 2 + counts[2] * 3 + counts[3] * 4 + counts[4] * 5) / total : 6 - rm;   // 1 = strong sell … 5 = strong buy
   const label = score >= 4.5 ? 'Strong buy' : score >= 3.5 ? 'Buy' : score >= 2.5 ? 'Hold' : score >= 1.5 ? 'Sell' : 'Strong sell';
-  const t = data.targets ?? {};
+  const t: Partial<NonNullable<AnrResponse['targets']>> = data?.targets ?? {};
   return (
     <div className="flex items-center gap-4">
       <div className="w-40 shrink-0"><Gauge value={score} min={1} max={5} height={92} ariaLabel={`Analyst consensus ${label}`}
@@ -232,7 +237,7 @@ export function AnalystGauge({ symbol, price }: { symbol: string; price?: number
 }
 
 export function EarningsCard({ symbol }: { symbol: string }) {
-  const { data, loading } = useJSON<any>(`/api/v1/mkt/ern/${enc(symbol)}`);
+  const { data, loading } = useJSON<ErnResponse>(`/api/v1/mkt/ern/${enc(symbol)}`);
   if (loading && !data) return <Loading />;
   if (!data) return <p className="text-xs text-text-tertiary">No earnings data.</p>;
   const up = data.upcoming?.[0], last = data.history?.[0];
@@ -248,21 +253,21 @@ export function EarningsCard({ symbol }: { symbol: string }) {
         {last.surprise_pct != null && (Math.abs(last.surprise_pct) < 1   /* surprise_pct is in percent: within ±1% counts as in line */
           ? <div className="text-text-secondary">In line with estimates</div>
           : <div className={cn(last.surprise_pct > 0 ? 'text-green' : 'text-red')}>{last.surprise_pct > 0 ? 'Beat' : 'Missed'} by {fixedDp(Math.abs(last.surprise_pct), 1)}%</div>)}</> : '—'}</div>
-      {data.beat_rate != null && <div className="col-span-2 text-text-tertiary">Beat estimates in <span className="text-text-primary">{Math.round(data.beat_rate * 100)}%</span> of {data.surprise_sample ?? data.history.filter((h: any) => h.surprise_pct != null).length} reports with surprise data.</div>}
+      {data.beat_rate != null && <div className="col-span-2 text-text-tertiary">Beat estimates in <span className="text-text-primary">{Math.round(data.beat_rate * 100)}%</span> of {data.surprise_sample ?? data.history.filter((h) => h.surprise_pct != null).length} reports with surprise data.</div>}
     </div>
   );
 }
 
 export function SimilarStocks({ symbol, onOpen }: { symbol: string; onOpen: (s: string) => void }) {
-  const { data, loading } = useJSON<any>(`/api/v1/mkt/rv/${enc(symbol)}`);
-  const peers = (data?.rows ?? []).filter((r: any) => !r.subject).slice(0, 8);
-  const quotes = useJSON<any>(peers.length ? `/api/v1/mkt/quotes?symbols=${enc(peers.map((p: any) => p.symbol).join(','))}` : null);
-  const qm: Record<string, any> = Object.fromEntries((quotes.data?.quotes ?? []).map((x: any) => [x.symbol, x]));
+  const { data, loading } = useJSON<RvResponse>(`/api/v1/mkt/rv/${enc(symbol)}`);
+  const peers = (data?.rows ?? []).filter((r) => !r.subject).slice(0, 8);
+  const quotes = useJSON<QuotesResponse>(peers.length ? `/api/v1/mkt/quotes?symbols=${enc(peers.map((p) => p.symbol).join(','))}` : null);
+  const qm: Record<string, QuoteSnapshot> = Object.fromEntries((quotes.data?.quotes ?? []).map((x) => [x.symbol, x]));
   if (loading && !data) return <Loading label="Finding similar companies…" />;
   if (!peers.length) return <p className="text-xs text-text-tertiary">No peers found.</p>;
   return (
     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      {peers.map((p: any) => (
+      {peers.map((p) => (
         <button key={p.symbol} onClick={() => onOpen(p.symbol)} className="text-left p-2.5 rounded-md border border-border hover:border-bloomberg/60 hover:bg-surface-2 transition-colors">
           <div className="font-mono text-xs font-semibold text-text-primary">{p.symbol}</div>
           <div className="text-[10px] text-text-tertiary truncate">{p.name}</div>
@@ -273,12 +278,12 @@ export function SimilarStocks({ symbol, onOpen }: { symbol: string; onOpen: (s: 
 }
 
 export function NewsList({ symbol }: { symbol: string }) {
-  const { data, loading } = useJSON<any>(`/api/v1/mkt/news/${enc(symbol)}`, 900_000);
+  const { data, loading } = useJSON<CompanyNewsResponse>(`/api/v1/mkt/news/${enc(symbol)}`, 900_000);
   if (loading && !data) return <Loading />;
   const items = data?.news ?? [];
   if (!items.length) return <p className="text-xs text-text-tertiary">No recent headlines.</p>;
   return (
-    <ul className="divide-y divide-border-subtle">{items.slice(0, 6).map((n: any, i: number) => (
+    <ul className="divide-y divide-border-subtle">{items.slice(0, 6).map((n, i) => (
       <li key={i} className="py-2"><a href={n.url} target="_blank" rel="noreferrer noopener" className="group block">
         <div className="text-xs text-text-primary group-hover:text-bloomberg leading-snug">{n.title} <ExternalLink className="inline w-3 h-3 text-text-tertiary" /></div>
         <div className="text-[10px] text-text-tertiary mt-0.5">{n.publisher}{n.time ? ` · ${new Date(n.time).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div>
@@ -286,8 +291,8 @@ export function NewsList({ symbol }: { symbol: string }) {
   );
 }
 
-export function InstrumentOverview({ q, onOpen, onGo }: { q: any; onOpen: (s: string) => void; onGo: (fn: string, s?: string) => void }) {
-  const p = useJSON<any>(`/api/v1/mkt/profile/${enc(q.symbol)}`);
+export function InstrumentOverview({ q, onOpen, onGo }: { q: MarketQuote; onOpen: (s: string) => void; onGo: (fn: string, s?: string) => void }) {
+  const p = useJSON<ProfileResponse>(`/api/v1/mkt/profile/${enc(q.symbol)}`);
   const isEquity = q.type === 'Stock';
   return (
     <div className="space-y-3">

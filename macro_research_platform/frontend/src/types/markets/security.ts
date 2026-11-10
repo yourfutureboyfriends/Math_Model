@@ -259,6 +259,8 @@ export interface FundResponse {
   top_weight: number;
   sectors: { sector: string; weight: number }[];
   assets: Record<string, number>;
+  /** Holdings date; the current feed does not send it. */
+  as_of?: string;
   facts: { category?: string | null; family?: string | null; legal_type?: string | null; expense_ratio?: number | null; turnover?: number | null };
   source: string;
 }

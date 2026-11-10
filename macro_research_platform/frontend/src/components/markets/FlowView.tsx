@@ -14,6 +14,8 @@ import {type FlowLayer,countryFlowValues} from './flowModel';
 import {DisclosedCapital} from './DisclosedCapital';
 import { FlowMap } from './FlowMap';
 import { fixedDp } from '@/lib/format';
+import type { EstimatedEtfFlow, EtfFlowRow, FlowBisResponse, FlowCryptoResponse, FlowEtfResponse, FlowLiquidityResponse, FlowTicResponse, TicCountryResponse, TicCountryRow } from '@/types/markets/flows';
+import type { AtlasCountry } from './atlasGeometry';
 
 type Layer = FlowLayer;
 const LAYERS: [Layer, string, string][] = [
@@ -45,11 +47,11 @@ export function FlowView({ onOpen }: { onOpen: (s: string) => void }) {
   const topo=map.data;
   const geo = useMemo(() => (topo ? atlasGeometry(topo) : null), [topo]);
 
-  const tic = useJSON<any>('/api/v1/mkt/flow/tic');
-  const bis = useJSON<any>(layer === 'bis' ? '/api/v1/mkt/flow/bis' : null);
-  const etf = useJSON<any>('/api/v1/mkt/flow/etf', 1_800_000);
-  const crypto = useJSON<any>('/api/v1/mkt/flow/crypto', 3_600_000);
-  const liq = useJSON<any>('/api/v1/mkt/flow/liquidity', 3_600_000);
+  const tic = useJSON<FlowTicResponse>('/api/v1/mkt/flow/tic');
+  const bis = useJSON<FlowBisResponse>(layer === 'bis' ? '/api/v1/mkt/flow/bis' : null);
+  const etf = useJSON<FlowEtfResponse>('/api/v1/mkt/flow/etf', 1_800_000);
+  const crypto = useJSON<FlowCryptoResponse>('/api/v1/mkt/flow/crypto', 3_600_000);
+  const liq = useJSON<FlowLiquidityResponse>('/api/v1/mkt/flow/liquidity', 3_600_000);
 
   // value per country for the chosen layer
   const values = useMemo(()=>countryFlowValues(layer,tic.data,bis.data,etf.data,win,kind),[layer,tic.data,bis.data,etf.data,win,kind]);
@@ -58,12 +60,12 @@ export function FlowView({ onOpen }: { onOpen: (s: string) => void }) {
   const fmtV = (v: number | null | undefined) => (layer === 'pressure' ? (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 0)}`) : usd(v, layer === 'etf' ? 'usd' : 'mn'));
 
   const shapeOf = useMemo(() => {
-    const m: Record<string, any> = {};
+    const m: Record<string, AtlasCountry> = {};
     for (const s of geo?.shapes ?? []) { const iso = NUMERIC_TO_ISO2[s.id]; if (iso && (!m[iso] || s.area > m[iso].area)) m[iso] = s; }
     return m;
   }, [geo]);
   const ranked = Object.entries(values).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-  const nameOf = (iso: string) => tic.data?.into_us?.find((c: any) => c.iso2 === iso)?.name ?? shapeOf[iso]?.name ?? iso;
+  const nameOf = (iso: string) => tic.data?.into_us?.find((c) => c.iso2 === iso)?.name ?? shapeOf[iso]?.name ?? iso;
   const desc = LAYERS.find((l) => l[0] === layer)!;
   const loading = (layer === 'bis' ? bis : (layer === 'etf' || layer === 'pressure') ? etf : tic);
 
@@ -103,8 +105,8 @@ export function FlowView({ onOpen }: { onOpen: (s: string) => void }) {
       <DisclosedCapital onOpen={onOpen}/>
       <FlowDivergences rows={etf.data?.rows??[]} onOpen={onOpen}/>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        <EtfTable title="Asset-class flows" rows={(etf.data?.rows ?? []).filter((r: any) => r.group === 'asset')} note={etf.data?.note} snaps={etf.data?.snapshots} first={etf.data?.first_snapshot} onOpen={onOpen} loading={etf.loading && !etf.data} />
-        <EtfTable title="Sector rotation" rows={(etf.data?.rows ?? []).filter((r: any) => r.group === 'sector')} snaps={etf.data?.snapshots} first={etf.data?.first_snapshot} onOpen={onOpen} loading={etf.loading && !etf.data} />
+        <EtfTable title="Asset-class flows" rows={(etf.data?.rows ?? []).filter((r) => r.group === 'asset')} note={etf.data?.note} snaps={etf.data?.snapshots} first={etf.data?.first_snapshot} onOpen={onOpen} loading={etf.loading && !etf.data} />
+        <EtfTable title="Sector rotation" rows={(etf.data?.rows ?? []).filter((r) => r.group === 'sector')} snaps={etf.data?.snapshots} first={etf.data?.first_snapshot} onOpen={onOpen} loading={etf.loading && !etf.data} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Liquidity d={liq.data} error={liq.error} />
@@ -114,8 +116,8 @@ export function FlowView({ onOpen }: { onOpen: (s: string) => void }) {
   );
 }
 
-function FlowDivergences({rows,onOpen}:{rows:any[];onOpen:(s:string)=>void}){
- const candidates=rows.filter(r=>r.flows?.quality==='estimated'&&r.flows?.week_usd!=null&&r.flows?.price_change_same_window!=null&&r.flows.week_usd*r.flows.price_change_same_window<0).sort((a,b)=>Math.abs(b.flows.week_pct_start_aum)-Math.abs(a.flows.week_pct_start_aum)).slice(0,6);
+function FlowDivergences({rows,onOpen}:{rows:EtfFlowRow[];onOpen:(s:string)=>void}){
+ const candidates=rows.filter((r):r is EtfFlowRow&{flows:EstimatedEtfFlow}=>r.flows?.quality==='estimated'&&r.flows?.week_usd!=null&&r.flows?.price_change_same_window!=null&&r.flows.week_usd*r.flows.price_change_same_window<0).sort((a,b)=>Math.abs(b.flows.week_pct_start_aum)-Math.abs(a.flows.week_pct_start_aum)).slice(0,6);
  return <Panel title="Price versus share issuance · research watchlist">
   <p className="text-xs text-text-tertiary mb-3">Funds where price and estimated issuance moved in opposite directions over the snapshot window. Ranked by flow relative to starting fund size, not a buy/sell score. These are not verified institutional orders.</p>
   {candidates.length?<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">{candidates.map(r=><button key={r.symbol} onClick={()=>onOpen(r.symbol)} className="text-left border border-border rounded-lg p-3 hover:border-bloomberg"><div className="text-xs font-semibold text-bloomberg">{r.symbol} · {r.label}</div><div className="text-xs mt-2">{r.flows.week_usd>0?'Issuance while price declined':'Redemptions while price rose'}</div><div className="font-mono text-xs mt-1">{usd(r.flows.week_usd,'usd')} · {fixedDp((r.flows.week_pct_start_aum*100), 2)}% of starting assets</div><div className="text-[10px] text-text-tertiary mt-1">Price {fixedDp((r.flows.price_change_same_window*100), 1)}% · {r.flows.price_window?.join(' → ')}</div></button>)}</div>:<p className="text-xs text-text-secondary">No comparable divergence is available. Share-count history, a full baseline window and matching price observations are required; empty coverage is not a neutral signal.</p>}
@@ -141,11 +143,11 @@ function Ranked({ ranked, fmtV, nameOf, onPick }: { ranked: [string, number][]; 
 }
 
 function CountryFlows({ iso, name, values, fmtV, etf, bis, onClose, onOpen }: { iso: string; name: string; values: Record<string, number>; fmtV: (v: number) => string;
-  etf: any; bis: any; onClose: () => void; onOpen: (s: string) => void }) {
-  const h = useJSON<any>(`/api/v1/mkt/flow/tic/${iso}`);
-  const er = (etf?.rows ?? []).find((r: any) => r.group === 'country' && r.iso2 === iso);
-  const br = (bis?.countries ?? []).find((c: any) => c.iso2 === iso);
-  const rows = (h.data?.rows ?? []).map((r: any) => ({ date: r.date, in: r.in_total != null ? r.in_total / 1000 : null, out: r.out_total != null ? r.out_total / 1000 : null }));
+  etf: FlowEtfResponse | null; bis: FlowBisResponse | null; onClose: () => void; onOpen: (s: string) => void }) {
+  const h = useJSON<TicCountryResponse>(`/api/v1/mkt/flow/tic/${iso}`);
+  const er = (etf?.rows ?? []).find((r) => r.group === 'country' && r.iso2 === iso);
+  const br = (bis?.countries ?? []).find((c) => c.iso2 === iso);
+  const rows = (h.data?.rows ?? []).map((r) => ({ date: r.date, in: r.in_total != null ? r.in_total / 1000 : null, out: r.out_total != null ? r.out_total / 1000 : null }));
   const last = h.data?.rows?.[h.data.rows.length - 1];
   return (
     <div className="border border-border bg-surface-1 p-2.5 text-xs space-y-2">
@@ -153,22 +155,22 @@ function CountryFlows({ iso, name, values, fmtV, etf, bis, onClose, onOpen }: { 
       <div className="text-[11px] text-text-secondary">This layer: <b className="font-mono text-text-primary">{fmtV(values[iso])}</b></div>
       {last && <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div className="col-span-2 text-[10px] uppercase tracking-wide text-text-tertiary">{last.date}: into US securities</div>
-        {IN_TYPES.slice(1).map(([k, l]) => <div key={k} className="flex justify-between"><span className="text-text-tertiary">{l}</span><span className="font-mono">{usd(last[`in_${k}`])}</span></div>)}
+        {IN_TYPES.slice(1).map(([k, l]) => <div key={k} className="flex justify-between"><span className="text-text-tertiary">{l}</span><span className="font-mono">{usd(last[`in_${k}` as keyof TicCountryRow] as number | null)}</span></div>)}
         <div className="col-span-2 text-[10px] uppercase tracking-wide text-text-tertiary mt-1">US money into {name}</div>
-        {OUT_TYPES.slice(1).map(([k, l]) => <div key={k} className="flex justify-between"><span className="text-text-tertiary">{l}</span><span className="font-mono">{usd(last[`out_${k}`])}</span></div>)}
+        {OUT_TYPES.slice(1).map(([k, l]) => <div key={k} className="flex justify-between"><span className="text-text-tertiary">{l}</span><span className="font-mono">{usd(last[`out_${k}` as keyof TicCountryRow] as number | null)}</span></div>)}
         <div className="col-span-2 flex justify-between border-t border-border-subtle pt-1"><span className="text-text-tertiary">Holds US long-term securities</span><span className="font-mono">{usd(last.holdings_us_securities).replace('+', '')}</span></div>
         <div className="col-span-2 flex justify-between"><span className="text-text-tertiary">of which Treasuries</span><span className="font-mono">{usd(last.holdings_treasuries).replace('+', '')}</span></div>
       </div>}
       {rows.length > 3 && <div className="mkt-chart-surface"><LineChart rows={rows} x="date" height={170} fmt={(v) => `${fixedDp(v, 0)}bn`} lines={[{ key: 'in', label: 'Into US securities ($bn)', color: 'rgb(var(--c-bloomberg))' }, { key: 'out', label: 'US into this country ($bn)', color: 'rgb(var(--c-blue))' }]} /></div>}
       {h.error && !h.data && <p className="text-[11px] text-text-tertiary">Not reported separately in TIC.</p>}
-      {br && <div className="text-[11px] border-t border-border-subtle pt-1">Bank lending {bis.quarter}: <b className="font-mono">{usd(br.last_q)}</b> (4 quarters {usd(br.four_q)}; claims {usd(br.claims).replace('+', '')})</div>}
+      {br && <div className="text-[11px] border-t border-border-subtle pt-1">Bank lending {bis?.quarter}: <b className="font-mono">{usd(br.last_q)}</b> (4 quarters {usd(br.four_q)}; claims {usd(br.claims).replace('+', '')})</div>}
       {er && <div className="text-[11px] border-t border-border-subtle pt-1"><button onClick={() => onOpen(er.symbol)} className="font-mono text-bloomberg hover:underline">{er.symbol}</button> {er.label}:
         money flow 1W {er.mf_1w != null ? fixedDp((er.mf_1w * 100), 0) : '—'} · 1M {er.mf_1m != null ? fixedDp((er.mf_1m * 100), 0) : '—'}{er.flows?.week_usd != null ? ` · creations 1W ${usd(er.flows.week_usd, 'usd')}` : ''} · price 1M {fixedDp((er.chg_1m * 100), 1)}%</div>}
     </div>
   );
 }
 
-function UsTotals({ d }: { d: any }) {
+function UsTotals({ d }: { d: FlowTicResponse }) {
   const i = d.total_into_us ?? {}, o = d.total_out_of_us ?? {};
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-1.5">
@@ -180,9 +182,9 @@ function UsTotals({ d }: { d: any }) {
   );
 }
 
-function EtfTable({ title, rows, note, snaps, first, onOpen, loading }: { title: string; rows: any[]; note?: string; snaps?: number; first?: string | null; onOpen: (s: string) => void; loading: boolean }) {
+function EtfTable({ title, rows, note, snaps, first, onOpen, loading }: { title: string; rows: EtfFlowRow[]; note?: string; snaps?: number; first?: string | null; onOpen: (s: string) => void; loading: boolean }) {
   const [sort, setSort] = useState<'mf_1w' | 'mf_1m' | 'chg_1m' | 'volume_surge' | 'flow'>('flow');
-  const val = (r: any) => (sort === 'flow' ? r.flows?.week_usd ?? -Infinity : r[sort] ?? -Infinity);
+  const val = (r: EtfFlowRow) => (sort === 'flow' ? r.flows?.week_usd ?? -Infinity : r[sort] ?? -Infinity);
   const sorted = [...rows].sort((a, b) => val(b) - val(a));
   const th = (k: typeof sort, l: string) => <th onClick={() => setSort(k)} className={cn('text-right font-normal px-1 cursor-pointer', sort === k && 'text-bloomberg')}>{l}</th>;
   const pressure = (v: number | null) => v == null ? '—' : <span className="inline-flex items-center gap-1 justify-end w-full">
@@ -207,7 +209,7 @@ function EtfTable({ title, rows, note, snaps, first, onOpen, loading }: { title:
   );
 }
 
-function Liquidity({ d, error }: { d: any; error: string | null }) {
+function Liquidity({ d, error }: { d: FlowLiquidityResponse | null; error: string | null }) {
   return (
     <Panel title="Fed liquidity proxy — balance sheet less TGA and reverse repo">
       {error && !d && <ErrorBox msg={error} />}
@@ -226,7 +228,7 @@ function Liquidity({ d, error }: { d: any; error: string | null }) {
   );
 }
 
-function Stablecoins({ d, error }: { d: any; error: string | null }) {
+function Stablecoins({ d, error }: { d: FlowCryptoResponse | null; error: string | null }) {
   return (
     <Panel title="Crypto money flows — stablecoin supply">
       {error && !d && <ErrorBox msg={error} />}
@@ -236,10 +238,10 @@ function Stablecoins({ d, error }: { d: any; error: string | null }) {
           {[['Supply', `$${fixedDp((d.total / 1e9), 1)}B`], ['7 days', usd(d.chg_7d, 'usd')], ['30 days', usd(d.chg_30d, 'usd')], ['90 days', usd(d.chg_90d, 'usd')]].map(([k, v]) => (
             <div key={k}><div className="text-text-tertiary">{k}</div><div className="font-mono text-text-primary">{v}</div></div>))}
         </div>
-        <div className="mkt-chart-surface"><LineChart rows={d.history.map((h: any) => ({ date: h.date, usd: h.usd / 1e9 }))} x="date" height={150} fmt={(v) => `$${fixedDp(v, 0)}B`} lines={[{ key: 'usd', label: 'Stablecoin supply ($bn)', color: 'rgb(var(--c-green))' }]} /></div>
+        <div className="mkt-chart-surface"><LineChart rows={d.history.map((h) => ({ date: h.date, usd: h.usd / 1e9 }))} x="date" height={150} fmt={(v) => `$${fixedDp(v, 0)}B`} lines={[{ key: 'usd', label: 'Stablecoin supply ($bn)', color: 'rgb(var(--c-green))' }]} /></div>
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono mt-2">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Chain</th><th className="text-right font-normal">Supply</th><th className="text-right font-normal">7 days</th><th className="text-right font-normal">30 days</th></tr></thead>
-          <tbody>{d.chains.slice(0, 10).map((c: any) => (
+          <tbody>{d.chains.slice(0, 10).map((c) => (
             <tr key={c.chain} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-primary">{c.chain}</td><td className="text-right">${fixedDp((c.usd / 1e9), 1)}B</td>
               <td className={cn('text-right', (c.chg_7d ?? 0) >= 0 ? 'text-green' : 'text-red')}>{usd(c.chg_7d, 'usd')}</td><td className={cn('text-right', (c.chg_30d ?? 0) >= 0 ? 'text-green' : 'text-red')}>{usd(c.chg_30d, 'usd')}</td></tr>))}</tbody>
         </table></div>

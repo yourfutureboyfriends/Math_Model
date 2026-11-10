@@ -504,9 +504,33 @@ export interface FacResponse {
   source: string;
 }
 
-/** GET /api/v1/portfolio/positions — the paper portfolio's open positions (only the fields read here). */
+/** One book position, priced (api/calculations/portfolio.py enrich_position; prices are null when unavailable). */
+export interface PortfolioPosition {
+  id?: number;
+  symbol: string;
+  quantity: number | string;
+  avg_cost?: number | string | null;
+  book?: string | null;
+  asset_class?: string | null;
+  entry_date?: string | null;
+  strategy_bucket?: string | null;
+  current_price: number | null;
+  market_value: number | null;
+  unrealized_pnl: number | null;
+  unrealized_pnl_pct: number | null;
+  price_available: boolean;
+  currency?: string;
+  usd_per_unit?: number;
+  /** Share of the book's market value, in percent. */
+  weight_pct?: number | null;
+}
+/** GET /api/v1/portfolio/positions — the book's positions (api/routers/book.py). */
 export interface PortfolioPositionsResponse {
-  positions?: { symbol: string; quantity: number | string }[];
+  positions?: PortfolioPosition[];
+  summary?: unknown;
+  books?: unknown;
+  currency?: string;
+  priced_at?: string;
 }
 
 export interface PortPosition {

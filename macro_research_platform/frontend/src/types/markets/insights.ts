@@ -290,9 +290,7 @@ export interface ScreenResponse {
   source: string;
 }
 
-/** GET /mkt/eco/global — the global economic calendar. */
-export interface EcoGlobalResponse {
-  events: {
+export interface EcoEvent {
     country: string;
     title: string;
     date: string;
@@ -304,7 +302,10 @@ export interface EcoGlobalResponse {
     period?: string;
     series?: string;
     surprise?: number;
-  }[];
+}
+/** GET /mkt/eco/global — the global economic calendar. */
+export interface EcoGlobalResponse {
+  events: EcoEvent[];
   countries: string[];
   recorded_since: string;
   note: string;

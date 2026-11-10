@@ -10,20 +10,21 @@ import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { call } from '@/components/markets/MyTools.lib';
+import type { AlertsResponse, JournalEntry, JournalResponse, MarketQuote, QuoteSnapshot, QuotesResponse, TeamNote, Watchlist } from '@/types/markets/quote';
 
 const inp = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary';
 
 // ── W ────────────────────────────────────────────────────────────────────────
 export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
-  const [lists, setLists] = useState<any[] | null>(null);
+  const [lists, setLists] = useState<Watchlist[] | null>(null);
   const [active, setActive] = useState<number | null>(null);
   const [add, setAdd] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => call('/api/v1/mkt/watchlists').then((j) => { setErr(null);setLists(j.watchlists); setActive((a) => a ?? j.watchlists[0]?.id ?? null); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
   const list = lists?.find((l) => l.id === active);
-  const liveQuotes=useJSON<{quotes:any[]}>(list?.symbols?.length?`/api/v1/mkt/quotes?symbols=${encodeURIComponent(list.symbols.join(','))}`:null,60_000);
-  const quotes:Record<string,any>=Object.fromEntries((liveQuotes.data?.quotes??[]).map(q=>[q.symbol,q]));
+  const liveQuotes=useJSON<QuotesResponse>(list?.symbols?.length?`/api/v1/mkt/quotes?symbols=${encodeURIComponent(list.symbols.join(','))}`:null,60_000);
+  const quotes:Record<string,QuoteSnapshot>=Object.fromEntries((liveQuotes.data?.quotes??[]).map(q=>[q.symbol,q]));
   const save = async (symbols: string[], name?: string) => {
     if (!list) return;
     try { const u = await call(`/api/v1/mkt/watchlists/${list.id}`, 'PUT', { symbols, name }); setLists((ls) => ls!.map((l) => (l.id === u.id ? u : l))); setErr(null); }
@@ -82,10 +83,10 @@ export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
 
 // ── ALRT ─────────────────────────────────────────────────────────────────────
 export function AlertsView({ seed }: { seed?: string }) {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AlertsResponse | null>(null);
   const [form, setForm] = useState({ symbol: seed ?? '', kind: 'above', value: '', note: '' });
   const [lookup, setLookup] = useState((seed ?? '').toUpperCase());         // symbol whose price is shown (set on blur)
-  const last = useJSON<any>(lookup ? `/api/v1/mkt/quote/${encodeURIComponent(lookup)}` : null);
+  const last = useJSON<MarketQuote>(lookup ? `/api/v1/mkt/quote/${encodeURIComponent(lookup)}` : null);
   const px: number | null = last.current ? last.data?.price ?? null : null;
   const level = (pct: number) => {
     if (px == null) return;
@@ -116,7 +117,7 @@ export function AlertsView({ seed }: { seed?: string }) {
             <label className="text-[10px] uppercase text-text-tertiary">Field
               <input required list="alert-fields" value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })}
                 className={cn(inp, 'w-full font-mono')} placeholder="macro.composite or fred:UNRATE" />
-              <datalist id="alert-fields">{Object.entries(data?.fields?.fields ?? {}).map(([k, v]: any) => <option key={k} value={k}>{v.label}</option>)}</datalist></label>
+              <datalist id="alert-fields">{Object.entries(data?.fields.fields ?? {}).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</datalist></label>
           ) : form.kind === 'news_mentions' ? (
             <label className="text-[10px] uppercase text-text-tertiary">Keyword<input required value={form.symbol} onChange={(e) => setForm({ ...form, symbol: e.target.value })}
               className={cn(inp, 'w-full')} placeholder="tariff" /></label>
@@ -145,7 +146,7 @@ export function AlertsView({ seed }: { seed?: string }) {
       <ErrorBox msg={err} />
       <Panel title="Your alerts" right={<button onClick={check} disabled={busy} className="text-2xs text-text-tertiary hover:text-text-primary disabled:opacity-40">Check now</button>}>
         {!data ? (err ? null : <Loading />) : data.alerts.length === 0 ? <div className="text-2xs text-text-tertiary">No alerts yet.</div> : (
-          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>{data.alerts.map((a: any) => (
+          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>{data.alerts.map((a) => (
             <tr key={a.id} className="border-t border-border-subtle">
               <td className="py-1.5 font-mono text-text-primary">{a.field_label ?? a.symbol}</td>
               <td className="text-text-secondary">{a.label} {a.kind === 'field_changes' ? <span className="text-text-tertiary">from {a.baseline}</span>
@@ -161,7 +162,9 @@ export function AlertsView({ seed }: { seed?: string }) {
 
 // ── JRNL ─────────────────────────────────────────────────────────────────────
 const blank = () => ({ date: localToday(), symbol: '', side: 'long', quantity: '', entry: '', exit: '', thesis: '', outcome: '', tags: '', premortem: '', stop: '', target: '', confidence: '', review_date: '' });
-const num = (v: any) => (v === '' || v == null ? null : Number(v));
+/** The journal form: every editable field as typed (strings), plus the stored entry's other fields when editing. */
+type JournalForm = Record<keyof ReturnType<typeof blank>, string | number> & Partial<Omit<JournalEntry, keyof ReturnType<typeof blank>>>;
+const num = (v: string | number | null | undefined) => (v === '' || v == null ? null : Number(v));
 // alert times are stored in UTC: show them in local time
 const localStamp = (t: string | null | undefined) => {
   const d = t ? new Date(t) : null;
@@ -169,7 +172,7 @@ const localStamp = (t: string | null | undefined) => {
 };
 
 export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: string) => void }) {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<JournalResponse | null>(null);
   const [form, setForm] = useState<any>({ ...blank(), symbol: seed ?? '' });
   const [editing, setEditing] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -185,8 +188,8 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
       setForm(blank()); setEditing(null); load();
     } catch (e2) { setErr(errorMessage(e2)); }
   };
-  const edit = (r: any) => { setEditing(r.id); setForm({ ...r, quantity: r.quantity ?? '', entry: r.entry ?? '', exit: r.exit ?? '', tags: (r.tags ?? []).join(', '), thesis: r.thesis ?? '', outcome: r.outcome ?? '',
-    premortem: r.premortem ?? '', stop: r.stop ?? '', target: r.target ?? '', confidence: r.confidence ?? '', review_date: r.review_date ?? '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const edit = (r: JournalEntry) => { setEditing(r.id); setForm({ ...r, quantity: r.quantity ?? '', entry: r.entry ?? '', exit: r.exit ?? '', tags: (r.tags ?? []).join(', '), thesis: r.thesis ?? '', outcome: r.outcome ?? '',
+    premortem: r.premortem ?? '', stop: r.stop ?? '', target: r.target ?? '', confidence: r.confidence ?? '', review_date: r.review_date ?? '' } as JournalForm); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const del = async (id: number) => { if (window.confirm('Delete this journal entry?')) { try{await call(`/api/v1/mkt/journal/${id}`,'DELETE');load();}catch(e){setErr(errorMessage(e));} } };
   const st = data?.stats;
   return (
@@ -200,7 +203,7 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
       {st && (st.reviews_due > 0 || st.calibration?.length > 0) && <div className="flex flex-wrap gap-x-6 gap-y-1 text-2xs px-3 py-2 bg-surface-1 border border-border">
         {st.reviews_due > 0 && <span className="text-amber">{st.reviews_due} open trade{st.reviews_due > 1 ? 's' : ''} past the review date — is the thesis still intact?</span>}
         {st.calibration?.length > 0 && <span className="text-text-secondary">Calibration (win rate by your confidence):{' '}
-          {st.calibration.map((c: any) => <span key={c.confidence} className="font-mono mr-2">{c.confidence}★ {fmtPct(c.win_rate, 0).replace('+', '')} <span className="text-text-tertiary">({c.trades})</span></span>)}
+          {st.calibration.map((c) => <span key={c.confidence} className="font-mono mr-2">{c.confidence}★ {fmtPct(c.win_rate, 0).replace('+', '')} <span className="text-text-tertiary">({c.trades})</span></span>)}
           {st.calibration.length > 1 && st.calibration[st.calibration.length - 1].win_rate <= st.calibration[0].win_rate && <span className="text-amber">— your high-confidence trades are not winning more often</span>}</span>}
       </div>}
       <Panel title={editing ? 'Edit entry' : 'New entry'}>
@@ -229,11 +232,11 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
       </Panel>
       <ErrorBox msg={err} />
       {!data ? (err ? null : <Loading />) : data.entries.length === 0 ? <Panel><div className="text-2xs text-text-tertiary">No entries yet. Writing down why you take a trade — and reviewing it later — is one of the most reliable ways to improve.</div></Panel> : (
-        <div className="space-y-2">{data.entries.map((r: any) => (
+        <div className="space-y-2">{data.entries.map((r) => (
           <div key={r.id} className="p-3 bg-surface-1 border border-border">
             <div className="mkt-controls flex flex-wrap items-center gap-2 text-2xs">
               <span className="font-mono text-text-tertiary">{r.date}</span>
-              {r.symbol && <button onClick={() => onOpen(r.symbol)} className="font-mono text-text-primary hover:text-bloomberg">{r.symbol}</button>}
+              {r.symbol && <button onClick={() => onOpen(r.symbol ?? '')} className="font-mono text-text-primary hover:text-bloomberg">{r.symbol}</button>}
               <span className={cn('px-1.5 border uppercase text-[10px]', r.side === 'long' ? 'border-green/50 text-green' : r.side === 'short' ? 'border-red/50 text-red' : 'border-border text-text-tertiary')}>{r.side}</span>
               {r.entry != null && <span className="text-text-secondary font-mono">{r.quantity ? `${r.quantity} @ ` : '@ '}{fmtPrice(r.entry)}{r.exit != null && <> → {fmtPrice(r.exit)}</>}</span>}
               {r.return_pct != null && <Chg v={r.return_pct} d={1} />}
@@ -257,7 +260,7 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
 
 /** Team notes on a symbol or a panel: visible to every signed-in colleague, deletable by the author. */
 export function TeamNotes({ target, title = 'Team notes' }: { target: string; title?: string }) {
-  const [notes, setNotes] = useState<any[] | null>(null);
+  const [notes, setNotes] = useState<TeamNote[] | null>(null);
   const [text, setText] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => call(`/api/v1/mkt/notes?target=${encodeURIComponent(target)}`).then((j) => setNotes(j.notes)).catch((e) => setErr(e.message)), [target]);
