@@ -16,6 +16,7 @@ import { Photos } from './Photos';
 import { LiveMap, type LiveMapHandle, type MapBounds, type MapLine, type MapMarker, type MapPoint } from './LiveMap';
 import { useFollow } from './follow';
 import { fixedDp } from '@/lib/format';
+import type { NotableShip, PortActivity, ShipDetail, ShipNotableResponse, ShipPortsResponse, ShipWorldResponse, VesselRegistryResponse } from '@/types/markets/tracking';
 
 const TYPE_COL: Record<string, string> = {
   Cargo: 'rgb(var(--c-blue))', Tanker: 'rgb(var(--c-red))', Passenger: 'rgb(var(--c-green))', Fishing: 'rgb(var(--c-amber))',
@@ -44,8 +45,8 @@ const tagColor = (tag: string) => TAGS.find(([k]) => tag.includes(k))?.[2];
 
 export function ShipTracker() {
   // live positions change by the second; historical AIS cells once a day — two requests, so the 30-second refresh stays small
-  const world = useJSON<any>('/api/v1/mkt/ship/world?layer=live', 30_000);
-  const ports = useJSON<any>('/api/v1/mkt/ship/ports', 120_000);
+  const world = useJSON<ShipWorldResponse>('/api/v1/mkt/ship/world?layer=live', 30_000);
+  const ports = useJSON<ShipPortsResponse>('/api/v1/mkt/ship/ports', 120_000);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [hiddenList, setHiddenList] = useStickyState<string[]>('ship.hidden', []);
@@ -55,7 +56,7 @@ export function ShipTracker() {
   const [showSat, setShowSat] = useStickyState('ship.history.v2', false);
   const [maxAge, setMaxAge] = useStickyState('ship.maxAge.v2', 900);
   const [region, setRegion] = useState('');
-  const satW = useJSON<any>(showSat ? '/api/v1/mkt/ship/world?layer=sat' : null, 1_800_000);
+  const satW = useJSON<ShipWorldResponse>(showSat ? '/api/v1/mkt/ship/world?layer=sat' : null, 1_800_000);
   const [find, setFind] = useState('');
   const [registry, setRegistry] = useState<string | null>(null);
   const [notableOnly, setNotableOnly] = useStickyState('ship.notable', false);
@@ -67,7 +68,7 @@ export function ShipTracker() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
   const follow = useFollow('ship');
-  const notable = useJSON<any>(tab==='notable' ? '/api/v1/mkt/ship/notable' : null, 120_000);
+  const notable = useJSON<ShipNotableResponse>(tab==='notable' ? '/api/v1/mkt/ship/notable' : null, 120_000);
   const map = useRef<LiveMapHandle>(null);
 
   const parsedShips=useMemo(()=>[...parseVessels(world.data,false),...(showSat?parseVessels(satW.data,true):[])],[world.data,satW.data,showSat]);
@@ -81,7 +82,7 @@ export function ShipTracker() {
     label: s.name || undefined, approx: s.sat, ring: s.tag ? tagColor(s.tag) : undefined, pin: follow.ids.has(String(s.mmsi)),
   })), [shown, follow.ids]);
 
-  const live = useJSON<any>(sel && !showSat ? `/api/v1/mkt/ship/live/${sel}` : null, 30_000);
+  const live = useJSON<ShipDetail>(sel && !showSat ? `/api/v1/mkt/ship/live/${sel}` : null, 30_000);
   const det = live.current && recentFix(live.data?.position_time,now,maxAge) ? live.data : null;
   const lines: MapLine[] = useMemo(() => {
     const out: MapLine[] = [];
@@ -89,12 +90,12 @@ export function ShipTracker() {
     return out;
   }, [det,now]);
   const markers: MapMarker[] = useMemo(() => {
-    const out: MapMarker[] = showPorts && recentFix(ports.data?.as_of,now,300) ? (ports.data?.ports ?? []).filter((p:any)=>p.total>0).map((p: any) => ({
+    const out: MapMarker[] = showPorts && recentFix(ports.data?.as_of,now,300) ? (ports.data?.ports ?? []).filter((p) =>p.total>0).map((p) => ({
       lon: p.lon, lat: p.lat, id: p.port, color: 'rgb(var(--c-blue))',
       r: 4 + Math.min(14, Math.sqrt(p.anchored) * 1.6), fill: true, label: `${p.port}${p.anchored ? ` · ${p.anchored} at anchor` : ''}`,
     })) : [];
     const to = det?.voyage?.port;
-    if (to?.lat != null) out.push({ lon: to.lon, lat: to.lat, color: 'rgb(var(--c-bloomberg))', r: 6, fill: true, label: `Declared destination: ${to.name}` });
+    if (to?.lat != null && to.lon != null) out.push({ lon: to.lon, lat: to.lat, color: 'rgb(var(--c-bloomberg))', r: 6, fill: true, label: `Declared destination: ${to.name}` });
     return out;
   }, [ports.data, showPorts, det,now]);
 
@@ -171,7 +172,7 @@ export function ShipTracker() {
           </div>
       {ships.length>0||sel!=null||registry?<div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_360px] gap-3">
         <LiveMap ref={map} glyph="ship" points={points} lines={lines} markers={markers} selected={sel != null ? String(sel) : null}
-          onSelect={(id) => { setSel(id ? Number(id) : null); setRegistry(null); }} onMarker={(port) => { const p = ports.data?.ports.find((x: any) => x.port === port); if (p) map.current?.flyTo({ lon: p.lon, lat: p.lat, zoom: 10 }); }}
+          onSelect={(id) => { setSel(id ? Number(id) : null); setRegistry(null); }} onMarker={(port) => { const p = ports.data?.ports.find((x) => x.port === port); if (p) map.current?.flyTo({ lon: p.lon, lat: p.lat, zoom: 10 }); }}
           onView={setBounds} hoverText={hoverText} height={520} initial={{ lon: 60, lat: 25, zoom: 2.2 }} density={DENSITY_ZOOM}>
           {(bounds?.zoom ?? 0) < DENSITY_ZOOM && <div className="absolute top-2 left-2 text-[10px] bg-surface-1/85 border border-border px-2 py-1 flex items-center gap-2">
             <span>{showSat?'Historical cell concentration':'Observed report concentration'}</span><span className="w-20 h-2" style={{ background: 'linear-gradient(90deg, rgb(24 70 140), rgb(0 150 200), rgb(60 210 190), rgb(250 210 90), rgb(255 250 235))' }} />
@@ -247,17 +248,17 @@ function ViewPanel({ stats, inView, now, hidden, onType, onPick }: { stats: { t:
   );
 }
 
-function ShipCard({ mmsi, ship, det, loading, error, onClose, onRegistry, follow }: { mmsi: number; ship?: Sh; det: any; loading: boolean; error: string | null;
+function ShipCard({ mmsi, ship, det, loading, error, onClose, onRegistry, follow }: { mmsi: number; ship?: Sh; det: ShipDetail | null; loading: boolean; error: string | null;
   onClose: () => void; onRegistry: (q: string) => void; follow: ReturnType<typeof useFollow> }) {
-  const d = det ?? {};
+  const d: Partial<ShipDetail> = det ?? {};
   const name = d.name || ship?.name || `MMSI ${mmsi}`;
   const historical=!!d.satellite||!!ship?.sat;
   const track=observedTrack(det?.track,Date.now()/1000);
   const hours=track.seconds/3600,trackKm=track.km;
-  const v = (x: any, unit = '') => (x == null || x === '' ? '—' : `${x}${unit}`);
+  const v = (x: string | number | null | undefined, unit = '') => (x == null || x === '' ? '—' : `${x}${unit}`);
   const followed = follow.isFollowed(String(mmsi));
   const fNote = follow.list.find((f) => f.id === String(mmsi))?.note ?? '';
-  const pf = d.profile ?? {}, voy = d.voyage, lp = d.last_port;
+  const pf: NonNullable<ShipDetail['profile']> = d.profile ?? {}, voy = d.voyage, lp = d.last_port;
   return (
     <div className="border border-border bg-surface-1 p-2.5 text-xs space-y-2 max-h-[720px] overflow-y-auto">
       <div className="flex items-start justify-between gap-2">
@@ -273,7 +274,7 @@ function ShipCard({ mmsi, ship, det, loading, error, onClose, onRegistry, follow
       {d.sanctions && <div className="px-2 py-1.5 border border-red/50 bg-red/[0.07] text-[11px] text-red rounded">
         <b>Sanctioned — US Treasury OFAC SDN list.</b> Programme: {d.sanctions.program}{d.sanctions.name && d.sanctions.name !== name ? ` · listed as ${d.sanctions.name}` : ''}
         {d.sanctions.flag ? ` · listed flag ${d.sanctions.flag}` : ''}. Matched by {d.sanctions.match}.</div>}
-      {d.notable?.filter((r: string) => !r.startsWith('US sanctions')).length > 0 && <div className="flex flex-wrap gap-1">{d.notable.filter((r: string) => !r.startsWith('US sanctions')).map((r: string) => (
+      {(d.notable?.filter((r: string) => !r.startsWith('US sanctions')).length ?? 0) > 0 && <div className="flex flex-wrap gap-1">{(d.notable ?? []).filter((r: string) => !r.startsWith('US sanctions')).map((r: string) => (
         <span key={r} className="px-1.5 py-0.5 rounded border border-amber/50 text-amber text-[10px]">{r}</span>))}</div>}
       {followed && <textarea value={fNote} onChange={(e) => follow.setNote(String(mmsi), e.target.value)} rows={2} placeholder="Your notes on this ship…"
         className="w-full bg-surface-2 border border-border px-2 py-1 text-[11px] text-text-primary" aria-label="Notes" />}
@@ -326,21 +327,21 @@ function ShipCard({ mmsi, ship, det, loading, error, onClose, onRegistry, follow
   );
 }
 
-function NotablePanel({ data, loading, now, historical, maxAge, follow, onPick }: { data: any; loading: boolean; now:number; historical:boolean; maxAge:number; follow: ReturnType<typeof useFollow>; onPick: (x: any) => void }) {
+function NotablePanel({ data, loading, now, historical, maxAge, follow, onPick }: { data: ShipNotableResponse | null; loading: boolean; now:number; historical:boolean; maxAge:number; follow: ReturnType<typeof useFollow>; onPick: (x: NotableShip) => void }) {
   const [only, setOnly] = useState<string>('');
   if (loading && !data) return <Loading label="Checking ships against the sanctions list…" />;
   if (!data) return null;
-  const eligible = (Array.isArray(data.ships)?data.ships:[]).filter((x:any)=>!!x.satellite===historical&&recentFix(x.position_time,now,historical?7*86400:maxAge));
-  const list = eligible.filter((x:any) => !only || x.tags?.includes(only));
+  const eligible = (Array.isArray(data.ships)?data.ships:[]).filter((x) =>!!x.satellite===historical&&recentFix(x.position_time,now,historical?7*86400:maxAge));
+  const list = eligible.filter((x) => !only || x.tags?.includes(only));
   return (
     <div className="border border-border bg-surface-1">
       <div className="mkt-controls flex flex-wrap gap-1 p-2 text-[10px]">
         <button onClick={() => setOnly('')} className={cn('px-1.5 border', !only ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>In this layer {eligible.length}</button>
         {TAGS.map(([k, l, col]) => (
           <button key={k} onClick={() => setOnly(k)} className={cn('px-1.5 border inline-flex items-center gap-1', only === k ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>
-            <span className="w-2 h-2 rounded-full border-2" style={{ borderColor: col }} />{l} {eligible.filter((x:any)=>x.tags?.includes(k)).length}</button>))}
+            <span className="w-2 h-2 rounded-full border-2" style={{ borderColor: col }} />{l} {eligible.filter((x) =>x.tags?.includes(k)).length}</button>))}
       </div>
-      <ul className="max-h-[440px] overflow-y-auto divide-y divide-border-subtle">{list.slice(0, 300).map((x:any) => (
+      <ul className="max-h-[440px] overflow-y-auto divide-y divide-border-subtle">{list.slice(0, 300).map((x) => (
         <li key={x.mmsi}><button onClick={() => onPick(x)} className="w-full text-left px-2 py-1.5 hover:bg-surface-3 flex gap-2 items-start">
           <span className="mt-1 w-2 h-2 rounded-full border-2 shrink-0" style={{ borderColor: tagColor(x.tags) }} />
           <span className="min-w-0 flex-1"><span className="text-[11px] text-text-primary">{x.name}</span>
@@ -375,7 +376,7 @@ function FollowPanel({ follow, byId, onPick }: { follow: ReturnType<typeof useFo
   );
 }
 
-function PortCongestion({ data, loading, error, now, onPick }: { data: any; loading: boolean; error: string | null; now:number; onPick: (p: any) => void }) {
+function PortCongestion({ data, loading, error, now, onPick }: { data: ShipPortsResponse | null; loading: boolean; error: string | null; now:number; onPick: (p: PortActivity) => void }) {
   const [sort, setSort] = useState<'anchored' | 'moored' | 'total' | 'cargo_waiting' | 'tankers_waiting'>('anchored');
   const fresh=recentFix(data?.as_of,now,300);
   const rows = [...(fresh?data?.ports??[]:[])].sort((a, b) => b[sort] - a[sort]);
@@ -407,8 +408,8 @@ function PortCongestion({ data, loading, error, now, onPick }: { data: any; load
 }
 
 /** Registry identity, owners and port calls for a vessel (Global Fishing Watch). */
-export function VesselCard({ query, live, onClose }: { query: string; live?: any; onClose: () => void }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/ship/vessel/${encodeURIComponent(query)}`);
+export function VesselCard({ query, live, onClose }: { query: string; live?: ShipDetail | null; onClose: () => void }) {
+  const { data, error, loading } = useJSON<VesselRegistryResponse>(`/api/v1/mkt/ship/vessel/${encodeURIComponent(query)}`);
   return (
     <div className="border border-border bg-surface-1 p-2.5 text-xs space-y-2 max-h-[372px] overflow-y-auto">
       <div className="flex items-start justify-between gap-2">
@@ -424,11 +425,11 @@ export function VesselCard({ query, live, onClose }: { query: string; live?: any
       {error && !data && <p className="text-[11px] text-text-tertiary">{error}</p>}
       {data && <>
         <div className="text-[11px] text-text-secondary">{[data.types?.join(', '), data.length_m && `${data.length_m} m`, data.tonnage_gt && `${Math.round(data.tonnage_gt).toLocaleString()} GT`, data.built && `built ${data.built}`].filter(Boolean).join(' · ')}</div>
-        {data.owners?.length > 0 && <div><div className="text-[10px] uppercase tracking-wide text-text-tertiary">Owner</div>{data.owners.slice(0, 2).map((o: any, i: number) => <div key={i}>{o.name} <span className="text-text-tertiary">({o.flag})</span></div>)}</div>}
+        {data.owners?.length > 0 && <div><div className="text-[10px] uppercase tracking-wide text-text-tertiary">Owner</div>{data.owners.slice(0, 2).map((o, i) => <div key={i}>{o.name} <span className="text-text-tertiary">({o.flag})</span></div>)}</div>}
         {data.history?.length > 1 && <div><div className="text-[10px] uppercase tracking-wide text-text-tertiary">Identity history</div>
-          {data.history.map((h: any, i: number) => <div key={i} className="font-mono text-[11px]">{h.from} → {h.to} · {h.name} · {h.flag_name}</div>)}</div>}
+          {data.history.map((h, i) => <div key={i} className="font-mono text-[11px]">{h.from} → {h.to} · {h.name} · {h.flag_name}</div>)}</div>}
         <div><div className="text-[10px] uppercase tracking-wide text-text-tertiary">Port calls, last 6 months</div>
-          {data.port_calls?.length ? <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px]"><tbody>{data.port_calls.map((c: any, i: number) => (
+          {data.port_calls?.length ? <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px]"><tbody>{data.port_calls.map((c, i) => (
             <tr key={i} className="border-t border-border-subtle"><td className="py-0.5 text-text-primary">{c.port ?? 'Anchorage'}</td><td className="text-text-secondary">{c.country}</td>
               <td className="font-mono text-text-tertiary">{c.arrived?.slice(0, 10)}</td><td className="text-right font-mono">{c.hours}h</td></tr>))}</tbody></table></div>
             : <p className="text-[11px] text-text-tertiary">None recorded.</p>}</div>
