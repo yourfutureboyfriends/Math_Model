@@ -53,6 +53,17 @@ class Registry:
         if digest(out["config"])!=out["config_id"]:raise ConfigError("Stored configuration hash mismatch")
         out["evidence"]=json.loads(out["evidence"]) if out["evidence"] else None
         return out
+    def list_configs(self,owner,admin=False,limit=200):
+        """The caller's configurations (every one for an admin), newest first, with a short strategy summary."""
+        with self.connection() as db:
+            rows=db.execute("SELECT * FROM oe_configs WHERE ?=1 OR owner=? ORDER BY created_at DESC LIMIT ?",(1 if admin else 0,owner,max(1,min(limit,1000)))).fetchall()
+        out=[]
+        for r in rows:
+            body=json.loads(r["body"]);strategies=body.get("strategies") or {}
+            out.append({"config_id":r["id"],"owner":r["owner"],"status":r["status"],"created_at":r["created_at"],"approved_at":r["approved_at"],"approved_by":r["approved_by"],
+                        "strategies":[k for k,v in strategies.items() if (v or {}).get("enabled",True)],
+                        "forecast_validated":bool((body.get("forecast") or {}).get("validated")),"version":body.get("version")})
+        return out
     def approve(self,key,actor,evidence,acknowledge=False):
         if actor.get("role") not in ("pm","risk","admin") or not acknowledge:raise PermissionError("PM/risk acknowledgement required for paper approval")
         row=self.get_config(key,actor["username"],actor.get("role")=="admin")
@@ -86,6 +97,17 @@ class Registry:
         with self.connection() as db:row=db.execute("SELECT * FROM oe_books WHERE id=?",(bid,)).fetchone()
         if row is None or not admin and row["owner"]!=owner:return None
         out=dict(row);out["state"]=json.loads(out["state"]);return out
+    def list_books(self,owner,admin=False,limit=200):
+        """The caller's paper/research books (every one for an admin), newest first, summarised from their state."""
+        with self.connection() as db:
+            rows=db.execute("SELECT b.*,(SELECT COUNT(*) FROM oe_events e WHERE e.book_id=b.id) AS events FROM oe_books b WHERE ?=1 OR owner=? ORDER BY rowid DESC LIMIT ?",(1 if admin else 0,owner,max(1,min(limit,1000)))).fetchall()
+        out=[]
+        for r in rows:
+            st=json.loads(r["state"])
+            out.append({"id":r["id"],"owner":r["owner"],"config_id":r["config_id"],"revision":r["revision"],"events":r["events"],"mode":st.get("mode"),
+                        "capital":st.get("capital"),"cash":st.get("cash"),"nav":st.get("nav"),"peak_nav":st.get("peak_nav"),"positions":len(st.get("positions") or []),
+                        "pending":len(st.get("pending") or []),"last_asof":st.get("last_asof"),"stopped":bool(st.get("stopped")),"stop_reason":st.get("stop_reason")})
+        return out
     def commit_tick(self,bid,owner,revision,state,asof,events):
         with self.connection() as db:
             changed=db.execute("UPDATE oe_books SET state=?,revision=revision+1 WHERE id=? AND owner=? AND revision=?",(canonical(state),bid,owner,revision))

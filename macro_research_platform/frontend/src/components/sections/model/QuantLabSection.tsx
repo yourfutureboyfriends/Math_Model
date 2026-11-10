@@ -6,11 +6,12 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { ArrowLeftRight, BookOpen, CandlestickChart, Code2, FlaskConical, History, Library as LibraryIcon, Save, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, CandlestickChart, Code2, FlaskConical, History, Library as LibraryIcon, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { CodeLab, STARTER } from './quant/CodeLab';
 import { Library } from './quant/Library';
+import { OptionsEngine } from './quant/OptionsEngine';
 import { OptionsResearch } from './quant/OptionsResearch';
 import { RelValue } from './quant/RelValue';
 import { Runs } from './quant/Runs';
@@ -18,7 +19,7 @@ import { api, ErrorNote } from './quant/shared';
 
 const TABS = [
   ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
-  ['options', 'Options research', CandlestickChart], ['relval', 'Arb & market making', ArrowLeftRight], ['research', 'Research', BookOpen],
+  ['options', 'Options research', CandlestickChart], ['engine', 'Options engine', ShieldCheck], ['relval', 'Arb & market making', ArrowLeftRight], ['research', 'Research', BookOpen],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -74,6 +75,7 @@ export function QuantLabSection() {
       {tab === 'relval' && (meta ? <RelValue meta={meta} /> : <div className="text-2xs text-text-tertiary">Loading…</div>)}
       {tab === 'research' && <Research />}
       {tab === 'options' && <OptionsResearch />}
+      {tab === 'engine' && <OptionsEngine />}
     </div>
   );
 }

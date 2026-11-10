@@ -61,6 +61,11 @@ async def import_config(body:ImportIn,request:Request):
         return await asyncio.to_thread(registry().import_research,u["username"],cfg.to_dict())
     except (ValueError,TypeError,KeyError) as e:failure(e)
 
+@router.get("/configs")
+async def list_configs(request:Request):
+    u=user(request)
+    return {"configs":await asyncio.to_thread(registry().list_configs,u["username"],u["role"]=="admin")}
+
 @router.get("/configs/{config_id}")
 async def get_config(config_id:str,request:Request):
     u=user(request);row=await asyncio.to_thread(registry().get_config,config_id,u["username"],u["role"]=="admin")
@@ -84,6 +89,11 @@ async def create_book(body:BookIn,request:Request):
     u=user(request,("quant","pm","risk"))
     try:return await asyncio.to_thread(registry().create_book,u["username"],body.config_id,body.capital,body.mode)
     except (ValueError,PermissionError) as e:failure(e)
+
+@router.get("/books")
+async def list_books(request:Request):
+    u=user(request)
+    return {"books":await asyncio.to_thread(registry().list_books,u["username"],u["role"]=="admin")}
 
 @router.get("/books/{book_id}")
 async def get_book(book_id:str,request:Request):
