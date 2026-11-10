@@ -63,6 +63,7 @@ export function ResearchGraphCanvas({nodes,edges,selected,onSelect,colors}:{node
      return <g key={n.id} data-node={n.id} role="button" tabIndex={0} aria-label={`Inspect ${n.label}`} onClick={()=>onSelect(n.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(n.id);}}} style={{cursor:'pointer',opacity:visible?1:.25,transition:'opacity .2s'}}><title>{n.label}: {n.detail}</title>
       {(active||['model','forecast'].includes(n.kind))&&<circle cx={n.x} cy={n.y} r={r} fill="none" stroke={fill} strokeWidth={2} className="ml-node-halo" pointerEvents="none"/>}
       <circle cx={n.x} cy={n.y} r={r} fill={fill} stroke={active?'var(--text-primary)':'var(--surface-1)'} strokeWidth={active?2.5:2} filter="url(#ml-glow)"/>
+      {scene.vertical&&<rect x={n.x-label.length*3.1-5} y={n.y+r+3} width={label.length*6.2+10} height={16} rx={5} fill="var(--surface-1)" opacity={.92} pointerEvents="none"/>}
       <text x={scene.vertical?n.x:n.x+r+7} y={scene.vertical?n.y+r+14:n.y+4.5} textAnchor={n.anchor} fontSize={scene.vertical?11:12.5} fontWeight={active?600:400} fill="var(--text-primary)" stroke="var(--surface-1)" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">{label}</text></g>;})}
    </g>
   </svg></div>
