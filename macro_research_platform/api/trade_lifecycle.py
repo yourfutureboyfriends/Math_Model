@@ -125,6 +125,13 @@ def tca(side: str, quantity: float, assessment: Optional[Dict[str, Any]], trade:
         if assessment.get("fx_bps"):
             out.setdefault("note_fx", "The FX conversion estimate is not charged on fills in this book (no FX "
                                       "trade is booked); it stays an estimate.")
+        if assessment.get("impact_bps") is None:
+            # The assessment omits impact when the name has no liquidity history, and its own total_bps does the
+            # same, so the estimate is spread-only. Without this the gap below reads as pure model error when it
+            # actually contains the impact the trade really paid.
+            out.setdefault("note_impact", "The assessment had no market-impact estimate (no liquidity history for this "
+                                          "name), so the estimate covers the spread only: actual − estimate includes "
+                                          "the impact the trade really paid, and is not all model error.")
     else:
         out["note"] = "No pre-trade assessment linked to this order: only the actual costs are shown."
     return out

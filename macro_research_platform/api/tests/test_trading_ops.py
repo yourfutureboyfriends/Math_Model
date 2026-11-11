@@ -134,6 +134,18 @@ def test_tca_components_sum_to_the_implementation_shortfall():
     assert act["delay_bps"] is None and act["cross_bps"] is None
 
 
+def test_tca_flags_an_estimate_that_omits_market_impact():
+    """No liquidity history means no impact estimate, so the gap is not all model error — say so."""
+    from api import trade_lifecycle as tl
+    fill = {"price": 101.0, "quantity": 100, "reference_price": 100.5, "commission": 0.0, "taxes": 0.0,
+            "source": "alpaca_paper"}
+    spread_only = {"decision_price": 100.0, "half_spread_bps": 3.0, "impact_bps": None}
+    assert "note_impact" in tl.tca("BUY", 100, spread_only, fill)
+    with_impact = {"decision_price": 100.0, "half_spread_bps": 3.0, "impact_bps": 2.0}
+    assert "note_impact" not in tl.tca("BUY", 100, with_impact, fill)
+    assert "note_impact" not in tl.tca("BUY", 100, None, fill)      # no assessment: nothing was estimated
+
+
 def test_tca_table_is_newest_first_across_books(book, monkeypatch):
     """One busy book must not push another out of the table while both summary cards still claim fills."""
     from api import blotter_store, portfolio_store

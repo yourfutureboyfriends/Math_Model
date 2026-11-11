@@ -22,7 +22,7 @@ function Lifecycle() {
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => { call('/api/v1/trading/lifecycle').then(setD).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => { call('/api/v1/trading/lifecycle').then(setD).catch((e) => setErr(errorMessage(e))); }, []);
   if (err) return <div className="p-3 text-xs text-amber">{err}</div>;
   if (!d) return <div className="p-3 text-xs text-text-tertiary flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" />Loading…</div>;
   const s = d.summary;
@@ -30,7 +30,7 @@ function Lifecycle() {
     <div className="space-y-2">
       <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
         {[['Orders', s.orders], ['Executed', s.executed], ['With assessment', s.with_assessment], ['With pitch', s.with_pitch],
-          ['Avg estimate (bp)', bp(s.avg_estimated_bps)], ['Avg shortfall (bp)', bp(s.avg_shortfall_bps)]].map(([k, v]) => (
+          ['Avg estimate ex-FX (bp)', bp(s.avg_estimated_bps)], ['Avg shortfall (bp)', bp(s.avg_shortfall_bps)]].map(([k, v]) => (
           <div key={k as string} className="p-2 bg-surface-2 border border-border-subtle">
             <div className="text-2xs text-text-tertiary uppercase">{k}</div><div className="font-mono">{v}</div>
           </div>))}
@@ -76,7 +76,13 @@ function Lifecycle() {
                         {o.assessment ? ` (${o.assessment.market_state ?? ''}, ${String(o.assessment.ts).slice(0, 16).replace('T', ' ')} UTC, by ${o.assessment.user}; link: ${o.assessment.link ?? '—'})` : ''}
                         {o.fill ? ` · fill ${o.fill.source} ${String(o.fill.ts).slice(0, 16).replace('T', ' ')}` : ''}
                       </div>
+                      {o.tca && (
+                        <div className="text-text-tertiary">
+                          Execution reference {num(o.tca.reference_price, 4)} · notional {num(o.tca.notional_local, 2)} {o.fill?.currency ?? ''}
+                          {' '}— every bp figure above is of that notional.
+                        </div>)}
                       {o.tca?.note && <div className="text-amber">{o.tca.note}</div>}
+                      {o.tca?.note_impact && <div className="text-amber">{o.tca.note_impact}</div>}
                       {o.tca?.note_fx && <div className="text-text-tertiary">{o.tca.note_fx}</div>}
                       {o.history?.length > 0 && (
                         <div className="text-text-tertiary">Trail: {o.history.map((h: any) => `${h.state ?? ''} (${h.by ?? ''})`).join(' → ')}</div>)}
@@ -141,7 +147,11 @@ function CorporateActions() {
 
 function NavRecord() {
   const [d, setD] = useState<any>(null);
-  useEffect(() => { call('/api/v1/fund/nav-series').then(setD).catch(() => setD({ series: [] })); }, []);
+  const [err, setErr] = useState<string | null>(null);
+  // A failed request must not be folded into an empty series: that reads as "no snapshots yet", which
+  // tells the user to wait for a close that has already happened.
+  useEffect(() => { call('/api/v1/fund/nav-series').then(setD).catch((e) => setErr(errorMessage(e))); }, []);
+  if (err) return <div className="p-3 text-xs text-amber">{err}</div>;
   if (!d) return <div className="p-3 text-xs text-text-tertiary">Loading…</div>;
   return (
     <div className="text-xs space-y-2">
