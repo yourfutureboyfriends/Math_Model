@@ -2,7 +2,7 @@ import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ModularNetwork} from './ModularNetwork';
-const state=vi.hoisted(()=>({data:null as any}));
+const state=vi.hoisted(()=>({data:null as unknown}));
 vi.mock('./api',()=>({useDeepStatusQ:()=>({data:state.data,isError:false,refetch:vi.fn()})}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});

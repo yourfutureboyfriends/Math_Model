@@ -1,3 +1,4 @@
+import type { MlTaskResponse, MlTaskSummary, MlTasksResponse } from '@/types/ml';
 /** ML area (top-bar mode 'ml'): tab and selected-task state shared by the page and its sidebar, plus the data hooks
  *  and the in-browser forward pass the visualizer uses. */
 import { useEffect, useState } from 'react';
@@ -41,7 +42,7 @@ export const KNOWN_TASKS: { task: string; title: string }[] = [
   { task: 'unemployment_up_6m', title: 'Unemployment higher in 6 months' },
 ];
 
-async function getJSON(url: string): Promise<any> {
+async function getJSON<T>(url: string): Promise<T> {
   const r = await fetch(url);
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error(j?.detail ? String(j.detail) : r.status === 404 ? 'The server does not have the ML engine yet — restart the backend' : `HTTP ${r.status}`);
@@ -51,15 +52,15 @@ async function getJSON(url: string): Promise<any> {
 /** All tasks (summary, no weights). Retries while the server is unreachable or restarting; refreshes every minute
  *  while any task is still training, so cards fill in as they finish. */
 export function useTasks(tick = 0) {
-  const [d, setD] = useState<any[] | null>(null);
+  const [d, setD] = useState<MlTaskSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true, timer = 0, tries = 0;
-    const load = () => getJSON('/api/v1/ml/tasks').then((j) => {
+    const load = () => getJSON<MlTasksResponse | null>('/api/v1/ml/tasks').then((j) => {
       if (!live) return;
       setD(j?.tasks ?? []); setError(null);
-      const pending = (j?.tasks ?? []).filter((t: any) => !t.ready);
-      if (pending.length) timer = window.setTimeout(load, pending.some((t: any) => t.training) ? 10_000 : 60_000);
+      const pending = (j?.tasks ?? []).filter((t) => !t.ready);
+      if (pending.length) timer = window.setTimeout(load, pending.some((t) => t.training) ? 10_000 : 60_000);
     }).catch((e) => {
       if (!live) return;
       setError(e.message);
@@ -74,20 +75,20 @@ export function useTasks(tick = 0) {
 /** One task in full (trains on its first request of the month — up to a few minutes). undefined = loading;
  *  {available:false, reason} on failure. Retries a few times while the server restarts. */
 export function useTask(name: string, tick = 0) {
-  const [d, setD] = useState<any>(undefined);
+  const [d, setD] = useState<MlTaskResponse | undefined>(undefined);
   const [n, setN] = useState(0);
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     let live = true, timer = 0, tries = 0;
     setD(undefined);
-    const load = () => getJSON(`/api/v1/ml/tasks/${name}`).then((j) => {
+    const load = () => getJSON<MlTaskResponse>(`/api/v1/ml/tasks/${name}`).then((j) => {
       if (!live) return;
-      if (j?.training) { setD(undefined); setProgress(j.elapsed_s ?? 0); timer = window.setTimeout(load, 4_000); return; }   // poll until trained
+      if (!j.available && j.training) { setD(undefined); setProgress(j.elapsed_s ?? 0); timer = window.setTimeout(load, 4_000); return; }   // poll until trained
       setD(j);
     }).catch((e) => {
       if (!live) return;
       if (tries++ < 6) timer = window.setTimeout(load, 5_000);
-      else setD({ available: false, reason: e.message });
+      else setD({ available: false, task: name, reason: e.message });
     });
     load();
     return () => { live = false; clearTimeout(timer); };
@@ -119,13 +120,13 @@ export function ensemble(w: Weights, cal: number[] | null | undefined, x: number
 export const skillText = (s: number | null | undefined) => (s == null ? '—' : `${s > 0 ? '+' : ''}${fixedDp((s * 100), 0)}%`);
 
 /** Any ML endpoint as JSON, with retries while the server restarts. */
-export function useJSON(url: string | null, tick = 0) {
-  const [d, setD] = useState<any>(undefined);
+export function useJSON<T>(url: string | null, tick = 0) {
+  const [d, setD] = useState<T | { error: string } | undefined>(undefined);
   useEffect(() => {
     if (!url) return;
     let live = true, timer = 0, tries = 0;
     setD(undefined);
-    const load = () => getJSON(url).then((j) => live && setD(j)).catch((e) => { if (!live) return; if (tries++ < 4) timer = window.setTimeout(load, 4000); else setD({ error: e.message }); });
+    const load = () => getJSON<T>(url).then((j) => live && setD(j)).catch((e) => { if (!live) return; if (tries++ < 4) timer = window.setTimeout(load, 4000); else setD({ error: e.message }); });
     load();
     return () => { live = false; clearTimeout(timer); };
   }, [url, tick]);
@@ -134,9 +135,10 @@ export function useJSON(url: string | null, tick = 0) {
 
 
 /** Reject incomplete or incompatible exported models before drawing a forward pass. */
-export function validWeights(w:any,inputs:number):w is Weights {
- const finite=(v:any)=>typeof v==='number'&&Number.isFinite(v);
- return !!w&&inputs>0&&Array.isArray(w.mu)&&w.mu.length===inputs&&w.mu.every(finite)&&Array.isArray(w.sd)&&w.sd.length===inputs&&w.sd.every((v:any)=>finite(v)&&v>0)&&Array.isArray(w.nets)&&w.nets.length>0&&w.nets.every((n:any)=>Array.isArray(n.b1)&&n.b1.length>0&&n.b1.every(finite)&&finite(n.b2)&&Array.isArray(n.W2)&&n.W2.length===n.b1.length&&n.W2.every(finite)&&Array.isArray(n.W1)&&n.W1.length===inputs&&n.W1.every((row:any)=>Array.isArray(row)&&row.length===n.b1.length&&row.every(finite)));
+export function validWeights(w:unknown,inputs:number):w is Weights {
+ const x=w as Partial<Record<keyof Weights,unknown>>|null|undefined; // untrusted export: every shape is checked below
+ const finite=(v:unknown)=>typeof v==='number'&&Number.isFinite(v);
+ return !!x&&inputs>0&&Array.isArray(x.mu)&&x.mu.length===inputs&&x.mu.every(finite)&&Array.isArray(x.sd)&&x.sd.length===inputs&&x.sd.every((v:number)=>finite(v)&&v>0)&&Array.isArray(x.nets)&&x.nets.length>0&&x.nets.every((n:Net)=>Array.isArray(n.b1)&&n.b1.length>0&&n.b1.every(finite)&&finite(n.b2)&&Array.isArray(n.W2)&&n.W2.length===n.b1.length&&n.W2.every(finite)&&Array.isArray(n.W1)&&n.W1.length===inputs&&n.W1.every((row:unknown)=>Array.isArray(row)&&row.length===n.b1.length&&row.every(finite)));
 }
 
 export function connectionSignals(net:Net,w:Weights,x:number[]) {

@@ -7,6 +7,7 @@
 import { pct } from '@/lib/format';
 import { Hint } from './ui/Controls';
 import { KNOWN_TASKS, setMlTab, setMlTask, skillText, useMlTask } from './mlShared';
+import type { MlTaskRow } from '@/types/ml';
 
 const MODEL_LABEL: Record<string, string> = {
   champion: 'Logistic', network: 'Neural net', factor_logit: 'Factor', factor_network: 'Factor NN', forest: 'Forest', boosting: 'Boosting',
@@ -30,7 +31,7 @@ export function Gauge({ p, range, base }: { p: number; range?: [number, number] 
   );
 }
 
-function Busy({ t }: { t: any }) {
+function Busy({ t }: { t: MlTaskRow }) {
   const state = t.training ? 'training' : t.queued ? 'queued' : 'waiting';
   const text = t.training ? `Fitting models and walk-forward record${t.training_since ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - t.training_since) / 60))} min` : ''}`
     : t.queued ? 'Queued — fitted after the tasks ahead of it' : 'Not fitted this month yet';
@@ -46,9 +47,9 @@ function HeadlineNote({ h }: { h: { label: string; probability: number; model: s
   );
 }
 
-export function SignalBoard({ tasks }: { tasks: any[] | undefined }) {
+export function SignalBoard({ tasks }: { tasks: MlTaskRow[] | undefined }) {
   const sel = useMlTask();
-  const rows = (tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }))) as any[];
+  const rows: MlTaskRow[] = tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }));
   return (
     <div className="ml-board" aria-label="Served signal per task">
       {rows.map((t) => {
@@ -79,9 +80,9 @@ export function SignalBoard({ tasks }: { tasks: any[] | undefined }) {
   );
 }
 
-export function TaskHero({ tasks }: { tasks: any[] | undefined }) {
+export function TaskHero({ tasks }: { tasks: MlTaskRow[] | undefined }) {
   const sel = useMlTask();
-  const t = tasks?.find((x) => x.task === sel) ?? KNOWN_TASKS.find((x) => x.task === sel);
+  const t: MlTaskRow | undefined = tasks?.find((x) => x.task === sel) ?? KNOWN_TASKS.find((x) => x.task === sel);
   if (!t) return null;
   const s = t.ready ? t.signal : null;
   return (

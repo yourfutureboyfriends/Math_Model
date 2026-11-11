@@ -2,6 +2,7 @@ import { Activity, BookOpen, FlaskConical, Gauge, Layers, Library, Network, Rada
 import { cn } from '@/lib/utils';
 import { pct } from '@/lib/format';
 import { KNOWN_TASKS, ML_TABS, type MlTab, setMlTab, setMlTask, useMlTab, useMlTask, useTasks } from './mlShared';
+import type { MlTaskSummary } from '@/types/ml';
 
 const ICONS: Record<MlTab, typeof Activity> = { overview: Activity, lab: FlaskConical, sections: Layers, visualizer: Network, explain: Sparkles, monitoring: Gauge, registry: Library, knowledge: Radar, method: BookOpen };
 
@@ -20,11 +21,11 @@ export function MlSidebar({ collapsed = false }: { collapsed?: boolean }) {
         </button>); })}
       {!collapsed && <>
         <div className="px-5 pt-4 pb-1 text-[10px] uppercase tracking-[.12em] text-text-tertiary">Tasks</div>
-        {(tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }))).map((t: any) => (
+        {(tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }))).map((t: Partial<MlTaskSummary> & { task: string; title: string }) => (
           <button key={t.task} onClick={() => { setMlTask(t.task); if (tab === 'overview' || tab === 'knowledge' || tab === 'method' || tab === 'registry') setMlTab('lab'); }}
             className={cn('mx-2 w-[calc(100%-1rem)] flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left hover:bg-surface-3', sel === t.task && 'bg-surface-3')}>
             <span className="text-[11px] truncate text-text-secondary">{t.title}</span>
-            {t.ready ? <span className="text-[11px] font-mono text-text-primary">{pct(t.signal.probability)}</span>
+            {t.ready ? <span className="text-[11px] font-mono text-text-primary">{pct(t.signal?.probability)}</span>
               : <span className={cn('text-[10px] shrink-0', t.training ? 'text-blue' : 'text-text-tertiary')}>{t.training ? 'training…' : t.queued ? 'queued' : '—'}</span>}
           </button>))}
       </>}

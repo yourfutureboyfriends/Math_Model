@@ -3,7 +3,8 @@ import {Panel} from './ui/Controls';
 import {send,useAutonomousStatusQ} from './api';
 import {useStreamedPayload} from '@/store/mlStreamStore';
 import { fixedDp } from '@/lib/format';
-const time=(value:any)=>value?new Date(value).toLocaleString():'Not yet recorded';
+import type { AutonomousStatusResponse } from '@/types/ml';
+const time=(value:unknown)=>value?new Date(value as string|number).toLocaleString():'Not yet recorded';
 const LABELS:Record<string,string>={recession_12m:'Recession',spx_drawdown_6m:'Equity drawdown',yields_up_3m:'Treasury yields',inflation_up_3m:'Inflation',oil_up_3m:'Oil',unemployment_up_6m:'Unemployment'};
 /** A count the pipeline did not report is not a count of zero. Both of these come from
  *  source_replay_readiness, but only its readiness path reports the threshold — the trained-cohort
@@ -17,7 +18,7 @@ export function AutonomousStatus(){
  // Prefer the pushed frame over the poll. The stream samples the same api.ml.autonomous.status
  // function on the same 5s cadence, so the payload shape is identical by construction. The helper
  // withholds it when the producer failed or the socket is no longer open, which resumes the poll.
- const streamed=useStreamedPayload('autonomous_status');
+ const streamed=useStreamedPayload<AutonomousStatusResponse>('autonomous_status');
  const q=useAutonomousStatusQ(streamed!==undefined),d=streamed??q.data,s=d?.state??{},f=d?.forecast;
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const dataHeld=s.last_run?.status==='held_data_quality';
@@ -35,8 +36,8 @@ export function AutonomousStatus(){
  {validationPending&&<p className="mt-2 text-xs text-text-secondary">Learning completed. Deployment is waiting for independently observed outcomes; the existing served model stays active.</p>}
  {s.last_run&&<p className="mt-2 text-xs">Last decision: {String(s.last_run.reason??s.last_run.status??'Recorded').replace(/_/g,' ')}{s.last_run.source_failures?.length?` · ${s.last_run.source_failures.length} source/extraction checks need a retry`:''}</p>}
  {f&&<details className="mt-3 text-xs"><summary className="cursor-pointer">Research forecasts · {f.graph_nodes} graph nodes · recorded {time(f.origin)}</summary><p className="my-2 text-text-secondary">These values are research outputs. “Raw” means that cell lacks sufficient calibration data.</p><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th className="text-left">Task</th>{f.horizons.map((h:number)=><th key={h}>{h} month</th>)}</tr></thead><tbody>{f.tasks.map((task:string,j:number)=><tr key={task}><td className="py-2">{LABELS[task]??task}</td>{f.horizons.map((h:number,i:number)=><td key={h} className="text-center">{fixedDp((f.probabilities[i][j]*100), 1)}%{!f.calibration_ready[i][j]&&<span className="text-text-tertiary"> raw</span>}</td>)}</tr>)}</tbody></table></div><p className="mt-2 text-text-tertiary">{s.foundation_history} {s.evaluation?.note}</p></details>}
- {!!d.recent_events?.length&&<details className="mt-3 text-xs"><summary className="cursor-pointer">Recent cited events ({d.recent_events.length})</summary><ul className="mt-2 space-y-3">{d.recent_events.map((e:any,i:number)=><li key={i} className="rounded border border-border p-2"><b>{e.entity} · {e.action?.replace(/_/g,' ')}</b><p className="mt-1">{e.evidence}</p><div className="mt-1 text-text-tertiary">Observed {time(e.available_at)} · extraction confidence {typeof e.confidence==='number'?`${Math.round(e.confidence*100)}% (uncalibrated)`:'not reported'}</div>{typeof e.source_url==='string'&&e.source_url.startsWith('https://')&&<a href={e.source_url} target="_blank" rel="noreferrer" className="text-blue underline">Original source</a>}</li>)}</ul></details>}
- {(d.failure||d.job?.error)&&<p className="mt-3 text-xs text-red" role="alert">{d.failure?.message??d.job.error}</p>}
+ {!!d.recent_events?.length&&<details className="mt-3 text-xs"><summary className="cursor-pointer">Recent cited events ({d.recent_events.length})</summary><ul className="mt-2 space-y-3">{d.recent_events.map((e,i)=><li key={i} className="rounded border border-border p-2"><b>{e.entity} · {e.action?.replace(/_/g,' ')}</b><p className="mt-1">{e.evidence}</p><div className="mt-1 text-text-tertiary">Observed {time(e.available_at)} · extraction confidence {typeof e.confidence==='number'?`${Math.round(e.confidence*100)}% (uncalibrated)`:'not reported'}</div>{typeof e.source_url==='string'&&e.source_url.startsWith('https://')&&<a href={e.source_url} target="_blank" rel="noreferrer" className="text-blue underline">Original source</a>}</li>)}</ul></details>}
+ {(d.failure!=null||d.job?.error)&&<p className="mt-3 text-xs text-red" role="alert">{d.failure?.message??d.job.error}</p>}
  <p className="mt-3 text-[11px] text-text-tertiary">{d.schedule} Data collected now are not backfilled as historical point-in-time observations.</p>
  </>}{message&&<p className="mt-2 text-xs" role="status">{message}</p>}
  </Panel>;

@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ResearchNetwork} from './ResearchNetwork';
 import {type StreamFrame,useMlStreamStore} from '@/store/mlStreamStore';
-const state=vi.hoisted(()=>({data:null as any,error:null as any,isLoading:false,live:null as boolean|null}));
+const state=vi.hoisted(()=>({data:null as unknown,error:null as unknown,isLoading:false,live:null as boolean|null}));
 vi.mock('./api',()=>({useResearchGraphQ:(live=false)=>{state.live=live;return {data:state.data,error:state.error,isLoading:state.isLoading,isFetching:false,refetch:vi.fn()};}}));
 vi.mock('./ui/EChart',()=>({EChart:()=><div aria-label="Graph canvas"/>}));
 vi.mock('./ui/chartHelpers',()=>({useChartTheme:()=>({series:['#00f','#f90'],textStrong:'#fff'})}));

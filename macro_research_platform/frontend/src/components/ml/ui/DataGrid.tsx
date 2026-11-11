@@ -9,8 +9,15 @@ import {
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, Columns, Search } from 'lucide-react';
 
+/** Column definitions for a grid. Columns hold different value types, and TanStack's TValue is invariant, so its
+ *  documentation types a mixed array as ColumnDef<TData, any> — there is no narrower type that accepts it. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- TanStack ColumnDef TValue is invariant across mixed-type columns
+export type GridColumns<T> = ColumnDef<T, any>[];
+/** Column metadata the grid reads. */
+export type GridColumnMeta = { numeric?: boolean; title?: string };
+
 export function DataGrid<T>({ data, columns, initialSort, onRowClick, rowClassName, maxHeight, filterPlaceholder, dense = true, toolbarRight }: {
-  data: T[]; columns: ColumnDef<T, any>[]; initialSort?: SortingState; onRowClick?: (row: T) => void;
+  data: T[]; columns: GridColumns<T>; initialSort?: SortingState; onRowClick?: (row: T) => void;
   rowClassName?: (row: T) => string; maxHeight?: number; filterPlaceholder?: string; dense?: boolean; toolbarRight?: React.ReactNode;
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSort ?? []);
@@ -43,11 +50,11 @@ export function DataGrid<T>({ data, columns, initialSort, onRowClick, rowClassNa
         <table className="w-full text-2xs border-collapse">
           <thead className="sticky top-0 z-10 bg-surface-2">
             {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id}>{hg.headers.map((h) => { const s = h.column.getIsSorted(); const num = (h.column.columnDef.meta as any)?.numeric;
+              <tr key={hg.id}>{hg.headers.map((h) => { const s = h.column.getIsSorted(); const num = (h.column.columnDef.meta as GridColumnMeta | undefined)?.numeric;
                 return (
                   <th key={h.id} className={`${pad} font-medium text-text-tertiary uppercase tracking-wider text-[10px] border-b border-border whitespace-nowrap ${num ? 'text-right' : 'text-left'} ${h.column.getCanSort() ? 'cursor-pointer select-none hover:text-text-primary' : ''}`}
                     onClick={h.column.getToggleSortingHandler()} aria-sort={s === 'asc' ? 'ascending' : s === 'desc' ? 'descending' : undefined}
-                    title={(h.column.columnDef.meta as any)?.title}>
+                    title={(h.column.columnDef.meta as GridColumnMeta | undefined)?.title}>
                     <span className="inline-flex items-center gap-1">{flexRender(h.column.columnDef.header, h.getContext())}{s === 'asc' ? <ArrowUp className="w-3 h-3" /> : s === 'desc' ? <ArrowDown className="w-3 h-3" /> : null}</span>
                   </th>); })}</tr>))}
           </thead>
@@ -55,7 +62,7 @@ export function DataGrid<T>({ data, columns, initialSort, onRowClick, rowClassNa
             {table.getRowModel().rows.map((r) => (
               <tr key={r.id} onClick={onRowClick ? () => onRowClick(r.original) : undefined}
                 className={`border-b border-border-subtle last:border-0 ${onRowClick ? 'cursor-pointer' : ''} hover:bg-surface-2 ${rowClassName?.(r.original) ?? ''}`}>
-                {r.getVisibleCells().map((c) => <td key={c.id} className={`${pad} ${(c.column.columnDef.meta as any)?.numeric ? 'text-right font-mono tabular-nums' : ''}`}>{flexRender(c.column.columnDef.cell, c.getContext())}</td>)}
+                {r.getVisibleCells().map((c) => <td key={c.id} className={`${pad} ${(c.column.columnDef.meta as GridColumnMeta | undefined)?.numeric ? 'text-right font-mono tabular-nums' : ''}`}>{flexRender(c.column.columnDef.cell, c.getContext())}</td>)}
               </tr>))}
             {!table.getRowModel().rows.length && <tr><td colSpan={columns.length} className="py-4 text-center text-text-tertiary">No rows</td></tr>}
           </tbody>

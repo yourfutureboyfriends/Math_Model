@@ -1,18 +1,22 @@
 import type {EChartsOption} from 'echarts';
 import { fixedDp } from '@/lib/format';
+import type { LiveTrace, SeedTrace } from '@/types/ml';
+import type { ChartTheme } from '@/components/charts/EChart.lib';
+/** A routed connection, drawn as a lines-series item. */
+type FlowEdge = { coords: [number, number][]; strength: number; color: string; tip: string };
 /** Compact, measured state flow. Edges summarize stages, not individual neural weights. */
 export const MODULE_NAMES:Record<string,string>={financial_stress:'Financial stress',credit_cycle:'Credit cycle',liquidity:'Liquidity',expectations:'Rate expectations',global_trade:'Global trade',labour_housing:'Labour & housing',rates_credit:'Rates & credit',real_economy:'Real economy',market_prices:'Market prices',macro_factors:'Macro factors',news:'News',other_core:'Other inputs'};
 export const TASK_NAMES:Record<string,string>={recession_12m:'Recession',spx_drawdown_6m:'Equity drawdown',yields_up_3m:'Treasury yields',inflation_up_3m:'Inflation',oil_up_3m:'Oil',unemployment_up_6m:'Unemployment'};
 const f=(v:number)=>Number.isFinite(v)?fixedDp(v, 2):'—';
 export const flowY=(i:number,n:number)=>n<2?50:14+72*i/(n-1);
 export const flowPoint=(x:number,y:number):[number,number]=>[x,50+(y-50)*(1-.15*x/100)];
-export function measuredFlowOption(m:any,trace:any,step:number,t:any,moving:boolean):EChartsOption{
+export function measuredFlowOption(m:Omit<SeedTrace,'hidden'>,trace:Pick<LiveTrace,'months'|'tasks'>,step:number,t:Pick<ChartTheme,'series'|'textStrong'>,moving:boolean):EChartsOption{
  const blue=t.series[0],gold=t.series[1],point=flowPoint;
  const weights=m.routing[step],rms=m.module_rms[step],attention=m.attention[step]??[];
  const maxRms=Math.max(.001,...m.module_rms.flat()),maxMemory=Math.max(.001,...m.memory_rms);
  const edge=(from:[number,number],to:[number,number],value:number,color:string,tip:string)=>({coords:[from,to],strength:Math.max(0,value),color,tip});
- const edges:any[]=m.modules.map((name:string,i:number)=>edge(point(22,flowY(i,m.modules.length)),point(38,50),weights[i],blue,`${MODULE_NAMES[name]??name}<br/>Routing ${fixedDp((weights[i]*100), 1)}% · encoder RMS ${f(rms[i])}`));
- const nodes:any[]=m.modules.map((name:string,i:number)=>({value:point(22,flowY(i,m.modules.length)),symbolSize:12+10*rms[i]/maxRms,tip:`${MODULE_NAMES[name]??name}<br/>Measured encoder RMS ${f(rms[i])}`,itemStyle:{color:blue,opacity:.4+.6*rms[i]/maxRms,borderColor:blue,borderWidth:1.5,shadowBlur:12,shadowColor:blue},label:{show:true,position:'left',distance:10,color:t.textStrong,fontSize:10,formatter:`${MODULE_NAMES[name]??name}\n${fixedDp((weights[i]*100), 1)}% · RMS ${f(rms[i])}`}}));
+ const edges:FlowEdge[]=m.modules.map((name:string,i:number)=>edge(point(22,flowY(i,m.modules.length)),point(38,50),weights[i],blue,`${MODULE_NAMES[name]??name}<br/>Routing ${fixedDp((weights[i]*100), 1)}% · encoder RMS ${f(rms[i])}`));
+ const nodes:Record<string,unknown>[]=m.modules.map((name:string,i:number)=>({value:point(22,flowY(i,m.modules.length)),symbolSize:12+10*rms[i]/maxRms,tip:`${MODULE_NAMES[name]??name}<br/>Measured encoder RMS ${f(rms[i])}`,itemStyle:{color:blue,opacity:.4+.6*rms[i]/maxRms,borderColor:blue,borderWidth:1.5,shadowBlur:12,shadowColor:blue},label:{show:true,position:'left',distance:10,color:t.textStrong,fontSize:10,formatter:`${MODULE_NAMES[name]??name}\n${fixedDp((weights[i]*100), 1)}% · RMS ${f(rms[i])}`}}));
  nodes.push({value:point(38,50),symbolSize:24,tip:'Learned routing summary + concatenated specialist representations',itemStyle:{color:blue,borderColor:blue,shadowBlur:18,shadowColor:blue},label:{show:true,position:'bottom',distance:15,color:t.textStrong,fontSize:10,formatter:'Fusion'}});
  const span=Math.max(1,Math.ceil((step+1)/12)),bins:Array<{start:number,end:number,rms:number,attention:number}>=[];
  for(let start=0;start<=step;start+=span){const end=Math.min(step+1,start+span);bins.push({start,end,rms:m.memory_rms.slice(start,end).reduce((a:number,b:number)=>a+b,0)/(end-start),attention:attention.slice(start,end).reduce((a:number,b:number)=>a+b,0)});}
@@ -21,5 +25,5 @@ export function measuredFlowOption(m:any,trace:any,step:number,t:any,moving:bool
  trace.tasks.forEach((task:string,i:number)=>{const p=m.probabilities[step][i],pos=point(80,flowY(i,trace.tasks.length));if(attention.length)edges.push(edge(point(71,50),pos,p??0,blue,'Task output · raw probability '+(p==null?'unavailable':fixedDp((p*100), 1)+'%')));else bins.forEach((bin,k)=>edges.push(edge(point(54,flowY(k,bins.length)),pos,bin.rms,blue,'Sequence representation → task head')));nodes.push({value:pos,symbolSize:p==null?10:12+10*p,tip:`${TASK_NAMES[task]??task}<br/>Raw probability ${p==null?'unavailable':fixedDp((p*100), 1)+'%'}`,itemStyle:{color:blue,opacity:p==null ? .2 : .65,borderColor:blue,borderWidth:2,shadowBlur:moving?14:0,shadowColor:blue},label:{show:true,position:'right',distance:9,color:t.textStrong,fontSize:10,width:96,overflow:'break',formatter:`${TASK_NAMES[task]??task}\n${p==null?'—':fixedDp((p*100), 1)+'%'}`}});});
  const max=Math.max(.001,...edges.map(e=>e.strength)),buckets=[[.6,1.5,3.5],[.25,2.4,2.8],[.07,3.8,2],[0,0,0]];
  const lines=buckets.flatMap(([minimum,period,size],i)=>[blue,gold].map(color=>({type:'lines',coordinateSystem:'cartesian2d',zlevel:1,z:2,effect:{show:moving&&period>0,period:period||1,trailLength:.3,symbol:'circle',symbolSize:size||1,color,loop:true},lineStyle:{curveness:.1},data:edges.filter(e=>e.color===color&&e.strength/max>=minimum&&(i===0||e.strength/max<buckets[i-1][0])).map(e=>({coords:e.coords,tip:e.tip,lineStyle:{color,width:.6+2.2*e.strength/max,opacity:.12+.65*e.strength/max}}))})));
- return {animation:moving,animationDurationUpdate:350,animationEasingUpdate:'cubicOut',legend:{show:false},toolbox:{show:false},grid:{left:0,right:0,top:0,bottom:0},xAxis:{type:'value',min:0,max:100,show:false},yAxis:{type:'value',min:0,max:100,inverse:true,show:false},tooltip:{trigger:'item',formatter:(q:any)=>q.data?.tip??''},series:[...lines,{type:'scatter',z:5,zlevel:2,data:nodes}] as EChartsOption['series']};
+ return {animation:moving,animationDurationUpdate:350,animationEasingUpdate:'cubicOut',legend:{show:false},toolbox:{show:false},grid:{left:0,right:0,top:0,bottom:0},xAxis:{type:'value',min:0,max:100,show:false},yAxis:{type:'value',min:0,max:100,inverse:true,show:false},tooltip:{trigger:'item',formatter:(q)=>(q as unknown as {data?:{tip?:string}}).data?.tip??''},series:[...lines,{type:'scatter',z:5,zlevel:2,data:nodes}] as EChartsOption['series']};
 }
