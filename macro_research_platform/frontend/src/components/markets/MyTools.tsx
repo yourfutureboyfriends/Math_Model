@@ -198,7 +198,7 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
       {st && <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         {[['Entries', st.entries], ['Open', st.open], ['Win rate', st.win_rate != null ? fmtPct(st.win_rate, 0).replace('+', '') : '—'],
           ['Average result', st.avg_return != null ? fmtPct(st.avg_return, 1) : '—'], ['Avg win / loss', st.avg_win != null ? `${fmtPct(st.avg_win, 1)} / ${st.avg_loss != null ? fmtPct(st.avg_loss, 1) : '—'}` : '—']]
-          .map(([k, v]) => <div key={k as string} className="px-3 py-2 bg-surface-1 border border-border"><div className="text-[10px] uppercase text-text-tertiary">{k}</div><div className="font-mono text-sm">{v as any}</div></div>)}
+          .map(([k, v]) => <div key={k as string} className="px-3 py-2 bg-surface-1 border border-border"><div className="text-[10px] uppercase text-text-tertiary">{k}</div><div className="font-mono text-sm">{v as React.ReactNode}</div></div>)}
       </div>}
       {st && (st.reviews_due > 0 || st.calibration?.length > 0) && <div className="flex flex-wrap gap-x-6 gap-y-1 text-2xs px-3 py-2 bg-surface-1 border border-border">
         {st.reviews_due > 0 && <span className="text-amber">{st.reviews_due} open trade{st.reviews_due > 1 ? 's' : ''} past the review date — is the thesis still intact?</span>}

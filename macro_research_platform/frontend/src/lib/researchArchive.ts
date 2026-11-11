@@ -1,6 +1,6 @@
 /** A captured feed response (ERN, CF, a valuation run…); the fields the desk compares are read loosely. */
 export type ObservationPayload={filings?:{url:string}[];currency?:unknown}&Record<string,unknown>;
-export type Observation={id:string;symbol:string;kind:string;observedAt:string;payload:ObservationPayload};
+export type Observation={id:string;symbol:string;kind:string;observedAt:string;payload:ObservationPayload;/** Capture-integrity envelope the server adds (api/workflows/evidence.py). */_evidence?:Record<string,unknown>};
 /** An investment thesis with its review date (server record kind 'thesis'). */
 export type Thesis={id:string;symbol:string;thesis:string;catalyst:string;invalidates:string;review:string;source:string;kind?:string;createdAt?:string;lastReviewed?:string;_serverVersion?:number;_serverReceivedAt?:string};
 export type Exposure={symbol:string;weight:number;fund:boolean};

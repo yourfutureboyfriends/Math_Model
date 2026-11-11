@@ -10,6 +10,7 @@ import { pct } from './StandardViews.lib';
 import { sign } from './StandardViews.lib';
 import { useStickyState } from '@/lib/stickyState';
 import { fixedDp } from '@/lib/format';
+import type { AlphaLabResponse, DecayResponse, ProofResponse, SignalEvaluation } from '@/types/quant/lab';
 
 const SHORT: Record<string, string> = { momentum: 'Mom', reversal: 'Rev', low_vol: 'LowVol', value: 'Value', profitability: 'Prof', investment: 'Inv',
   earnings: 'EPS surp', high52: '52w hi', resid_mom: 'ResMom', industry_mom: 'IndMom' };
@@ -25,10 +26,10 @@ function IcCell({ v }: { v: number | null | undefined }) {
 export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
   const [refresh, setRefresh] = useState(false);
   const [universe, setUniverse] = useStickyState('alpha.universe', 'sp500');
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/quant/alphalab?universe=${universe}${refresh ? '&refresh=true' : ''}`, 20_000);
+  const { data: d, error, loading } = useJSON<AlphaLabResponse>(`/api/v1/quant/alphalab?universe=${universe}${refresh ? '&refresh=true' : ''}`, 20_000);
   const uniChips = (
     <div className="flex flex-wrap gap-1">
-      {Object.entries<string>(d?.universes ?? { sp500: 'S&P 500', sp1000: 'S&P MidCap 400 + SmallCap 600' }).map(([k, l]) =>
+      {Object.entries(d?.universes ?? { sp500: 'S&P 500', sp1000: 'S&P MidCap 400 + SmallCap 600' }).map(([k, l]) =>
         <Chip key={k} on={universe === k} onClick={() => { setUniverse(k); setRefresh(false); }}>{l}</Chip>)}
     </div>
   );
@@ -46,10 +47,10 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
     );
   }
   const c = d.composite;
-  const comps: any[] = d.composites ?? [c];
+  const comps: SignalEvaluation[] = d.composites ?? [c];
   const weights = d.current_weights ?? {};
   const book = side === 'long' ? d.longs : d.shorts;
-  const years: number[] = Array.from(new Set(d.signals.flatMap((s: any) => Object.keys(s.ic_by_year).map(Number)))).sort() as number[];
+  const years: number[] = Array.from(new Set(d.signals.flatMap((s) => Object.keys(s.ic_by_year).map(Number)))).sort() as number[];
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-tertiary">
@@ -73,7 +74,7 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
             <th className="text-right font-normal px-1">Hit</th><th className="text-right font-normal px-1">Last 3y</th><th className="text-right font-normal px-1">IC 3m</th><th className="text-right font-normal px-1">IC 12m</th>
             <th className="text-right font-normal px-1">L/S a yr</th><th className="text-right font-normal px-1">L/S Sharpe</th><th className="text-right font-normal px-1">Top 5th vs index</th>
             <th className="text-right font-normal px-1">Turnover</th><th className="text-right font-normal px-1">Adaptive wt now</th></tr></thead>
-          <tbody>{[...d.signals, ...comps].map((s: any) => (
+          <tbody>{[...d.signals, ...comps].map((s) => (
             <tr key={s.id} className={cn(COMP_SHORT[s.id] && 'font-semibold border-t border-border')}>
               <td className="py-1 font-sans text-text-primary whitespace-nowrap">{s.name}</td>
               <td className={cn('text-right px-1', sign(s.ic_mean))}>{s.ic_mean != null ? fixedDp((s.ic_mean * 100), 2) : '—'}</td>
@@ -101,7 +102,7 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
         <Panel title="Rank IC by year (×100) — is the edge still there?">
           <div className="overflow-x-auto"><table className="w-full text-2xs tabular-nums">
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Signal</th>{years.map((y) => <th key={y} className="font-normal px-0.5 text-center">{String(y).slice(2)}</th>)}</tr></thead>
-            <tbody>{[...d.signals, ...comps].map((s: any) => (
+            <tbody>{[...d.signals, ...comps].map((s) => (
               <tr key={s.id}><td className="py-0.5 pr-2 whitespace-nowrap text-text-secondary">{SHORT[s.id] ?? COMP_SHORT[s.id] ?? 'Composite'}</td>
                 {years.map((y) => <td key={y} className="px-0.5"><IcCell v={s.ic_by_year[y]} /></td>)}</tr>))}</tbody>
           </table></div>
@@ -115,7 +116,7 @@ export function AlphaLabView({ onOpen }: { onOpen: (s: string) => void }) {
             <th className="text-right font-normal px-1">Size</th><th className="text-right font-normal px-1">Vol</th>
             {side === 'short' && <th className="text-right font-normal px-1">Borrow</th>}
             {Object.keys(SHORT).map((k) => <th key={k} className="text-center font-normal px-1">{SHORT[k]}</th>)}</tr></thead>
-          <tbody>{book.map((x: any) => (
+          <tbody>{book.map((x) => (
             <tr key={x.symbol} onClick={() => onOpen(x.symbol)} className="cursor-pointer hover:bg-surface-2">
               <td className="py-1 font-sans whitespace-nowrap"><span className="text-text-primary">{x.symbol}</span> <span className="text-text-tertiary">{(x.name ?? '').slice(0, 22)}</span></td>
               <td className="font-sans text-text-tertiary whitespace-nowrap max-w-[9rem] truncate">{x.sector ?? ''}</td>
@@ -146,7 +147,7 @@ const HEALTH: Record<string, { cls: string; tip: string }> = {
 
 /** Signal health: decay of each signal's information coefficient, early history against the last three years. */
 function SignalHealth() {
-  const { data: h, error } = useJSON<any>('/api/v1/quant/decay', 3_600_000);
+  const { data: h, error } = useJSON<DecayResponse>('/api/v1/quant/decay', 3_600_000);
   if (error && !h) return <ErrorBox msg={error} />;
   if (!h?.signals?.length) return null;
   const ic = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, 3)}`);
@@ -157,7 +158,7 @@ function SignalHealth() {
         <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Signal</th><th className="text-left font-normal">Universe</th>
           <th className="text-left font-normal">Status</th><th className="text-right font-normal">IC early</th><th className="text-right font-normal">IC last 3y</th>
           <th className="text-right font-normal">Trend / yr</th><th className="text-right font-normal">Half-life</th></tr></thead>
-        <tbody>{h.signals.map((r: any) => (
+        <tbody>{h.signals.map((r) => (
           <tr key={r.universe + r.id} className="border-t border-border-subtle">
             <td className="py-1 text-text-primary">{r.name}</td>
             <td className="text-text-secondary">{r.universe === 'sp500' ? 'S&P 500' : 'Mid/small'}</td>
@@ -176,12 +177,12 @@ function SignalHealth() {
 // ── PROOF: what actually works — every tested strategy and signal judged by alpha, not return ──
 const VERDICT_LABEL: Record<string, string> = { alpha: 'Proven alpha', promising: 'Promising', beta: 'Mostly beta', 'no edge': 'No edge' };
 export function ProofView({ onGo }: { onGo: (fn: string, s?: string) => void }) {
-  const { data: d, error, loading } = useJSON<any>('/api/v1/quant/proof', 600_000);
+  const { data: d, error, loading } = useJSON<ProofResponse>('/api/v1/quant/proof', 600_000);
   const [filter, setFilter] = useState<string>('all');
   if (loading && !d) return <Loading label="Scoring every tested strategy…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const rows = d.rows.filter((r: any) => filter === 'all' || r.verdict === filter);
+  const rows = d.rows.filter((r) => filter === 'all' || r.verdict === filter);
   return (
     <div className="space-y-3">
       <div className="alpha-verdict none" style={d.counts.alpha ? { borderColor: 'rgb(var(--c-green) / .45)', background: 'rgb(var(--c-green) / .07)' } : undefined}>
@@ -194,8 +195,8 @@ export function ProofView({ onGo }: { onGo: (fn: string, s?: string) => void }) 
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Strategy</th><th className="text-left font-normal">Frozen</th>
               <th className="text-right font-normal px-1">Days</th><th className="text-right font-normal px-1">Return</th><th className="text-right font-normal px-1">Benchmark</th>
               <th className="text-right font-normal px-1">Excess</th><th className="text-left font-normal pl-3">Mandate / governance</th></tr></thead>
-            <tbody>{d.forward.map((f: any) => (
-              <tr key={f.id} title={f.reason}>
+            <tbody>{d.forward.map((f) => (
+              <tr key={f.id} title={f.reason ?? undefined}>
                 <td className="py-1 font-sans text-text-primary">{f.name ?? f.id}</td><td>{f.since}</td><td className="text-right px-1">{f.days}</td>
                 <td className={cn('text-right px-1', sign(f.return))}>{f.days ? pct(f.return, 2) : 'from next session'}</td>
                 <td className="text-right px-1 text-text-secondary">{f.days ? pct(f.benchmark, 2) : '—'}</td>
@@ -217,7 +218,7 @@ export function ProofView({ onGo }: { onGo: (fn: string, s?: string) => void }) 
             <th className="text-right font-normal px-1">t</th><th className="text-right font-normal px-1">Equity β</th><th className="text-right font-normal px-1">Deflated SR</th>
             <th className="text-right font-normal px-1">PBO</th><th className="text-right font-normal px-1">Max DD</th>
             <th className="text-right font-normal px-1" title="Average monthly return in the worst tenth of S&P 500 months (index return in brackets)">In crises</th></tr></thead>
-          <tbody>{rows.map((r: any) => (
+          <tbody>{rows.map((r) => (
             <tr key={r.id} title={[r.verdict_text, r.note, r.alpha_basis].filter(Boolean).join(' · ')}>
               <td className="py-1"><span className={cn('proof-pill', r.verdict.replace(' ', '-'))}>{VERDICT_LABEL[r.verdict]}</span></td>
               <td className="font-sans text-text-primary">{r.name}<span className="block text-[10px] text-text-tertiary">{r.family}{r.note ? ' · CAPM-only alpha (carry)' : ''}</span></td>
