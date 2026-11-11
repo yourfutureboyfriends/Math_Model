@@ -4,18 +4,20 @@
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
+import type { DashboardData } from '@/types/dashboard';
 
 interface DetailPanelProps {
   isOpen: boolean;
   onClose: () => void;
   activeSection?: string;
-  data?: any;
+  /** The dashboard payload; the detail panel reads its ensemble model breakdown. */
+  data?: Pick<DashboardData, 'ensembleSignal'> | null;
 }
 
 export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPanelProps) {
   // Default view: Model Breakdown when Master Signal is active
   const renderDefaultContent = () => {
-    const modelBreakdown = data?.ensembleSignal?.modelBreakdown || [];
+    const modelBreakdown = data?.ensembleSignal?.modelBreakdown ?? [];
 
     return (
       <>
@@ -31,10 +33,10 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
           ) : (
             <div className="space-y-1">
               {modelBreakdown
-                .sort((a: any, b: any) =>
+                .sort((a, b) =>
                   Math.abs(b.weightedContribution) - Math.abs(a.weightedContribution)
                 )
-                .map((model: any) => (
+                .map((model) => (
                   <div
                     key={model.model}
                     className="flex items-center gap-2 py-1.5 hover:bg-surface-3 px-2 -mx-2 rounded-sm cursor-pointer transition-colors"

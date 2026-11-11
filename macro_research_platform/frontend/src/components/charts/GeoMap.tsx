@@ -17,6 +17,9 @@ import { alpha } from './EChart.lib';
 import { color } from './EChart.lib';
 import { WORLD, countryLabel, loadWorld } from '@/components/charts/GeoMap.lib';
 
+/** The fields of an ECharts mouse / tooltip event this map reads. */
+type GeoEvent = { componentType?: string; seriesType?: string; name: string; data?: { tip?: string } };
+
 export type GeoPoint = { id: string; lon: number; lat: number; size: number; color: string; tip?: string; label?: string; pulse?: boolean; selected?: boolean };
 export type GeoLine = { id: string; from: [number, number]; to: [number, number]; color: string; width: number; tip?: string };
 export type GeoMapHandle = { zoom: (factor: number) => void; reset: () => void; focus: (lon: number, lat: number, zoom: number) => void;
@@ -43,7 +46,7 @@ export const GeoMap = forwardRef<GeoMapHandle, {
   cbs.current = { onRegionClick, onRegionHover, onPointClick, onZoom };
   useEffect(() => { loadWorld().then(setReady).catch((e) => setErr(String(e?.message ?? e))); }, []);
 
-  const view = () => { const g = (chart.current?.getOption() as any)?.geo?.[0]; return { zoom: g?.zoom ?? 1, center: g?.center as [number, number] | undefined }; };
+  const view = () => { const g = (chart.current?.getOption() as { geo?: { zoom?: number; center?: unknown }[] } | undefined)?.geo?.[0]; return { zoom: g?.zoom ?? 1, center: g?.center as [number, number] | undefined }; };
   const setView = (zoom: number, center?: [number, number]) => {
     const z = Math.max(1, Math.min(12, zoom));
     chart.current?.setOption({ geo: { zoom: z, ...(center ? { center } : z === 1 ? { center: null } : {}) } });
@@ -77,7 +80,7 @@ export const GeoMap = forwardRef<GeoMapHandle, {
     if (!ready) return null;
     const sc = box.current, land = color('var(--atlas-no-data)', alpha(t.mutedText, 0.22), sc), border = color('var(--atlas-border)', alpha(t.mutedText, 0.45), sc);
     const regions = Object.entries(fills ?? {}).map(([name, c]) => ({ name, itemStyle: { areaColor: color(c) } }));
-    if (selected) regions.push({ name: selected, itemStyle: { ...(regions.find((r) => r.name === selected)?.itemStyle ?? {}), borderColor: t.textStrong, borderWidth: 1.6 } as any });
+    if (selected) regions.push({ name: selected, itemStyle: { ...(regions.find((r) => r.name === selected)?.itemStyle ?? {}), borderColor: t.textStrong, borderWidth: 1.6 } as { areaColor: string } });
     const pts = points ?? [];
     const pointSeries = (pulse: boolean) => ({
       type: pulse ? 'effectScatter' : 'scatter', coordinateSystem: 'geo', geoIndex: 0, zlevel: 2, z: 4, cursor: 'pointer',
@@ -89,7 +92,7 @@ export const GeoMap = forwardRef<GeoMapHandle, {
     });
     return {
       animation: true, legend: { show: false }, toolbox: { show: false },
-      tooltip: { trigger: 'item', formatter: (q: any) => q.componentType === 'geo' ? (regionTip ? regionTip(q.name, countryLabel(q.name)) : countryLabel(q.name)) : q.data?.tip ?? '' },
+      tooltip: { trigger: 'item', formatter: (q: GeoEvent) => q.componentType === 'geo' ? (regionTip ? regionTip(q.name, countryLabel(q.name)) : countryLabel(q.name)) : q.data?.tip ?? '' },
       geo: {
         map: WORLD, projection: PROJ, roam: 'move', scaleLimit: { min: 1, max: 12 },
         // the view is set once; later data updates merge in place and keep the user's pan and zoom
@@ -98,7 +101,7 @@ export const GeoMap = forwardRef<GeoMapHandle, {
         itemStyle: { areaColor: land, borderColor: border, borderWidth: 0.5 },
         emphasis: { itemStyle: { areaColor: alpha(t.accent, 0.35), borderColor: t.textStrong, borderWidth: 1 }, label: { show: false } },
         label: { show: !!labels, color: color('var(--atlas-label)', t.text, sc), fontSize: 10, textBorderColor: color('var(--atlas-ocean)', t.surface1, sc), textBorderWidth: 2.5,
-          formatter: (q: any) => labels?.[q.name] ?? '' },
+          formatter: (q: { name: string }) => labels?.[q.name] ?? '' },
         regions,
       },
       series: [
@@ -113,14 +116,14 @@ export const GeoMap = forwardRef<GeoMapHandle, {
 
   const onReady = (c: ECharts) => {
     chart.current = c;
-    c.on('click', (q: any) => {
+    c.on('click', (e: unknown) => { const q = e as GeoEvent;
       if (q.componentType === 'geo') cbs.current.onRegionClick?.(q.name);
       else if (q.seriesType === 'scatter' || q.seriesType === 'effectScatter') cbs.current.onPointClick?.(q.name);
     });
-    c.on('mouseover', (q: any) => { if (q.componentType === 'geo') cbs.current.onRegionHover?.(q.name); });
-    c.on('mouseout', (q: any) => { if (q.componentType === 'geo') cbs.current.onRegionHover?.(null); });
+    c.on('mouseover', (e: unknown) => { const q = e as GeoEvent; if (q.componentType === 'geo') cbs.current.onRegionHover?.(q.name); });
+    c.on('mouseout', (e: unknown) => { const q = e as GeoEvent; if (q.componentType === 'geo') cbs.current.onRegionHover?.(null); });
     c.on('georoam', () => cbs.current.onZoom?.(view().zoom));
-    c.getZr().on('dblclick', (e: any) => { const at = c.convertFromPixel({ geoIndex: 0 }, [e.offsetX, e.offsetY]) as number[]; const v = view();
+    c.getZr().on('dblclick', (e: { offsetX: number; offsetY: number }) => { const at = c.convertFromPixel({ geoIndex: 0 }, [e.offsetX, e.offsetY]) as number[]; const v = view();
       setView(v.zoom * 1.6, at && Number.isFinite(at[0]) ? [at[0], at[1]] : v.center); });
   };
 

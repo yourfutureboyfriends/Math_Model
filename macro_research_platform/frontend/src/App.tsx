@@ -23,6 +23,7 @@ import { PeSidebar } from './components/pe/PeSidebar';
 import { MlSidebar } from './components/ml/MlSidebar';
 import { applySkin, useMarketsSkin } from './lib/theme';
 import { selectFullDashboard, selectIsLoading, selectMeta, selectRegime, useMacroStore } from './store/macroStore';
+import type { BackendAlert } from '@/types/macro';
 
 function App() {
   const { isAuthenticated, mustChangePassword, mfaEnrollmentRequired } = useAuth();
@@ -90,7 +91,7 @@ function App() {
   useEffect(() => {
     if (!isAuthenticated) return;
     const load = () => fetch('/api/alerts').then((r) => (r.ok ? r.json() : null))
-      .then((j) => j && setAlertCount((j.alerts ?? []).filter((a: any) => a.active !== false && a.id !== 'alert-normal').length))
+      .then((j: { alerts?: BackendAlert[] } | null) => j && setAlertCount((j.alerts ?? []).filter((a) => a.active !== false && a.id !== 'alert-normal').length))
       .catch(() => { /* keep last count */ });
     load();
     const t = setInterval(load, 300_000);

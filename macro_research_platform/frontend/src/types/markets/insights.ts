@@ -574,7 +574,8 @@ export interface InsVolResponse {
   stale_age_s?: number;
 }
 
-export interface BreadthRow { date: string; above50: number; above200: number; adv: number; dec: number; ad_line: number; new_highs: number; new_lows: number; mcclellan: number }
+/** A type alias (not an interface) so chart rows accept it as a record. */
+export type BreadthRow = { date: string; above50: number; above200: number; adv: number; dec: number; ad_line: number; new_highs: number; new_lows: number; mcclellan: number };
 /** GET /mkt/ins/breadth — S&P 500 breadth. */
 export interface InsBreadthResponse {
   rows: BreadthRow[];

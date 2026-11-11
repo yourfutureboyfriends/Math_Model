@@ -269,3 +269,6 @@ export interface GlobalMarketsResponse {
   source: string;
   as_of: string;
 }
+
+/** One alert on GET /api/alerts (`alert-normal` is the all-clear placeholder). */
+export interface BackendAlert { id: string; type?: string; severity: string; message: string; timestamp: string; active?: boolean }

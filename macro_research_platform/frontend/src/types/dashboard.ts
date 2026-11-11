@@ -264,6 +264,8 @@ export interface PlaybookTradeSetup {
 // ── Key Metrics & Scores ─────────────────────────────────────────────────────
 
 export interface KeyMetrics {
+  /** Instrument → the date its 1-day change is measured from (null when unknown). */
+  changeAsOf?: Record<string, string | null>;
   growth: MetricWithSparkline;
   inflation: MetricWithSparkline;
   liquidity: MetricWithSparkline;

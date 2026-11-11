@@ -130,18 +130,18 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
     const label = (v: string) => fmtTime(v, interval);
     const priceBottom = showVol ? 106 : 52;
     const upDown = (b: Bar) => (b.c >= b.o ? UP : DOWN);
-    const levels = refs.map((r) => ({ yAxis: r.value, lineStyle: { color: color(r.color, t.mutedText), type: [4, 3] as any, width: 1 },
+    const levels = refs.map((r) => ({ yAxis: r.value, lineStyle: { color: color(r.color, t.mutedText), type: [4, 3] as number[], width: 1 },
       label: { show: true, position: 'end' as const, formatter: `${r.label} ${fmtPx(r.value)}`, color: t.surface1, backgroundColor: color(r.color, t.mutedText),
         padding: [2, 4], borderRadius: 2, fontSize: 9, fontFamily: t.mono } }));
     const marks = markers && interval === '1d' ? all.map((b, i) => (markers[b.t.slice(0, 10)] ? { coord: [i, b.l], value: 'BUY' } : null)).filter(Boolean) : [];
-    const priceSeries: any = kind === 'candle'
+    const priceSeries: Record<string, unknown> = kind === 'candle'
       ? { name: symbol, type: 'candlestick', data: all.map((b) => [b.o, b.c, b.l, b.h]), barMaxWidth: 14,
           itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN } }
       : { name: symbol, type: 'line', data: closes, showSymbol: false, lineStyle: { width: 2, color: t.series[0] }, itemStyle: { color: t.series[0] },
           ...(kind === 'area' ? { areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(t.series[0], 0.25) }, { offset: 1, color: alpha(t.series[0], 0) }] } } } : {}) };
     priceSeries.markLine = levels.length ? { symbol: 'none', silent: true, data: levels, animation: false } : undefined;
     priceSeries.markPoint = marks.length ? { symbol: 'triangle', symbolSize: 9, symbolOffset: [0, 10], itemStyle: { color: UP }, label: { show: false }, data: marks } : undefined;
-    const series: any[] = [priceSeries,
+    const series: Record<string, unknown>[] = [priceSeries,
       ...MA.filter((m) => mas[m.n]).map((m) => ({ name: `MA${m.n}`, type: 'line', data: maLines[m.n], showSymbol: false, lineStyle: { width: 1.25, color: m.color }, itemStyle: { color: m.color }, silent: true })),
       ...(showVol ? [{ name: 'Volume', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: all.map((b) => ({ value: b.v, itemStyle: { color: alpha(upDown(b), 0.45) } })), barMaxWidth: 14 }] : [])];
     const xBase = { type: 'category', data: cats, boundaryGap: true, ...ax, splitLine: { show: false }, axisPointer: { label: { show: false } } };
@@ -155,7 +155,7 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
         ...(showVol ? [{ ...xBase, gridIndex: 1, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, hideOverlap: true, formatter: label } }] : [])],
       yAxis: [{ type: logScale ? 'log' : 'value', scale: true, position: 'right', gridIndex: 0, ...ax,
           axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmtPx(v) },
-          axisPointer: { label: { formatter: (p: any) => fmtPx(p.value), backgroundColor: t.series[0], fontFamily: t.mono } } },
+          axisPointer: { label: { formatter: (p: { value: number }) => fmtPx(p.value), backgroundColor: t.series[0], fontFamily: t.mono } } },
         ...(showVol ? [{ type: 'value', gridIndex: 1, position: 'right', ...ax, splitNumber: 2, splitLine: { show: false },
           axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmtVol(v) }, axisPointer: { label: { show: false } } }] : [])],
       dataZoom: [{ type: 'inside', xAxisIndex: showVol ? [0, 1] : [0], startValue: s0, endValue: s1, minValueSpan: 10 },
@@ -170,8 +170,8 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
 
   const onReady = (c: ECharts) => {
     chartRef.current = c;
-    c.on('updateAxisPointer', (e: any) => { const i = e.axesInfo?.[0]?.value; setHover(typeof i === 'number' ? i : null); });
-    c.on('datazoom', () => { const dz = (c.getOption() as any).dataZoom?.[0]; if (dz?.startValue != null) setWin([Number(dz.startValue), Number(dz.endValue)]); });
+    c.on('updateAxisPointer', (e: unknown) => { const i = (e as { axesInfo?: { value?: unknown }[] }).axesInfo?.[0]?.value; setHover(typeof i === 'number' ? i : null); });
+    c.on('datazoom', () => { const dz = (c.getOption() as { dataZoom?: { startValue?: number; endValue?: number }[] }).dataZoom?.[0]; if (dz?.startValue != null) setWin([Number(dz.startValue), Number(dz.endValue)]); });
     c.getZr().on('globalout', () => setHover(null));
     c.getZr().on('dblclick', () => resetZoom());
   };
@@ -196,7 +196,7 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
   const prev = hi_ > 0 ? all[hi_ - 1] : null;
   const chg = hb && prev ? hb.c / prev.c - 1 : null;
   const rangeChg = n > 1 && s1 > s0 ? all[s1].c / all[s0].o - 1 : null;
-  const Btn = ({ on, disabled, onClick, children, title }: any) => (
+  const Btn = ({ on, disabled, onClick, children, title }: { on?: boolean; disabled?: boolean; onClick?: () => void; children: React.ReactNode; title?: string }) => (
     <button onClick={onClick} disabled={disabled} title={title}
       className={cn('px-1.5 py-0.5 text-[10px] font-mono', on ? 'bg-bloomberg text-bg' : 'text-text-secondary hover:text-text-primary', disabled && 'opacity-30 cursor-not-allowed hover:text-text-secondary')}>
       {children}

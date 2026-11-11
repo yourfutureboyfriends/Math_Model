@@ -41,7 +41,7 @@ export function Donut({ data, title, centerValue, centerLabel, size = 132, maxSl
     const rest = clean.slice(keep.length);
     const all = rest.length ? [...keep, { label: `Other (${rest.length})`, value: rest.reduce((s, d) => s + d.value, 0), other: true }] : keep;
     const total = all.reduce((s, d) => s + d.value, 0);
-    return all.map((d: any, i) => ({ ...d, share: total > 0 ? d.value / total : 0,
+    return all.map((d: DonutDatum & { other?: boolean }, i) => ({ ...d, share: total > 0 ? d.value / total : 0,
       color: color(d.other ? OTHER_GRAY : (colorFor ? colorFor(d.label, i) : CATEGORICAL[i % CATEGORICAL.length])) }));
   }, [data, maxSlices, colorFor]);
   const t = useChartTheme();
@@ -70,9 +70,9 @@ export function Donut({ data, title, centerValue, centerLabel, size = 132, maxSl
   }
   const h = hover != null ? slices[hover] : null;
   const onReady = (c: ECharts) => {
-    c.on('mouseover', (e: any) => setHover(e.dataIndex));
+    c.on('mouseover', (e: unknown) => setHover((e as { dataIndex: number }).dataIndex));
     c.on('mouseout', () => setHover(null));
-    c.on('click', (e: any) => cb.onSelect?.(e.name));
+    c.on('click', (e: unknown) => cb.onSelect?.((e as { name: string }).name));
   };
 
   return (

@@ -106,7 +106,8 @@ export interface FlowCryptoResponse {
   source: string;
   note: string;
 }
-export interface LiquidityRow { date: string; net_liquidity: number; fed_balance_sheet: number; tga: number; reverse_repo: number }
+/** A type alias (not an interface) so chart rows accept it as a record. */
+export type LiquidityRow = { date: string; net_liquidity: number; fed_balance_sheet: number; tga: number; reverse_repo: number };
 /** GET /mkt/flow/liquidity — Fed net liquidity. */
 export interface FlowLiquidityResponse {
   rows: LiquidityRow[];
