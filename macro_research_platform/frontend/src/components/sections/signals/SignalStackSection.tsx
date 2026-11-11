@@ -42,13 +42,13 @@ export function SignalStackSection() {
   }
 
   // Handle both old format (layers array) and new format (layerOutputs object)
-  const layerOutputs = (data as any).layerOutputs || {};
-  const layers = (data as any).layers || [];
-  const finalSignal = (data as any).finalSignal || (data as any).finalStance || 'NEUTRAL';
-  const conviction = (data as any).conviction ?? (data as any).confidence ?? null;   // API field is `confidence` (riskBudget is a sizing multiplier, not a confidence)
-  const overridesApplied = (data as any).overridesApplied || [];
-  const reasoning = (data as any).reasoning || (data as any).overrideReason || 'Signal stack active';
-  const timestamp = (data as any).timestamp || (data as any).lastUpdated || '';
+  const layerOutputs = data.layerOutputs ?? {};
+  const layers = data.layers || [];
+  const finalSignal = data.finalSignal || data.finalStance || 'NEUTRAL';
+  const conviction = data.conviction ?? data.confidence ?? null;   // API field is `confidence` (riskBudget is a sizing multiplier, not a confidence)
+  const overridesApplied = data.overridesApplied ?? [];
+  const reasoning = data.reasoning || data.overrideReason || 'Signal stack active';
+  const timestamp = data.timestamp || data.lastUpdated || '';
 
   const getSignalColor = (signal: string) => {
     if (!signal) return 'text-text-secondary';
@@ -76,7 +76,7 @@ export function SignalStackSection() {
   // Convert layerOutputs object to array if needed
   const layerEntries = layers.length > 0
     ? layers
-    : Object.entries(layerOutputs).map(([name, output]: [string, any], index) => ({
+    : Object.entries(layerOutputs).map(([name, output], index) => ({
         layer: name,
         priority: index + 1,
         signal: output?.ctaSignal || output?.baseStance || output?.regime || name,
@@ -164,7 +164,7 @@ export function SignalStackSection() {
             </span>
           </div>
           <div className="p-2 space-y-1">
-            {sortedLayers.map((layer: any, index: number) => (
+            {sortedLayers.map((layer, index) => (
               <div key={layer.layer || index}>
                 <div
                   className={cn(
@@ -193,8 +193,8 @@ export function SignalStackSection() {
                           style={{
                             width: `${(layer.conviction ?? 0) * 100}%`,
                             backgroundColor:
-                              layer.conviction >= 0.7 ? 'var(--green)' :
-                              layer.conviction >= 0.4 ? 'var(--amber)' : 'var(--text-tertiary)',
+                              layer.conviction != null && layer.conviction >= 0.7 ? 'var(--green)' :
+                              layer.conviction != null && layer.conviction >= 0.4 ? 'var(--amber)' : 'var(--text-tertiary)',
                           }}
                         />
                       </div>

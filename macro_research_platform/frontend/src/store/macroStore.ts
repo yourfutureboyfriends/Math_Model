@@ -14,6 +14,7 @@ import { getWebSocketUrl } from '@/lib/network';
 import { type DashboardData, api } from '@/lib/apiClient';
 import type { DashboardData as FullDashboardData } from '@/types';
 import { devLog } from '@/lib/devLog';
+import type { MomentumVetoData } from '@/types/signals';
 
 // Types
 interface Prices {
@@ -96,24 +97,8 @@ interface CorrelationRegime {
   };
 }
 
-interface MomentumVeto {
-  vetoActive: boolean;
-  dampenerApplied: number;
-  assets: Array<{
-    asset: string;
-    return12m: number;
-    return1m: number;
-    momentum12_1: number;
-    dampenedSignal: number;
-    rawSignal: string;
-    interpretation: string;
-  }>;
-  portfolioAdjustment: {
-    action: string;
-    magnitude: number;
-    rationale: string;
-  };
-}
+/** The dashboard's 12-1 momentum veto (same shape as MomentumVetoData). */
+type MomentumVeto = MomentumVetoData;
 
 interface SignalStackLayer {
   layer: string;
@@ -123,11 +108,24 @@ interface SignalStackLayer {
   override: string | null;
 }
 
+/** One layer's raw output in the older `layerOutputs` shape. */
+export interface SignalLayerOutput { ctaSignal?: string; baseStance?: string; regime?: string; confidence?: number | null; adjustment?: number | null }
+
+/** The dashboard's signal stack (SignalStackData), with each layer's override normalised to null. */
 interface SignalStack {
   layers: SignalStackLayer[];
   finalSignal: string;
   confidence: number;
   timestamp: string;
+  finalStance?: string | null;
+  conviction?: number | null;
+  riskBudget?: number | null;
+  activeLayer?: string | null;
+  reasoning?: string | null;
+  overrideReason?: string | null;
+  layerOutputs?: Record<string, SignalLayerOutput> | null;
+  overridesApplied?: string[] | null;
+  lastUpdated?: string | null;
 }
 
 interface MacroState {
@@ -313,11 +311,11 @@ export const useMacroStore = create<MacroState>()(
           // Brief signal bar reflects live score/agreement/conviction/mode instead of
           // showing Neutral / 0% / Static defaults.
           ensemble: data.ensemble ? {
-            score: (data.ensemble as any).score ?? null,
-            conviction: (data.ensemble as any).conviction ?? null,
-            agreement: (data.ensemble as any).agreement ?? null,
-            riskBudget: (data.ensemble as any).riskBudget ?? null,
-            mode: (data.ensemble as any).mode ?? null,
+            score: data.ensemble.score ?? null,
+            conviction: data.ensemble.conviction ?? null,
+            agreement: data.ensemble.agreement ?? null,
+            riskBudget: data.ensemble.riskBudget ?? null,
+            mode: data.ensemble.mode ?? null,
           } : get().ensemble,
           // Correlation regime data from dashboard
           correlationRegime: (data.correlationRegime as CorrelationRegime) || null,
@@ -326,7 +324,7 @@ export const useMacroStore = create<MacroState>()(
           // Signal stack data from dashboard
           signalStack: data.signalStack ? {
             ...data.signalStack,
-            layers: ((data.signalStack.layers || []) as any[]).map((l: any) => ({
+            layers: (data.signalStack.layers || []).map((l) => ({
               ...l,
               override: l.override ?? null,
             })) as SignalStackLayer[],

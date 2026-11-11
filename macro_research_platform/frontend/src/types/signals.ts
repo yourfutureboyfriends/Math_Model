@@ -48,10 +48,15 @@ export interface LiquidityConditionsData {
 export interface SentimentGauge {
   name: string;
   value: number;
-  formatted: string;
+  formatted?: string;
+  /** How to show the value: a ratio (put/call), points (AAII spread), else a percentage. */
+  format?: 'ratio' | 'points';
   signal: string;
-  percentile: number;
-  description: string;
+  percentile?: number;
+  description?: string;
+  tenDayAverage?: number;
+  total?: number;
+  index?: number;
 }
 
 export interface SentimentRiskData {
@@ -68,6 +73,14 @@ export interface SentimentRiskData {
     signal?: string;
     percentile?: number;
     inferredFrom?: string;
+    /** AAII survey shares (%), spread (points) and its percentile since 1987. */
+    bullish?: number | null;
+    neutral?: number | null;
+    bearish?: number | null;
+    spread?: number | null;
+    spreadPercentile?: number | null;
+    date?: string;
+    contrarian?: string;
   };
   crossAssetMomentum: {
     averageMomentum: number;
@@ -76,6 +89,10 @@ export interface SentimentRiskData {
   };
   contrarianSignal: string;
   description: string;
+  available?: boolean;
+  riskLevel?: string;
+  source?: string;
+  lastUpdated?: string;
 }
 
 export interface ValuationMetric {
@@ -116,8 +133,10 @@ export interface MomentumVetoData {
     affectedAssets: string[];
     rationale: string;
   };
-  description: string;
+  description?: string;
   reasoning?: string;
+  /** Older payloads name the asset list `assetMomentum`. */
+  assetMomentum?: AssetMomentum[];
 }
 
 // ── Correlation & Portfolio Construction ─────────────────────────────────────
@@ -208,25 +227,36 @@ export interface PureAlphaData {
 // ── CTA Trend Signals ─────────────────────────────────────────────────────────
 
 export interface TrendSignal {
-  return: number;
-  signal: number;
+  return: number | null;
+  signal: number | null;
 }
 
+/** One asset's trend by horizon. Rows grouped from the flat `signals` list carry only ticker, name, signals and direction. */
 export interface TrendAsset {
   ticker: string;
   name: string;
-  assetClass: string;
+  assetClass?: string;
   signals: {
     fast: TrendSignal;
     medium: TrendSignal;
     slow: TrendSignal;
   };
-  trendScore: number;
+  trendScore?: number;
   direction: 'UPTREND' | 'DOWNTREND' | 'NO TREND';
-  conviction: 'High' | 'Medium' | 'Low';
-  regimeExpected: string;
-  contradiction: boolean;
-  note: string;
+  conviction?: 'High' | 'Medium' | 'Low';
+  regimeExpected?: string;
+  contradiction?: boolean;
+  note?: string;
+}
+
+/** One asset × horizon signal as the backend sends it (trendSignals.signals). */
+export interface TrendSignalRow {
+  asset: string;
+  direction: string;
+  strength: number | null;
+  timeframe: string;
+  confidence?: number | null;
+  tStat?: number | null;
 }
 
 export interface TrendContradiction {
@@ -237,17 +267,25 @@ export interface TrendContradiction {
   warning: string;
 }
 
+export interface TrendSummary {
+  uptrends: number;
+  downtrends: number;
+  noTrend?: number;
+  contradictions: number;
+  overallTrendRegime: string;
+}
+
+/** Trend signals: the current backend sends the flat `signals` list; the grouped fields are the older shape. */
 export interface TrendSignalsData {
-  assets: TrendAsset[];
-  summary: {
-    uptrends: number;
-    downtrends: number;
-    noTrend: number;
-    contradictions: number;
-    overallTrendRegime: string;
-  };
-  contradictions: TrendContradiction[];
-  ctaSignal: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  available?: boolean;
+  signals?: TrendSignalRow[];
+  aggregateScore?: number | null;
+  regime?: string;
+  methodology?: string;
+  assets?: TrendAsset[];
+  summary?: TrendSummary;
+  contradictions?: TrendContradiction[];
+  ctaSignal?: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
   lastUpdated: string;
 }
 
@@ -257,15 +295,16 @@ export interface NewsSentimentData {
   overall: {
     score: number;
     label: string;
-    momentum: number;
+    momentum: number | null;
     momentumLabel: string;
     articleCount: number;
-    timeWindow: string;
+    timeWindow?: string;
   };
+  /** Score is null when fewer than 3 headlines mention the theme. */
   byTheme: {
-    inflation: { score: number; label: string; articleCount: number };
-    growth: { score: number; label: string; articleCount: number };
-    fed: { score: number; label: string; articleCount: number };
+    inflation: { score: number | null; label: string; articleCount: number };
+    growth: { score: number | null; label: string; articleCount: number };
+    fed: { score: number | null; label: string; articleCount: number };
   };
   regimeConsistent: boolean;
   topBearishHeadlines: Array<{
@@ -280,9 +319,13 @@ export interface NewsSentimentData {
     score: number;
     publishedAt: string;
   }>;
-  divergenceAlert: string | null;
+  divergenceAlert?: string | null;
   lastUpdated: string;
   error?: string;
+  source?: string;
+  overallSentiment?: string;
+  score?: number | null;
+  trend?: string;
 }
 
 export interface GMOForecast {
@@ -426,21 +469,34 @@ export interface AssetBeta {
   r2: number;
 }
 
+/** One factor's loading in the regression (exposure = beta; contribution = % of return variance). */
+export interface FactorLoading { factor: string; exposure: number | null; contribution: number | null; tStat: number | null; significance: string }
+
+/**
+ * Factor decomposition. The current backend regresses one asset on ETF factor returns (asset, rSquared, factors);
+ * the portfolio-alignment fields are the older shape.
+ */
 export interface FactorDecompositionData {
-  portfolioType: string;
-  factorExposures: {
+  available?: boolean;
+  asset?: string;
+  rSquared?: number | null;
+  residual?: number | null;
+  observations?: number;
+  factors?: FactorLoading[];
+  portfolioType?: string;
+  factorExposures?: {
     equity: FactorExposure;
     rates: FactorExposure;
     inflation: FactorExposure;
     credit: FactorExposure;
   };
-  overallAlignment: number;
-  alignmentLabel: string;
-  dominantFactor: string;
-  dominantFactorBeta: number;
+  overallAlignment?: number;
+  alignmentLabel?: string;
+  dominantFactor?: string;
+  dominantFactorBeta?: number;
   interpretation: string;
-  rebalanceSuggestions: string[];
-  assetBetas: AssetBeta[];
+  rebalanceSuggestions?: string[];
+  assetBetas?: AssetBeta[];
   lastUpdated: string;
   error?: string;
 }
@@ -553,6 +609,23 @@ export interface LSTMPredictionData {
 
 // ── Ensemble Signal ───────────────────────────────────────────────────────────
 
+/** The dashboard's raw `ensemble` block: evidence-weighted inputs and the independence-adjusted direction vote. */
+export interface BackendEnsemble {
+  score: number | null;
+  conviction: string | null;
+  agreement: number | null;
+  riskBudget: number | null;
+  mode: string | null;
+  bullishPct?: number | null;
+  rawAgreement?: number | null;
+  /** Independent data drivers after merging inputs that share one. */
+  effectiveVotes?: number | null;
+  /** Driver → share of its votes that are bullish. */
+  driverShares?: Record<string, number>;
+  components?: { name: string; score: number | null; weight: number; contribution: number | null; status?: string; reason?: string }[];
+  votes?: { model: string; bullish: boolean; driver?: string }[];
+}
+
 export interface ModelContribution {
   model: string;
   signal: string;
@@ -637,4 +710,70 @@ export interface SystemHealthData {
   lastPrediction: string;
   errorRate: number;
   avgLatency: number;
+}
+
+// ── Signal panels that fetch their own endpoint ─────────────────────────────
+
+/** GET /api/v1/factor-validation: in- vs out-of-sample fit of each factor. */
+export interface FactorValidationResponse {
+  available: boolean;
+  factors: {
+    factor: string; available: boolean; in_sample_r2: number | null; out_of_sample_r2: number | null; r2_gap: number | null;
+    beta: number | null; unstable: boolean; factor_max_drawdown_pct: number | null; n_obs: number; verdict: string;
+  }[];
+  n_tested: number;
+  n_unstable: number;
+  unstable_factors: string[];
+  note: string;
+  benchmark: string;
+  observations: number;
+  method: string;
+  citation: string;
+  as_of: string;
+}
+
+/** GET /api/v1/altdata/positioning: VIX term structure, correlation breakdowns and credit spreads. */
+export interface AltPositioningResponse {
+  available: boolean;
+  vix_term_structure?: { points: Record<string, number | null>; slope_3m_spot: number | null; state: string; interpretation: string } | null;
+  /** current_correlation is set whenever `available`. */
+  correlation_alerts?: { pair: string; available: boolean; current_correlation: number; mean_correlation: number | null; zscore: number | null; breakdown: boolean; window_days: number }[];
+  credit?: {
+    available: boolean; hy_oas_bps: number | null; ig_oas_bps: number | null; hy_ig_spread_bps: number | null; hy_percentile: number | null;
+    history_from: string; hy_zscore: number | null; hy_zscore_window: string; as_of: string; signal: string;
+  } | null;
+  computed_at?: string;
+}
+
+/** GET /api/v1/stream-agreement: macro, intermarket and flows reduced to one direction each. */
+export interface StreamAgreementResponse {
+  available: boolean;
+  /** Stream → direction (+1 risk-on, −1 risk-off, 0 neutral). */
+  streams: Record<string, number>;
+  consensus_direction: string;
+  agreeing_streams: number;
+  opposing_streams: number;
+  agreement_score: number;
+  conviction: string;
+  sizing_multiplier: number;
+  note: string;
+  inputs?: Record<string, Record<string, number | null>>;
+  source: string;
+  citation: string;
+  as_of: string;
+}
+
+/** GET /api/v1/signal-attribution: each signal score broken into ranked input contributions. */
+export interface SignalAttributionResponse {
+  available: boolean;
+  signals: {
+    signal: string;
+    score: number;
+    trend: string;
+    explanation_text: string;
+    contributions: { input: string; value: number | null; contribution: number; unit: string; direction: string }[];
+    driver: string;
+  }[];
+  source: string;
+  as_of: string;
 }

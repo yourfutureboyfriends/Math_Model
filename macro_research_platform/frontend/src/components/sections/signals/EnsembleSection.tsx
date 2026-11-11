@@ -13,12 +13,12 @@ interface EnsembleSectionProps {
 export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
   const fullDash = useMacroStore((s) => s.fullDashboard);
   // Build EnsembleSignalData from the backend EnsembleData shape
-  const backendEnsemble = (fullDash as any)?.ensemble;
+  const backendEnsemble = fullDash?.ensemble;
   const synthesized: EnsembleSignalData | null = backendEnsemble ? {
     ensembleScore: backendEnsemble.score ?? 0,
-    ensembleSignal: backendEnsemble.score > 0.6
+    ensembleSignal: (backendEnsemble.score ?? 0) > 0.6
       ? 'Bullish / Risk-On'
-      : backendEnsemble.score < 0.35
+      : (backendEnsemble.score ?? 0) < 0.35
       ? 'Bearish / Risk-Off'
       : 'Neutral',
     conviction: backendEnsemble.conviction ?? null,
@@ -26,7 +26,7 @@ export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
     // Cross-sectional standard deviation of the component scores (was 1 − vote agreement,
     // which read 0.000 whenever every vote agreed however far apart the inputs were).
     signalDispersion: (() => {
-      const xs = ((backendEnsemble.components ?? []) as any[]).map((c) => c.score).filter((v) => typeof v === 'number');
+      const xs = (backendEnsemble.components ?? []).map((c) => c.score).filter((v): v is number => typeof v === 'number');
       if (xs.length < 2) return null;
       const m = xs.reduce((a, b) => a + b, 0) / xs.length;
       return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length);
@@ -35,22 +35,22 @@ export function EnsembleSection({ data: dataProp }: EnsembleSectionProps) {
     // The backend's actual inputs: an equal-weighted average of four signals. (This used to
     // be reconstructed here with different weights, regime confidence in place of the
     // recession model, and risk appetite inverted.)
-    modelBreakdown: ((backendEnsemble.components ?? []) as any[]).map((c) => ({
+    modelBreakdown: (backendEnsemble.components ?? []).map((c) => ({
       model: c.name, score: c.score, weight: c.weight, weightedContribution: c.contribution,
     })) as ModelContribution[],
     topContributors: [],
-    dissenting: ((backendEnsemble.votes ?? []) as any[])
+    dissenting: (backendEnsemble.votes ?? [])
       .filter((v) => v.bullish !== ((backendEnsemble.bullishPct ?? 0) >= 50))
       .map((v) => ({ model: v.model, score: v.bullish ? 1 : 0, note: v.bullish ? 'votes bullish' : 'votes bearish' })),
     riskBudgetFinal: backendEnsemble.riskBudget ?? null,
     interpretation: `Ensemble score ${fixedDp((backendEnsemble.score ?? 0), 2)} on a 0–1 scale ` +
       `(equal-weighted average of the ${(backendEnsemble.components ?? []).length} inputs below). ` +
       `Direction vote across ${(backendEnsemble.votes ?? []).length} models (the inputs plus 12-1 momentum and CTA trend): ` +
-      `${(backendEnsemble.votes ?? []).filter((v: any) => v.bullish).length} risk-on.`,
+      `${(backendEnsemble.votes ?? []).filter((v) => v.bullish).length} risk-on.`,
     lastUpdated: new Date().toISOString(),
   } : null;
 
-  const data = dataProp ?? synthesized ?? (fullDash as any)?.ensembleSignal as EnsembleSignalData | undefined;
+  const data = dataProp ?? synthesized ?? fullDash?.ensembleSignal;
   if (!data) return null;
 
   const getSignalTag = (signal: string) => {

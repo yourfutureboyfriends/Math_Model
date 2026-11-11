@@ -35,12 +35,12 @@ export function MomentumVetoSection() {
   const portfolioMagnitude = data?.portfolioAdjustment?.magnitude ?? 0;
   // Add fallback text for empty rationale
   const portfolioRationale = data?.portfolioAdjustment?.rationale
-    ?? (data as any)?.reasoning
+    ?? data?.reasoning
     ?? (vetoActive
         ? `Momentum dampener active at ${((typeof dampenerApplied === 'number' && isFinite(dampenerApplied)) ? Math.round(dampenerApplied * 100) : 0)}% — reduce position sizes accordingly.`
         : 'No momentum conflicts detected — maintain current allocation at full size.');
   // Get assets from either assetMomentum or assets field
-  const assets = (data as any)?.assetMomentum ?? data?.assets ?? [];
+  const assets = data?.assetMomentum ?? data?.assets ?? [];
 
   const getSignalIcon = (signal: string) => {
     if (signal.includes('positive')) return <TrendingUp className="w-3 h-3 text-green" />;
@@ -104,13 +104,13 @@ export function MomentumVetoSection() {
         </div>
 
         {/* Ranked 12-1 momentum across assets */}
-        {assets.some((a: any) => typeof a?.momentum12_1 === 'number') && (
+        {assets.some((a) => typeof a?.momentum12_1 === 'number') && (
           <div className="p-3 bg-surface-1 border border-border mb-3">
             <BarList title="12-1 month momentum, ranked (negative = veto pressure)" diverging labelWidth="7rem"
               fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`}
-              data={[...assets].filter((a: any) => typeof a?.momentum12_1 === 'number')
-                .sort((a: any, b: any) => b.momentum12_1 - a.momentum12_1)
-                .map((a: any) => ({ label: a.asset, value: a.momentum12_1, note: (a.rawSignal ?? '').replace(/_/g, ' ') }))} />
+              data={[...assets].filter((a) => typeof a?.momentum12_1 === 'number')
+                .sort((a, b) => b.momentum12_1 - a.momentum12_1)
+                .map((a) => ({ label: a.asset, value: a.momentum12_1, note: (a.rawSignal ?? '').replace(/_/g, ' ') }))} />
           </div>
         )}
 
@@ -122,7 +122,7 @@ export function MomentumVetoSection() {
             <div className="p-3 bg-surface-1 border border-border text-text-secondary text-xs">
               Asset momentum unavailable
             </div>
-          ) : assets.map((asset: any) => (
+          ) : assets.map((asset) => (
             <div key={asset?.asset ?? 'unknown'} className={`p-2 border ${(asset?.rawSignal ?? '').includes('negative') ? 'bg-red-dim border-red' : 'bg-surface-1 border-border'}`}>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-medium text-text-primary">{asset?.asset ?? 'Unknown'}</span>

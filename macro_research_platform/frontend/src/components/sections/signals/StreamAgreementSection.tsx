@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Layers, Minus, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { errorMessage } from '@/lib/errors';
+import type { StreamAgreementResponse } from '@/types/signals';
 
 const STREAM_LABEL: Record<string, string> = {
   macro: 'Macro Drivers', intermarket: 'Intermarket Action', flows: 'Capital Flows',
@@ -24,7 +25,7 @@ function Dir({ d }: { d: number }) {
 }
 
 export function StreamAgreementSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<StreamAgreementResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 
@@ -44,7 +45,7 @@ export function StreamAgreementSection() {
 
   useEffect(() => { load(); }, [load]);
 
-  const streams = data?.streams || {};
+  const streams = data?.streams ?? {};
   const score = data?.agreement_score != null ? Math.round(data.agreement_score * 100) : 0;   // bar only; no score → empty bar
 
   return (

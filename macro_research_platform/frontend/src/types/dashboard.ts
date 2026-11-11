@@ -16,6 +16,7 @@ import type {
 
 import type {
   AnomalyDetectionData,
+  BackendEnsemble,
   CorrelationRegimeData,
   EnsembleSignalData,
   ExpectedReturnsData,
@@ -125,6 +126,7 @@ export interface DashboardData {
   anomalyDetection?: AnomalyDetectionData;
   lstmPrediction?: LSTMPredictionData;
   ensembleSignal?: EnsembleSignalData;
+  ensemble?: BackendEnsemble;
   performanceTracking?: PerformanceTrackingData;
   systemHealth?: SystemHealthData;
   portfolioSimulation?: PortfolioSimulationData;
@@ -292,6 +294,9 @@ export interface SignalDetails {
   interpretation: string;
   history: number[];
   historyLabels?: string[];
+  /** Numeric twins of latestScore / threeMonthChange. */
+  score?: number | null;
+  threeMonth?: number | null;
 }
 
 export interface SignalLayer {

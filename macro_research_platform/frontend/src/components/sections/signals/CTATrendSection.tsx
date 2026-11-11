@@ -5,7 +5,7 @@ import { Activity, AlertTriangle, ArrowRightLeft, Minus, TrendingDown, TrendingU
 import { HeatGrid } from '@/components/ui/HeatGrid';
 import { openChart } from '@/components/ui/ChartModal.lib';
 import { ComputedTag } from '@/components/ui/ComputedTag';
-import type { TrendSignalsData } from '@/types';
+import type { TrendAsset, TrendContradiction, TrendSignalsData, TrendSummary } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
 
@@ -17,21 +17,20 @@ export function CTATrendSection({ data: dataProp }: CTATrendSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   const regimeName = useMacroStore((s) => s.regime.current);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.trendSignals as any;
+  if (!data) data = _fullDash?.trendSignals;
   if (!data) return null;
 
   // The backend payload is a flat list ({signals:[{asset,direction,strength,timeframe,
   // confidence}]}). Group it by asset into the fast/medium/slow shape this view renders,
   // and derive the summary/ctaSignal so it shows real trend data instead of crashing.
-  const anyData = data as any;
-  let ctaSignal: string = anyData.ctaSignal;
-  let summary: any = anyData.summary;
-  let assets: any[] = anyData.assets;
-  const contradictions: any[] = anyData.contradictions ?? [];
+  let ctaSignal: string | undefined = data.ctaSignal;
+  let summary: TrendSummary | undefined = data.summary;
+  let assets: TrendAsset[] | undefined = data.assets;
+  const contradictions: TrendContradiction[] = data.contradictions ?? [];
 
-  if (!assets && Array.isArray(anyData.signals)) {
-    const byAsset: Record<string, any> = {};
-    for (const s of anyData.signals) {
+  if (!assets && Array.isArray(data.signals)) {
+    const byAsset: Record<string, Omit<TrendAsset, 'signals'> & { signals: Partial<TrendAsset['signals']> }> = {};
+    for (const s of data.signals) {
       const key = s.asset ?? '—';
       byAsset[key] ??= { ticker: key, name: key, signals: {}, direction: 'NO TREND' };
       const tf = String(s.timeframe ?? '');
@@ -40,11 +39,10 @@ export function CTATrendSection({ data: dataProp }: CTATrendSectionProps) {
       const sign = dir === 'LONG' ? 1 : dir === 'SHORT' ? -1 : 0;
       byAsset[key].signals[slot] = { signal: sign, return: s.strength != null ? Number(s.strength) * 100 * (sign || 1) : null };
     }
-    assets = Object.values(byAsset).map((a: any) => {
-      for (const sl of ['fast', 'medium', 'slow']) a.signals[sl] ??= { signal: null, return: null };
-      const net = ['fast', 'medium', 'slow'].reduce((x, sl) => x + (a.signals[sl].signal ?? 0), 0);
-      a.direction = net > 0 ? 'UPTREND' : net < 0 ? 'DOWNTREND' : 'NO TREND';
-      return a;
+    assets = Object.values(byAsset).map((a) => {
+      const signals = { fast: a.signals.fast ?? { signal: null, return: null }, medium: a.signals.medium ?? { signal: null, return: null }, slow: a.signals.slow ?? { signal: null, return: null } };
+      const net = (['fast', 'medium', 'slow'] as const).reduce((x, sl) => x + (signals[sl].signal ?? 0), 0);
+      return { ...a, signals, direction: net > 0 ? 'UPTREND' : net < 0 ? 'DOWNTREND' : 'NO TREND' } as TrendAsset;
     });
     const up = assets.filter((a) => a.direction === 'UPTREND').length;
     const down = assets.filter((a) => a.direction === 'DOWNTREND').length;
@@ -157,8 +155,8 @@ export function CTATrendSection({ data: dataProp }: CTATrendSectionProps) {
           <div className="p-3 bg-surface-1 border border-border">
             <HeatGrid title="Return by horizon (%, click an asset to chart it; amber = horizons disagree)" columns={['1M', '3M', '12M']} labelWidth="7rem"
               fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 1)}`}
-              rows={(assets ?? []).map((a: any) => {
-                const num = (x: any) => (typeof x === 'number' && isFinite(x) ? x : null);
+              rows={(assets ?? []).map((a) => {
+                const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? x : null);
                 const t = String(a.ticker);
                 const yahoo = t === 'DXY' ? 'DX-Y.NYB' : /^[A-Z]{1,3}$/.test(t) ? `${t}=F` : t;
                 return { label: t, sub: a.name, highlight: !!a.contradiction, onClick: () => openChart(yahoo, a.name),

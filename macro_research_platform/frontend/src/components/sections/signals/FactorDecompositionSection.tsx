@@ -6,7 +6,7 @@ import { Minus, Target, TrendingDown, TrendingUp } from 'lucide-react';
 import { RangePlot } from '@/components/ui/RangePlot';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import { CsvButton } from '@/components/ui/CsvButton';
-import type { FactorDecompositionData } from '@/types';
+import type { FactorDecompositionData, FactorLoading } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
 
@@ -16,11 +16,11 @@ interface FactorDecompositionSectionProps {
 
 export function FactorDecompositionSection({ data: dataProp }: FactorDecompositionSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  let data: any = dataProp;
-  if (!data) data = (_fullDash as any)?.factorDecomposition as any;
+  let data = dataProp;
+  if (!data) data = _fullDash?.factorDecomposition;
   if (!data) return null;
 
-  const factors: any[] = Array.isArray(data.factors) ? data.factors : [];
+  const factors: FactorLoading[] = Array.isArray(data.factors) ? data.factors : [];
   const rSquared: number | undefined = typeof data.rSquared === 'number' ? data.rSquared : undefined;
   const asset: string = data.asset ?? 'Portfolio';
 
@@ -29,7 +29,7 @@ export function FactorDecompositionSection({ data: dataProp }: FactorDecompositi
     (a, b) => Math.abs(b.contribution ?? 0) - Math.abs(a.contribution ?? 0)
   )[0];
 
-  const num = (v: any, d = 2) => (typeof v === 'number' && isFinite(v) ? fixedDp(v, d) : '—');
+  const num = (v: unknown, d = 2) => (typeof v === 'number' && isFinite(v) ? fixedDp(v, d) : '—');
 
   const sigTag = (sig: string) => {
     const s = String(sig).toLowerCase();
