@@ -94,7 +94,7 @@ function useHolding(symbol: string) {
   return { pos, nav, reload: load, loadNav };
 }
 
-export function OrderTicket({ q }: { q: any }) {
+export function OrderTicket({ q }: { q: MarketQuote }) {
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [mode, setMode] = useState<'shares' | 'amount'>('shares');
   const [qty, setQty] = useState('');

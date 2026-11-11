@@ -15,7 +15,7 @@ import { devLog } from '@/lib/devLog';
 
 const PROBE_PORTS = [8000];
 const PROBE_TIMEOUT = 1500; // ms per probe
-const CACHE_KEY = "__macro_api_port__";
+const CACHE_KEY = "__macro_api_port__" as const;
 
 /** Probe a port and return true if the API responds. */
 async function probePort(port: number): Promise<boolean> {
@@ -56,19 +56,19 @@ export async function resolveApiBase(): Promise<string> {
   // 1b. Dev: Vite proxies /api to the backend, so same-origin is correct and avoids
   // probing localhost ports entirely (the old probe timed out on the slow /api/health).
   if (import.meta.env.DEV) {
-    (window as any)[CACHE_KEY] = "";
+    window[CACHE_KEY] = "";
     return "";
   }
 
   // 2. In-memory cache (resolved in this session)
-  const cached = (window as any)[CACHE_KEY];
+  const cached = window[CACHE_KEY];
   if (cached) return cached;
 
   // 3. .api_port file (written by Python backend on startup)
   const filePort = await readPortFile();
   if (filePort) {
     const base = `http://localhost:${filePort}`;
-    (window as any)[CACHE_KEY] = base;
+    window[CACHE_KEY] = base;
     return base;
   }
 
@@ -76,7 +76,7 @@ export async function resolveApiBase(): Promise<string> {
   for (const port of PROBE_PORTS) {
     if (await probePort(port)) {
       const base = `http://localhost:${port}`;
-      (window as any)[CACHE_KEY] = base;
+      window[CACHE_KEY] = base;
       devLog(`[Macro OS] API discovered on port ${port}`);
       return base;
     }
@@ -89,7 +89,7 @@ export async function resolveApiBase(): Promise<string> {
 
 /** Cached synchronous accessor — only valid after resolveApiBase() */
 export function getApiBase(): string {
-  return (window as any)[CACHE_KEY] ?? "";
+  return window[CACHE_KEY] ?? "";
 }
 
 /** Build a full API URL from a path */

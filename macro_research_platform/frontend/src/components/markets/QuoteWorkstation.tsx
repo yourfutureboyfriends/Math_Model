@@ -166,7 +166,7 @@ function QuoteHeaderDense({ q, vwap }: { q: MarketQuote; vwap?: number | null })
 }
 
 // ── Right: top of book, tape, flow, profile ─────────────────────────────────
-function BookBox({ q }: { q: any }) {
+function BookBox({ q }: { q: MarketQuote }) {
   const bid = q.bid, ask = q.ask, bs = q.bid_size ?? 0, as_ = q.ask_size ?? 0;
   const spread = bid && ask ? ask - bid : null;
   const pctBid = bs + as_ > 0 ? (bs / (bs + as_)) * 100 : 50;
@@ -178,13 +178,13 @@ function BookBox({ q }: { q: any }) {
           <div className="grid grid-cols-[auto_1fr_auto] gap-x-2"><span className="text-text-tertiary font-sans text-[11px]">Bid</span><span className="text-green text-right">{fmtPrice(bid, q.type)}</span><span className="text-text-secondary w-16 text-right">{bs ? fmtBig(bs) : '—'}</span></div>
           <div className="flex h-1.5 overflow-hidden"><div className="bg-green" style={{ width: `${pctBid}%` }} /><div className="bg-red flex-1" /></div>
           <div className="flex justify-between text-[10px] text-text-tertiary font-sans"><span>Bid {fixedDp(pctBid, 0)}%</span>
-            <span>Spread {spread != null ? `${fmtPrice(spread, q.type)} (${fixedDp(((spread / ((bid + ask) / 2)) * 1e4), 1)} bp)` : '—'}</span></div>
+            <span>Spread {spread != null ? `${fmtPrice(spread, q.type)} (${fixedDp(((spread / (((bid as number) + (ask as number)) / 2)) * 1e4), 1)} bp)` : '—'}</span></div>
         </div>)}
     </Box>
   );
 }
 
-function TapeBoxes({ symbol, q }: { symbol: string; q: any }) {
+function TapeBoxes({ symbol, q }: { symbol: string; q: MarketQuote }) {
   const { data, error, loading } = useJSON<TapeResponse>(`/api/v1/mkt/tape/${enc(symbol)}`, 60_000);
   const maxV = useMemo(() => Math.max(1, ...(data?.profile ?? []).map((b) => b.volume)), [data]);
   if (loading && !data) return <Box title="Intraday"><Loading /></Box>;

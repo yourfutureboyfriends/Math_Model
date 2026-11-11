@@ -2,7 +2,7 @@ import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {MaritimeTrade,TrackingCoverage} from './TrackingCoverage';
-const fixture=vi.hoisted(()=>({feeds:{} as Record<string,any>,urls:[] as (string|null)[]}));
+const fixture=vi.hoisted(()=>({feeds:{} as Record<string,unknown>,urls:[] as (string|null)[]}));
 vi.mock('./shared',async original=>({...await original<typeof import('./shared')>(),useJSON:(url:string|null)=>{fixture.urls.push(url);return {data:fixture.feeds[url??'']??null,loading:false,error:null,retry:vi.fn()};}}));
 vi.mock('./useSort', async original=>({...await original<typeof import('./shared')>(),useJSON:(url:string|null)=>{fixture.urls.push(url);return {data:fixture.feeds[url??'']??null,loading:false,error:null,retry:vi.fn()};}}));
 vi.mock('./shared.lib', async original=>({...await original<typeof import('./shared')>(),useJSON:(url:string|null)=>{fixture.urls.push(url);return {data:fixture.feeds[url??'']??null,loading:false,error:null,retry:vi.fn()};}}));

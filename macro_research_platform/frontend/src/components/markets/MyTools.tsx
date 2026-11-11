@@ -173,7 +173,7 @@ const localStamp = (t: string | null | undefined) => {
 
 export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: string) => void }) {
   const [data, setData] = useState<JournalResponse | null>(null);
-  const [form, setForm] = useState<any>({ ...blank(), symbol: seed ?? '' });
+  const [form, setForm] = useState<JournalForm>({ ...blank(), symbol: seed ?? '' });
   const [editing, setEditing] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => call('/api/v1/mkt/journal').then(setData).catch((e) => setErr(e.message)), []);

@@ -11,7 +11,7 @@ vi.mock('./shared', async (importOriginal) => ({
   useJSON: (url: string | null) => {
     if (url) mock.urls.push(url);
     const key = url?.includes('/search?') ? 'transearch' : url?.includes('/call/') ? null : url?.match(/\/mkt\/(swap|cdsx|cdsa|exth|tran)\b/)?.[1];
-    return { data: key ? (fx as any)[key] : null, error: null, loading: false };
+    return { data: key ? (fx as Record<string, unknown>)[key] : null, error: null, loading: false };
   },
 }));
 vi.mock('./useSort', async (importOriginal) => ({
@@ -19,7 +19,7 @@ vi.mock('./useSort', async (importOriginal) => ({
   useJSON: (url: string | null) => {
     if (url) mock.urls.push(url);
     const key = url?.includes('/search?') ? 'transearch' : url?.includes('/call/') ? null : url?.match(/\/mkt\/(swap|cdsx|cdsa|exth|tran)\b/)?.[1];
-    return { data: key ? (fx as any)[key] : null, error: null, loading: false };
+    return { data: key ? (fx as Record<string, unknown>)[key] : null, error: null, loading: false };
   },
 }));
 vi.mock('./shared.lib', async (importOriginal) => ({
@@ -27,7 +27,7 @@ vi.mock('./shared.lib', async (importOriginal) => ({
   useJSON: (url: string | null) => {
     if (url) mock.urls.push(url);
     const key = url?.includes('/search?') ? 'transearch' : url?.includes('/call/') ? null : url?.match(/\/mkt\/(swap|cdsx|cdsa|exth|tran)\b/)?.[1];
-    return { data: key ? (fx as any)[key] : null, error: null, loading: false };
+    return { data: key ? (fx as Record<string, unknown>)[key] : null, error: null, loading: false };
   },
 }));
 vi.mock('@/components/ui/LineChart', () => ({ LineChart: ({ lines }: { lines: { label: string }[] }) => <div data-chart>{lines.map((l) => l.label).join('|')}</div> }));

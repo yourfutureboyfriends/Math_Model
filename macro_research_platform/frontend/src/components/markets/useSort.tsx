@@ -2,13 +2,14 @@
 import { useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
 
-export function useSort<T extends Record<string, any>>(rows: T[] | undefined, initial?: { key: string; dir: 1 | -1; }) {
+export function useSort<T extends object>(rows: T[] | undefined, initial?: { key: string; dir: 1 | -1; }) {
   const [s, setS] = useState<{ key: string; dir: 1 | -1; } | null>(initial ?? null);
   const sorted = useMemo(() => {
     const r = [...(rows ?? [])];
     if (!s) return r;
     const val = (x: T) => {
-      const v = s.key.split('.').reduce((o: any, k) => (o == null ? o : o[k]), x);
+      // a dotted key walks into nested objects; sortable leaves are numbers or strings
+      const v = s.key.split('.').reduce<unknown>((o, k) => (o == null ? o : (o as Record<string, unknown>)[k]), x) as number | string | null | undefined;
       return typeof v === 'number' && !Number.isFinite(v) ? null : typeof v === 'string' ? v.toLowerCase() : v;
     };
     return r.sort((a, b) => {

@@ -1,3 +1,4 @@
+import type { InsiderTrade } from './terminal';
 /**
  * Capital flows, short interest, supply chain, economic surprise and tracking payloads
  * (api/routers/marketdata.py → /api/v1/mkt/flow/…, si, splc, ecst, ship/…, fly/…, tracking/…, quakes).
@@ -244,4 +245,38 @@ export interface TrackingTradeResponse {
   source: string;
   basis: string;
   comparison: string;
+}
+
+/** GET /mkt/flow/disclosures/{symbol} — Form 4 insider activity with plan and amendment flags. */
+export interface DisclosuresResponse {
+  symbol: string;
+  company: string;
+  insiders: {
+    window_days: number;
+    as_of: string;
+    purchase_usd_known: number;
+    sale_usd_known: number;
+    purchase_transactions: number;
+    sale_transactions: number;
+    distinct_reporting_buyers: number;
+    multiple_buyers: boolean;
+    planned_transactions: number;
+    unknown_plan_transactions: number;
+    missing_value_transactions: number;
+    excluded_rows: number;
+    amendment_affected_groups: number;
+    transactions: InsiderTrade[];
+    coverage: string;
+    filings_requested: number;
+    filings_parsed: number;
+    oldest_filing: string | null;
+    latest_filing: string | null;
+    note: string;
+  } | null;
+  filing_transactions: InsiderTrade[];
+  failed_filings: unknown[];
+  source: string;
+  retrieved_at: string;
+  assembled_at: string;
+  delay: string;
 }

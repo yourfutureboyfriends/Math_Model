@@ -210,6 +210,13 @@ export interface RegionResponse {
   sources: Record<string, string>;
   year: number;
 }
+/** GET /mkt/map/world — every country's markets and economy, keyed by ISO-2. */
+export interface MapWorldResponse {
+  countries: Record<string, CountrySnapshot>;
+  numeric_to_iso2: Record<string, string>;
+  year: number;
+  sources: Record<string, string>;
+}
 /** GET /mkt/regions — the region catalogue. */
 export interface RegionsResponse {
   regions: { id: string; name: string; markets: string[]; countries: string[] }[];

@@ -1,3 +1,4 @@
+import type { CountrySnapshot, GlobalMacroResponse, MapWorldResponse } from '@/types/markets/insights';
 // MAP — every country coloured by markets, economy, policy or risk. Markets: USD country-ETF
 // returns, local indices, currencies, 10-year yields. Economy: IMF World Economic Outlook.
 // Policy: the Research mode's central-bank model. Risk: Damodaran sovereign ratings and
@@ -16,8 +17,11 @@ import { atlasGeometry } from './atlasGeometry';
 import { AtlasMap2D, type AtlasMapHandle } from './AtlasMap2D';
 import { fixedDp } from '@/lib/format';
 
+/** A country on the map: market and economy data merged with the Research-mode policy model. */
+type PolicyFields = { policy: number | null | undefined; real_policy_rate: number | null; inflation_gap: number | null; stance?: string; quadrant: string | null; cb: string; euroArea?: boolean };
+type MapCountry = Partial<CountrySnapshot> & Partial<PolicyFields>;
 type Fmt = 'pct' | 'pctpt' | 'pp' | 'bp' | 'usd' | 'ratio';
-type Layer = { key: string; group: 'Markets' | 'Economy' | 'Policy' | 'Risk'; label: string; get: (c: any) => number | null | undefined;
+type Layer = { key: string; group: 'Markets' | 'Economy' | 'Policy' | 'Risk'; label: string; get: (c: MapCountry) => number | null | undefined;
   fmt: Fmt; diverging: boolean; goodHigh: boolean; help: string };
 
 const L: Layer[] = [
@@ -108,8 +112,8 @@ export function WorldMap({ onOpen, onGo }: { onOpen: (s: string) => void; onGo?:
   const mapRef=useRef<AtlasMapHandle>(null);
   const [topoError,setTopoError]=useState('');
   const [retry,setRetry]=useState(0);
-  const world = useJSON<any>('/api/v1/mkt/map/world', 600_000);
-  const macro = useJSON<any>('/api/v1/global-macro', 3_600_000);
+  const world = useJSON<MapWorldResponse>('/api/v1/mkt/map/world', 600_000);
+  const macro = useJSON<GlobalMacroResponse>('/api/v1/global-macro', 3_600_000);
   useEffect(() => {
     if(topo)return;
     let active=true;
@@ -121,9 +125,9 @@ export function WorldMap({ onOpen, onGo }: { onOpen: (s: string) => void; onGo?:
 
   // merged record per ISO-2: world data + Research-mode policy model
   const data = useMemo(() => {
-    const out: Record<string, any> = {};
-    for (const [iso, c] of Object.entries<any>(world.data?.countries ?? {})) out[iso] = { ...c };
-    const pol: Record<string, any> = {};
+    const out: Record<string, MapCountry> = {};
+    for (const [iso, c] of Object.entries(world.data?.countries ?? {})) out[iso] = { ...c };
+    const pol: Record<string, PolicyFields> = {};
     for (const e of macro.data?.economies ?? []) pol[e.code] = { policy: e.policy?.available ? e.policy.rate : null, real_policy_rate: e.real_policy_rate,
       inflation_gap: e.inflation_gap, stance: e.policy?.stance, quadrant: e.quadrant, cb: e.cb };
     if (pol.EA) for (const c of EUROZONE) if (!pol[c]) pol[c] = { ...pol.EA, euroArea: true };
@@ -208,7 +212,7 @@ function Row({ k, v, children }: { k: string; v?: React.ReactNode; children?: Re
 }
 
 type Focus = { label: string; value: string; rank: number | null; of: number; color?: string };
-function CountryPanel({ iso, name, c, onOpen, onGo, focus }: { iso: string; name: string; c: any; onOpen: (s: string) => void; onGo?: (fn: string, s?: string) => void; focus?: Focus }) {
+function CountryPanel({ iso, name, c, onOpen, onGo, focus }: { iso: string; name: string; c: MapCountry; onOpen: (s: string) => void; onGo?: (fn: string, s?: string) => void; focus?: Focus }) {
   const pt = (v: number | null | undefined, d = 1, u = '%') => (v == null ? '—' : `${fixedDp(v, d)}${u}`);
   const btn = 'px-2 py-1 rounded-md border border-border hover:border-bloomberg hover:text-bloomberg text-[11px]';
   return (
@@ -226,9 +230,9 @@ function CountryPanel({ iso, name, c, onOpen, onGo, focus }: { iso: string; name
         </div>
       )}
       <div className="mkt-controls flex flex-wrap gap-1">
-        {c.index?.symbol && <button onClick={() => onOpen(c.index.symbol)} className={btn}>{c.index.label}</button>}
-        {c.etf?.etf && <button onClick={() => onOpen(c.etf.etf)} className={btn}>{c.etf.etf} ETF</button>}
-        {c.fx?.symbol && <button onClick={() => onOpen(c.fx.symbol)} className={btn}>USD/{c.currency}</button>}
+        {c.index?.symbol && <button onClick={() => onOpen(c.index?.symbol ?? '')} className={btn}>{c.index.label}</button>}
+        {c.etf?.etf && <button onClick={() => onOpen(c.etf?.etf ?? '')} className={btn}>{c.etf.etf} ETF</button>}
+        {c.fx?.symbol && <button onClick={() => onOpen(c.fx?.symbol ?? '')} className={btn}>USD/{c.currency}</button>}
         {onGo && <button onClick={() => onGo('N', undefined)} className={btn}>News</button>}
       </div>
       <div className="space-y-0.5">

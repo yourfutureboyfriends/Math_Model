@@ -47,6 +47,8 @@ export interface MarketQuote {
   avg_volume_10d?: number | null;
   volume_ratio?: number | null;
   source?: string;
+  /** Set by lib/cryptoStream when the price comes from the live Coinbase stream. */
+  streaming?: boolean;
 }
 
 /** A symbol with no history in the window comes back with only `symbol` and a null price. */

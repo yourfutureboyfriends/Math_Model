@@ -1,7 +1,7 @@
 import {act} from 'react';import {createRoot} from 'react-dom/client';import {expect,it,vi} from 'vitest';
 import {ValuationCapture} from './ValuationCapture';
-const saved=vi.hoisted(()=>({rows:[] as any[]}));
-vi.mock('@/lib/serverResearch',()=>({saveServerObservation:vi.fn(async(symbol:string,kind:string,payload:any)=>{saved.rows.push({symbol,kind,payload});return {};})}));
+const saved=vi.hoisted(()=>({rows:[] as {symbol:string;kind:string;payload:{assumptions:{growth:number};currency:string}}[]}));
+vi.mock('@/lib/serverResearch',()=>({saveServerObservation:vi.fn(async(symbol:string,kind:string,payload:{assumptions:{growth:number};currency:string})=>{saved.rows.push({symbol,kind,payload});return {};})}));
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'capture-test'}})}));
 vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({user:{username:'capture-test'}})}));
 it('does not save pending inputs and captures the completed payload under the account/fund key',async()=>{

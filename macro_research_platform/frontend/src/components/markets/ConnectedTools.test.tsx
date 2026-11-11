@@ -3,9 +3,9 @@ import { ConnectedTools } from './ConnectedTools';
 import { parseCSV } from './ConnectedTools.lib';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'tester',role:'analyst'}})}));
 vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({user:{username:'tester',role:'analyst'}})}));
-vi.mock('./shared',()=>({Panel:({children,title,right}:any)=><section><h2>{title}</h2>{right}{children}</section>,ErrorBox:()=>null,useJSON:()=>({data:null,retry:vi.fn()})}));
-vi.mock('./useSort', ()=>({Panel:({children,title,right}:any)=><section><h2>{title}</h2>{right}{children}</section>,ErrorBox:()=>null,useJSON:()=>({data:null,retry:vi.fn()})}));
-vi.mock('./shared.lib', ()=>({Panel:({children,title,right}:any)=><section><h2>{title}</h2>{right}{children}</section>,ErrorBox:()=>null,useJSON:()=>({data:null,retry:vi.fn()})}));
+vi.mock('./shared',()=>({Panel:({children,title,right}:{children?:React.ReactNode;title?:React.ReactNode;right?:React.ReactNode})=><section><h2>{title}</h2>{right}{children}</section>,ErrorBox:()=>null,useJSON:()=>({data:null,retry:vi.fn()})}));
+vi.mock('./useSort', ()=>({Panel:({children,title,right}:{children?:React.ReactNode;title?:React.ReactNode;right?:React.ReactNode})=><section><h2>{title}</h2>{right}{children}</section>,ErrorBox:()=>null,useJSON:()=>({data:null,retry:vi.fn()})}));
+vi.mock('./shared.lib', ()=>({Panel:({children,title,right}:{children?:React.ReactNode;title?:React.ReactNode;right?:React.ReactNode})=><section><h2>{title}</h2>{right}{children}</section>,ErrorBox:()=>null,useJSON:()=>({data:null,retry:vi.fn()})}));
 it('reads quoted broker CSV and refuses missing or nonfinite quantities',()=>{
  expect(parseCSV('symbol,quantity,currency\n"BRK-B",2,USD')).toEqual([{symbol:'BRK-B',quantity:2,currency:'USD'}]);
  expect(()=>parseCSV('symbol,quantity,currency\nA,,USD')).toThrow('Missing numeric');

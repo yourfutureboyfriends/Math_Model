@@ -5,7 +5,9 @@ const numeric=new Set(['value','quantity','price','volume','fill_price','arrival
 const label=(s:string)=>s.replace(/_/g,' ');
 const selectChoices=(key:string,path:string)=>key==='side'&&path.includes('option_terms')?['call','put']:choices[key];
 const optionTemplate={style:'european',side:'call',spot:null,strike:null,volatility:null,years:null,rate:null,dividend_yield:null,quantity:null,multiplier:null,fx_to_base:null,underlying_beta:null};
-function Fields({value,onChange,path=''}:{value:any;onChange:(v:any)=>void;path?:string}){
+/** Any JSON value, as parsed from the advanced editor. */
+type Json=string|number|boolean|null|Json[]|{[key:string]:Json};
+function Fields({value,onChange,path=''}:{value:Json;onChange:(v:Json)=>void;path?:string}){
  const id=useId();const [page,setPage]=useState(0);
  if(Array.isArray(value)){
   const current=Math.min(page,Math.max(0,Math.ceil(value.length/20)-1)),offset=current*20;
@@ -16,6 +18,6 @@ function Fields({value,onChange,path=''}:{value:any;onChange:(v:any)=>void;path?
  return <input aria-label={`Value ${path}`} className={input} type={scalarNumeric?'number':'text'} step="any" value={value==null?'':String(value)} onChange={e=>onChange(scalarNumeric?e.target.value===''?null:Number(e.target.value):e.target.value)}/>;
 }
 export function EvidenceForm({draft,onChange}:{draft:string;onChange:(s:string)=>void}){
- let value:any;try{value=JSON.parse(draft);}catch{return <p role="alert" className="text-xs text-amber">Fix invalid JSON in the advanced editor to return to the guided form.</p>;}
+ let value:Json;try{value=JSON.parse(draft);}catch{return <p role="alert" className="text-xs text-amber">Fix invalid JSON in the advanced editor to return to the guided form.</p>;}
  return <Fields value={value} onChange={v=>onChange(JSON.stringify(v,null,2))}/>;
 }

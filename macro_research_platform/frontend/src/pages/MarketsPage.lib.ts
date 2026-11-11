@@ -16,7 +16,7 @@ export const DEFAULT_LP = {
   { fn: 'WIRP' }, { fn: 'N' }, { fn: 'WEI' }] as Pane[]
 };
 export function loadLP(): { layout: string; panes: Pane[]; } {
-  try { const j = JSON.parse(localStorage.getItem(LP_KEY) || ''); if (Array.isArray(j?.panes) && j.panes.length && LAYOUTS[j.layout]) { const panes = j.panes.filter((p: any) => p && typeof p.fn === 'string' && findFunction(p.fn) && (!p.symbol || typeof p.symbol === 'string')).slice(0, 6).map((p: Pane) => ({ ...p, link: LINKS.includes(p.link ?? null) ? p.link : null })); if (panes.length) return { layout: j.layout, panes }; } } catch { /* first run */ }
+  try { const j = JSON.parse(localStorage.getItem(LP_KEY) || ''); if (Array.isArray(j?.panes) && j.panes.length && LAYOUTS[j.layout]) { const panes = (j.panes as Partial<Pane>[]).filter((p): p is Pane => !!(p && typeof p.fn === 'string' && findFunction(p.fn) && (!p.symbol || typeof p.symbol === 'string'))).slice(0, 6).map((p: Pane) => ({ ...p, link: LINKS.includes(p.link ?? null) ? p.link : null })); if (panes.length) return { layout: j.layout, panes }; } } catch { /* first run */ }
   return DEFAULT_LP;
 }
 export function saveLP(v: { layout: string; panes: Pane[]; }) { try { localStorage.setItem(LP_KEY, JSON.stringify(v)); } catch { /* storage unavailable */ } }

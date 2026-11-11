@@ -3,7 +3,7 @@
 // hover for a label, click to select. Land is redrawn only when the view settles; while moving,
 // the last land image is shifted and scaled, so panning stays smooth.
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { geoMercator, geoPath, geoTransform } from 'd3-geo';
+import { type GeoContext, type GeoStream, geoMercator, geoPath, geoTransform } from 'd3-geo';
 import { feature, mesh } from 'topojson-client';
 import { Globe2, Minus, Plus } from 'lucide-react';
 import { useCssColor } from './cssColor';
@@ -35,10 +35,10 @@ const worldY = (lat: number, S: number) => {
 const lonOf = (x: number, S: number) => (x / S) * 360 - 180;
 const latOf = (y: number, S: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / S))) * 180) / Math.PI;
 
-let landCache: { land: any; borders: any } | null = null;
+let landCache: { land: GeoJSON.Feature | GeoJSON.FeatureCollection; borders: GeoJSON.MultiLineString } | null = null;
 // 1:10m coastline for zoomed-in views (1:50m is far too coarse at harbour scale): one polygon per
 // island / landmass with its bounding box, so only those in view are drawn
-type Poly = { f: any; w: number; s: number; e: number; n: number };
+type Poly = { f: GeoJSON.Polygon; w: number; s: number; e: number; n: number };
 let fineCache: Poly[] | null = null;
 let finePromise: Promise<Poly[]> | null = null;
 
@@ -88,7 +88,7 @@ export const LiveMap = forwardRef<LiveMapHandle, {
   useEffect(() => {
     if (land) return;
     fetch('/world-atlas/countries-50m.json').then((r) => {if(!r.ok)throw new Error('Basemap unavailable');return r.json();}).then((t) => {
-      landCache = { land: feature(t, t.objects.land ?? t.objects.countries), borders: mesh(t, t.objects.countries, (a: any, b: any) => a !== b) };
+      landCache = { land: feature(t, t.objects.land ?? t.objects.countries), borders: mesh(t, t.objects.countries, (a: unknown, b: unknown) => a !== b) };
       setLand(landCache);
     }).catch(()=>setMapError('Basemap unavailable; position markers lack geographic context.'));
   }, [land,mapRetry]);
@@ -99,10 +99,10 @@ export const LiveMap = forwardRef<LiveMapHandle, {
     if (fineCache) { setFine(fineCache); return; }
     let mounted=true;
     if(!finePromise) finePromise=fetch('/world-atlas/land-10m.json').then((r)=>{if(!r.ok)throw new Error('Detailed coastline unavailable');return r.json();}).then((t) => {
-      const fc: any = feature(t, t.objects.land);
+      const fc = feature(t, t.objects.land) as GeoJSON.Feature | GeoJSON.FeatureCollection;
       const polys: Poly[] = [];
-      for (const f of fc.features ?? [fc]) {
-        const g = f.geometry;
+      for (const f of 'features' in fc ? fc.features : [fc]) {
+        const g = f.geometry as GeoJSON.Polygon | GeoJSON.MultiPolygon;     // land is polygons only
         const list = g.type === 'MultiPolygon' ? g.coordinates : [g.coordinates];
         for (const coords of list) {
           let w = 180, so = 90, e = -180, n = -90;
@@ -204,8 +204,8 @@ export const LiveMap = forwardRef<LiveMapHandle, {
           let rule: CanvasFillRule = 'nonzero';
           if (fine && v.zoom >= 4.5) {
             // planar projection: ring winding doesn't matter (d3's spherical fill inverts reversed rings)
-            const tf = geoTransform({ point(lon: number, lat: number) { (this as any).stream.point(worldX(lon, s) + ox + k, worldY(lat, s) + oy); } });
-            const flat = geoPath(tf, lx), flatP = geoPath(tf, lp as any);
+            const tf = geoTransform({ point(this: { stream: GeoStream }, lon: number, lat: number) { this.stream.point(worldX(lon, s) + ox + k, worldY(lat, s) + oy); } });
+            const flat = geoPath(tf, lx), flatP = geoPath(tf, lp as unknown as GeoContext);
             rule = 'evenodd'; lpRule = 'evenodd';
             const b = bounds(), pad = 1;
             const wrapLon = (b.east - b.west) >= 360;
@@ -215,7 +215,7 @@ export const LiveMap = forwardRef<LiveMapHandle, {
                 && !(pg.e >= b.west + 360 - pad && pg.w <= b.east + 360 + pad)) continue;
               flat(pg.f); flatP(pg.f);
             }
-          } else { path(land.land); geoPath(proj, lp as any)(land.land); }
+          } else { path(land.land); geoPath(proj, lp as unknown as GeoContext)(land.land); }
           lx.fillStyle = c('rgb(var(--c-surface-1))'); lx.fill(rule);                     // opaque base: land hides what is under it
           lx.fillStyle = c('rgb(var(--c-border-strong) / 0.6)'); lx.fill(rule);          // land, clearly lighter than the sea
           lx.beginPath(); path(land.borders); lx.strokeStyle = c('rgb(var(--c-text-tertiary) / 0.35)'); lx.lineWidth = 0.6; lx.stroke();
