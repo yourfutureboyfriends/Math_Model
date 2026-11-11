@@ -12,36 +12,48 @@ export interface NowcastComponent {
   status: string;
 }
 
+/** One published nowcast (Atlanta Fed GDPNow, NY Fed staff nowcast). */
+export interface NowcastModel { model: string; value: number | null; quarter?: string; asOf: string | null; nextQuarter?: number | null; change?: number | null; change4w?: number | null }
+
 export interface NowcastData {
+  available?: boolean;
   gdpNowcast: number;
   nowcastQoQ: number;
-  nowcastYoY: number;
-  confidenceInterval: {
-    lower: number;
-    upper: number;
-    rmse: number;
-  };
+  nowcastYoY: number | null;
+  quarter?: string;
+  /** [low, high] across the Fed nowcasts in the live payload; {lower, upper, rmse} in older ones. */
+  confidenceInterval: [number, number] | { lower: number; upper: number; rmse?: number } | null;
+  bandType?: string;
+  models?: NowcastModel[];
   components: NowcastComponent[];
-  revisionHistory: { date: string; nowcast: number; actual: number | null }[];
-  methodology: string;
+  revisionHistory: { date: string; value?: number | null; nowcast?: number; actual?: number | null }[];
+  methodology?: string;
   lastUpdated: string;
 }
 
+/** A liquidity input. Live rows are {name, value, status, contribution (the input's weight)}. */
 export interface LiquidityIndicator {
   name: string;
-  value: number;
-  formatted: string;
-  zScore: number;
-  trend: string;
-  interpretation: string;
+  value: number | null;
+  status?: string;
+  contribution?: number | null;
+  formatted?: string;
+  zScore?: number;
+  trend?: string;
+  interpretation?: string;
 }
 
 export interface LiquidityConditionsData {
-  compositeScore: number;
+  /** 0–1 model score in the live payload (`compositeScore` in older ones). */
+  liquidityScore?: number | null;
+  compositeScore?: number | null;
   regime: string;
   indicators: LiquidityIndicator[];
   fedPolicyStance: string;
+  fedTargetUpper?: number | null;
+  fedLastMove?: { date: string; from: number; to: number; bp: number } | null;
   creditAvailability: string;
+  hyOas?: number | null;
   description: string;
 }
 
@@ -350,38 +362,50 @@ export interface NewsSentimentData {
   trend?: string;
 }
 
+/**
+ * A capital-market assumption. Live rows are building-block estimates {assetClass, proxy, expectedReturn, volatility,
+ * sharpeRatio, components}; the valuation fields are the older shape.
+ */
 export interface GMOForecast {
   assetClass: string;
-  ticker: string;
-  currentValuation: {
-    metric: string;
-    value: number;
-    historicalAvg: number;
-  };
-  overvaluation: number;
-  expectedReturn7Y: number;
-  incomeYield: number;
-  totalExpectedReturn: number;
-  signal: 'STRONG BUY' | 'BUY' | 'NEUTRAL' | 'AVOID' | 'STRONG AVOID';
-  confidence: string;
-  gmoNote: string;
+  proxy?: string;
+  ticker?: string;
+  expectedReturn?: number | null;
+  volatility?: number | null;
+  sharpeRatio?: number | null;
+  confidence?: number | null;
+  /** Building block → contribution (% a year). */
+  components?: Record<string, number>;
+  currentValuation?: { metric: string; value: number; historicalAvg: number };
+  overvaluation?: number;
+  expectedReturn7Y?: number;
+  incomeYield?: number;
+  totalExpectedReturn?: number | null;
+  signal?: 'STRONG BUY' | 'BUY' | 'NEUTRAL' | 'AVOID' | 'STRONG AVOID';
+  gmoNote?: string;
 }
 
 export interface GMOForecastsData {
+  available?: boolean;
   forecasts: GMOForecast[];
-  tensions: Array<{
+  riskFreeRate?: number | null;
+  breakeven?: number | null;
+  methodology?: string;
+  asOfDate?: string;
+  disclaimer?: string;
+  tensions?: Array<{
     assetClass: string;
     shortTermSignal: string;
     longTermSignal: string;
     divergence: boolean;
   }>;
-  summary: {
+  summary?: {
     strongBuy: number;
     buy: number;
     neutral: number;
     avoid: number;
     strongAvoid: number;
-    avgExpectedReturn: number;
+    avgExpectedReturn: number | null;
   };
   lastUpdated: string;
   error?: string;

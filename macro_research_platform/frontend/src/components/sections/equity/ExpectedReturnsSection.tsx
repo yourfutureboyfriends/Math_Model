@@ -13,7 +13,7 @@ interface ExpectedReturnsSectionProps {
 
 export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["expectedReturns"] as any;
+  if (!data) data = _fullDash?.expectedReturns;
 
   if (!data) return null;
 

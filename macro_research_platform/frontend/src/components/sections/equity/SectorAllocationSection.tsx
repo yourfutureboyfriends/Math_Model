@@ -59,7 +59,7 @@ interface SectorAllocationSectionProps {
 
 export function SectorAllocationSection({ data }: SectorAllocationSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["sectorAllocation"] as any;
+  if (!data) data = _fullDash?.sectorAllocation;
 
   const { data: earningsData } = useApiData<EarningsData>('/api/earnings/revisions');
   // the book's actual net sector exposure (look-through), beside the regime target

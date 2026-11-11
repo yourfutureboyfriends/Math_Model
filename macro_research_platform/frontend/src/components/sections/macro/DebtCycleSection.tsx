@@ -14,14 +14,13 @@ interface DebtCycleSectionProps {
 
 export function DebtCycleSection({ data }: DebtCycleSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["debtCycle"] as any;
+  if (!data) data = _fullDash?.debtCycle;
 
   if (!data) return null;
 
   // The backend payload is flat ({phase, privateDebtGDP, publicDebtGDP, totalDebtGDP,
   // debtServiceRatio, trend, interpretation}); map it onto the richer shape this view
   // renders so it shows the real debt figures instead of crashing on data.indicators.
-  const anyData = data as any;
   const phaseToPosition: Record<string, CyclePosition> = {
     'Early Expansion': 'Early Expansion', 'Recovery': 'Early Expansion',
     'Expansion': 'Mid Cycle', 'Mid Cycle': 'Mid Cycle',
@@ -29,18 +28,18 @@ export function DebtCycleSection({ data }: DebtCycleSectionProps) {
     'Contraction': 'Deleveraging', 'Deleveraging': 'Deleveraging', 'Recession': 'Deleveraging',
   };
   const cyclePosition: CyclePosition =
-    anyData.cyclePosition ?? phaseToPosition[anyData.phase] ?? 'Mid Cycle';
+    data.cyclePosition ?? phaseToPosition[data.phase ?? ''] ?? 'Mid Cycle';
   const severity: string =
-    anyData.severity ?? (anyData.trend === 'Rising' ? 'moderate' : anyData.trend === 'Falling' ? 'mild' : 'moderate');
+    data.severity ?? (data.trend === 'Rising' ? 'moderate' : data.trend === 'Falling' ? 'mild' : 'moderate');
   // Only a model-supplied score is shown — re-encoding the phase label as a number (Mid → +1)
   // added nothing the progression bar doesn't already say.
-  const cycleScore: number | null = typeof anyData.cycleScore === 'number' ? anyData.cycleScore : null;
-  const implication: string | undefined = anyData.implication ?? anyData.interpretation;
+  const cycleScore: number | null = typeof data.cycleScore === 'number' ? data.cycleScore : null;
+  const implication: string | undefined = data.implication ?? data.interpretation;
 
   const cyclePositions: CyclePosition[] = ['Early Expansion', 'Mid Cycle', 'Late Cycle', 'Deleveraging'];
   const currentIndex = cyclePositions.indexOf(cyclePosition);
 
-  const fmtPct = (v: any) => (v != null ? `${fixedDp(Number(v), 1)}%` : '—');
+  const fmtPct = (v: unknown) => (v != null ? `${fixedDp(Number(v), 1)}%` : '—');
 
   const cycleColors: Record<CyclePosition, string> = {
     'Early Expansion': 'text-green',
@@ -73,20 +72,20 @@ export function DebtCycleSection({ data }: DebtCycleSectionProps) {
     }
   };
 
-  const indicatorsList = anyData.indicators ? [
-    { key: 'Real Rate', ...anyData.indicators.realRate },
-    { key: 'Debt/GDP', ...anyData.indicators.debtGDP },
-    { key: 'Debt Service', ...anyData.indicators.debtServiceRatio },
-    { key: 'Credit Impulse', ...anyData.indicators.creditImpulse },
-    { key: 'M2 Growth', ...anyData.indicators.m2Growth },
+  const indicatorsList = data.indicators ? [
+    { key: 'Real Rate', ...data.indicators.realRate },
+    { key: 'Debt/GDP', ...data.indicators.debtGDP },
+    { key: 'Debt Service', ...data.indicators.debtServiceRatio },
+    { key: 'Credit Impulse', ...data.indicators.creditImpulse },
+    { key: 'M2 Growth', ...data.indicators.m2Growth },
   ] : [
-    { key: 'Total Debt/GDP', formatted: fmtPct(anyData.totalDebtGDP),
-      signal: anyData.totalDebtGDP > 280 ? 'contraction' : 'neutral' },
-    { key: 'Private Debt/GDP', formatted: fmtPct(anyData.privateDebtGDP), signal: 'neutral' },
-    { key: 'Public Debt/GDP', formatted: fmtPct(anyData.publicDebtGDP),
-      signal: anyData.publicDebtGDP > 120 ? 'contraction' : 'neutral' },
-    { key: 'Debt Service Ratio', formatted: fmtPct(anyData.debtServiceRatio),
-      signal: anyData.debtServiceRatio > 15 ? 'contraction' : 'expansion' },
+    { key: 'Total Debt/GDP', formatted: fmtPct(data.totalDebtGDP),
+      signal: (data.totalDebtGDP ?? 0) > 280 ? 'contraction' : 'neutral' },
+    { key: 'Private Debt/GDP', formatted: fmtPct(data.privateDebtGDP), signal: 'neutral' },
+    { key: 'Public Debt/GDP', formatted: fmtPct(data.publicDebtGDP),
+      signal: (data.publicDebtGDP ?? 0) > 120 ? 'contraction' : 'neutral' },
+    { key: 'Debt Service Ratio', formatted: fmtPct(data.debtServiceRatio),
+      signal: (data.debtServiceRatio ?? 0) > 15 ? 'contraction' : 'expansion' },
   ].filter((i) => i.formatted !== '—');
 
   return (

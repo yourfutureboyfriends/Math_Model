@@ -16,7 +16,7 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
   // Use macro store for live regime data; the full dashboard payload carries the
   // interpretations the store's summary doesn't keep.
   const regime = useMacroStore((state) => state.regime);
-  const fullRegime = useMacroStore((state) => (state.fullDashboard as any)?.regime) as RegimeData | undefined;
+  const fullRegime: RegimeData | undefined = useMacroStore((state) => state.fullDashboard?.regime);
   const data = dataProp ?? fullRegime;
   const probs = Object.entries(regime.probabilities ?? {}).filter(([, p]) => p !== null && p !== undefined);
   const isLoading = useMacroStore((state) => state.meta.dataStatus === 'loading');

@@ -30,7 +30,7 @@ export function InvestmentMemoSection({ data }: InvestmentMemoSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   // Hooks before the early return (see rules-of-hooks): data can arrive after mount.
   const [showDecisionLog, setShowDecisionLog] = useState(false);
-  if (!data) data = (_fullDash as any)?.["investmentMemo"] as any;
+  if (!data) data = _fullDash?.investmentMemo;
 
   if (!data) return null;
 

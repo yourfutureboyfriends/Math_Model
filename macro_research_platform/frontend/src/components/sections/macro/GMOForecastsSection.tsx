@@ -15,7 +15,7 @@ interface GMOForecastsSectionProps {
 export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.gmoForecasts as any;
+  if (!data) data = _fullDash?.gmoForecasts;
   if (!data) return null;
 
   const getSignalTag = (signal: string) => {
@@ -34,34 +34,33 @@ export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps
   // Backend payload is {forecasts:[{assetClass, expectedReturn, volatility, sharpeRatio,
   // confidence}]}; normalize each to the {ticker, totalExpectedReturn, signal, gmoNote}
   // shape this view renders, and derive the summary so it shows real forecasts.
-  const anyData = data as any;
   const signalFor = (r: number) =>
     r >= 8 ? 'STRONG BUY' : r >= 5 ? 'BUY' : r >= 2 ? 'NEUTRAL' : r >= 0 ? 'AVOID' : 'STRONG AVOID';
-  const forecasts = (anyData.forecasts ?? []).map((f: any) => {
+  const forecasts = (data.forecasts ?? []).map((f) => {
     const ret: number | null = f.totalExpectedReturn ?? f.expectedReturn ?? null;   // missing stays missing
     return {
       ticker: f.ticker ?? f.assetClass,
       assetClass: f.assetClass,
       totalExpectedReturn: ret,
       signal: f.signal ?? (ret == null ? 'N/A' : signalFor(ret)),
-      components: (f.components ?? {}) as Record<string, number>,
+      components: f.components ?? {},
       gmoNote: f.gmoNote ?? (f.volatility != null
         ? `Vol ${fixedDp(Number(f.volatility), 1)}%${f.sharpeRatio != null ? ` · Sharpe ${fixedDp(Number(f.sharpeRatio), 2)}` : ''}`
         : ''),
     };
   });
-  const summary = anyData.summary ?? {
+  const summary = data.summary ?? {
     avgExpectedReturn: (() => {
-      const xs = forecasts.map((f: any) => f.totalExpectedReturn).filter((x: any) => typeof x === 'number');
+      const xs = forecasts.map((f) => f.totalExpectedReturn).filter((x): x is number => typeof x === 'number');
       return xs.length ? xs.reduce((a: number, b: number) => a + b, 0) / xs.length : null;
     })(),
-    strongBuy: forecasts.filter((f: any) => f.signal === 'STRONG BUY').length,
-    buy: forecasts.filter((f: any) => f.signal === 'BUY').length,
-    neutral: forecasts.filter((f: any) => f.signal === 'NEUTRAL').length,
-    avoid: forecasts.filter((f: any) => f.signal === 'AVOID').length,
-    strongAvoid: forecasts.filter((f: any) => f.signal === 'STRONG AVOID').length,
+    strongBuy: forecasts.filter((f) => f.signal === 'STRONG BUY').length,
+    buy: forecasts.filter((f) => f.signal === 'BUY').length,
+    neutral: forecasts.filter((f) => f.signal === 'NEUTRAL').length,
+    avoid: forecasts.filter((f) => f.signal === 'AVOID').length,
+    strongAvoid: forecasts.filter((f) => f.signal === 'STRONG AVOID').length,
   };
-  const tensions = anyData.tensions ?? [];
+  const tensions = data.tensions ?? [];
 
   // Sort by expected return descending
   const sortedForecasts = [...forecasts].sort(
@@ -71,7 +70,7 @@ export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps
   const maxReturn = Math.max(...sortedForecasts.map((f) => Math.abs(f.totalExpectedReturn ?? 0)), 1);
   const COMPONENT_COLORS: Record<string, string> = { earnings_yield: '#3987e5', inflation: '#c98500', yield: '#199e70', current_yield: '#199e70', growth: '#d55181', valuation: '#9085e9' };
   const componentLabel = (k: string) => k.replace(/_/g, ' ');
-  const componentKeys = Array.from(new Set(forecasts.flatMap((f: any) => Object.keys(f.components ?? {})))) as string[];
+  const componentKeys = Array.from(new Set(forecasts.flatMap((f) => Object.keys(f.components))));
 
   return (
     <div className="terminal-section">
@@ -134,7 +133,7 @@ export function GMOForecastsSection({ data: dataProp }: GMOForecastsSectionProps
                       <div>
                         <div className="text-sm font-medium text-text-primary">{forecast.assetClass}</div>
                         <div className="text-2xs text-text-tertiary">{forecast.ticker}</div>
-                        {tensions?.some((t: any) => t.assetClass === forecast.assetClass && t.divergence) && (
+                        {tensions?.some((t) => t.assetClass === forecast.assetClass && t.divergence) && (
                           <div className="flex items-center gap-1 mt-1 text-amber">
                             <AlertTriangle className="w-3 h-3" />
                             <span className="text-2xs">Tactical tension</span>

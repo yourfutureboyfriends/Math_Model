@@ -11,7 +11,7 @@ interface DataToWatchSectionProps {
 
 export function DataToWatchSection({ data }: DataToWatchSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["dataToWatch"] as any;
+  if (!data) data = _fullDash?.dataToWatch;
 
   if (!data?.length) return null;
 
@@ -67,10 +67,10 @@ export function DataToWatchSection({ data }: DataToWatchSectionProps) {
                     <div className="flex items-center gap-2">
                       <Calendar className="w-3 h-3 text-text-tertiary" />
                       <span className="text-xs text-text-secondary font-mono">{item.nextRelease}</span>
-                      {(item as any).dateBasis === 'estimated' && <span className="text-2xs text-text-tertiary">(est.)</span>}
+                      {item.dateBasis === 'estimated' && <span className="text-2xs text-text-tertiary">(est.)</span>}
                     </div>
                   </td>
-                  <td className="py-2 px-3 text-xs text-text-secondary">{(item as any).frequency ?? '—'}</td>
+                  <td className="py-2 px-3 text-xs text-text-secondary">{item.frequency ?? '—'}</td>
                 </tr>
               ))}
             </tbody>

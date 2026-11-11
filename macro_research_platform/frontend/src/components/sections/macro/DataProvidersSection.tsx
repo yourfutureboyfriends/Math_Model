@@ -9,9 +9,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Network, RefreshCw } from 'lucide-react';
 import { errorMessage } from '@/lib/errors';
+import type { DataProvider } from '@/types/macro';
 
 export function DataProvidersSection() {
-  const [providers, setProviders] = useState<any[] | null>(null);
+  const [providers, setProviders] = useState<DataProvider[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 

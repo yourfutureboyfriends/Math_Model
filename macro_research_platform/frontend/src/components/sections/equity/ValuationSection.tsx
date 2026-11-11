@@ -13,7 +13,7 @@ interface ValuationSectionProps {
 
 export function ValuationSection({ data }: ValuationSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["valuation"] as any;
+  if (!data) data = _fullDash?.valuation;
 
   if (!data) return null;
 

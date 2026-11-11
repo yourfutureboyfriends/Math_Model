@@ -227,11 +227,11 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
   // The backend regimePlaybook is a lighter {summary,keyRisks,...} shape that lacks
   // the assetAllocation/factorPreferences/tradeSetup arrays this view maps over, so
   // only use it when it actually has that shape; otherwise use the keyed default.
-  const backendPlaybook = (fullDash as any)?.regimePlaybook;
+  const backendPlaybook = fullDash?.regimePlaybook;
   const playbook: RegimePlaybookData | null =
     (data ??
-    (backendPlaybook?.assetAllocation ? backendPlaybook : null)) ||
-    DEFAULT_PLAYBOOKS[regimeKey] ||
+    (backendPlaybook?.assetAllocation ? (backendPlaybook as unknown as RegimePlaybookData) : null)) ??
+    DEFAULT_PLAYBOOKS[regimeKey] ??
     null;                      // unknown regime → say so, never another regime's playbook
 
   if (!playbook) {

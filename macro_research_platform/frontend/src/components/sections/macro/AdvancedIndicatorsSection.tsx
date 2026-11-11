@@ -3,7 +3,7 @@
 
 import { cn } from '@/lib/utils';
 import { ComputedTag } from '@/components/ui/ComputedTag';
-import type { AdvancedIndicatorsData } from '@/types';
+import type { AdvancedIndicatorRaw, AdvancedIndicatorsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
 
@@ -13,7 +13,7 @@ interface AdvancedIndicatorsSectionProps {
 
 export function AdvancedIndicatorsSection({ data }: AdvancedIndicatorsSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["advancedIndicators"] as any;
+  if (!data) data = _fullDash?.advancedIndicators;
 
   if (!data) return null;
 
@@ -59,22 +59,21 @@ export function AdvancedIndicatorsSection({ data }: AdvancedIndicatorsSectionPro
   // Backend sub-objects use {value, signal, ...} (and lei/riskParity have their own
   // shapes); normalize each to the {name, status, value, trend, description} this grid
   // renders, skipping any that are absent, so it shows real values instead of crashing.
-  const anyData = data as any;
-  const rawIndicators: Array<[string, any]> = [
-    ['Sahm Rule', anyData.sahmRule],
-    ['Credit Impulse', anyData.creditImpulse],
-    ['Activity (CFNAI 3M)', anyData.leiComposite ?? anyData.lei],
-    ['Risk Parity', anyData.riskParity],
+  const rawIndicators: Array<[string, AdvancedIndicatorRaw | undefined]> = [
+    ['Sahm Rule', data.sahmRule],
+    ['Credit Impulse', data.creditImpulse],
+    ['Activity (CFNAI 3M)', data.leiComposite ?? data.lei],
+    ['Risk Parity', data.riskParity],
   ];
   const indicators = rawIndicators
-    .filter(([, v]) => v)
+    .filter((e): e is [string, AdvancedIndicatorRaw] => !!e[1])
     .map(([name, v]) => {
       const status = v.status ?? v.signal ?? v.regime ?? 'n/a';      // never an invented 'Neutral'
-      let value: any = v.value;
+      let value = v.value;
       let description: string = v.description ?? '';
       if (name === 'Risk Parity' && v.allocations) {
         const a = v.allocations;
-        const pc = (x: any) => (typeof x === 'number' ? Math.round(x * 100) : '—');
+        const pc = (x: unknown) => (typeof x === 'number' ? Math.round(x * 100) : '—');
         value = `S${pc(a.stocks)}/B${pc(a.bonds)}/C${pc(a.commodities)}`;
         description = description || `Regime: ${v.regime ?? '—'}`;
       }

@@ -13,6 +13,7 @@ import { useApiData } from '@/hooks/useApiData';
 import { Globe, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { CentralBanksNextResponse } from '@/types/macro';
 
 type Cell = { value: number | null; period: string | null; source: string; state: string; status: string;
               next_expected_release?: string | null; qoq?: number | null };
@@ -277,8 +278,8 @@ function RegionRows({ region, rows, tab }: { region: string; rows: Economy[]; ta
 
 // Next central-bank decisions with the free consensus (survey forecast; fed funds futures for the Fed).
 function NextDecisions() {
-  const { data } = useApiData<any>('/api/v1/central-banks/next', [], { refreshMs: 1_800_000 });
-  const banks: any[] = data?.banks ?? [];
+  const { data } = useApiData<CentralBanksNextResponse>('/api/v1/central-banks/next', [], { refreshMs: 1_800_000 });
+  const banks = data?.banks ?? [];
   if (!banks.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -288,13 +289,13 @@ function NextDecisions() {
         const pct = mi?.probabilities && mi.most_likely ? mi.probabilities[mi.most_likely] : null;
         return (
           <span key={b.bank} title={[b.note, b.consensus_source,
-            mi?.probabilities && `${mi.source}: ${Object.entries(mi.probabilities).map(([k, v]: any) => `${k} ${Math.round(v * 100)}%`).join(', ')}`,
+            mi?.probabilities && `${mi.source}: ${Object.entries(mi.probabilities).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(', ')}`,
             mi?.spread_bp != null && `${mi.tenor_years}y yield ${mi.yield}% vs policy ${mi.policy_rate}% (${mi.curve_date}) — rough read, includes term premium`].filter(Boolean).join(' · ')}
             className={`text-2xs font-mono px-1.5 py-0.5 border ${b.date ? 'border-border text-text-secondary' : 'border-border-subtle text-text-tertiary'}`}>
             {b.currency} {b.date ? b.date.slice(5) : '—'}
             {b.consensus && <span className="text-bloomberg"> cons. {b.consensus}</span>}
             {mi?.most_likely && <span className="text-text-primary"> {mi.most_likely} {pct != null ? `${Math.round(pct * 100)}%` : ''}</span>}
-            {mi?.read && <span className={mi.read === 'hikes priced' ? 'text-red' : mi.read === 'cuts priced' ? 'text-green' : 'text-text-secondary'}> {mi.read} ({mi.spread_bp > 0 ? '+' : ''}{mi.spread_bp}bp)</span>}
+            {mi?.read && <span className={mi.read === 'hikes priced' ? 'text-red' : mi.read === 'cuts priced' ? 'text-green' : 'text-text-secondary'}> {mi.read} ({(mi.spread_bp ?? 0) > 0 ? '+' : ''}{mi.spread_bp}bp)</span>}
           </span>);
       })}
     </div>

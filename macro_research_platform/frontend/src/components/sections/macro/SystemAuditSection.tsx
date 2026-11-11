@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { History, Plus, RefreshCw, ScrollText } from 'lucide-react';
 import { actorHeaders, currentActor } from '../../../lib/actor';
 import { fixedDp } from '@/lib/format';
+import type { AuditDecision, AuditSnapshot, DataQualityResponse } from '@/types/macro';
 
 const t = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '—');
 
@@ -21,10 +22,10 @@ const ACTION_LABELS: Record<string, string> = {
   auto_reset: 'Auto book: reset', auto_close: 'Auto book: position closed',
 };
 export function SystemAuditSection() {
-  const [decisions, setDecisions] = useState<any[]>([]);
-  const [snapshots, setSnapshots] = useState<any[]>([]);
-  const [dq, setDq] = useState<any>(null);
-  const [selected, setSelected] = useState<any>(null);
+  const [decisions, setDecisions] = useState<AuditDecision[]>([]);
+  const [snapshots, setSnapshots] = useState<AuditSnapshot[]>([]);
+  const [dq, setDq] = useState<DataQualityResponse | null>(null);
+  const [selected, setSelected] = useState<AuditSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState('');
   const [rationale, setRationale] = useState('');
@@ -86,7 +87,7 @@ export function SystemAuditSection() {
           <span className={`text-xs font-mono font-bold ${dqTone(dq.overall)}`}>{dq.overall}</span>
           <span className="text-2xs text-text-tertiary">{dq.counts?.PASS}/{dq.series?.length} series clean</span>
           <div className="flex flex-wrap gap-1">
-            {dq.series?.map((s: any) => (
+            {dq.series?.map((s) => (
               <span key={s.series} title={`${s.series}: ${s.status}${s.jump_count ? ` · ${s.jump_count} bad ticks` : ''}`}
                 className={`inline-block w-2 h-2 rounded-full ${s.status === 'PASS' ? 'bg-green' : s.status === 'WARN' ? 'bg-amber' : s.status === 'FAIL' ? 'bg-red' : 'bg-text-tertiary'}`} />
             ))}

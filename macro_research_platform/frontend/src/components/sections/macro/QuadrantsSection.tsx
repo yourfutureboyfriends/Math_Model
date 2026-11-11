@@ -10,11 +10,12 @@ import { AlertTriangle, CheckCircle2, Grid2x2, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { QuadrantsResponse } from '@/types/macro';
 
 const CELLS = ['Reflation', 'Goldilocks', 'Stagflation', 'Deflation'];
 
 export function QuadrantsSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<QuadrantsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 

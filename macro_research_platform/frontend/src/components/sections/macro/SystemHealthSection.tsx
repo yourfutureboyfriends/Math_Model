@@ -3,8 +3,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import type { OpsMonitorResponse, SourceMonitorResponse, UsageSummaryResponse } from '@/types/macro';
 
-interface SourceProbe { status: string; latency_ms: number | null; detail?: string; last_checked?: string }
+/** A 5-minute quote's freshness, per instrument, under sources.quote_freshness. */
+interface QuoteFreshness { status: string; age_min?: number | null; open_now?: boolean; behind_market_min?: number; last_bar?: string; detail?: string }
+interface SourceProbe { status: string; latency_ms: number | null; detail?: string; last_checked?: string; instruments?: Record<string, QuoteFreshness> }
 interface Health {
   status?: string;
   analyticalIntegrity?: string;
@@ -36,7 +39,7 @@ export function SystemHealthSection() {
   const [fresh, setFresh] = useState<Freshness | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [monitor, setMonitor] = useState<any>(null);       // free-data source monitor (api/source_monitor.py)
+  const [monitor, setMonitor] = useState<SourceMonitorResponse | null>(null);       // free-data source monitor (api/source_monitor.py)
   const [checking, setChecking] = useState(false);
   const checkNow = async () => {
     setChecking(true);
@@ -96,9 +99,9 @@ export function SystemHealthSection() {
               </span>
             </div>
           ))}
-          {(sources?.sources as any)?.quote_freshness?.instruments && (
+          {sources?.sources.quote_freshness?.instruments && (
             <div className="mt-1 pl-2 space-y-0.5">
-              {Object.entries((sources!.sources as any).quote_freshness.instruments as Record<string, any>).map(([sym, q]) => (
+              {Object.entries(sources.sources.quote_freshness.instruments).map(([sym, q]) => (
                 <div key={sym} className="flex justify-between text-2xs text-text-tertiary" title={q.detail ?? `last 5-minute bar ${q.last_bar}`}>
                   <span className="font-mono">{sym}</span>
                   <span><span className={q.status === 'fresh' ? 'text-green' : q.status === 'stale' ? 'text-amber' : 'text-red'}>{q.status}</span>
@@ -169,7 +172,7 @@ export function SystemHealthSection() {
               </div>
               <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-2xs">
                 <tbody>
-                  {monitor.sources.map((r: any) => (
+                  {monitor.sources.map((r) => (
                     <tr key={r.name} className="border-b border-border-subtle last:border-0" title={`Feeds: ${r.feeds}${r.error ? `\n${r.error}` : ''}`}>
                       <td className="py-0.5 pr-2 text-text-secondary">{r.name}</td>
                       <td className={`py-0.5 pr-2 font-mono uppercase ${r.status === 'ok' ? 'text-green' : r.status === 'failing' ? 'text-red' : 'text-amber'}`}>{r.status}</td>
@@ -189,7 +192,7 @@ export function SystemHealthSection() {
 
 /** Open data incidents, the last after-close accuracy audit and recent feed events (api/ops_monitor.py). */
 function OpsIncidents() {
-  const [m, setM] = useState<any>(null);
+  const [m, setM] = useState<OpsMonitorResponse | null>(null);
   useEffect(() => {
     const load = () => fetch('/api/v1/ops/monitor').then((r) => r.json()).then(setM).catch(() => {});
     load();
@@ -205,12 +208,12 @@ function OpsIncidents() {
         <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Data incidents</div>
         {m.open_incidents.length === 0
           ? <p className="text-xs text-green">No open incidents — every feed is in its normal state.</p>
-          : m.open_incidents.map((e: any) => (
+          : m.open_incidents.map((e) => (
             <div key={e.source + e.time} className="text-xs py-0.5"><span className={`font-mono uppercase ${sev(e.severity)}`}>{e.to}</span>{' '}
               <span className="text-text-primary">{e.source}</span> <span className="text-text-tertiary">since {e.time.slice(0, 16).replace('T', ' ')} UTC</span></div>))}
         <div className="text-2xs text-text-tertiary uppercase tracking-wider mt-3 mb-1">Recent events</div>
         {m.events.length === 0 ? <p className="text-2xs text-text-tertiary">None recorded yet.</p> : (
-          <ul className="space-y-0.5 max-h-40 overflow-y-auto">{m.events.slice(0, 20).map((e: any, i: number) => (
+          <ul className="space-y-0.5 max-h-40 overflow-y-auto">{m.events.slice(0, 20).map((e, i) => (
             <li key={i} className="text-2xs"><span className="font-mono text-text-tertiary">{e.time.slice(5, 16).replace('T', ' ')}</span>{' '}
               <span className={sev(e.severity)}>{e.kind === 'feed' ? `${e.source}: ${e.from} → ${e.to}` : `audit: ${e.detail}`}</span></li>))}</ul>)}
       </div>
@@ -219,7 +222,7 @@ function OpsIncidents() {
         {!a ? <p className="text-xs text-text-tertiary">Not run yet — it runs at 22:30 UTC on weekdays.</p> : (<>
           <p className={`text-xs ${sev(a.severity)}`}>{a.detail}</p>
           <p className="text-2xs text-text-tertiary">{a.time.slice(0, 16).replace('T', ' ')} UTC · {a.seconds ?? '—'}s · {a.report ?? ''}</p>
-          {(a.failures ?? []).length > 0 && <ul className="mt-1 space-y-0.5">{a.failures.map((f: any, i: number) => (
+          {(a.failures ?? []).length > 0 && <ul className="mt-1 space-y-0.5">{a.failures.map((f, i) => (
             <li key={i} className="text-2xs text-red">
               {f.check ?? 'Unnamed check (recorded before checks were named)'}
               {typeof f.ours === 'number' && typeof f.ref === 'number' && (
@@ -236,13 +239,13 @@ function OpsIncidents() {
 /** Which screens are actually read (lib/usageTracker.ts → api/usage.py): evidence for consolidating the platform. */
 function ScreenUsage() {
   const [days, setDays] = useState(90);
-  const [u, setU] = useState<any>(null);
+  const [u, setU] = useState<UsageSummaryResponse | null>(null);
   const [showNever, setShowNever] = useState(false);
   useEffect(() => { fetch(`/api/v1/usage/summary?days=${days}`).then((r) => (r.ok ? r.json() : null)).then(setU).catch(() => {}); }, [days]);
   if (!u) return null;
   const top = u.screens.slice(0, 15);
-  const max = Math.max(1, ...top.map((r: any) => r.views));
-  const byArea: Record<string, any[]> = {};
+  const max = Math.max(1, ...top.map((r) => r.views));
+  const byArea: Record<string, UsageSummaryResponse['never_viewed']> = {};
   for (const n of u.never_viewed) (byArea[n.area || 'other'] ??= []).push(n);
   return (
     <div className="mt-3 border border-border bg-surface-1 p-3">
@@ -257,7 +260,7 @@ function ScreenUsage() {
         {u.concentration.of > 0 && <> · <span className="text-text-primary">{u.concentration.screens_for_80pct_of_views}</span> screens account for 80% of views</>}
         {u.never_viewed.length > 0 && <> · <button className="text-amber underline-offset-2 hover:underline" onClick={() => setShowNever(!showNever)}>{u.never_viewed.length} never viewed</button></>}
       </p>
-      {top.length > 0 && <div className="space-y-0.5">{top.map((r: any) => (
+      {top.length > 0 && <div className="space-y-0.5">{top.map((r) => (
         <div key={r.screen} className="flex items-center gap-2 text-2xs">
           <span className="w-44 truncate text-text-primary" title={r.screen}>{r.label}</span>
           <span className="w-14 text-text-tertiary">{r.area}</span>
@@ -266,7 +269,7 @@ function ScreenUsage() {
         </div>))}</div>}
       {showNever && <div className="mt-2 grid md:grid-cols-3 gap-2">{Object.entries(byArea).map(([a, list]) => (
         <div key={a}><div className="text-[10px] uppercase text-text-tertiary mb-0.5">{a} ({list.length})</div>
-          <div className="text-2xs text-text-secondary leading-relaxed">{list.map((n: any) => n.label).join(' · ')}</div></div>))}</div>}
+          <div className="text-2xs text-text-secondary leading-relaxed">{list.map((n) => n.label).join(' · ')}</div></div>))}</div>}
       <p className="text-2xs text-text-tertiary mt-2">{u.note}</p>
     </div>
   );

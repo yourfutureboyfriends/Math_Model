@@ -12,9 +12,10 @@ import { AnomalyBadge } from '@/components/ui/AnomalyBadge';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { openChart } from '@/components/ui/ChartModal.lib';
 import { errorMessage } from '@/lib/errors';
+import type { AnomaliesResponse } from '@/types/macro';
 
 export function AnomaliesStripSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AnomaliesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 
@@ -35,8 +36,8 @@ export function AnomaliesStripSection() {
   useEffect(() => { load(); }, [load]);
 
   const metrics = data?.metrics ?? [];
-  const flagged = metrics.filter((m: any) => m.is_anomalous);
-  const fmt = (m: any) => (m.unit === '$' ? `$${m.current.toLocaleString()}` : m.current.toLocaleString());
+  const flagged = metrics.filter((m) => m.is_anomalous);
+  const fmt = (m: AnomaliesResponse['metrics'][number]) => (m.unit === '$' ? `$${m.current.toLocaleString()}` : m.current.toLocaleString());
 
   return (
     <div id="anomalies" className="terminal-section">
@@ -60,7 +61,7 @@ export function AnomaliesStripSection() {
 
       {data && (
         <div className="workspace-controls flex flex-wrap gap-2">
-          {(flagged.length ? flagged : metrics.slice(0, 4)).map((m: any) => (
+          {(flagged.length ? flagged : metrics.slice(0, 4)).map((m) => (
             <div key={m.ticker}
               className={`flex items-center gap-2 px-2 py-1.5 border text-xs ${m.is_anomalous ? 'border-amber/40 bg-amber-dim' : 'border-border bg-surface-1'}`}>
               <button type="button" onClick={() => openChart(m.ticker, `${m.metric} (${m.ticker})`)} title={`Chart ${m.metric} — ${m.ticker}`}

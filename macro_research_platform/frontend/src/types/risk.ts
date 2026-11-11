@@ -55,11 +55,27 @@ export interface AdvancedIndicator {
   description: string;
 }
 
+/** A leading indicator as the backend sends it: {value, signal, …}; risk parity carries a regime and allocations. */
+export interface AdvancedIndicatorRaw {
+  value?: number | string | null;
+  signal?: string;
+  status?: string;
+  regime?: string;
+  trend?: string;
+  change?: number | null;
+  threshold?: number | null;
+  description?: string;
+  allocations?: { stocks?: number; bonds?: number; commodities?: number };
+}
+
 export interface AdvancedIndicatorsData {
-  sahmRule: AdvancedIndicator;
-  creditImpulse: AdvancedIndicator;
-  leiComposite: AdvancedIndicator;
-  riskParity: AdvancedIndicator;
+  sahmRule?: AdvancedIndicatorRaw;
+  creditImpulse?: AdvancedIndicatorRaw;
+  /** The activity composite: `lei` in the live payload, `leiComposite` in older ones. */
+  lei?: AdvancedIndicatorRaw;
+  leiComposite?: AdvancedIndicatorRaw;
+  riskParity?: AdvancedIndicatorRaw;
+  lastUpdated?: string;
 }
 
 // ── Portfolio Analytics ────────────────────────────────────────────────────────

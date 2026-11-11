@@ -14,16 +14,15 @@ interface LiquiditySectionProps {
 
 export function LiquiditySection({ data }: LiquiditySectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["liquidity"] as any;
+  if (!data) data = _fullDash?.liquidity;
 
   if (!data) return null;
 
   // Backend payload is {liquidityScore, regime, indicators:[{name,value,status,
   // contribution}]}; map it onto the shape this view renders (compositeScore,
   // indicators with trend/formatted/zScore) so real values show instead of crashing.
-  const anyData = data as any;
-  const compositeScore: number | null = anyData.compositeScore ?? anyData.liquidityScore ?? null;
-  const indicators = (anyData.indicators ?? []).map((i: any) => ({
+  const compositeScore: number | null = data.compositeScore ?? data.liquidityScore ?? null;
+  const indicators = (data.indicators ?? []).map((i) => ({
     name: i.name,
     trend: i.trend ?? i.status ?? 'neutral',
     formatted: i.formatted ?? (i.value != null ? String(i.value) : '—'),
@@ -33,8 +32,8 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
     weight: typeof i.contribution === 'number' ? i.contribution : null,
     interpretation: i.interpretation ?? i.status ?? '',
   }));
-  const fedPolicyStance = anyData.fedPolicyStance;
-  const creditAvailability = anyData.creditAvailability;
+  const fedPolicyStance = data.fedPolicyStance;
+  const creditAvailability = data.creditAvailability;
 
   const getTrendIcon = (trend: string) => {
     switch (trend.toLowerCase()) {
@@ -90,14 +89,14 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
         </div>
 
         {/* Indicators Grid */}
-        {indicators.filter((x: any) => x.weight != null).length > 1 && (
+        {indicators.filter((x) => x.weight != null).length > 1 && (
           <div className="p-3 bg-surface-1 border border-border mb-2">
             <Donut title="What drives the liquidity score (component weights)" fmt={(v) => `${fixedDp((v * 100), 0)}%`}
-              data={indicators.filter((x: any) => x.weight != null).map((x: any) => ({ label: x.name, value: Math.abs(x.weight), sub: x.formatted }))} />
+              data={indicators.filter((x) => x.weight != null).map((x) => ({ label: x.name, value: Math.abs(x.weight ?? 0), sub: x.formatted }))} />
           </div>
         )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          {indicators.map((indicator: any) => (
+          {indicators.map((indicator) => (
             <div key={indicator.name} className="p-2 bg-surface-1 border border-border">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-medium text-text-primary">{indicator.name}</span>
@@ -128,9 +127,9 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
                 <div className={`text-sm font-medium ${fedPolicyStance === 'Tightening' ? 'text-red' : fedPolicyStance === 'Easing' ? 'text-green' : 'text-text-primary'}`}>
                   {fedPolicyStance}
                 </div>
-                {anyData.fedLastMove && (
+                {data.fedLastMove && (
                   <div className="text-2xs text-text-tertiary font-mono">
-                    Target upper {fixedDp(anyData.fedTargetUpper, 2)}% · last move {anyData.fedLastMove.bp > 0 ? '+' : ''}{anyData.fedLastMove.bp}bp on {anyData.fedLastMove.date}
+                    Target upper {fixedDp(data.fedTargetUpper, 2)}% · last move {data.fedLastMove.bp > 0 ? '+' : ''}{data.fedLastMove.bp}bp on {data.fedLastMove.date}
                   </div>
                 )}
               </div>
@@ -141,7 +140,7 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
                 <div className={`text-sm font-medium ${creditAvailability === 'Tight' ? 'text-red' : creditAvailability === 'Ample' ? 'text-green' : 'text-text-primary'}`}>
                   {creditAvailability}
                 </div>
-                {anyData.hyOas != null && <div className="text-2xs text-text-tertiary font-mono">US HY OAS {fixedDp(anyData.hyOas, 2)}%</div>}
+                {data.hyOas != null && <div className="text-2xs text-text-tertiary font-mono">US HY OAS {fixedDp(data.hyOas, 2)}%</div>}
               </div>
             )}
           </div>
