@@ -8,4 +8,7 @@ import pytest
 def test_endpoints_answer_with_structured_absence_for_an_empty_book(client, path):
     r = client.get(path)
     assert r.status_code == 200
-    assert r.json()["available"] is False
+    body = r.json()
+    assert body["available"] is False
+    # The panels render this string verbatim; without it they fall back to a contentless "No data returned."
+    assert isinstance(body.get("reason"), str) and body["reason"].strip()

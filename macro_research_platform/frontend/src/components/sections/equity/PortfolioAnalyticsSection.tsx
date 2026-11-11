@@ -173,6 +173,10 @@ function Tca() {
             <div className="text-2xs text-text-tertiary uppercase">{b} · {s.fills} fills</div>
             <div className={cn('font-mono', tone(s.median_vs_arrival_bps, true))}>median {bps(s.median_vs_arrival_bps)} bps vs arrival</div>
             <div className="text-2xs text-text-tertiary">shortfall {usd(s.shortfall_usd)}</div>
+            {s.shortfall_usd == null && s.incomplete_cost_fills > 0 && (
+              <div className="text-2xs text-amber" title="A base-currency total needs an FX rate for every fill; these had none on or within four days before their fill session.">
+                {s.incomplete_cost_fills} of {s.fills} fills missing FX · known {usd(s.known_shortfall_usd)}
+              </div>)}
           </div>))}
       </div>
       <div className="max-h-72 overflow-y-auto">

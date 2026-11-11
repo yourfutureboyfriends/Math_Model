@@ -214,7 +214,14 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
         # Load features for regime transition model
         features = load_regime_features()
 
-        if features is not None and len(features) > 100:
+        if features is None:
+            # Reported apart from a short history: the loader is unimplemented, so this task can
+            # never forecast however much data accumulates.
+            results["status"] = "feature_loader_unimplemented"
+            logger.warning("Regime transition forecast skipped: load_regime_features() is not implemented")
+            return results
+
+        if len(features) > 100:
             # Train or load GBM model
             model = train_regime_transition_model(features)
 
@@ -237,7 +244,7 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
             logger.info(f"Regime transition forecast: {transition_probs}")
         else:
             results["status"] = "insufficient_data"
-            logger.warning("Insufficient data for regime transition forecast")
+            logger.warning("Insufficient data for regime transition forecast (%d rows)", len(features))
 
         return results
 
@@ -247,13 +254,23 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
 
 
 def load_regime_features() -> Optional[pd.DataFrame]:
-    """Load features for regime transition model"""
-    # Implementation would load from database
+    """Feature frame for the regime-transition model — **not implemented**, returns None.
+
+    There is no persisted, labelled regime history to train on. The daily forecast therefore reports
+    `feature_loader_unimplemented` rather than `insufficient_data`, so a task that can never run is
+    not mistaken for one that merely needs a longer history.
+    """
     return None
 
 
 def train_regime_transition_model(features: pd.DataFrame) -> LGBMClassifier:
-    """Train Gradient Boosting model for regime transition"""
+    """Train Gradient Boosting model for regime transition.
+
+    Not walk-forward: it fits every row and the caller then predicts the *last* row, which is in its
+    own training set, so the resulting "forecast" is memorised rather than out-of-sample. Fixing this
+    needs a held-out final row at minimum and purged walk-forward folds properly — left flagged
+    rather than papered over, since the loader above means this path cannot run yet.
+    """
 
     # Prepare data
     X = features.drop(['regime', 'timestamp'], axis=1)
@@ -277,7 +294,11 @@ def train_regime_transition_model(features: pd.DataFrame) -> LGBMClassifier:
 
 
 def store_transition_forecast(forecast: Dict[str, Any]):
-    """Store regime transition forecast"""
+    """Persist a regime-transition forecast — **not implemented**: logs and writes nothing.
+
+    No table stores these, so a forecast is not readable after the task returns. Anything downstream
+    that needs the transition probabilities must call the task, not query a history.
+    """
     logger.info("Storing regime transition forecast")
 
 

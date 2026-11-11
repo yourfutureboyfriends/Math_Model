@@ -9,6 +9,7 @@ last three days, marked as linked automatically.
 TCA, in bps of the order's notional (positive = cost):
   decision → execution reference   market move between the assessment and execution (delay; not a cost estimate)
   reference → fill                 execution cost: spread + impact (estimated: half-spread + staged impact)
+  delay × execution                the two legs compound, so this is what makes the parts sum to the shortfall
   commission + taxes               explicit costs (estimated: the assessment's commission and tax rates)
   implementation shortfall         decision → fill + explicit costs
 A simulated fill is priced by the same cost model as the estimate, so its execution cost matches by construction:
@@ -95,11 +96,15 @@ def tca(side: str, quantity: float, assessment: Optional[Dict[str, Any]], trade:
     arrival = (assessment or {}).get("decision_price")
     explicit = ((float(trade.get("commission") or 0) + float(trade.get("taxes") or 0)) / notional * 1e4) if notional else None
     simulated = str(trade.get("source") or "").startswith("simulated")
+    delay = round(sign * (ref / arrival - 1) * 1e4, 2) if ref and arrival else None
+    execution = round(sign * (fill / ref - 1) * 1e4, 2) if ref else None
+    # The two legs compound, so delay + execution falls short of decision → fill by their product. Without this term
+    # the parts do not sum to the shortfall they explain: ~10 bps on a 5% delay and a 3% execution move.
+    cross = round(sign * delay * execution / 1e4, 2) if delay is not None and execution is not None else None
     out: Dict[str, Any] = {
         "fill_price": fill, "reference_price": ref, "decision_price": arrival, "notional_local": round(notional, 2),
         "fill_source": trade.get("source"), "simulated": simulated,
-        "actual": {"delay_bps": round(sign * (ref / arrival - 1) * 1e4, 2) if ref and arrival else None,
-                   "execution_bps": round(sign * (fill / ref - 1) * 1e4, 2) if ref else None,
+        "actual": {"delay_bps": delay, "execution_bps": execution, "cross_bps": cross,
                    "explicit_bps": round(explicit, 2) if explicit is not None else None,
                    "implementation_shortfall_bps": (round(sign * (fill / arrival - 1) * 1e4 + (explicit or 0), 2)
                                                     if arrival else None)},

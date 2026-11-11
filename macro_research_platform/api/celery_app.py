@@ -136,6 +136,14 @@ app.conf.beat_schedule = {
         "options": {"queue": "pipeline"},
     },
 
+    # JOLTS openings / hires / quits / layoffs. BLS publishes monthly, so this checks daily and
+    # picks a release up on the day it lands; the task skips itself when BLS_API_KEY is unset.
+    "fetch-jolts-data": {
+        "task": "api.tasks.alternative_data_tasks.fetch_jolts_data",
+        "schedule": crontab(hour=10, minute=30),
+        "options": {"queue": "pipeline"},
+    },
+
     # News sentiment analysis (every 30 minutes)
     "analyze-news-sentiment": {
         "task": "api.tasks.llm_tasks.analyze_recent_news",

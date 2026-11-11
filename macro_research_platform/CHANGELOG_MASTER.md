@@ -27,9 +27,8 @@ Fabricated-data-served-as-live is the highest-severity class and has been remove
 | Market-clock holidays hardcoded per-year | `python-holidays` library — per-region, any year, lunar-aware |
 
 **Remaining hardcoded values are legitimate defensive fallbacks** (e.g. `ten_yr or 4.5` when a
-live feed momentarily fails, `data_pipeline.py` fallbacks which are **dead/unused**), not values
-presented as live. The verification suite (`api/tests/regression/`) asserts the fabricated tables
-can never return.
+live feed momentarily fails), not values presented as live. The verification suite
+(`api/tests/regression/`) asserts the fabricated tables can never return.
 
 ### Global vs US-centric coverage
 The market / price / FX / correlation layer is now genuinely **global**:
@@ -141,8 +140,11 @@ milestones are summarised by theme in §2; every commit message states its own r
    on that library staying current.
 4. **Sampled, not exhaustive** sweeps (per `SWEEP_REPORT`): numeric-bounds beyond the dashboard,
    units, field-mismatches across all ~70 components — spot-checked clean, not 100% per-instance.
-5. `data_pipeline.py` is dead/unused legacy (hardcoded fallbacks) — safe to delete in a future
-   cleanup; left in place to avoid churn this round.
+5. **Correction (2026-11-11) — `api/data_pipeline.py` is live, not dead. Do not delete it.** An
+   earlier revision of this note called it unused legacy that was safe to remove. It is imported at
+   `api/main.py:74`, scheduled twice by APScheduler (`daily_pipeline_06utc` and `post_close_refresh`),
+   and it is the only writer of `data/us_economic_data.csv`. Deleting it breaks application startup
+   and stops the daily data refresh.
 
 _Run the regression suite before any future bug-fixing session:_ `pytest api/tests/regression/ -v`.
 A failure there is a true regression, not a re-discovery.

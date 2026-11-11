@@ -115,6 +115,48 @@ def test_tca_against_the_estimate():
     assert "note" in tl.tca("BUY", 100, None, t)
 
 
+def test_tca_components_sum_to_the_implementation_shortfall():
+    """The decomposition must add up to the shortfall it explains, on both sides and with explicit costs."""
+    from api import trade_lifecycle as tl
+    a = {"decision_price": 100.0}
+    for side, ref, fill in (("BUY", 105.0, 103.0), ("SELL", 95.0, 97.0)):
+        act = tl.tca(side, 100, a, {"price": fill, "quantity": 100, "reference_price": ref,
+                                    "commission": 5.05, "taxes": 50.5, "source": "alpaca_paper"})["actual"]
+        parts = act["delay_bps"] + act["execution_bps"] + act["cross_bps"] + act["explicit_bps"]
+        assert parts == pytest.approx(act["implementation_shortfall_bps"], abs=0.05)
+        # The price legs alone must reproduce the 3% adverse move on both sides; without the compounding term they
+        # come to 309.52 buying and 289.47 selling.
+        assert act["delay_bps"] + act["execution_bps"] + act["cross_bps"] == pytest.approx(300.0, abs=0.05)
+        assert act["explicit_bps"] == pytest.approx(55.55 / abs(100 * fill) * 1e4, abs=0.05)
+    # No reference price: the shortfall is still known, but it is not decomposed rather than decomposed as zero.
+    act = tl.tca("BUY", 100, a, {"price": 103.0, "quantity": 100, "source": "alpaca_paper"})["actual"]
+    assert act["implementation_shortfall_bps"] is not None
+    assert act["delay_bps"] is None and act["cross_bps"] is None
+
+
+def test_tca_table_is_newest_first_across_books(book, monkeypatch):
+    """One busy book must not push another out of the table while both summary cards still claim fills."""
+    from api import blotter_store, portfolio_store
+    from api.handlers import portfolio_analytics as h
+    blotter_store.init_db()
+    monkeypatch.setattr(h, "_bars", lambda *a: {})
+    monkeypatch.setattr(h, "_split_adjusted", lambda rows: [dict(r, split_factor=1.0) for r in rows])
+    monkeypatch.setattr("api.market_bars.bars", lambda *a, **k: {})
+    with portfolio_store._conn() as c:
+        for ts, sym in (("2026-01-01T00:00:00", "OLD"), ("2026-01-03T00:00:00", "MID")):
+            c.execute("INSERT INTO trades (ts, book, symbol, side, quantity, price, commission, source) "
+                      "VALUES (?,?,?,?,?,?,?,?)", (ts, "Equity", sym, "BUY", 100, 10.0, 0.0, "pm"))
+        c.execute("CREATE TABLE auto_orders (symbol TEXT, created_date TEXT, signal_price REAL, "
+                  "fill_date TEXT, fill_price REAL, shares REAL)")
+        c.execute("INSERT INTO auto_orders VALUES ('TECH', '2026-01-04', 10.0, '2026-01-05', 10.0, 100)")
+    r = h.tca(limit=2)
+    # Without the cross-book sort this comes back ["MID", "OLD"]: the newest fill in the whole blotter is dropped
+    # because the fund's own fills are appended first.
+    assert [f["symbol"] for f in r["fills"]] == ["TECH", "MID"]
+    assert {b: s["fills"] for b, s in r["by_book"].items()} == {"Fund": 2, "Technical trader": 1}
+    assert "3 fills analysed" in r["method"]                 # the truncation is disclosed, not silent
+
+
 def test_lifecycle_links_assessment_order_and_fill(book):
     from api import blotter_store, portfolio_store, trade_lifecycle as tl
     aid = tl.save_assessment(ASSESS, "trader", pitch_id=None)

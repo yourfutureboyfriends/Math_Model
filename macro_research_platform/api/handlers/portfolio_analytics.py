@@ -670,9 +670,11 @@ def lots(book: Optional[str] = None) -> Dict[str, Any]:
                 held = None
             l["holding_days"] = held
             l["term"] = None if held is None else ("long-term" if held > 365 else "short-term")
-    return {"available": bool(out), "lots": out, "method": "FIFO; positions loaded without fills appear as one "
-                                                          "opening lot at their average cost and entry date. Fills before "
-                                                          "a split are shown in today's share units."}
+    if not out:
+        return {"available": False, "reason": "No positions.", "lots": {}}
+    return {"available": True, "lots": out, "method": "FIFO; positions loaded without fills appear as one "
+                                                      "opening lot at their average cost and entry date. Fills before "
+                                                      "a split are shown in today's share units."}
 
 
 _FX_CACHE: Dict[str, Any] = {}
@@ -791,10 +793,17 @@ def tca(limit: int = 200) -> Dict[str, Any]:
                    "avg_vs_arrival_bps": round(sum(v["bps"]) / len(v["bps"]), 1) if v["bps"] else None,
                    "median_vs_arrival_bps": round(median(v["bps"]), 1) if v["bps"] else None}
                for k, v in by_book.items()}
-    return {"available": True, "fills": rows[:limit], "by_book": summary,
+    # Newest first across all three books. Each source is queried newest-first, but they are appended book by book,
+    # so truncating without this let one active book push the others out of the table entirely while their summary
+    # cards still claimed fills.
+    rows.sort(key=lambda r: str(r["fill_date"]), reverse=True)
+    shown = rows[:limit]
+    return {"available": True, "fills": shown, "by_book": summary,
             "method": ("Positive bps = cost. Arrival = the price when the order was decided (signal price, else that "
                        "session's close); VWAP proxy = the fill session's (high+low+close)/3 — no intraday volume "
-                       "is available free. Shortfall is in the listing's currency, converted to USD using a daily FX close dated on/before the fill session (maximum four calendar days old), not an intraday execution-time rate. Missing historical FX remains unavailable.")}
+                       "is available free. Shortfall is in the listing's currency, converted to USD using a daily FX close dated on/before the fill session (maximum four calendar days old), not an intraday execution-time rate. Missing historical FX remains unavailable."
+                       + (f" The table lists the {len(shown)} most recent of the {len(rows)} fills analysed; the "
+                          "per-book summary covers all of them." if len(rows) > len(shown) else ""))}
 
 
 def idea_tracking() -> Dict[str, Any]:
