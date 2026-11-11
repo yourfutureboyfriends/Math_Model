@@ -63,6 +63,28 @@ def test_brinson_off_benchmark_segment_at_zero_mislabels_but_still_ties_out():
             == pytest.approx(sum(sum(e.values()) for e in right.values()), abs=1e-12))
 
 
+def test_brinson_cash_keeps_its_allocation_drag():
+    """Cash is an off-benchmark segment but must NOT be attributed at rb_total the way off-benchmark equity
+    segments are: that zeroes its allocation effect and erases the cash drag, the one thing a cash allocation
+    effect exists to show. Substituting cash's own 0% return keeps allocation = w_cash · (0 − rb_total)."""
+    pw = {"Tech": 0.8, "Cash": 0.2}
+    pr = {"Tech": 0.02, "Cash": 0.0}
+    bw = {"Tech": 1.0}
+    rb_total = 0.01
+
+    eff = brinson_day(pw, pr, bw, {"Tech": rb_total, "Cash": 0.0})
+    assert eff["Cash"]["allocation"] == pytest.approx(0.2 * (0.0 - rb_total))
+    assert eff["Cash"]["allocation"] < 0, "holding cash against a rising benchmark must show as a drag"
+    assert eff["Cash"]["selection"] == pytest.approx(0.0)      # the benchmark holds no cash
+
+    # routing cash through the off-benchmark substitution instead would silently erase that drag
+    erased = brinson_day(pw, pr, bw, {"Tech": rb_total, "Cash": rb_total})
+    assert erased["Cash"]["allocation"] == pytest.approx(0.0)
+
+    active = sum(pw[s] * pr[s] for s in pw) - sum(bw[s] * rb_total for s in bw)
+    assert sum(sum(e.values()) for e in eff.values()) == pytest.approx(active, abs=1e-12)
+
+
 def test_information_ratio_annualises_a_cumulative_active_return_linearly():
     """te is already annualised and the active return is cumulative, so the factor is 252/n, not sqrt(252/n)."""
     # 63 sessions of 5% cumulative active return against a 10% annualised TE: 0.05 * (252/63) / 0.10 = 2.0.

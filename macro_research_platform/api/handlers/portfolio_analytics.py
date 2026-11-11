@@ -150,13 +150,17 @@ def brinson(book: Optional[str] = None, benchmark: str = "SPY", max_days: int = 
         bw_d = pa.backed_out_weights(bw, {sec: (etf_px[SECTOR_ETF[sec]].get(d0) or {}).get("c") for sec in bw},
                                      {sec: (etf_px[SECTOR_ETF[sec]].get(last_day) or {}).get("c") for sec in bw})
         brr = {sec: etf_r[sec].get(d, 0.0) for sec in bw}
-        for sec in pw:                                  # segments outside the benchmark's sectors
+        # Cash is an off-benchmark segment too, but it takes different treatment from the others: substitute the
+        # portfolio's own cash return (0), which leaves allocation = w_cash·(0 − rb_total) — the standard cash drag.
+        # Giving cash the benchmark's total return instead would zero that effect and hide the cost of holding cash.
+        brr["Cash"] = pr.get("Cash", 0.0)
+        for sec in pw:                                  # other segments outside the benchmark's sectors
             if sec not in brr:
-                # Brinson–Fachler: a segment the benchmark does not hold is assigned the benchmark's
-                # own total return, so its allocation effect is zero and its whole active contribution
-                # lands in selection/interaction. Assigning 0 instead charged every off-benchmark
-                # holding a phantom allocation drag of −w·rb_total each session while still tying out
-                # to Rp − Rb, so the identity test could not catch it.
+                # Brinson–Fachler, bottom-up: a non-cash segment the benchmark does not hold is assigned the
+                # benchmark's own total return, so its allocation effect is zero. Because its benchmark weight is
+                # also zero, selection is identically zero and the whole active contribution lands in interaction.
+                # Assigning 0 instead charged it a phantom allocation drag of −w·rb_total each session while still
+                # tying out to Rp − Rb, so the identity test could not catch it.
                 brr[sec] = bench_r[d]
         daily_eff.append(pa.brinson_day(pw, pr, bw_d, brr))
         rp_list.append(sum(pw[s] * pr.get(s, 0) for s in pw))
@@ -182,10 +186,12 @@ def brinson(book: Optional[str] = None, benchmark: str = "SPY", max_days: int = 
                        "returns on NAV including cash; Carino-linked so effects sum to the geometric active return. "
                        f"Benchmark: {benchmark} sector weights (Yahoo, backed out to each day) and SPDR sector ETF returns."),
             "limitations": ("Benchmark sector weights each day are backed out from today's by each sector ETF's price "
-                            "change since (exact for a cap-weighted index without reconstitution); holdings outside the "
-                            "benchmark's sectors (ETFs, the benchmark itself, cash) are their own segments and are "
-                            "attributed at the benchmark's total return, so they carry no allocation effect and their "
-                            "whole active contribution appears in selection and interaction; cash earns 0.")}
+                            "change since (exact for a cap-weighted index without reconstitution). Holdings outside the "
+                            "benchmark's sectors (ETFs, the benchmark itself) are their own segments, attributed at the "
+                            "benchmark's total return: that gives zero allocation effect, and since their benchmark "
+                            "weight is also zero, zero selection — so their whole active contribution appears in "
+                            "interaction. Cash is treated differently and deliberately: it is attributed at its own 0% "
+                            "return, which preserves a real allocation effect (the cash drag) instead of erasing it.")}
 
 
 # MSCI World sectors (Yahoo / Morningstar sector names) → an MSCI World sector UCITS ETF (London); the segment
