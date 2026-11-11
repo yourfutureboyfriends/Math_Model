@@ -19,7 +19,7 @@ interface EnhancedSector {
   signal: string;
   conviction: string;
   rationale: string;
-  /** Not copied from the playbook row yet, so the column shows '—'. */
+  /** The regime playbook's stance for the sector ('—' when the payload has none). */
   playbookStance?: string;
   eps_revision_pct: number | null;
   direction: 'UP' | 'DOWN' | 'FLAT';
@@ -94,6 +94,7 @@ export function SectorAllocationSection({ data }: SectorAllocationSectionProps) 
       signal: sector.signal,
       conviction: sector.conviction,
       rationale: sector.rationale,
+      playbookStance: sector.playbookStance,
       eps_revision_pct: epsAvailable ? (earnings?.eps_revision_pct ?? null) : null,
       direction: earnings?.direction ?? 'FLAT',
       beats_rate: earnings?.beats_rate ?? null,
