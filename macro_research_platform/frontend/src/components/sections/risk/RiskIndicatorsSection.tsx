@@ -20,7 +20,7 @@ export function RiskIndicatorsSection({ data, geopoliticalData }: RiskIndicators
   // geopolitical / policy-uncertainty / financial-stress tail risk (GPR, EPU, STLFSI) — refreshed every 30 min
   const { data: geoApi } = useApiData<GeopoliticalRiskData>('/api/geopolitical-risk', [], { refreshMs: 1_800_000 });
   if (!geopoliticalData && geoApi) geopoliticalData = geoApi;
-  if (!data) data = (_fullDash as any)?.["riskIndicators"] as any;
+  if (!data) data = _fullDash?.riskIndicators;
 
   if (!data) {
     return (
@@ -59,11 +59,10 @@ export function RiskIndicatorsSection({ data, geopoliticalData }: RiskIndicators
   // The backend riskIndicators payload is {vix, vixState, yieldSpread, creditSpread,
   // riskScore, riskState}. Map it onto the shape this view renders (compositeScore,
   // regime label, indicators table) so it shows the real values instead of crashing.
-  const anyData = data as any;
   // Legacy payloads carry a 0–10 compositeScore (high = more risk); the live one carries
   // riskScore, a 0–1 risk-APPETITE score (high = risk-on). Label and colour each correctly.
-  const isAppetite = anyData.compositeScore == null && anyData.riskScore != null;
-  const compositeScore: number | null = anyData.compositeScore ?? anyData.riskScore ?? null;   // missing ≠ 0 ("no risk")
+  const isAppetite = data.compositeScore == null && data.riskScore != null;
+  const compositeScore: number | null = data.compositeScore ?? data.riskScore ?? null;   // missing ≠ 0 ("no risk")
   const scoreColor = (v: number) => isAppetite
     ? (v > 0.65 ? 'text-green' : v < 0.35 ? 'text-red' : 'text-amber')
     : getCompositeColor(v);
@@ -71,15 +70,15 @@ export function RiskIndicatorsSection({ data, geopoliticalData }: RiskIndicators
     const l = label.toLowerCase();
     return /risk-on/.test(l) ? 'signal-tag bullish' : /risk-off/.test(l) ? 'signal-tag bearish' : getRiskTag(l);
   };
-  const regimeLabel = anyData.regime ?? anyData.riskState ?? 'Unknown';
-  const indicators = (anyData.indicators?.length ? anyData.indicators : [
-    anyData.vix != null && { name: 'VIX', value: fixedDp(Number(anyData.vix), 1),
-      level: /extreme/i.test(anyData.vixState) ? 'extreme' : /high|elevated/i.test(anyData.vixState) ? 'high' : /low/i.test(anyData.vixState) ? 'low' : 'medium' },
-    anyData.yieldSpread != null && { name: 'Yield Spread (10Y-2Y)', value: `${fixedDp(Number(anyData.yieldSpread), 2)}%`,
-      level: anyData.yieldSpread < 0 ? 'high' : anyData.yieldSpread < 0.5 ? 'medium' : 'low' },
-    anyData.creditSpread != null && { name: 'Credit Spread', value: `${fixedDp(Number(anyData.creditSpread), 2)}%`,
-      level: anyData.creditSpread > 4 ? 'high' : anyData.creditSpread > 2.5 ? 'medium' : 'low' },
-  ].filter(Boolean)) as Array<{ name: string; value: any; level: string }>;
+  const regimeLabel = data.regime ?? data.riskState ?? 'Unknown';
+  const indicators = (data.indicators?.length ? data.indicators : [
+    data.vix != null && { name: 'VIX', value: fixedDp(Number(data.vix), 1),
+      level: /extreme/i.test(String(data.vixState)) ? 'extreme' : /high|elevated/i.test(String(data.vixState)) ? 'high' : /low/i.test(String(data.vixState)) ? 'low' : 'medium' },
+    data.yieldSpread != null && { name: 'Yield Spread (10Y-2Y)', value: `${fixedDp(Number(data.yieldSpread), 2)}%`,
+      level: data.yieldSpread < 0 ? 'high' : data.yieldSpread < 0.5 ? 'medium' : 'low' },
+    data.creditSpread != null && { name: 'Credit Spread', value: `${fixedDp(Number(data.creditSpread), 2)}%`,
+      level: data.creditSpread > 4 ? 'high' : data.creditSpread > 2.5 ? 'medium' : 'low' },
+  ].filter(Boolean)) as Array<{ name: string; value: string; level: string }>;
 
   return (
     <div className="terminal-section">
@@ -124,7 +123,7 @@ export function RiskIndicatorsSection({ data, geopoliticalData }: RiskIndicators
 
             <div className="mt-2 space-y-0.5">
               {([['geopoliticalRisk', 'Geopolitical (GPR)'], ['policyUncertainty', 'Policy uncertainty'], ['financialStress', 'Financial stress']] as const).map(([k, label]) => {
-                const c = (geopoliticalData!.components as any)?.[k];
+                const c = geopoliticalData!.components?.[k];
                 if (!c) return null;
                 return (
                   <div key={k} className="flex items-center justify-between text-2xs" title={`${c.series}${c.asOf ? ` · as of ${c.asOf}` : ''}`}>

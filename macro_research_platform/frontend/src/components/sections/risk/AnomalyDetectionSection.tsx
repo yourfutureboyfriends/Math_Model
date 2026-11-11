@@ -14,7 +14,7 @@ interface AnomalyDetectionSectionProps {
 export function AnomalyDetectionSection({ data: dataProp }: AnomalyDetectionSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.anomalyDetection as any;
+  if (!data) data = _fullDash?.anomalyDetection;
   if (!data) return null;
 
   const getSeverityTag = (severity: string) => {

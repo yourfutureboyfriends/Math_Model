@@ -52,6 +52,7 @@ interface MacroSignals {
 interface CommoditiesResponse {
   commodities: CommodityData;
   macroSignals: MacroSignals;
+  lastUpdated?: string;
 }
 
 export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSection() {
@@ -124,15 +125,15 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
           <CsvButton
             filename="commodities"
             getData={() => {
-              const c = (data as any)?.commodities || {};
-              const all = [...(c.energy || []), ...(c.metals || []), ...(c.agriculture || [])];
+              const c: Partial<CommodityData> = data?.commodities ?? {};
+              const all = [...(c.energy ?? []), ...(c.metals ?? []), ...(c.agriculture ?? [])];
               return {
                 columns: ['Symbol', 'Name', 'Spot', '1D %', '1M %', '3M %', '52W Percentile'],
-                rows: all.map((x: any) => [x.symbol, x.name, x.spot, x.change1d, x.change1m, x.change3m, x.week52Percentile]),
+                rows: all.map((x) => [x.symbol, x.name, x.spot, x.change1d, x.change1m, x.change3m, x.week52Percentile]),
               };
             }}
           />
-          <SourceTag source="Yahoo" timestamp={(data as any)?.lastUpdated} staleAfterSeconds={600} />
+          <SourceTag source="Yahoo" timestamp={data?.lastUpdated} staleAfterSeconds={600} />
         </div>
       }
     >

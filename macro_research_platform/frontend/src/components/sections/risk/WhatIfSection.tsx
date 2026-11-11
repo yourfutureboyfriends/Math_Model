@@ -9,6 +9,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { WhatIfResponse } from '@/types/risk';
 
 type Sliders = { equity_pct: number; rates_bp: number; credit_bp: number; commodities_pct: number; usd_pct: number; vix_pts: number };
 const ZERO: Sliders = { equity_pct: 0, rates_bp: 0, credit_bp: 0, commodities_pct: 0, usd_pct: 0, vix_pts: 0 };
@@ -54,7 +55,7 @@ function Bars({ rows, scale }: { rows: { label: string; value: number; sub?: str
 
 export function WhatIfSection() {
   const [s, setS] = useState<Sliders>(ZERO);
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = useState<WhatIfResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [port, setPort] = useState<'tactical' | 'strategic'>('tactical');
@@ -79,8 +80,8 @@ export function WhatIfSection() {
   }, [s, isZero]);
 
   const book = res?.book;
-  const models: any[] = res?.models ?? [];
-  const scale = Math.max(0.05, ...models.flatMap((m) => (m[port]?.by_asset ?? []).map((a: any) => Math.abs(a.move))));
+  const models = res?.models ?? [];
+  const scale = Math.max(0.05, ...models.flatMap((m) => (m.available ? m[port].by_asset : []).map((a) => Math.abs(a.move))));
 
   return (
     <section id="what-if" className="terminal-section">
@@ -148,11 +149,11 @@ export function WhatIfSection() {
                       <span className={cn('font-mono text-lg font-semibold', tone(book.pnl))}>{money(book.pnl)}</span>
                       {book.pnl_pct_capital != null && <span className={cn('font-mono text-xs', tone(book.pnl_pct_capital))}>{pctS(book.pnl_pct_capital, 2)} of capital</span>}
                     </>
-                  ) : <span className="text-2xs text-text-tertiary">{book?.reason ?? 'unavailable'} — the macro models below still respond.</span>}
+                  ) : <span className="text-2xs text-text-tertiary">{(book && !book.available ? book.reason : undefined) ?? 'unavailable'} — the macro models below still respond.</span>}
                 </div>
-                {book?.available && book.by_factor?.length > 0 && (
+                {book?.available && book.by_factor.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-[10.5px]">
-                    {book.by_factor.map((f: any) => <span key={f.factor} className="text-text-tertiary">{f.label} <span className={cn('font-mono', tone(f.pnl))}>{money(f.pnl)}</span></span>)}
+                    {book.by_factor.map((f) => <span key={f.factor} className="text-text-tertiary">{f.label} <span className={cn('font-mono', tone(f.pnl))}>{money(f.pnl)}</span></span>)}
                   </div>
                 )}
               </div>
@@ -176,7 +177,7 @@ export function WhatIfSection() {
                     </div>
                     {!m.available ? <div className="text-2xs text-text-tertiary mt-1">Model not available yet.</div> : (
                       <div className="mt-2">
-                        <Bars scale={scale} rows={m[port].by_asset.map((a: any) => ({ label: a.asset, value: a.move,
+                        <Bars scale={scale} rows={m[port].by_asset.map((a) => ({ label: a.asset, value: a.move,
                           sub: `${a.instrument}: ${pctS(a.move)} × weight ${fixedDp((a.weight * 100), 0)}% = ${pctS(a.contribution, 2)} of the portfolio` }))} />
                         <div className="mt-1 text-[10px] text-text-tertiary">Bars: each asset's move; hover for its contribution at the {port} weight.</div>
                       </div>

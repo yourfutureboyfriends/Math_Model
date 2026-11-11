@@ -13,6 +13,7 @@ import { Briefcase, RefreshCw } from 'lucide-react';
 import { actorHeaders } from '@/lib/actor';
 import { useAuth } from '@/context/AuthContext.lib';
 import { fmtPct, fmtPrice, fmtSignal } from '@/utils/format';
+import type { BlotterResponse, FundOrder, FundOverview, ModelScorecard, OrderError, OrderExecuted, OrderSubmitted, OrdersResponse, PretradeCheck, RebalancePlan, RiskLimitsResponse } from '@/types/fund';
 
 type Tab = 'nav' | 'limits' | 'rebalance' | 'orders' | 'scorecard';
 
@@ -38,7 +39,7 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: str
   );
 }
 
-function NavTab({ ov }: { ov: any }) {
+function NavTab({ ov }: { ov: FundOverview | null }) {
   const tr = ov?.track_record;
   const pf = ov?.proforma;
   const exp = ov?.exposures ?? {};
@@ -68,13 +69,13 @@ function NavTab({ ov }: { ov: any }) {
           {(tr?.history?.length ?? 0) >= 20 ? (
             <>
               <div className="text-2xs text-text-tertiary mb-1">NAV — recorded daily after the US close</div>
-              <div className="workspace-chart"><LineChart rows={tr.history.map((h: any) => ({ date: h.date, nav: h.nav }))} x="date" height={190}
+              <div className="workspace-chart"><LineChart rows={(tr?.history ?? []).map((h) => ({ date: h.date, nav: h.nav }))} x="date" height={190}
                 fmt={(v) => usd(v)} axisFmt={(v) => usd(v)} lines={[{ key: 'nav', label: 'NAV', color: '#3987e5' }]} /></div>
             </>
-          ) : pf?.dates?.length > 20 ? (
+          ) : (pf?.dates?.length ?? 0) > 20 ? (
             <>
               <div className="text-2xs text-amber mb-1">Pro-forma NAV — today's book held through history (hypothetical, not a track record)</div>
-              <div className="workspace-chart"><LineChart rows={pf.dates.map((d: string, i: number) => ({ date: d, nav: pf.nav[i] }))} x="date" height={190}
+              <div className="workspace-chart"><LineChart rows={(pf?.dates ?? []).map((d, i) => ({ date: d, nav: pf?.nav?.[i] }))} x="date" height={190}
                 fmt={(v) => usd(v)} axisFmt={(v) => usd(v)} lines={[{ key: 'nav', label: 'Pro-forma NAV', color: '#c98500' }]} /></div>
             </>
           ) : (
@@ -136,10 +137,10 @@ function NavTab({ ov }: { ov: any }) {
   );
 }
 
-function LimitsTab({ limits, onChanged }: { limits: any; onChanged: () => void }) {
+function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; onChanged: () => void }) {
   const [symbol, setSymbol] = useState('');
   const [qty, setQty] = useState('');
-  const [check, setCheck] = useState<any>(null);
+  const [check, setCheck] = useState<PretradeCheck | null>(null);
   const [busy, setBusy] = useState(false);
 
   const runCheck = async () => {
@@ -159,13 +160,13 @@ function LimitsTab({ limits, onChanged }: { limits: any; onChanged: () => void }
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-xs">
         <span className="text-text-tertiary">Overall:</span>
-        <span className={`px-2 py-0.5 border font-mono font-bold ${STATUS_STYLE[limits?.overall] ?? ''}`}>
+        <span className={`px-2 py-0.5 border font-mono font-bold ${STATUS_STYLE[limits?.overall ?? ''] ?? ''}`}>
           {limits?.overall ?? '—'}
         </span>
         <button onClick={onChanged} className="ml-auto text-2xs text-text-tertiary hover:text-bloomberg">refresh</button>
       </div>
       <div className="bg-surface-1 border border-border">
-        {(limits?.limits ?? []).map((l: any) => {
+        {(limits?.limits ?? []).map((l) => {
           const util = Math.min(1.2, l.utilization ?? 0);
           const isPct = l.unit !== 'days';
           const fmt = (v: number | null) => v == null ? '—' : isPct ? pct(v) : `${fmtSignal(v).replace('+', '')}d`;
@@ -208,9 +209,9 @@ function LimitsTab({ limits, onChanged }: { limits: any; onChanged: () => void }
           )}
           {check?.detail && <span className="text-2xs text-red">{String(check.detail)}</span>}
         </div>
-        {check?.reasons?.length > 0 && (
+        {check && check.reasons.length > 0 && (
           <ul className="mt-2 text-2xs text-text-secondary space-y-0.5">
-            {check.reasons.map((r: string) => <li key={r}>• {r}</li>)}
+            {check.reasons.map((r) => <li key={r}>• {r}</li>)}
           </ul>
         )}
       </div>
@@ -219,7 +220,7 @@ function LimitsTab({ limits, onChanged }: { limits: any; onChanged: () => void }
 }
 
 function RebalanceTab() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<RebalancePlan | null>(null);
   const [loading, setLoading] = useState(false);
   const [staged, setStaged] = useState<string | null>(null);
 
@@ -265,7 +266,7 @@ function RebalanceTab() {
               <th className="text-left px-3 py-1">Asset</th><th className="text-right px-2">Budget</th>
               <th className="text-right px-2">Risk share</th><th className="text-right px-3">Weight</th></tr></thead>
             <tbody>
-              {data.weights.map((w: any) => (
+              {data.weights.map((w) => (
                 <tr key={w.symbol} className="border-t border-border-subtle">
                   <td className="px-3 py-1"><span className="font-mono text-text-primary">{w.symbol}</span>
                     <span className="text-text-tertiary"> · {w.name}</span></td>
@@ -290,7 +291,7 @@ function RebalanceTab() {
               <th className="text-left px-3 py-1">Order</th><th className="text-right px-2">Qty</th>
               <th className="text-right px-2">Notional</th><th className="text-right px-3">Cost</th></tr></thead>
             <tbody>
-              {data.orders.map((o: any) => (
+              {data.orders.map((o) => (
                 <tr key={o.symbol} className="border-t border-border-subtle">
                   <td className="px-3 py-1">
                     <span className={o.side === 'BUY' ? 'text-green' : 'text-red'}>{o.side}</span>{' '}
@@ -323,30 +324,30 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
   const role = user?.role ?? '';
   const canApprove = role === 'risk' || role === 'admin';
   const canExecute = role === 'pm' || role === 'admin';
-  const [orders, setOrders] = useState<any[]>([]);
+  const [orders, setOrders] = useState<FundOrder[]>([]);
   const [mode, setMode] = useState<string>('simulated');
-  const [blotter, setBlotter] = useState<any>(null);
+  const [blotter, setBlotter] = useState<BlotterResponse | null>(null);
   const [ticket, setTicket] = useState({ symbol: '', side: 'BUY', quantity: '', book: 'Macro', thesis: '' });
   const [msg, setMsg] = useState<{ text: string; tone: string } | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     const [o, b] = await Promise.all([
-      fetch('/api/v1/orders').then((r) => r.json()).catch(() => null),
-      fetch('/api/v1/blotter?limit=50').then((r) => r.json()).catch(() => null),
+      fetch('/api/v1/orders').then((r) => r.json() as Promise<OrdersResponse>).catch(() => null),
+      fetch('/api/v1/blotter?limit=50').then((r) => r.json() as Promise<BlotterResponse>).catch(() => null),
     ]);
     setOrders(o?.orders ?? []); setMode(o?.execution_mode ?? 'simulated'); setBlotter(b);
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const errText = (j: any) => {
+  const errText = (j: OrderError) => {
     const d = j?.detail;
     if (!d) return 'request failed';
     if (typeof d === 'string') return d;
     return [d.message, ...(d.reasons ?? []), d.detail].filter(Boolean).join(' · ');
   };
 
-  const post = async (url: string, body?: any) => {
+  const post = async <T,>(url: string, body?: unknown): Promise<{ ok: boolean; j: T & OrderError }> => {
     const r = await fetch(url, {
       method: 'POST', headers: actorHeaders({ 'Content-Type': 'application/json' }),
       body: body ? JSON.stringify(body) : undefined,
@@ -357,7 +358,7 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
   const submit = async () => {
     const q = Number(ticket.quantity);
     if (!ticket.symbol.trim() || !q || q <= 0) { setMsg({ text: 'Enter a ticker and a positive quantity', tone: 'text-amber' }); return; }
-    const { ok, j } = await post('/api/v1/orders', { ...ticket, symbol: ticket.symbol.trim().toUpperCase(), quantity: q });
+    const { ok, j } = await post<OrderSubmitted>('/api/v1/orders', { ...ticket, symbol: ticket.symbol.trim().toUpperCase(), quantity: q });
     setMsg(ok ? { text: `Order #${j.order.id} queued — pre-trade ${j.pretrade.decision}${j.pretrade.reasons?.length ? ': ' + j.pretrade.reasons.join('; ') : ''}`,
                   tone: j.pretrade.decision === 'BLOCK' ? 'text-red' : j.pretrade.decision === 'WARN' ? 'text-amber' : 'text-green' }
               : { text: errText(j), tone: 'text-red' });
@@ -366,7 +367,7 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
 
   const act = async (id: number, action: 'approve' | 'reject' | 'execute') => {
     const body = action === 'execute' ? undefined : { note: notes[id] || null };
-    const { ok, j } = await post(`/api/v1/orders/${id}/${action}`, body);
+    const { ok, j } = await post<OrderExecuted>(`/api/v1/orders/${id}/${action}`, body);
     setMsg(ok ? { text: action === 'execute'
                     ? `Order #${id} filled: ${j.trade.side} ${j.trade.quantity} ${j.trade.symbol} @ ${fmtPrice(j.trade.price)} (${j.trade.source})`
                     : `Order #${id} ${action === 'approve' ? 'approved' : 'rejected'}`, tone: 'text-green' }
@@ -461,7 +462,7 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
                 <th className="text-left px-3 py-1">Time</th><th className="text-left px-2">Trade</th>
                 <th className="text-right px-2">Price</th><th className="text-right px-2">Realized</th><th className="text-right px-3">Pos after</th></tr></thead>
               <tbody>
-                {blotter.trades.map((t: any) => (
+                {blotter.trades.map((t) => (
                   <tr key={t.id} className="border-t border-border-subtle">
                     <td className="px-3 py-1 text-text-tertiary font-mono">{String(t.ts).slice(5, 16).replace('T', ' ')}</td>
                     <td className="px-2"><span className={t.side === 'BUY' ? 'text-green' : 'text-red'}>{t.side}</span>{' '}
@@ -497,11 +498,11 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
 }
 
 function ScorecardTab() {
-  const [sc, setSc] = useState<any>(null);
+  const [sc, setSc] = useState<ModelScorecard | null>(null);
   useEffect(() => { fetch('/api/v1/models/scorecard').then((r) => r.json()).then(setSc).catch(() => setSc({})); }, []);
   if (!sc) return <div className="p-4 text-xs text-text-secondary">Scoring models…</div>;
-  const rt = sc.regime_transition ?? {};
-  const rec = sc.recession ?? {};
+  const rt: NonNullable<ModelScorecard['regime_transition']> = sc.regime_transition ?? {};
+  const rec: NonNullable<ModelScorecard['recession']> = sc.recession ?? {};
   return (
     <div className="space-y-3">
       <div className="p-3 bg-surface-1 border border-border">
@@ -525,7 +526,7 @@ function ScorecardTab() {
           <Stat label="First resolves" value={rec.next_resolution ? String(rec.next_resolution).slice(0, 7) : '—'} />
           <Stat label="Brier" value={rec.brier == null ? 'n/a yet' : String(rec.brier)} />
         </div>
-        {rec.excluded_non_genuine > 0 && (
+        {rec.excluded_non_genuine != null && rec.excluded_non_genuine > 0 && (
           <div className="mt-2 text-2xs text-text-tertiary">
             {rec.excluded_non_genuine} logged rows excluded: back-filled or from a retired model — scoring them would score hindsight, not forecasts.
           </div>
@@ -535,7 +536,7 @@ function ScorecardTab() {
         <div className="bg-surface-1 border border-border">
           <div className="px-3 py-1.5 text-2xs text-text-tertiary uppercase tracking-wider border-b border-border">Signals (independent 21-day windows)</div>
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-xs"><tbody>
-            {sc.signals.map((s: any) => (
+            {sc.signals.map((s) => (
               <tr key={s.label} className="border-t border-border-subtle">
                 <td className="px-3 py-1">{s.label}</td>
                 <td className="px-2 text-right font-mono">hit {pct(s.hit_rate_independent)}</td>
@@ -555,9 +556,9 @@ function ScorecardTab() {
 
 export function FundCockpitSection() {
   const [tab, setTab] = useState<Tab>('nav');
-  const [ov, setOv] = useState<any>(null);
+  const [ov, setOv] = useState<FundOverview | null>(null);
   if (ov?.fund?.base_currency) BASE_CCY = ov.fund.base_currency;
-  const [limits, setLimits] = useState<any>(null);
+  const [limits, setLimits] = useState<RiskLimitsResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {

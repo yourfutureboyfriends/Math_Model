@@ -33,8 +33,8 @@ interface Props {
 }
 
 export function ScenarioAnalysisSection({ data }: Props) {
-  const { data: _apiData } = useApiData<any>("/api/business/scenario");
-  if (!data) data = _apiData as any;
+  const { data: _apiData } = useApiData<ScenarioData>("/api/business/scenario");
+  if (!data) data = _apiData;
   if (!data?.scenarios || data.scenarios.length === 0) {
     return (
       <section id="scenarios" className="terminal-section">

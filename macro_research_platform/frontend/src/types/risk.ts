@@ -4,10 +4,21 @@
 
 // ── Risk Indicators ────────────────────────────────────────────────────────────
 
+/**
+ * Risk indicators. The live payload is {vix, vixState, yieldSpread, creditSpread, riskScore (0–1 risk appetite),
+ * riskState}; legacy payloads carry an indicators table and a 0–10 compositeScore (high = more risk).
+ */
 export interface RiskIndicatorsData {
-  indicators: RiskIndicator[];
-  compositeScore: number;
-  regime: string;
+  indicators?: RiskIndicator[];
+  compositeScore?: number | null;
+  regime?: string;
+  vix?: number | null;
+  vixState?: string;
+  yieldSpread?: number | null;
+  creditSpread?: number | null;
+  riskScore?: number | null;
+  riskState?: string;
+  lastUpdated?: string;
 }
 
 export interface RiskIndicator {
@@ -27,6 +38,13 @@ export interface RecessionData {
   sahmValue: number;
   sahmSignal: string;
   description: string;
+  /** Headline model name, its target and the reading before calibration (GET /api/recession). */
+  model?: string;
+  target?: string;
+  rawProbability?: number | null;
+  ensembleProb?: number | null;
+  /** Out-of-sample record, when the backtest has been built. */
+  evaluation?: RecessionEvaluation | null;
 }
 
 export interface AdvancedIndicator {
@@ -223,4 +241,200 @@ export interface TradeRecommendationsData {
   pair_trades: PairTrade[];
   summary: TradeRecommendationsSummary;
   duration_seconds?: number;
+}
+
+// ── Panels that fetch their own endpoint ─────────────────────────────────────
+
+/** GET /api/v1/correlation-matrix?window=N. */
+export interface CorrelationMatrixResponse {
+  available: boolean;
+  reason?: string;
+  as_of: string;
+  source: string;
+  labels: string[];
+  /** Row-major, aligned with labels; null where a pair has too little overlap. */
+  matrix: (number | null)[][];
+  window: number;
+  observations: number;
+}
+
+/** A macro-model portfolio's response to the scenario (api/what_if.py _portfolio_move). */
+export interface WhatIfPortfolioMove {
+  return: number;
+  by_asset: { asset: string; instrument: string | null; weight: number; move: number; contribution: number }[];
+  not_estimated: string[];
+}
+/** POST /api/v1/risk/what-if: the book's P&L by factor and each macro model's portfolio move. */
+export interface WhatIfResponse {
+  sliders: Record<string, number>;
+  vix_level?: number | null;
+  factor_shocks?: Record<string, number>;
+  model_shocks?: Record<string, number>;
+  book: { available: true; pnl: number; pnl_pct_capital: number | null; capital: number | null; by_factor: { factor: string; label: string; pnl: number }[] }
+    | { available: false; reason?: string } | null;
+  /** Each economy's model, with both portfolios' moves when it is available. */
+  models: ({ economy: string; name: string; available: true; currency: string; tactical: WhatIfPortfolioMove; strategic: WhatIfPortfolioMove }
+    | { economy: string; name: string; available: false; currency?: undefined })[];
+  method: string;
+}
+
+// ── Cycle & systemic risk (api/research_indicators.py, GET /api/v1/risk/cycle) ────────────────
+// Each indicator carries `available`; when false only `reason` is set, so read the rest after checking it.
+interface CycleIndicator { available: boolean; reason?: string; as_of: string }
+export interface CycleRiskResponse {
+  near_term_forward_spread?: CycleIndicator & {
+    value_pp: number; percentile: number; signal: string; recession_probability_12m: number;
+    history: { date: string; value: number }[]; source?: string; method?: string;
+  } | null;
+  excess_bond_premium?: CycleIndicator & {
+    ebp_pp: number; gz_spread_pp?: number; fed_recession_probability_12m: number; ebp_percentile: number; ebp_change_12m_pp: number;
+    signal: string; history: { date: string; ebp: number; probability?: number }[]; source?: string;
+  } | null;
+  turbulence?: CycleIndicator & {
+    assets: string[]; value: number; avg_20d: number; percentile: number; percentile_20d_avg: number; threshold_75th: number;
+    turbulent: boolean; turbulent_days_last_20: number; history: { date: string; value: number }[]; method?: string;
+  } | null;
+  absorption_ratio?: CycleIndicator & {
+    assets: string[]; eigenvectors: number; value: number; percentile: number; standardized_shift: number; signal: string;
+    history: { date: string; value: number }[]; method?: string;
+  } | null;
+  environmental_balance?: {
+    available: boolean; reason?: string;
+    environments: string[];
+    /** Asset class → environments it does well in. */
+    asset_environments: Record<string, string[]>;
+    balanced_weights: Record<string, number>;
+    proxies: Record<string, string>;
+    proxy_volatility: Record<string, number>;
+    /** The fund book's balance, or null without positions. */
+    book: { balance_score?: number | null; risk_by_environment?: Record<string, number> } | null;
+    method: string;
+  } | null;
+  as_of: string;
+  compute_seconds?: number;
+}
+
+// ── Recession model record (GET /api/recession → evaluation; /api/v1/models/recession/challenger) ──
+export interface RecessionScore { auroc: number | null; brier?: number | null; brier_skill_vs_base_rate: number | null; log_loss?: number | null }
+export interface RecessionEvaluation {
+  forecasts: number;
+  recession_months: number;
+  from: string;
+  to: string;
+  models?: Partial<Record<'ensemble' | 'ensemble_calibrated' | 'term_spread_only' | 'base_rate', RecessionScore>>;
+  since_2005?: Partial<Record<'ensemble' | 'ensemble_calibrated' | 'term_spread_only', RecessionScore>>;
+  calibration?: { range: string; forecasts: number; mean_probability: number; recession_frequency: number; frequency_95: [number, number] }[];
+  method: string;
+  robustness?: (RecessionScore & { model: string; since_2005: RecessionScore; from?: string; to?: string }) | null;
+}
+export interface RecessionChallenger {
+  available: boolean;
+  reason?: string;
+  mode?: string;
+  month?: string;
+  probability: number;
+  raw_probability?: number;
+  headline_probability: number;
+  inputs?: Record<string, number>;
+  /** Input → contribution to the probability. */
+  contributions?: Record<string, number>;
+  training_months?: number;
+  backtest?: {
+    from: string; to: string; forecasts: number;
+    overall?: Record<string, RecessionScore>;
+    by_era?: Record<string, { headline?: RecessionScore; challenger?: RecessionScore; blend?: RecessionScore; blend_brier_gain?: number }>;
+    blend_brier_gain?: number;
+    p_no_gain?: number | null;
+    variants_tried?: number;
+  } | null;
+  live?: { logged: number; first?: string; scored: number };
+  promotion?: { eligible: boolean; requires_human_approval: boolean; status: string };
+  model: string;
+  method: string;
+}
+
+/** GET /api/v1/risk-parity-compare: risk-parity methods vs 60/40, out of sample, with risk-share bootstrap bands. */
+export interface RiskParityCompareResponse {
+  available: boolean;
+  reason?: string;
+  universe: string[];
+  observations: number;
+  out_of_sample_days?: number;
+  period?: { start: string; end: string };
+  costs: string;
+  lookback_days: number;
+  rebalance_days: number;
+  results: {
+    method: string;
+    ann_return_pct: number | null; ann_vol_pct: number | null; sharpe: number | null; sortino: number | null; max_drawdown_pct: number | null;
+    weights?: Record<string, number>;
+    /** null for the 60/40 benchmark itself. */
+    beats_6040_sharpe: boolean | null;
+  }[];
+  risk_contribution_uncertainty?: {
+    available: boolean; n_boot?: number; target_risk_share: number;
+    per_asset: { asset: string; mean_risk_share: number; p5: number; p95: number; band_width?: number }[];
+    fragility_ratio?: number; note: string;
+  } | null;
+  note: string;
+  citations: string[];
+  as_of: string;
+}
+
+// ── Fund book risk (api/routers/book.py: /api/v1/risk/var, /stress-test, /concentration, /var/backtest) ──
+type VarHorizons = { '1d': number; '10d': number };
+type VarMethods = Record<'historical' | 'parametric' | 'monte_carlo', VarHorizons>;
+/** GET /api/v1/risk/var: dollar VaR by confidence, method and horizon, with tail-risk models. */
+export interface BookVarResponse {
+  available: boolean;
+  reason?: string;
+  book: string;
+  observations: number;
+  gross_exposure?: number;
+  var: Record<'95' | '99', VarMethods>;
+  tail_risk: {
+    expected_shortfall_975: { historical: number; normal: number; filtered_hs: number };
+    var_95_1d_models: { cornish_fisher: number; ewma_094: number; filtered_hs: number };
+    pnl_moments: { skew?: number; excess_kurtosis?: number } & Record<string, number>;
+    notes: string;
+  };
+  component_var_95_1d: { symbol: string; component_var: number; pct_of_var: number }[];
+  component_var_basis?: string;
+  computed_at: string;
+}
+/** GET /api/v1/risk/stress-test: historical factor scenarios on the book (`scenarios` empty when unavailable). */
+export interface StressTestResponse {
+  available: boolean;
+  reason?: string;
+  book?: string;
+  dollar_exposures?: Record<string, number>;
+  scenarios: { id: string; label: string; shocks?: Record<string, number>; total_pnl: number }[];
+  computed_at?: string;
+}
+/** POST /api/v1/risk/stress-test: one custom scenario (total_pnl set when available). */
+export interface CustomStressResponse { available: boolean; reason?: string; shocks?: Record<string, number>; total_pnl: number }
+/** GET /api/v1/risk/concentration. */
+export interface ConcentrationResponse {
+  available: boolean;
+  reason?: string;
+  largest_name: string;
+  largest_weight: number;
+  top5_concentration: number;
+  hhi: number;
+  single_name_limit?: number | null;
+  limit_basis?: string;
+  breaches: { symbol: string; pct_nav: number | null; limit: number }[];
+  warnings?: { symbol: string; pct_nav: number | null; limit: number }[];
+}
+/** GET /api/v1/risk/var/backtest: recorded VaR against realised NAV changes (Kupiec / Christoffersen). */
+export interface VarBacktestResponse {
+  available: boolean;
+  reason?: string;
+  days: number;
+  exceptions: number;
+  expected: number;
+  kupiec_p: number | null;
+  christoffersen_ind_p: number | null;
+  traffic_light: string;
+  basis?: string;
 }

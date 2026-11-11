@@ -177,14 +177,36 @@ export interface RiskParityCorrelation {
   regime: 'diversifying' | 'neutral' | 'concentrated';
 }
 
+/** One holding of the inverse-volatility allocation (riskParityAllocation.holdings). */
+export interface RiskParityHolding {
+  ticker: string;
+  sector?: string;
+  annualisedVol: number | null;
+  baseWeight: number;
+  signalScore?: number | null;
+  signal?: string;
+  conviction?: string;
+  adjustedWeight: number;
+  targetAllocationPct: number;
+}
+
+/** Risk-parity allocation: the live payload lists `holdings`; `assets`/`correlations` are the older shape. */
 export interface RiskParityData {
-  assets: RiskParityAsset[];
-  correlations: RiskParityCorrelation[];
-  leverage: number;
-  portfolioVolatility: number;
-  targetVolatility: number;
-  rebalancingNeeded: boolean;
-  lastRebalanced: string;
+  holdings?: RiskParityHolding[];
+  totalHoldings?: number;
+  methodology?: string;
+  regimeAdjustmentActive?: boolean;
+  assets?: RiskParityAsset[];
+  correlations?: RiskParityCorrelation[];
+  leverage: number | null;
+  portfolioVolatility: number | null;
+  portfolioVol?: number | null;
+  targetVolatility: number | null;
+  diversificationRatio?: number | null;
+  rebalancingNeeded: boolean | null;
+  lastRebalanced: string | null;
+  lastUpdated?: string;
+  weightDrift20d?: number | null;
 }
 
 // ── Expected Returns & Alpha Signals ─────────────────────────────────────────

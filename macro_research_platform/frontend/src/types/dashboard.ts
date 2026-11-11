@@ -84,6 +84,8 @@ export interface SparklineProps {
 // ── Top-level dashboard payload ──────────────────────────────────────────────
 
 export interface DashboardData {
+  /** When the dashboard payload was built (ISO). */
+  timestamp?: string;
   regime: RegimeData;
   keyMetrics: KeyMetrics;
   scores: Scores;

@@ -99,12 +99,12 @@ export function CorrelationRegimeSection() {
           <div className="px-3 py-1.5 border-b border-border-subtle bg-surface-2">
             <span className="text-2xs text-text-tertiary uppercase tracking-wider">60-Day Rolling Correlations</span>
           </div>
-          {correlations.filter((c: any) => typeof c?.correlation60d === 'number').length > 1 && (
+          {correlations.filter((c) => typeof c?.correlation60d === 'number').length > 1 && (
             <div className="p-2 border-b border-border-subtle">
               <BarList title="60-day correlation by pair, ranked" diverging max={1} labelWidth="8rem" fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}`}
-                data={correlations.filter((c: any) => typeof c?.correlation60d === 'number')
-                  .sort((a: any, b: any) => b.correlation60d - a.correlation60d)
-                  .map((c: any) => ({ label: c.assetPair, value: c.correlation60d, note: c.regime }))} />
+                data={correlations.filter((c) => typeof c?.correlation60d === 'number')
+                  .sort((a, b) => b.correlation60d - a.correlation60d)
+                  .map((c) => ({ label: c.assetPair, value: c.correlation60d, note: c.regime }))} />
             </div>
           )}
           <div className="p-2 space-y-2">
