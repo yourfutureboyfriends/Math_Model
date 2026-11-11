@@ -152,7 +152,12 @@ def brinson(book: Optional[str] = None, benchmark: str = "SPY", max_days: int = 
         brr = {sec: etf_r[sec].get(d, 0.0) for sec in bw}
         for sec in pw:                                  # segments outside the benchmark's sectors
             if sec not in brr:
-                brr[sec] = bench_r[d] if sec.startswith("Benchmark") else 0.0
+                # Brinson–Fachler: a segment the benchmark does not hold is assigned the benchmark's
+                # own total return, so its allocation effect is zero and its whole active contribution
+                # lands in selection/interaction. Assigning 0 instead charged every off-benchmark
+                # holding a phantom allocation drag of −w·rb_total each session while still tying out
+                # to Rp − Rb, so the identity test could not catch it.
+                brr[sec] = bench_r[d]
         daily_eff.append(pa.brinson_day(pw, pr, bw_d, brr))
         rp_list.append(sum(pw[s] * pr.get(s, 0) for s in pw))
         rb_list.append(sum(bw_d[s] * brr[s] for s in bw_d))
@@ -172,14 +177,15 @@ def brinson(book: Optional[str] = None, benchmark: str = "SPY", max_days: int = 
             "portfolio_return": round(R, 5), "benchmark_return": round(B, 5), "active_return_bps": round((R - B) * 1e4, 1),
             "effects_bps": tot, "by_sector": rows,
             "ex_post_tracking_error": round(te, 4) if te is not None else None,
-            "information_ratio": (round((R - B) / te * math.sqrt(252 / len(used)), 2)
-                                  if te and len(used) >= 20 else None),
+            "information_ratio": pa.information_ratio(R - B, te, len(used)),
             "method": ("Brinson–Fachler per session on the holdings actually held (rebuilt from positions and trades), "
                        "returns on NAV including cash; Carino-linked so effects sum to the geometric active return. "
                        f"Benchmark: {benchmark} sector weights (Yahoo, backed out to each day) and SPDR sector ETF returns."),
             "limitations": ("Benchmark sector weights each day are backed out from today's by each sector ETF's price "
                             "change since (exact for a cap-weighted index without reconstitution); holdings outside the "
-                            "benchmark's sectors (ETFs, the benchmark itself) are their own segments; cash earns 0.")}
+                            "benchmark's sectors (ETFs, the benchmark itself, cash) are their own segments and are "
+                            "attributed at the benchmark's total return, so they carry no allocation effect and their "
+                            "whole active contribution appears in selection and interaction; cash earns 0.")}
 
 
 # MSCI World sectors (Yahoo / Morningstar sector names) → an MSCI World sector UCITS ETF (London); the segment
@@ -221,9 +227,10 @@ def benchmark_sector_weights(code: str) -> Dict[str, Any]:
 
 def brinson_base(book: Optional[str] = None, code: str = "BIFS", max_days: int = 252) -> Dict[str, Any]:
     """Brinson–Fachler attribution in the fund's base currency against a composite benchmark (e.g. BIFS): returns of
-    holdings and of the benchmark's sector segments all converted to the base currency each day (local return and
-    currency together), sector weights of the benchmark from its proxy ETFs, Carino-linked. The benchmark's own
-    return is the real blend; the gap between it and the sum of its sector segments is reported, not hidden."""
+    holdings and of the benchmark's sector segments all converted to the base currency each day, sector weights of the
+    benchmark from its proxy ETFs, Carino-linked. The benchmark's own return is the real blend; the gap between it and
+    the sum of its sector segments is reported, not hidden. The sector effects are in base currency; `currency_attribution`
+    separately splits the same window into local-currency return, currency effect and their cross term."""
     import pandas as pd
     from api.calculations import benchmark as bm
     pos, trades, _, _ = _book(book)
@@ -248,10 +255,19 @@ def brinson_base(book: Optional[str] = None, code: str = "BIFS", max_days: int =
         except Exception:                                                     # noqa: BLE001 — reported as unpriced
             return pd.Series(dtype=float)
     seg_syms = sorted(set(WORLD_SECTOR_ETF.values()))
+
+    def _px_local(s):
+        try:
+            return bm.closes_local(s)
+        except Exception:                                                     # noqa: BLE001 — no currency split for it
+            return pd.Series(dtype=float)
+
     with ThreadPoolExecutor(max_workers=6) as ex:
         px = dict(zip(syms, ex.map(_px, syms)))
         sectors = dict(zip(syms, ex.map(_sector_of, syms)))
         seg_px = dict(zip(seg_syms, ex.map(_px, seg_syms)))
+        lpx = dict(zip(syms, ex.map(_px_local, syms)))
+        seg_lpx = dict(zip(seg_syms, ex.map(_px_local, seg_syms)))
     unpriced = [s for s in syms if px[s].empty]
     days_all = [d.strftime("%Y-%m-%d") for d in bench_r_s.index]
     first = min([str(p.get("entry_date") or "9999")[:10] for p in pos] + [str(t["ts"])[:10] for t in trades])
@@ -263,6 +279,8 @@ def brinson_base(book: Optional[str] = None, code: str = "BIFS", max_days: int =
                                               f"available (it starts {bser['start']})."}
     P = {s: {k.strftime("%Y-%m-%d"): float(v) for k, v in px[s].items()} for s in syms}
     SP = {e: {k.strftime("%Y-%m-%d"): float(v) for k, v in seg_px[e].items()} for e in seg_syms}
+    LP = {s: {k.strftime("%Y-%m-%d"): float(v) for k, v in lpx[s].items()} for s in syms}
+    LSP = {e: {k.strftime("%Y-%m-%d"): float(v) for k, v in seg_lpx[e].items()} for e in seg_syms}
 
     def at(series: Dict[str, float], d: str) -> Optional[float]:
         if d in series:
@@ -279,39 +297,69 @@ def brinson_base(book: Optional[str] = None, code: str = "BIFS", max_days: int =
     unreal_today = sum(float(p.get("unrealized_pnl") or 0) for p in bk["positions"])
     nav_ex_unreal = bk["nav"] - unreal_today                                   # capital + realised − costs, in base
     daily_eff, rp_list, rb_seg, rb_act, used = [], [], [], [], []
+    # Currency attribution accumulators: the local-currency returns compound, while the currency and cross
+    # contributions are summed per session (arithmetic), which is why the payload states its own basis.
+    loc_p_list, loc_b_list = [], []
+    cur_p = cur_b = crs_p = crs_b = 0.0
     for i in range(1, len(days)):
         d0, d = days[i - 1], days[i]
         h = hold.get(d0) or {}
         if d not in bench_r:
             continue
-        mv, ret = {}, {}
+        mv, ret, ret_loc = {}, {}, {}
         for s, q in h.items():
             a, b = at(P[s], d0), at(P[s], d)
             if a and b:
                 mv[s], ret[s] = q * a, b / a - 1
+                la, lb = at(LP[s], d0), at(LP[s], d)
+                ret_loc[s] = lb / la - 1 if la and lb else None
         unreal = sum(mv[s] - q * cost_unit.get(s, mv[s] / q) for s, q in h.items() if s in mv)
         nav = nav_ex_unreal + unreal
         if nav <= 0:
             continue
         pw, contrib = {}, {}
+        contrib_loc, w_loc = {}, {}
         for s, v in mv.items():
             sec = sectors[s]
             pw[sec] = pw.get(sec, 0) + v / nav
             contrib[sec] = contrib.get(sec, 0) + v / nav * ret[s]
+            if ret_loc.get(s) is not None:
+                # Only the weight that actually has a local return enters the local average, so a holding with
+                # no local history cannot drag its sector's local-currency return toward zero.
+                contrib_loc[sec] = contrib_loc.get(sec, 0.0) + v / nav * ret_loc[s]
+                w_loc[sec] = w_loc.get(sec, 0.0) + v / nav
         pr = {sec: contrib[sec] / pw[sec] for sec in pw if abs(pw[sec]) > 1e-12}
+        pr_loc = {sec: contrib_loc[sec] / w_loc[sec] for sec in contrib_loc if w_loc.get(sec, 0.0) > 1e-12}
         pw["Cash"], pr["Cash"] = 1 - sum(pw.values()), 0.0
+        pr_loc["Cash"] = 0.0                            # cash is already in the base currency
         # the proxies' reported sector weights, held fixed: backing them out to each day (as for the S&P version)
         # tracked both legs' real returns worse over 1m–1y — the reported weights lag, and the equal-weighted leg is
         # rebalanced back to equal weights each quarter
         seg_then = {sec: at(SP[WORLD_SECTOR_ETF[sec]], d0) for sec in bw}
+        seg_then_loc = {sec: at(LSP[WORLD_SECTOR_ETF[sec]], d0) for sec in bw}
         bw_d = dict(bw)
         brr = {}
+        brr_loc = {"Cash": 0.0}
         for sec in bw:
             a, b = seg_then[sec], at(SP[WORLD_SECTOR_ETF[sec]], d)
             brr[sec] = b / a - 1 if a and b else bench_r[d]
+            la, lb = seg_then_loc[sec], at(LSP[WORLD_SECTOR_ETF[sec]], d)
+            brr_loc[sec] = lb / la - 1 if la and lb else None
         brr["Cash"] = 0.0
         for sec in pw:                                  # off-benchmark segments (ETFs, other): vs the benchmark itself
             brr.setdefault(sec, bench_r[d])
+        # Currency split, exactly: (1 + r_base) = (1 + r_local)(1 + r_fx) per segment, so the weighted base return
+        # is local + currency + cross with no residual. A segment with no local history is excluded from all three.
+        fx_p = {sec: pa.fx_return_from_pair(pr[sec], pr_loc.get(sec)) for sec in pr}
+        fx_b = {sec: pa.fx_return_from_pair(brr[sec], brr_loc.get(sec)) for sec in brr}
+        dec_p = pa.currency_decomposition(pw, pr_loc, fx_p)
+        dec_b = pa.currency_decomposition(bw_d, brr_loc, fx_b)
+        cur_p += dec_p["currency"]
+        cur_b += dec_b["currency"]
+        crs_p += dec_p["cross"]
+        crs_b += dec_b["cross"]
+        loc_p_list.append(dec_p["local"])
+        loc_b_list.append(dec_b["local"])
         daily_eff.append(pa.brinson_day(pw, pr, bw_d, brr))
         rp_list.append(sum(pw[s] * pr.get(s, 0) for s in pw))
         rb_seg.append(sum(bw_d[s] * brr[s] for s in bw_d))
@@ -323,6 +371,8 @@ def brinson_base(book: Optional[str] = None, code: str = "BIFS", max_days: int =
     R = math.prod(1 + r for r in rp_list) - 1
     Bs = math.prod(1 + b for b in rb_seg) - 1
     Ba = math.prod(1 + b for b in rb_act) - 1
+    Rp_loc = math.prod(1 + r for r in loc_p_list) - 1
+    Rb_loc = math.prod(1 + r for r in loc_b_list) - 1
     rows = sorted(({"sector": s, **{k: round(v * 1e4, 1) for k, v in e.items()},
                     "total_bps": round(sum(e.values()) * 1e4, 1),
                     "benchmark_weight": round(bw.get(s, 0.0), 4)} for s, e in linked.items()
@@ -334,12 +384,27 @@ def brinson_base(book: Optional[str] = None, code: str = "BIFS", max_days: int =
             "portfolio_return": round(R, 5), "benchmark_return": round(Ba, 5),
             "benchmark_segments_return": round(Bs, 5),
             "active_return_bps": round((R - Ba) * 1e4, 1),
+            "currency_attribution": {
+                "basis": ("Per session and per segment (1 + r_base) = (1 + r_local)(1 + r_fx), so the weighted "
+                          "base-currency return splits exactly into local + currency + cross. Local returns are "
+                          "compounded over the window; the currency and cross contributions are summed per session."),
+                "portfolio_local_return": round(Rp_loc, 5),
+                "benchmark_local_return": round(Rb_loc, 5),
+                "portfolio_currency_bps": round(cur_p * 1e4, 1),
+                "benchmark_currency_bps": round(cur_b * 1e4, 1),
+                "net_currency_bps": round((cur_p - cur_b) * 1e4, 1),
+                "net_cross_bps": round((crs_p - crs_b) * 1e4, 1),
+                "portfolio_residual_bps": round((R - Rp_loc - cur_p - crs_p) * 1e4, 1),
+                "note": ("The residual is the share of the portfolio's base-currency return not explained by the "
+                         "segments with a usable local-currency history. It is non-zero only when a holding has no "
+                         "local prices, and is reported rather than quietly folded into the currency effect."),
+            },
             "effects_bps": tot, "benchmark_construction_bps": round((Bs - Ba) * 1e4, 1),
             "by_sector": rows, "benchmark_sector_weights": {k: round(v, 4) for k, v in sorted(bw.items(), key=lambda x: -x[1])},
             "benchmark_leg_sector_weights": bwi["legs"], "sector_proxies": WORLD_SECTOR_ETF,
             "unpriced": unpriced,
             "ex_post_tracking_error": round(te, 4) if te is not None else None,
-            "information_ratio": (round((R - Ba) / te * math.sqrt(252 / len(used)), 2) if te and len(used) >= 20 else None),
+            "information_ratio": pa.information_ratio(R - Ba, te, len(used)),
             "method": (f"Brinson–Fachler per session in {base} (each holding's and each benchmark sector's local return "
                        "and currency move together), on the holdings actually held (rebuilt from positions and "
                        "trades, split-adjusted), NAV including cash; Carino-linked. Benchmark sector weights: "
@@ -401,7 +466,11 @@ def tracking_error(book: Optional[str] = None, benchmark: Optional[str] = None) 
         return {"available": False, "reason": f"Under 60 common sessions of history with the benchmark "
                                               f"(it starts {bm.series(code, base)['start']})."}
     cols = list(frame.columns)
-    cov = np.cov(frame.to_numpy(), rowvar=False)
+    # Ledoit–Wolf, not the raw sample covariance. With many holdings against ~252 sessions the sample
+    # matrix is badly conditioned — and rank-deficient once holdings >= sessions — which understates
+    # ex-ante tracking error by implying hedges that are estimation noise rather than real structure.
+    from api.model.core import shrunk_covariance
+    cov = shrunk_covariance(frame)
     mv = {s: 0.0 for s in syms}
     for p in pos:
         mv[p["symbol"]] += float(p["market_value"])
@@ -419,8 +488,14 @@ def tracking_error(book: Optional[str] = None, benchmark: Optional[str] = None) 
             "as_of": str(frame.index[-1].date()), "sessions": int(len(frame)),
             "ex_ante_tracking_error": round(te, 4), "portfolio_beta": round(beta, 3),
             "portfolio_volatility": round(vol, 4), "nav": round(nav, 2), "invested": round(float(w.sum()), 4),
+            "invested_net": round(float(w.sum()), 4),
             "cash_weight": round(1 - float(w.sum()), 4),
             "weights": {c: round(float(w[i]), 4) for i, c in enumerate(cols) if c != "__BENCH__"},
+            # Same keys and same key convention ("benchmark" for the index leg) as te_contribution, and the same
+            # shape _tracking_error_vs_ticker returns, so both paths of this endpoint answer identically. The
+            # benchmark leg is the −100% active position the note below describes.
+            "active_weights": {("benchmark" if c == "__BENCH__" else c): round(float(active[i]), 4)
+                               for i, c in enumerate(cols)},
             "te_contribution": contrib,
             "note": ("Returns in " + base + " (local return and currency move); benchmark from accumulating UCITS ETF "
                      "proxies, rebalanced daily. Cash counts as an active underweight of the benchmark.")}
@@ -440,7 +515,9 @@ def _tracking_error_vs_ticker(book: Optional[str] = None, benchmark: str = "SPY"
     if len(days) < 60:
         return {"available": False, "reason": "Under 60 common sessions of history."}
     R = np.array([[px[s][days[i]]["c"] / px[s][days[i - 1]]["c"] - 1 for s in allsyms] for i in range(1, len(days))])
-    cov = np.cov(R, rowvar=False)
+    # Ledoit–Wolf, for the reason given in tracking_error().
+    from api.model.core import shrunk_covariance
+    cov = shrunk_covariance(pd.DataFrame(R, columns=allsyms))
     qty = {str(p["symbol"]).upper(): 0.0 for p in pos}
     cost = {}
     for p in pos:
@@ -467,20 +544,28 @@ def _tracking_error_vs_ticker(book: Optional[str] = None, benchmark: str = "SPY"
                      "position is −100% benchmark plus the holdings.")}
 
 
-def liquidity(book: Optional[str] = None, participation: float = 0.20) -> Dict[str, Any]:
+def liquidity(book: Optional[str] = None, participation: float = 0.20,
+              var_1d: Optional[float] = None) -> Dict[str, Any]:
     """Liquidity of each holding: days to exit at `participation` of 20-day average volume, the estimated spread
-    (Abdi–Ranaldo, Corwin–Schultz fallback) and the cost of exiting, with the totals that feed liquidity-adjusted
-    VaR.
+    (Abdi–Ranaldo, Corwin–Schultz fallback), the square-root-law market impact, a stressed-spread exit cost, and
+    the liquidity-adjusted VaR that combines them with the book's market risk over the actual exit horizon.
+
+    `var_1d` is the book's 1-day historical VaR in base currency. Supply it and the LVaR is computed here rather
+    than in the browser, so governance, the monthly pack and the stress tests can all consume one number.
     """
+    import numpy as np
+
     from api import portfolio_store
     pos = portfolio_store.list_positions(book)
     if not pos:
         return {"available": False, "reason": "No positions."}
     rows, total_cost, total_mv = [], 0.0, 0.0
+    total_impact, total_stressed, unpriced = 0.0, 0.0, 0
     for p in pos:
         s = str(p["symbol"]).upper()
         b = _bars(s, "3mo")
-        days = sorted(b)[-21:]
+        window = sorted(b)
+        days = window[-21:]
         if not days:
             rows.append({"symbol": s, "available": False})
             continue
@@ -489,22 +574,65 @@ def liquidity(book: Optional[str] = None, participation: float = 0.20) -> Dict[s
         ar = pa.abdi_ranaldo_spread(cl, hi, lo)
         cs = pa.corwin_schultz_spread(hi, lo, cl)
         spread = ar if ar is not None else cs          # Abdi–Ranaldo (lower bias); Corwin–Schultz as fallback
+        # The stress percentile and the impact volatility use the whole fetched window rather than the 21
+        # sessions the average spread uses: a 95th percentile over ~20 observations is just the worst day.
+        hi_w, lo_w = [b[d]["h"] for d in window], [b[d]["l"] for d in window]
+        cl_w = [b[d]["c"] for d in window]
+        stressed = pa.stressed_spread(hi_w, lo_w, cl_w)
+        rets = [cl_w[i] / cl_w[i - 1] - 1 for i in range(1, len(cl_w)) if cl_w[i - 1]]
+        daily_vol = float(np.std(rets, ddof=1)) if len(rets) > 2 else None
         price = b[days[-1]]["c"]
-        prof = pa.liquidity_profile(float(p["quantity"]), price, adv or None, spread, participation)
+        prof = pa.liquidity_profile(float(p["quantity"]), price, adv or None, spread, participation,
+                                    daily_vol=daily_vol, stressed=stressed)
         mv = abs(float(p["quantity"]) * price)
         total_mv += mv
         total_cost += prof["liquidity_cost"] or 0.0
+        if prof["impact_cost"] is not None:
+            total_impact += prof["impact_cost"]
+        if prof["total_exit_cost_stressed"] is not None:
+            total_stressed += prof["total_exit_cost_stressed"]
+        else:
+            unpriced += 1                              # unknown impact or stressed spread: not a zero cost
         rows.append({"symbol": s, "book": p.get("book"), "quantity": p["quantity"], "market_value": round(mv, 2),
                      "adv_shares_20d": round(adv) if adv else None, **prof,
+                     "daily_vol": round(daily_vol, 5) if daily_vol is not None else None,
                      "spread_estimates_bps": {"abdi_ranaldo": round(ar * 1e4, 1) if ar is not None else None,
                                               "corwin_schultz": round(cs * 1e4, 1) if cs is not None else None}})
     worst = max((r.get("days_to_liquidate") or 0 for r in rows), default=0)
+    # Liquidity-adjusted VaR (Bangia, Diebold, Schuermann & Stroughair 1999): market risk plus the cost of
+    # exiting. The market-risk term is scaled to the longest exit horizon, because adding a one-day VaR to the
+    # cost of unwinding over several days understates what can be lost while still selling. scale_horizon uses
+    # the square-root-of-time rule, which assumes iid daily P&L — daily returns are vol-autocorrelated, so this
+    # is a lower bound in calm regimes, not a conservative one.
+    lvar = None
+    if var_1d is not None:
+        from api.calculations.var_model import scale_horizon
+        horizon = max(1, int(math.ceil(worst)))
+        var_h = scale_horizon(abs(var_1d), horizon)
+        lvar = {"confidence": 0.95, "method": "historical",
+                "var_1d": round(abs(var_1d), 2),
+                "horizon_days": horizon,
+                "var_over_horizon": round(var_h, 2),
+                "exit_cost_stressed": round(total_stressed, 2),
+                "lvar": round(var_h + total_stressed, 2),
+                "horizon_rule": "sqrt-of-time from the 1-day VaR (assumes iid daily P&L)"}
     return {"available": True, "participation_rate": participation, "positions": rows,
             "liquidity_cost_total": round(total_cost, 2), "gross_market_value": round(total_mv, 2),
             "max_days_to_liquidate": round(worst, 2),
+            "impact_cost_total": round(total_impact, 2),
+            "exit_cost_stressed_total": round(total_stressed, 2),
+            "positions_without_full_costing": unpriced,
+            "lvar": lvar,
+            "impact_coefficient": pa.IMPACT_COEFFICIENT,
             "method": (f"Days to liquidate = |quantity| ÷ ({participation:.0%} × 20-day average volume). Liquidity "
-                       "cost = half the estimated spread × market value — Abdi & Ranaldo (2017) close/high/low estimator, Corwin–"
-                       "Schultz (2012, overnight-adjusted) shown alongside; LVaR = VaR + this cost.")}
+                       "cost = half the estimated spread × market value — Abdi & Ranaldo (2017) close/high/low estimator, "
+                       "Corwin–Schultz (2012, overnight-adjusted) shown alongside. Market impact = "
+                       f"{pa.IMPACT_COEFFICIENT} × daily vol × sqrt(quantity ÷ ADV), the square-root law "
+                       "(Almgren et al. 2005; Frazzini, Israel & Moskowitz 2018); the coefficient is a "
+                       "conservative default and should be calibrated against your own fills via TCA. Stressed cost "
+                       "uses the 95th percentile of the daily Corwin–Schultz spread over the window, since spreads "
+                       "widen exactly when a position has to be sold (Bangia et al. 1999). LVaR = the 1-day historical "
+                       "VaR scaled to the longest exit horizon, plus the stressed exit cost.")}
 
 
 def lots(book: Optional[str] = None) -> Dict[str, Any]:

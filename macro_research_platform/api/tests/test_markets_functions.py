@@ -466,10 +466,26 @@ def test_tic_country_names_map_to_iso():
 
 # ── Market internals ────────────────────────────────────────────────────────
 def test_recession_probit_matches_ny_fed():
-    from api.marketdata.insights import _norm_cdf
-    p = lambda spread: _norm_cdf(-0.5333 - 0.6330 * spread)
+    # Assert on the function the /api/v1/mkt/insights/risk panel actually calls. This used to
+    # reimplement the formula from a private `_norm_cdf` helper, so it passed even while
+    # insights.py carried its own copy of the coefficients — it could not detect divergence.
+    from api.calculations.models import nyfed_recession_prob as p
     assert abs(p(0.0) - 0.297) < 0.002               # flat curve ≈ 30% (NY Fed's published mapping)
     assert p(-1.0) > 0.5 > p(1.0)                    # inversion raises it, steepening lowers it
+
+
+def test_insights_serves_the_shared_recession_model_not_a_private_copy():
+    """Guards the regression this refactor fixed: two panels quoting different "NY Fed"
+    probabilities because the coefficients were hardcoded in more than one place."""
+    import inspect
+
+    from api.marketdata import insights
+    from api.calculations.models import NYFED_INTERCEPT, NYFED_SLOPE
+
+    assert insights.nyfed_recession_prob is not None
+    src = inspect.getsource(insights)
+    assert str(NYFED_INTERCEPT) not in src and str(NYFED_SLOPE) not in src, (
+        "Estrella-Mishkin / NY Fed coefficients must live in api.calculations.models only")
 
 
 def test_percentile_rank():

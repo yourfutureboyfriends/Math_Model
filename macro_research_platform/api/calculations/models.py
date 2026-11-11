@@ -16,13 +16,35 @@ from scipy.stats import norm
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Recession probability — NY Fed Estrella-Mishkin probit
+# Recession probability — Estrella-Mishkin probit on the 3m-10y Treasury spread
 # ─────────────────────────────────────────────────────────────────────────────
-# Coefficients from Estrella & Mishkin (1998), "Predicting U.S. Recessions:
-# Financial Variables as Leading Indicators", Review of Economics and Statistics,
-# as maintained by the Federal Reserve Bank of New York's yield-curve model.
+# Estrella & Mishkin (1998), "Predicting U.S. Recessions: Financial Variables as Leading
+# Indicators", Review of Economics and Statistics 80(1), Table 2, publishes two variants:
+#     12-month horizon   β₀ = -0.6045, β₁ = -0.7374
+#     4-quarter ahead    β₀ = -0.5261, β₁ = -0.6330
+# Separately, the Federal Reserve Bank of New York's maintained yield-curve model uses its
+# own fitted pair on a ONE-MONTH AVERAGE of the spread rather than an instantaneous reading:
+#     NY Fed             β₀ = -0.5333, β₁ = -0.6330
+# These are different models, not competing copies of one model — they disagree (at a flat
+# curve, 0.273 vs 0.297). Import from here and name which one is being served, so two panels
+# can never again quote different "NY Fed" probabilities for the same spread.
 _EM_INTERCEPT = -0.6045
 _EM_SLOPE = -0.7374
+EM_12M_INTERCEPT, EM_12M_SLOPE = _EM_INTERCEPT, _EM_SLOPE
+EM_4Q_INTERCEPT, EM_4Q_SLOPE = -0.5261, -0.6330
+NYFED_INTERCEPT, NYFED_SLOPE = -0.5333, -0.6330
+
+
+def _probit(intercept: float, slope: float, spread_pp: float, name: str) -> float:
+    """Shared probit body: Phi(intercept + slope * spread), clamped, with a bps/pp unit guard."""
+    if spread_pp is None:
+        raise ValueError(f"{name}: spread is required")
+    # Guard against a bps/pp unit error: a real 3m10y spread lives well within +-6pp.
+    if not (-6.0 < spread_pp < 6.0):
+        raise ValueError(
+            f"{name}: spread {spread_pp} out of plausible range (pp); looks like basis points"
+        )
+    return max(0.0, min(1.0, float(norm.cdf(intercept + slope * spread_pp))))
 
 
 def estrella_mishkin_recession_prob(spread_3m10y_pp: float) -> float:
@@ -30,21 +52,29 @@ def estrella_mishkin_recession_prob(spread_3m10y_pp: float) -> float:
 
     Formula : P = Phi(-0.6045 - 0.7374 * spread), spread in PERCENTAGE POINTS.
     Inputs  : spread_3m10y_pp — (10y yield - 3m yield) in percentage points
-              (e.g. -0.66 for a 66bp inversion). NOT basis points.
+              (e.g. -0.66 for a 66bp inversion). NOT basis points. An instantaneous
+              reading; for the NY Fed's monthly-average variant use nyfed_recession_prob.
     Units   : probability, dimensionless.
     Range   : [0.0, 1.0]. Reference points: spread=-0.66pp -> ~0.45;
               spread=+1.0pp -> ~0.09; a normal +positive curve -> low single digits.
-    Source  : Estrella & Mishkin (1998); NY Fed yield-curve recession model.
+    Source  : Estrella & Mishkin (1998) Table 2, 12-month horizon.
     """
-    if spread_3m10y_pp is None:
-        raise ValueError("spread_3m10y_pp is required")
-    # Guard against a bps/pp unit error: a real 3m10y spread lives well within +-6pp.
-    if not (-6.0 < spread_3m10y_pp < 6.0):
-        raise ValueError(
-            f"spread {spread_3m10y_pp} out of plausible range (pp); looks like basis points"
-        )
-    p = float(norm.cdf(_EM_INTERCEPT + _EM_SLOPE * spread_3m10y_pp))
-    return max(0.0, min(1.0, p))
+    return _probit(_EM_INTERCEPT, _EM_SLOPE, spread_3m10y_pp, "estrella_mishkin_recession_prob")
+
+
+def nyfed_recession_prob(spread_3m10y_monthly_avg_pp: float) -> float:
+    """12-month-ahead recession probability, NY Fed maintained yield-curve model.
+
+    Formula : P = Phi(-0.5333 - 0.6330 * spread), spread in PERCENTAGE POINTS.
+    Inputs  : spread_3m10y_monthly_avg_pp — the one-month average of (10y − 3m) in
+              percentage points, which is the input the NY Fed model is fitted on. Passing
+              an instantaneous spread is a (small) specification error.
+    Units   : probability, dimensionless.
+    Range   : [0.0, 1.0]. At a flat curve this reads ~0.30 versus ~0.27 for the paper's
+              12-month coefficients — the two models are close but not interchangeable.
+    Source  : Federal Reserve Bank of New York yield-curve recession probability model.
+    """
+    return _probit(NYFED_INTERCEPT, NYFED_SLOPE, spread_3m10y_monthly_avg_pp, "nyfed_recession_prob")
 
 
 # ─────────────────────────────────────────────────────────────────────────────

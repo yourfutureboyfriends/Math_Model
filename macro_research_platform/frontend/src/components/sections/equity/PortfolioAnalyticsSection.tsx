@@ -18,15 +18,19 @@ const pct = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v >
 const tone = (v: number | null | undefined, costPositive = false) =>
   v == null ? 'text-text-tertiary' : (costPositive ? -v : v) > 0 ? 'text-green' : (costPositive ? -v : v) < 0 ? 'text-red' : 'text-text-secondary';
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
+// A ratio already expressed as a fraction, shown as a magnitude with no sign — unlike pct(), which marks direction.
+const ratioPct = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp(v * 100, 1)}%`);
 
-function Unavailable({ d }: { d: any }) {
-  if (!d?.reason) return <div className="p-3 text-xs text-text-tertiary">Loading…</div>;
-  return <SharedUnavailable reason={d.reason} fallback="Unavailable." measures="Book analytics" className="p-3 text-xs text-amber" />;
+function Unavailable({ d, loading, error }: { d: any; loading?: boolean; error?: unknown }) {
+  // A failed request must not read as "still loading" — that renders a permanent spinner-shaped lie.
+  if (error) return <SharedUnavailable reason={String(error)} fallback="The request failed." measures="Book analytics" className="p-3 text-xs text-amber" />;
+  if (loading || d == null) return <div className="p-3 text-xs text-text-tertiary">Loading…</div>;
+  return <SharedUnavailable reason={d.reason ?? 'No data returned.'} fallback="Unavailable." measures="Book analytics" className="p-3 text-xs text-amber" />;
 }
 
 function Brinson() {
-  const { data: d } = useApiData<any>('/api/v1/portfolio/analytics/brinson');
-  if (!d?.available) return <Unavailable d={d} />;
+  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/analytics/brinson');
+  if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
@@ -37,6 +41,20 @@ function Brinson() {
             <div className="text-2xs text-text-tertiary uppercase">{k}</div><div className="font-mono">{v}</div>
           </div>))}
       </div>
+      {d.currency_attribution && (
+        <div className="p-2 bg-surface-2 border border-border-subtle text-2xs">
+          <div className="text-text-tertiary uppercase mb-1">Currency split of the same window</div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 font-mono">
+            <div><span className="text-text-tertiary">Local (portfolio)</span> {pct(d.currency_attribution.portfolio_local_return)}</div>
+            <div><span className="text-text-tertiary">Local (benchmark)</span> {pct(d.currency_attribution.benchmark_local_return)}</div>
+            <div><span className="text-text-tertiary">Currency, net</span> {bps(d.currency_attribution.net_currency_bps)}</div>
+            <div><span className="text-text-tertiary">Local×FX cross</span> {bps(d.currency_attribution.net_cross_bps)}</div>
+          </div>
+          {Math.abs(d.currency_attribution.portfolio_residual_bps ?? 0) > 0.05 && (
+            <div className="text-amber mt-1">{fixedDp(d.currency_attribution.portfolio_residual_bps, 1)} bps unexplained — a holding has no local-currency price history, so it is excluded from all three components rather than assumed to be in base currency.</div>
+          )}
+        </div>
+      )}
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-xs">
         <thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
           <th className="text-left font-normal py-1">Segment</th><th className="text-right font-normal">Allocation</th>
@@ -70,52 +88,66 @@ function Brinson() {
 }
 
 function TrackingError() {
-  const { data: d } = useApiData<any>('/api/v1/portfolio/analytics/tracking-error');
-  if (!d?.available) return <Unavailable d={d} />;
+  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/analytics/tracking-error');
+  if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
+  // The registered-benchmark path and the ad-hoc-ticker path have historically named these fields differently.
+  // Accept either, and never call Object.entries on a field that may be absent — that threw and blanked the tab.
+  const weights: Record<string, number> = d.active_weights ?? d.weights ?? {};
+  const investedNet = d.invested_net ?? d.invested;
   return (
     <div className="space-y-2 text-xs">
       <div className="grid grid-cols-3 gap-2">
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Ex-ante TE vs {d.benchmark}</div><div className="font-mono text-lg">{fixedDp((d.ex_ante_tracking_error * 100), 1)}%</div></div>
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Beta</div><div className="font-mono text-lg">{d.portfolio_beta}</div></div>
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Net invested</div><div className="font-mono text-lg">{fixedDp((d.invested_net * 100), 1)}%</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Ex-ante TE vs {d.benchmark}</div><div className="font-mono text-lg">{ratioPct(d.ex_ante_tracking_error)}</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Beta</div><div className="font-mono text-lg">{d.portfolio_beta ?? '—'}</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Net invested</div><div className="font-mono text-lg">{ratioPct(investedNet)}</div></div>
       </div>
-      <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Holding</th><th className="text-right font-normal">Active weight</th><th className="text-right font-normal">Share of TE</th></tr></thead>
-        <tbody>{Object.entries(d.active_weights).map(([s, w]: any) => (
+      <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Holding</th><th className="text-right font-normal">{d.active_weights ? 'Active weight' : 'Weight'}</th><th className="text-right font-normal">Share of TE</th></tr></thead>
+        <tbody>{Object.entries(weights).map(([s, w]) => (
           <tr key={s} className="border-b border-border-subtle last:border-0"><td className="py-1 font-mono">{s}</td>
-            <td className="text-right font-mono">{pct(w)}</td><td className="text-right font-mono">{d.te_contribution[s] != null ? `${fixedDp((d.te_contribution[s] * 100), 1)}%` : '—'}</td></tr>))}</tbody></table></div>
+            <td className="text-right font-mono">{pct(w)}</td><td className="text-right font-mono">{d.te_contribution?.[s] != null ? `${fixedDp((d.te_contribution[s] * 100), 1)}%` : '—'}</td></tr>))}</tbody></table></div>
       <div className="text-[10px] text-text-tertiary">As of {d.as_of}; 1-year daily covariance. {d.note}</div>
     </div>
   );
 }
 
 function Liquidity() {
-  const { data: d } = useApiData<any>('/api/v1/portfolio/analytics/liquidity');
-  const { data: v } = useApiData<any>('/api/v1/risk/var');
-  if (!d?.available) return <Unavailable d={d} />;
-  const var95 = v?.var?.['95']?.historical?.['1d'] ?? null;   // historical 95% 1-day VaR, $
+  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/analytics/liquidity');
+  if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
+  // LVaR arrives from the backend, scaled to the actual exit horizon. It used to be assembled here from a
+  // separate 1-day VaR call, which paired a one-day market risk with a multi-day unwind and was untestable.
+  const lv = d.lvar;
   return (
     <div className="space-y-2 text-xs">
-      <div className="grid grid-cols-3 gap-2">
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Liquidity cost (½ spread)</div><div className="font-mono text-lg">{usd(d.liquidity_cost_total)}</div></div>
-        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">LVaR 95% 1d (historical + cost)</div><div className="font-mono text-lg">{typeof var95 === 'number' ? usd(Math.abs(var95) + d.liquidity_cost_total) : '—'}</div></div>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Spread cost (½ avg)</div><div className="font-mono text-lg">{usd(d.liquidity_cost_total)}</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Market impact (√ law)</div><div className="font-mono text-lg">{usd(d.impact_cost_total)}</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Stressed exit cost</div><div className="font-mono text-lg">{usd(d.exit_cost_stressed_total)}</div></div>
         <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">Longest exit</div><div className="font-mono text-lg">{d.max_days_to_liquidate < 0.01 ? '< 0.01 days' : `${fixedDp(d.max_days_to_liquidate, 2)} days`}</div></div>
+        <div className="p-2 bg-surface-2 border border-border-subtle"><div className="text-2xs text-text-tertiary uppercase">LVaR 95%{lv ? ` · ${lv.horizon_days}d` : ''}</div><div className="font-mono text-lg">{lv ? usd(lv.lvar) : '—'}</div>
+          <div className="text-2xs text-text-tertiary">{lv ? `VaR ${usd(lv.var_1d)} 1d → ${usd(lv.var_over_horizon)} over ${lv.horizon_days}d` : 'book VaR unavailable'}</div></div>
       </div>
+      {d.positions_without_full_costing > 0 && (
+        <div className="p-2 text-2xs text-amber border border-amber/30 bg-amber-dim">
+          {d.positions_without_full_costing} position{d.positions_without_full_costing === 1 ? '' : 's'} could not be fully costed (no volume or volatility history) — the stressed exit total excludes {d.positions_without_full_costing === 1 ? 'it' : 'them'} rather than reading the cost as zero.
+        </div>
+      )}
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
         <th className="text-left font-normal py-1">Position</th><th className="text-right font-normal">Value</th><th className="text-right font-normal">% of ADV</th>
-        <th className="text-right font-normal">Days to exit</th><th className="text-right font-normal">Spread (bps)</th><th className="text-right font-normal">Cost</th></tr></thead>
+        <th className="text-right font-normal">Days to exit</th><th className="text-right font-normal">Spread (bps)</th><th className="text-right font-normal">Stressed (bps)</th><th className="text-right font-normal">Impact (bps)</th><th className="text-right font-normal">Spread cost</th></tr></thead>
         <tbody>{d.positions.map((p: any) => (
           <tr key={`${p.symbol}-${p.book}`} className="border-b border-border-subtle last:border-0"><td className="py-1 font-mono">{p.symbol}</td>
             <td className="text-right font-mono">{usd(p.market_value)}</td><td className="text-right font-mono">{p.pct_of_adv != null ? `${p.pct_of_adv}%` : '—'}</td>
             <td className="text-right font-mono">{p.days_to_liquidate == null ? '—' : p.days_to_liquidate < 0.01 ? '< 0.01' : fixedDp(p.days_to_liquidate, 2)}</td>
-            <td className="text-right font-mono">{p.spread_bps ?? '—'}</td><td className="text-right font-mono">{usd(p.liquidity_cost)}</td></tr>))}</tbody></table></div>
+            <td className="text-right font-mono">{p.spread_bps ?? '—'}</td><td className="text-right font-mono">{p.stressed_spread_bps ?? '—'}</td>
+            <td className="text-right font-mono">{p.impact_bps ?? '—'}</td><td className="text-right font-mono">{usd(p.liquidity_cost)}</td></tr>))}</tbody></table></div>
       <div className="text-[10px] text-text-tertiary">{d.method}</div><a className="text-bloomberg text-xs" href="#mkt/rdesk">Research desk → Evidence tools → Execution evidence: evaluate actual timestamped prints</a>
     </div>
   );
 }
 
 function Lots() {
-  const { data: d } = useApiData<any>('/api/v1/portfolio/lots');
-  if (!d?.available) return <Unavailable d={d} />;
+  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/lots');
+  if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2 text-xs">
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
@@ -131,8 +163,8 @@ function Lots() {
 }
 
 function Tca() {
-  const { data: d } = useApiData<any>('/api/v1/portfolio/tca');
-  if (!d?.available) return <Unavailable d={d} />;
+  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/tca');
+  if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2 text-xs">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
@@ -162,8 +194,8 @@ function Tca() {
 }
 
 function Ideas() {
-  const { data: d } = useApiData<any>('/api/v1/portfolio/ideas/performance');
-  if (!d?.available) return <Unavailable d={d} />;
+  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/ideas/performance');
+  if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2 text-xs">
       <div className="text-text-secondary">{d.summary.ideas} ideas · {d.summary.with_prices} priced · hit rate {d.summary.hit_rate != null ? `${Math.round(d.summary.hit_rate * 100)}%` : '—'} · average {pct(d.summary.average_return, 1)}</div>
@@ -184,8 +216,8 @@ function Ideas() {
 }
 
 function HoldingNews() {
-  const { data: d } = useApiData<any>('/api/v1/portfolio/news');
-  if (!d?.available) return <Unavailable d={d} />;
+  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/news');
+  if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-3 text-xs">
       {Object.entries(d.holdings).map(([s, v]: any) => (

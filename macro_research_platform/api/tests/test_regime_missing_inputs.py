@@ -95,3 +95,47 @@ def test_forecast_is_not_logged_when_its_inputs_are_missing(regime):
     frame["g_z"] = np.nan
     _, logged = regime(frame)
     assert logged == {}, "a forecast built on a missing score must not be recorded as 0.0"
+
+
+# ── The fallback z-score helper is held to the same contract ─────────────────
+# _compute_regime_scores has no live caller today; it is the documented fallback for when the
+# src/ feature pipeline is unavailable. It used to return 0.0 for every absent series, which
+# would have reintroduced exactly the bug above the moment anything wired it up.
+@pytest.fixture
+def fallback_scores(monkeypatch):
+    monkeypatch.setattr(rd, "_FEATURES_OK", False)
+
+    def _run(frame):
+        return rd._compute_regime_scores(frame)
+
+    return _run
+
+
+def test_fallback_scores_an_absent_series_as_none_not_zero(fallback_scores):
+    idx = pd.date_range("2000-01-31", periods=60, freq="ME")
+    rng = np.random.default_rng(0)
+    scores = fallback_scores(pd.DataFrame({"us_cpi": rng.normal(3.0, 0.5, 60)}, index=idx))
+    assert scores["inflation"] is not None, "a present, long-enough series must still score"
+    assert scores["growth"] is None
+    assert scores["liquidity"] is None
+    assert scores["risk"] is None
+
+
+def test_fallback_scores_on_an_empty_panel_are_all_none(fallback_scores):
+    idx = pd.date_range("2000-01-31", periods=60, freq="ME")
+    assert fallback_scores(pd.DataFrame(index=idx)) == {
+        "growth": None, "inflation": None, "liquidity": None, "risk": None}
+
+
+def test_fallback_scores_a_too_short_series_as_unavailable(fallback_scores):
+    # Under 6 observations cannot be z-scored. That is absence, not a dead-centre reading.
+    idx = pd.date_range("2000-01-31", periods=3, freq="ME")
+    assert fallback_scores(pd.DataFrame({"us_cpi": [3.0, 3.1, 3.2]}, index=idx))["inflation"] is None
+
+
+def test_fallback_scores_still_invert_risk_polarity(fallback_scores):
+    # VIX enters the risk score inverted, so a rising VIX must push risk negative.
+    idx = pd.date_range("2000-01-31", periods=60, freq="ME")
+    rising = fallback_scores(pd.DataFrame({"vix": np.linspace(12.0, 40.0, 60)}, index=idx))["risk"]
+    falling = fallback_scores(pd.DataFrame({"vix": np.linspace(40.0, 12.0, 60)}, index=idx))["risk"]
+    assert rising < 0 < falling

@@ -251,8 +251,11 @@ async def get_full_risk_data() -> Dict[str, Any]:
         "sharpe": perf.get("sharpeRatio"), "sortino": perf.get("sortinoRatio"),
         "calmar": perf.get("calmarRatio"), "informationRatio": perf.get("informationRatio"),
         "beta": perf.get("betaVsSpy"),
-        "var95": -perf["var95"] if perf.get("var95") is not None else None,
-        "cvar95": -perf["cvar95"] if perf.get("cvar95") is not None else None,
+        # performance_stats already returns VaR/CVaR as positive loss magnitudes. Negating them here made
+        # /api/risk/full contradict both its own documented example ({"var95": 0.0125}) and the
+        # positive-dollar-loss convention in api/calculations/var_model.py.
+        "var95": perf.get("var95"),
+        "cvar95": perf.get("cvar95"),
         "maxDrawdown": round(dd["max_drawdown"] * 100, 1),
         "volatility": perf.get("annualVolatility"),
         "status": f"Measured from {perf.get('observations', 0)} daily returns",
@@ -267,8 +270,8 @@ async def get_full_risk_data() -> Dict[str, Any]:
             "sharpeRatio": perf.get("sharpeRatio"), "sortinoRatio": perf.get("sortinoRatio"),
             "calmarRatio": perf.get("calmarRatio"), "informationRatio": perf.get("informationRatio"),
             "betaVsSpy": perf.get("betaVsSpy"),
-            "var95": -perf["var95"] if perf.get("var95") is not None else None,
-            "cvar95": -perf["cvar95"] if perf.get("cvar95") is not None else None,
+            "var95": perf.get("var95"),
+            "cvar95": perf.get("cvar95"),
             "annualReturn": perf.get("annualReturn"), "annualVolatility": perf.get("annualVolatility"),
         },
         "correlation": corr,

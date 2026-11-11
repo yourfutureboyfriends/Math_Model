@@ -10,6 +10,7 @@ import pytest
 
 from api.calculations.models import (
     estrella_mishkin_recession_prob,
+    nyfed_recession_prob,
     yield_curve_spread_bps,
     copper_gold_ratio,
     momentum_12_1,
@@ -47,6 +48,39 @@ def test_recession_prob_rejects_basis_point_units():
     # -66 (bps) passed where pp expected must raise, not silently return ~1.0.
     with pytest.raises(ValueError):
         estrella_mishkin_recession_prob(-66.0)
+
+
+# ── Recession probability: the NY Fed variant is a *different* model ─────────
+# Both are served somewhere on the platform. They were once hardcoded in three places with
+# two different coefficient sets, so two panels quoted different "NY Fed" probabilities for
+# the same spread. These pin each model to its own published coefficients.
+@pytest.mark.parametrize("spread_pp", [-3.0, -1.0, -0.66, -0.1, 0.0, 0.5, 1.0, 2.5, 5.5])
+def test_nyfed_recession_prob_within_unit_interval(spread_pp):
+    p = nyfed_recession_prob(spread_pp)
+    assert 0.0 <= p <= 1.0, f"prob {p} out of [0,1] at spread {spread_pp}"
+
+
+def test_nyfed_recession_prob_matches_its_published_coefficients():
+    # Φ(-0.5333 - 0.6330 · spread), on a one-month average spread.
+    assert nyfed_recession_prob(0.0) == pytest.approx(0.5 * (1 + math.erf(-0.5333 / math.sqrt(2))), abs=1e-12)
+    assert nyfed_recession_prob(-0.66) == pytest.approx(
+        0.5 * (1 + math.erf((-0.5333 - 0.6330 * -0.66) / math.sqrt(2))), abs=1e-12)
+
+
+def test_the_two_recession_models_are_deliberately_distinct():
+    """At a flat curve the paper's 12-month coefficients give ~0.273 and the NY Fed's ~0.297.
+    If these ever converge, one model has silently overwritten the other."""
+    paper = estrella_mishkin_recession_prob(0.0)
+    nyfed = nyfed_recession_prob(0.0)
+    assert paper == pytest.approx(0.2728, abs=1e-3)
+    assert nyfed == pytest.approx(0.2969, abs=1e-3)
+    assert nyfed > paper
+
+
+def test_nyfed_recession_prob_is_monotonic_and_rejects_basis_points():
+    assert nyfed_recession_prob(-1.5) > nyfed_recession_prob(0.5)
+    with pytest.raises(ValueError):
+        nyfed_recession_prob(-66.0)
 
 
 # ── Yield-curve spread ───────────────────────────────────────────────────────

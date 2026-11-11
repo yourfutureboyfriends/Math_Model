@@ -217,80 +217,83 @@ def load_processed_data() -> Optional[pd.DataFrame]:
 
 # Regime computation helpers
 
-def _compute_regime_scores(df: pd.DataFrame) -> Dict[str, float]:
+def _compute_regime_scores(df: pd.DataFrame) -> Dict[str, Optional[float]]:
     """
     Compute growth, inflation, liquidity, risk scores from available columns.
 
     Tries the full feature pipeline first; falls back to simple z-score averages
     using available raw columns.
+
+    An input that is not available scores None, never 0.0 — a z-score of exactly zero
+    asserts "precisely at the historical mean", which _dir() would then render as a
+    confident Neutral regime. That contradicts this module's data-honesty contract (see
+    _val/_dir in get_regime_data), so absence stays absence here too.
     """
+    def _none_if_missing(x) -> Optional[float]:
+        return None if x is None or pd.isna(x) else float(x)
+
     if _FEATURES_OK and _REGIME_MODEL_OK:
         try:
             df_feat = compute_all_features(df)
             scores_df = compute_group_scores(df_feat)
             latest = scores_df.iloc[-1]
             return {
-                "growth":    float(latest.get("growth_score",    0.0)),
-                "inflation": float(latest.get("inflation_score", 0.0)),
-                "liquidity": float(latest.get("liquidity_score", 0.0)),
-                "risk":      float(latest.get("risk_score",      0.0)),
+                "growth":    _none_if_missing(latest.get("growth_score")),
+                "inflation": _none_if_missing(latest.get("inflation_score")),
+                "liquidity": _none_if_missing(latest.get("liquidity_score")),
+                "risk":      _none_if_missing(latest.get("risk_score")),
             }
         except Exception as e:
             logger.warning(f"Full feature pipeline failed, using fallback: {e}")
 
     scores = {}
 
-    def _zscore_latest(series: pd.Series, window: int = 36) -> float:
+    def _zscore_latest(series: pd.Series, window: int = 36) -> Optional[float]:
         clean = series.dropna()
         if len(clean) < 6:
-            return 0.0
+            return None
         roll = clean.rolling(window, min_periods=6)
         z = (clean - roll.mean()) / roll.std().replace(0, np.nan)
-        return float(z.dropna().iloc[-1]) if not z.dropna().empty else 0.0
+        z = z.dropna()
+        return float(z.iloc[-1]) if not z.empty else None
 
-    # Growth: industrial production, retail sales (higher = better)
+    def _mean(parts) -> Optional[float]:
+        vals = [p for p in parts if p is not None]
+        return float(np.mean(vals)) if vals else None
+
+    def _collect(parts, cols, sign=1.0):
+        """Append the latest z-score of every present column, signed. A column that is absent,
+        or present but too short to z-score, contributes nothing — it is never read as zero."""
+        for col in cols:
+            if col in df.columns:
+                z = _zscore_latest(df[col])
+                if z is not None:
+                    parts.append(sign * z)
+
+    # Growth: industrial production, retail sales (higher = better); unemployment inverted
     growth_parts = []
-    for col in ["us_industrial_production", "industrial_production", "us_retail_sales", "retail_sales"]:
-        if col in df.columns:
-            growth_parts.append(_zscore_latest(df[col]))
-    # Unemployment (inverted)
-    for col in ["us_unemployment_rate", "unemployment_rate"]:
-        if col in df.columns:
-            growth_parts.append(-_zscore_latest(df[col]))
-    scores["growth"] = float(np.mean(growth_parts)) if growth_parts else 0.0
+    _collect(growth_parts, ["us_industrial_production", "industrial_production", "us_retail_sales", "retail_sales"])
+    _collect(growth_parts, ["us_unemployment_rate", "unemployment_rate"], sign=-1.0)
+    scores["growth"] = _mean(growth_parts)
 
     # Inflation: CPI, PPI, core CPI
     inf_parts = []
-    for col in ["us_cpi", "cpi_yoy", "us_core_cpi", "core_cpi_yoy", "us_ppi", "ppi_yoy"]:
-        if col in df.columns:
-            inf_parts.append(_zscore_latest(df[col]))
-    scores["inflation"] = float(np.mean(inf_parts)) if inf_parts else 0.0
+    _collect(inf_parts, ["us_cpi", "cpi_yoy", "us_core_cpi", "core_cpi_yoy", "us_ppi", "ppi_yoy"])
+    scores["inflation"] = _mean(inf_parts)
 
     # Liquidity: yield curve (higher = looser), policy rate (inverted), M2 (higher = looser)
     liq_parts = []
-    for col in ["yield_curve", "us_yield_curve"]:
-        if col in df.columns:
-            liq_parts.append(_zscore_latest(df[col]))
-    for col in ["policy_rate", "us_fed_funds"]:
-        if col in df.columns:
-            liq_parts.append(-_zscore_latest(df[col]))
-    for col in ["money_supply_yoy", "us_m2_yoy"]:
-        if col in df.columns:
-            liq_parts.append(_zscore_latest(df[col]))
-    scores["liquidity"] = float(np.mean(liq_parts)) if liq_parts else 0.0
+    _collect(liq_parts, ["yield_curve", "us_yield_curve"])
+    _collect(liq_parts, ["policy_rate", "us_fed_funds"], sign=-1.0)
+    _collect(liq_parts, ["money_supply_yoy", "us_m2_yoy"])
+    scores["liquidity"] = _mean(liq_parts)
 
     # Risk: VIX (inverted), HY spreads (inverted), equity momentum (higher = better)
     risk_parts = []
-    for col in ["vix", "us_vix"]:
-        if col in df.columns:
-            risk_parts.append(-_zscore_latest(df[col]))
-    for col in ["hy_spreads", "high_yield_spread", "baa_credit_spread"]:
-        if col in df.columns:
-            risk_parts.append(-_zscore_latest(df[col]))
-    for col in ["equity_momentum_12m", "sp500", "us_equity_momentum"]:
-        if col in df.columns:
-            risk_parts.append(_zscore_latest(df[col]))
-    scores["risk"] = float(np.mean(risk_parts)) if risk_parts else 0.0
+    _collect(risk_parts, ["vix", "us_vix"], sign=-1.0)
+    _collect(risk_parts, ["hy_spreads", "high_yield_spread", "baa_credit_spread"], sign=-1.0)
+    _collect(risk_parts, ["equity_momentum_12m", "sp500", "us_equity_momentum"])
+    scores["risk"] = _mean(risk_parts)
 
     return scores
 

@@ -51,12 +51,30 @@ async def pa_tracking_error(book: Optional[str] = None,
     return await _run(h.tracking_error, book, benchmark)
 
 
+async def _book_var_1d(book: Optional[str]) -> Optional[float]:
+    """The book's 1-day 95% historical VaR in base currency, or None when it cannot be computed.
+
+    LVaR is assembled server-side so governance, the monthly pack and this panel all quote one number. A missing
+    VaR leaves LVaR absent rather than letting the liquidity cost alone masquerade as the whole risk.
+    """
+    try:
+        from api.calculations.var_model import historical_var, portfolio_pnl_series
+        from api.routers.book import _position_return_matrix
+        data, _reason, _ = await _position_return_matrix(book)
+        if data is None:
+            return None
+        return historical_var(portfolio_pnl_series(data["market_values"], data["R"]), 0.95)
+    except Exception:
+        return None
+
+
 @router.get("/api/v1/portfolio/analytics/liquidity")
 @ttl_cache(900)
 async def pa_liquidity(book: Optional[str] = None, participation: float = Query(0.20, gt=0, le=1)):
-    """Days to liquidate and the liquidity cost added to VaR."""
+    """Days to liquidate, exit costs (spread, market impact, stressed), and the liquidity-adjusted VaR scaled to
+    the longest exit horizon."""
     from api.handlers import portfolio_analytics as h
-    return await _run(h.liquidity, book, participation)
+    return await _run(h.liquidity, book, participation, await _book_var_1d(book))
 
 
 @router.get("/api/v1/portfolio/lots")

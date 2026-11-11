@@ -75,6 +75,15 @@ def in_base(sym: str, base: str) -> pd.Series:
     return out.dropna()
 
 
+def closes_local(sym: str) -> pd.Series:
+    """Daily adjusted closes in the listing's own quote currency, with that currency in `.attrs`.
+
+    The public form of `_closes_local`, exposed so a caller can separate a holding's local return from its
+    currency move: `in_base` deliberately multiplies the two together, and currency attribution needs both.
+    """
+    return _closes_local(sym)
+
+
 def series(code: str = "BIFS", base: str = "GBP") -> Dict[str, Any]:
     """Daily benchmark returns in the base currency on the days every leg traded (from the first day all legs
     exist), the index rebased to 100, and the legs' own returns."""

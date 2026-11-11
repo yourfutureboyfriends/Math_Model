@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from api.calculations.models import nyfed_recession_prob
 from api.marketdata.core import Upstream, _cached
 
 logger = logging.getLogger(__name__)
@@ -342,10 +343,6 @@ def _fred(sid: str, years: int = 6) -> Dict[str, float]:
     return out
 
 
-def _norm_cdf(x: float) -> float:
-    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
-
-
 def risk() -> Dict[str, Any]:
     """Cross-asset risk gauges: curve slopes, high-yield spread, financial conditions and their percentiles."""
     def build():
@@ -384,7 +381,7 @@ def risk() -> Dict[str, Any]:
             comps.append({"key": k, "name": name, "value": round(float(s.iloc[-1]), 2), "unit": unit, "z": round(float(zz.iloc[-1]), 2) if not zz.empty else None,
                           "chg_4w": round(float(s.iloc[-1] - s.iloc[-5]), 2) if len(s) > 4 else None, "risk_on_when": "higher" if sign > 0 else "lower"})
         spread = sum(list(fred["T10Y3M"].values())[-22:]) / min(22, len(fred["T10Y3M"]))     # last month's average, like the NY Fed
-        rec = _norm_cdf(-0.5333 - 0.6330 * spread)
+        rec = nyfed_recession_prob(spread)
         score = float(comp.dropna().iloc[-1])
         return {"score": round(score, 2), "regime": "Risk-on" if score > 0.5 else "Risk-off" if score < -0.5 else "Neutral",
                 "components": comps, "history": hist, "recession_prob_12m": round(rec, 3), "curve_3m10y_avg": round(spread, 2),
