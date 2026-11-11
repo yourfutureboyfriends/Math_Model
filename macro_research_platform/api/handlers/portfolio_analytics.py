@@ -932,7 +932,10 @@ def sector_exposure(book: Optional[str] = None) -> Dict[str, Any]:
     with ThreadPoolExecutor(max_workers=6) as ex:
         px = dict(zip(syms, ex.map(lambda s: _bars(s, "1mo"), syms)))
     last = {s: px[s][sorted(px[s])[-1]]["c"] for s in syms if px[s]}
-    unreal = sum(float(p["quantity"]) * (last.get(str(p["symbol"]).upper(), 0) - float(p.get("avg_cost") or 0))
+    # Holdings with no price history are excluded from NAV, and named, rather than silently dropped: an
+    # unpriced position makes the sector weights below shares of a NAV that does not include it.
+    unpriced = sorted({str(p["symbol"]).upper() for p in pos} - set(last))
+    unreal = sum(float(p["quantity"]) * (last[str(p["symbol"]).upper()] - float(p.get("avg_cost") or 0))
                  for p in pos if str(p["symbol"]).upper() in last)
     nav = capital + realized + unreal
     spy_w = None
@@ -956,5 +959,8 @@ def sector_exposure(book: Optional[str] = None) -> Dict[str, Any]:
         out[k] = out.get(k, 0) + w
     return {"available": True, "nav": round(nav, 2),
             "net_weight": {k: round(v, 5) for k, v in sorted(out.items(), key=lambda kv: -abs(kv[1]))},
+            "unpriced": unpriced,
             "method": "Net market value ÷ NAV by sector; SPY split by its current sector weights, SPDR sector ETFs "
-                      "assigned to their sector, other ETFs shown as non-equity."}
+                      "assigned to their sector, other ETFs shown as non-equity."
+                      + (" Holdings with no price history are excluded from NAV and listed in `unpriced`, so the "
+                         "weights below are shares of a NAV that omits them." if unpriced else "")}
