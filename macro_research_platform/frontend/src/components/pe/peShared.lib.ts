@@ -52,7 +52,7 @@ export function onOpenDeal(fn: (id: number) => void) {
   window.addEventListener(OPEN_EVT, h);
   return () => window.removeEventListener(OPEN_EVT, h);
 }
-export async function api<T = any>(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
+export async function api<T = unknown>(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const r = await fetch(url, {
     method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body)

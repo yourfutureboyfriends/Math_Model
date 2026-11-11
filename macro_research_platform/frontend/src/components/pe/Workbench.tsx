@@ -25,16 +25,17 @@ import { currentFund } from '@/lib/fund';
 import { useAuth } from '@/context/AuthContext.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { CompanyLboResponse, Deal, DealDetail, LboCase, LboDraft, LboResult, LboTranche, LboYear, PeDefaultsResponse } from '@/types/pe';
 
-type Inputs = Record<string, any>;
+type Inputs = LboDraft;
 const KIND_LABEL: Record<string, string> = { tla: 'Term loan A', tlb: 'Term loan B', notes: 'Senior notes', mezz: 'Mezzanine (PIK)' };
-const NEW_TRANCHE: Record<string, any> = {
+const NEW_TRANCHE: Record<string, LboTranche> = {
   tla: { name: 'Term Loan A', kind: 'tla', multiple: 1.0, floating: true, spread: 0.025, floor: 0, amort_pct: 0.1, tenor: 6, sweep: true },
   tlb: { name: 'Term Loan B', kind: 'tlb', multiple: 3.0, floating: true, spread: 0.0325, floor: 0, amort_pct: 0.01, tenor: 7, sweep: true },
   notes: { name: 'Senior notes', kind: 'notes', multiple: 1.5, floating: false, coupon: 0.0775, amort_pct: 0, tenor: 8, sweep: false },
   mezz: { name: 'Mezzanine', kind: 'mezz', multiple: 0.75, floating: false, coupon: 0.12, pik: true, amort_pct: 0, tenor: 9, sweep: false },
 };
-const asPath = (v: any, n: number): number[] => {
+const asPath = (v: number | number[] | null | undefined, n: number): number[] => {
   const xs = Array.isArray(v) ? v.map(Number) : [Number(v ?? 0)];
   return Array.from({ length: n }, (_, i) => xs[Math.min(i, xs.length - 1)]);
 };
@@ -44,11 +45,11 @@ export function Workbench() {
   const { user } = useAuth();
   const draftKey = `pe.draft:${user?.username}:${currentFund()}`;
   const [section, setSection] = useState('deal');
-  const [baseline, setBaseline] = useState<any>(null);
+  const [baseline, setBaseline] = useState<LboCase | null>(null);
   const [completedInputs, setCompletedInputs] = useState('');
   const [sources, setSources] = useState<Record<string, string> | null>(null);
-  const [market, setMarket] = useState<any>(null);
-  const [res, setRes] = useState<any>(null);
+  const [market, setMarket] = useState<CompanyLboResponse | null>(null);
+  const [res, setRes] = useState<LboResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sym, setSym] = useState('');
@@ -61,11 +62,11 @@ export function Workbench() {
   useEffect(() => {
     const pending = takePendingSymbol();                // opened from a Markets security page's "LBO" button
     if (pending) { setSym(pending); loadCompany(pending); return; }
-    api('/api/v1/pe/defaults').then((j) => setInputs(j.inputs)).catch((e) => setErr(e.message));
+    api<PeDefaultsResponse>('/api/v1/pe/defaults').then((j) => setInputs(j.inputs)).catch((e) => setErr(e.message));
   }, []);                                                // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onOpenDeal(async (id) => {
     try {
-      const d = await api(`/api/v1/pe/deals/${id}`);
+      const d = await api<DealDetail>(`/api/v1/pe/deals/${id}`);
       setInputs(d.inputs); setDeal({ id: d.id, name: d.name, stage: d.stage }); setSources(null); setMarket(null); setSym(d.symbol ?? '');
     } catch (e) { setErr(errorMessage(e)); }
   }), [setInputs]);
@@ -76,7 +77,7 @@ export function Workbench() {
     const id = ++runId.current;
     setBusy(true);
     const t = setTimeout(() => {
-      api('/api/v1/pe/lbo', { inputs }).then((j) => { if (id === runId.current) { setRes(j); setCompletedInputs(JSON.stringify(inputs)); setErr(null); } })
+      api<LboResult>('/api/v1/pe/lbo', { inputs }).then((j) => { if (id === runId.current) { setRes(j); setCompletedInputs(JSON.stringify(inputs)); setErr(null); } })
         .catch((e) => { if (id === runId.current) { setErr(e.message); setRes(null); } })
         .finally(() => { if (id === runId.current) setBusy(false); });
     }, 350);
@@ -85,15 +86,15 @@ export function Workbench() {
     return () => { clearTimeout(t); if (runId.current === id) runId.current++; };
   }, [inputs]);
 
-  const set = useCallback((patch: Inputs) => setInputs((p) => (p ? { ...p, ...patch } : p)), [setInputs]);
-  const setTr = (i: number, patch: Inputs) => setInputs((p) => p && ({ ...p, tranches: p.tranches.map((t: any, j: number) => (j === i ? { ...t, ...patch } : t)) }));
+  const set = useCallback((patch: Partial<Inputs>) => setInputs((p) => (p ? { ...p, ...patch } : p)), [setInputs]);
+  const setTr = (i: number, patch: Partial<LboTranche>) => setInputs((p) => p && ({ ...p, tranches: p.tranches.map((t, j) => (j === i ? { ...t, ...patch } : t)) }));
 
   const loadCompany = async (ticker?: string) => {
     const s = (ticker ?? sym).trim().toUpperCase();
     if (!s) return;
     setLoadingCo(true); setErr(null);
     try {
-      const j = await api(`/api/v1/pe/company/${encodeURIComponent(s)}?premium=${premium}`);
+      const j = await api<CompanyLboResponse>(`/api/v1/pe/company/${encodeURIComponent(s)}?premium=${premium}`);
       setInputs(j.inputs); setSources(j.sources); setMarket(j); setDeal({ name: j.inputs.name });
     } catch (e) { setErr(errorMessage(e)); } finally { setLoadingCo(false); }
   };
@@ -101,7 +102,7 @@ export function Workbench() {
     if (!inputs) return;
     try {
       const body = { inputs: { ...inputs, name: deal.name || inputs.name }, name: deal.name || inputs.name };
-      const d = deal.id ? await api(`/api/v1/pe/deals/${deal.id}`, body, 'PUT') : await api('/api/v1/pe/deals', body);
+      const d = deal.id ? await api<Deal>(`/api/v1/pe/deals/${deal.id}`, body, 'PUT') : await api<Deal>('/api/v1/pe/deals', body);
       setDeal({ id: d.id, name: d.name, stage: d.stage });
       setNote(`Saved to the pipeline (${d.stage}).`); setTimeout(() => setNote(null), 3000);
     } catch (e) { setErr(errorMessage(e)); }
@@ -136,7 +137,7 @@ export function Workbench() {
         <NumField label="Take-private premium" kind="pct" value={premium} onChange={(v) => setPremium(v ?? 0.3)} className="w-32" />
         <button onClick={() => loadCompany()} disabled={loadingCo || !sym.trim()} className="h-[30px] px-3 rounded-lg bg-bloomberg text-white text-xs font-medium disabled:opacity-50">
           {loadingCo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Load from filings'}</button>
-        <button onClick={() => api('/api/v1/pe/defaults').then((j) => { setInputs(j.inputs); setSources(null); setMarket(null); setDeal({ name: '' }); })}
+        <button onClick={() => api<PeDefaultsResponse>('/api/v1/pe/defaults').then((j) => { setInputs(j.inputs); setSources(null); setMarket(null); setDeal({ name: '' }); })}
           className="h-[30px] px-3 rounded-lg border border-border text-xs text-text-secondary">Illustrative case</button>
         <label className="block ml-auto">
           <span className="block text-[10.5px] text-text-tertiary mb-0.5">Deal name</span>
@@ -151,15 +152,15 @@ export function Workbench() {
         <button disabled={!canRedo} onClick={redo} className="px-2 py-1 border border-border rounded disabled:opacity-40">Redo</button>
         <button onClick={()=>{try{sessionStorage.setItem(draftKey,JSON.stringify({inputs,sources,deal}));setNote('Draft kept for this browser session.');}catch{setErr('Browser draft storage is unavailable.');}}} className="px-2 py-1 border border-border rounded">Keep draft</button>
         <button onClick={()=>{try{const raw=sessionStorage.getItem(draftKey);if(!raw){setNote('No draft in this session.');return;}const d=readLboDraft(raw);setInputs(d.inputs);setSources(d.sources);setDeal(d.deal);setMarket(null);setNote('Draft restored.');}catch{setErr('Could not restore this draft.');}}} className="px-2 py-1 border border-border rounded">Restore draft</button>
-        <button disabled={!base||busy||!!err} onClick={()=>setBaseline(base)} className="px-2 py-1 border border-border rounded disabled:opacity-40">Set comparison baseline</button>
+        <button disabled={!base||busy||!!err} onClick={()=>setBaseline(base??null)} className="px-2 py-1 border border-border rounded disabled:opacity-40">Set comparison baseline</button>
         {baseline&&base&&<span className="text-text-secondary">IRR {pct(base.returns.sponsor_irr)} vs {pct(baseline.returns.sponsor_irr)} baseline · equity {amt(base.sponsor_equity-baseline.sponsor_equity,ccy,unit)} change <button onClick={()=>setBaseline(null)} className="underline ml-1">Clear</button></span>}
         <span role="status" className="ml-auto text-text-tertiary">{busy?'Recalculating…':err?'Inputs need attention':completedInputs===JSON.stringify(inputs)?'Model up to date':'Waiting for calculation'}</span>
       </div>
       {base && <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <Kpi label="Sponsor IRR · current case" value={pct(base.returns.sponsor_irr)} sub={`Exit year ${base.exit_year} · hurdle ${pct(hurdle,0)}`}/>
         <Kpi label="Money multiple" value={xx(base.returns.moic)} sub="Conditional modeled return"/>
-        <Kpi label="Funding through exit" value={base.calculation_checks?.funded_through_exit && base.calculation_checks?.seasonal_funded !== false ? 'Funded' : 'Review gap'} sub={res.liquidity?.first_shortfall ? `Seasonal gap ${res.liquidity.first_shortfall}` : 'Annual and cash-timing checks'}/>
-        <Kpi label="Diligence progress" value={`${res.diligence?.completed??0}/${res.diligence?.total??6}`} sub="User-attested review areas"/>
+        <Kpi label="Funding through exit" value={base.calculation_checks?.funded_through_exit && base.calculation_checks?.seasonal_funded !== false ? 'Funded' : 'Review gap'} sub={res?.liquidity?.first_shortfall ? `Seasonal gap ${res?.liquidity.first_shortfall}` : 'Annual and cash-timing checks'}/>
+        <Kpi label="Diligence progress" value={`${res?.diligence?.completed??0}/${res?.diligence?.total??6}`} sub="User-attested review areas"/>
       </div>}
       {note && <div className="text-xs text-green">{note}</div>}
       {err && <div className="text-xs text-red flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />{err}</div>}
@@ -205,12 +206,12 @@ export function Workbench() {
                   <option value="average">Average balance (iterated)</option><option value="opening">Opening balance</option></select></label>
             </div>
             <div className="space-y-2">
-              {inputs.tranches.map((t: any, i: number) => (
+              {inputs.tranches.map((t, i) => (
                 <div key={i} className="p-2 rounded-lg border border-border-subtle bg-bg/30">
                   <div className="flex items-center gap-2 mb-1.5">
                     <input value={t.name} onChange={(e) => setTr(i, { name: e.target.value })} className="flex-1 min-w-0 bg-transparent text-xs font-medium text-text-primary outline-none" />
                     <span className="text-[10px] text-text-tertiary">{KIND_LABEL[t.kind] ?? t.kind}</span>
-                    <button onClick={() => setInputs((p) => p && ({ ...p, tranches: p.tranches.filter((_: any, j: number) => j !== i) }))} className="text-text-tertiary hover:text-red" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => setInputs((p) => p && ({ ...p, tranches: p.tranches.filter((_, j) => j !== i) }))} className="text-text-tertiary hover:text-red" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
                     <NumField label="× EBITDA" kind="x" value={t.multiple} onChange={(v) => setTr(i, { multiple: v ?? 0 })} />
@@ -281,7 +282,7 @@ export function Workbench() {
         {/* ── Results ── */}
         <div className="space-y-3 min-w-0">
           <MacroBackdrop currency={inputs.currency} />
-          {!base ? <div className="p-6 text-xs text-text-tertiary">{busy ? 'Running the model…' : 'Adjust the inputs to run the model.'}</div> : <Results res={res} unit={unit} ccy={ccy} hurdle={hurdle} busy={busy} inputs={inputs} />}
+          {!base || !res ? <div className="p-6 text-xs text-text-tertiary">{busy ? 'Running the model…' : 'Adjust the inputs to run the model.'}</div> : <Results res={res} unit={unit} ccy={ccy} hurdle={hurdle} busy={busy} inputs={inputs} />}
           <Comparables inputs={inputs} industry={market?.industry} onUse={set} />
           {sources && (
             <Card title="Where the assumptions come from">
@@ -294,11 +295,13 @@ export function Workbench() {
   );
 }
 
-function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: any; unit: number; ccy: string; hurdle: number; busy: boolean; inputs: Inputs }) {
+/** Schedule lines shown in the operating table (all numeric). */
+type NumericYearKey = 'revenue' | 'ebitda' | 'margin' | 'capex' | 'cash_interest' | 'tax' | 'fcf' | 'debt' | 'net_leverage' | 'interest_cover' | 'fcf_to_debt';
+function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: LboResult; unit: number; ccy: string; hurdle: number; busy: boolean; inputs: Inputs }) {
   const b = res.cases.base;
   const m = unit === 1e6 ? 'm' : '';
   const me = res.max_entry;
-  const sch: any[] = b.schedule;
+  const sch: LboYear[] = b.schedule;
   const H = b.exit_year;
   const maxDebt = Math.max(b.debt_raised, ...sch.map((x) => x.debt), 1);
   const bridgeRows = useMemo(() => [
@@ -318,8 +321,8 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: any; unit: num
         <Kpi label="Sponsor IRR · base" value={pct(b.returns.sponsor_irr)} tone={irrTone(b.returns.sponsor_irr, hurdle)} sub={`hurdle ${pct(hurdle, 0)} · exit year ${H}`} />
         <Kpi label="Money multiple" value={xx(b.returns.moic)} sub={`${ccy} ${amt(b.returns.sponsor_proceeds, ccy, unit)}${m} back on ${amt(b.sponsor_equity, ccy, unit)}${m}`} />
         <Kpi label="Scenario-average IRR" value={pct(res.weighted.irr)} tone={irrTone(res.weighted.irr, hurdle)} sub={`MOIC ${xx(res.weighted.moic)}`} />
-        <Kpi label={`Max price at ${pct(hurdle, 0)} IRR`} value={me.multiple ? xx(me.multiple, 1) : '—'}
-          sub={me.price_per_share ? `${fixedDp(me.price_per_share, 2)} / share (${spct(me.premium_to_price, 0)} vs today)` : me.note ?? `EV ${amt(me.ev, ccy, unit)}${m}`} />
+        <Kpi label={`Max price at ${pct(hurdle, 0)} IRR`} value={me?.multiple ? xx(me?.multiple, 1) : '—'}
+          sub={me?.price_per_share ? `${fixedDp(me?.price_per_share, 2)} / share (${spct(me?.premium_to_price, 0)} vs today)` : me?.note ?? `EV ${amt(me?.ev, ccy, unit)}${m}`} />
         <Kpi label="Equity cheque" value={`${amt(b.sponsor_equity, ccy, unit)}${m}`} sub={`${pct(b.entry.equity_pct, 0)} of the total cost`} />
         <Kpi label="Closing leverage" value={xx(b.entry.leverage_close, 1)} sub={`net ${xx(b.entry.net_leverage_close, 1)} EBITDA`} />
         <Kpi label="EBITDA cushion" value={res.cushion.to_covenant_breach != null ? pct(res.cushion.to_covenant_breach, 0) : '> 95%'}
@@ -366,7 +369,7 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: any; unit: num
         </Card>
         <Card title="Debt paydown" right={<span className="text-[11px] text-text-tertiary">total debt · net leverage</span>}>
           <div className="flex items-end gap-1.5 h-32">
-            {[{ year: 0, debt: b.debt_raised, net_leverage: b.entry.net_leverage_close }, ...sch].map((x: any) => (
+            {[{ year: 0, debt: b.debt_raised, net_leverage: b.entry.net_leverage_close }, ...sch].map((x) => (
               <div key={x.year} className={cn('flex-1 flex flex-col items-center justify-end h-full', x.year > H && 'opacity-40')} title={`Year ${x.year}: ${amt(x.debt, ccy, unit)}${m}`}>
                 <span className="text-[10px] text-text-tertiary tabular-nums mb-0.5">{xx(x.net_leverage, 1)}</span>
                 <span className="w-full rounded-t-md bg-bloomberg/70" style={{ height: `${(x.debt / maxDebt) * 85}%` }} />
@@ -383,11 +386,11 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: any; unit: num
             <tbody>
               {([['Revenue', 'revenue', 'amt'], ['EBITDA', 'ebitda', 'amt'], ['Margin', 'margin', 'pct'], ['Capex', 'capex', 'amt'], ['Cash interest', 'cash_interest', 'amt'],
                 ['Tax', 'tax', 'amt'], ['Levered FCF', 'fcf', 'amt'], ['Debt repaid', null, 'repaid'], ['Total debt', 'debt', 'amt'], ['Net debt / EBITDA', 'net_leverage', 'x'],
-                ['EBITDA / cash interest', 'interest_cover', 'x'], ['FCF / debt', 'fcf_to_debt', 'pct']] as [string, string | null, string][]).map(([lab, k, f]) => (
+                ['EBITDA / cash interest', 'interest_cover', 'x'], ['FCF / debt', 'fcf_to_debt', 'pct']] as [string, NumericYearKey | null, string][]).map(([lab, k, f]) => (
                 <tr key={lab} className="border-t border-border-subtle"><td className="py-1 pr-2 text-text-secondary whitespace-nowrap">{lab}</td>
                   {sch.map((x) => <td key={x.year} className="text-right px-1">{f === 'repaid' ? amt(x.mandatory + x.sweep, ccy, unit) : f === 'pct' ? pct(x[k!]) : f === 'x' ? xx(x[k!], 1) : amt(x[k!], ccy, unit)}</td>)}</tr>))}
               <tr className="border-t border-border-subtle"><td className="py-1 pr-2 text-text-secondary">Covenants</td>
-                {b.covenants.map((c: any) => <td key={c.year} className="text-right px-1">{c.leverage_ok && c.cover_ok ? <span className="text-green">pass</span> : <span className="text-red font-semibold">breach</span>}
+                {b.covenants.map((c) => <td key={c.year} className="text-right px-1">{c.leverage_ok && c.cover_ok ? <span className="text-green">pass</span> : <span className="text-red font-semibold">breach</span>}
                   <div className="text-[10px] text-text-tertiary">≤ {xx(c.max_net_leverage, 2)}</div></td>)}</tr>
             </tbody>
           </table>

@@ -9,6 +9,7 @@ import { xx } from './peShared.lib';
 import { api } from './peShared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { BenchmarkResponse, LboDraft, PeMacroResponse, Precedent } from '@/types/pe';
 
 type Stats = { low: number; q1: number; median: number; q3: number; high: number; n: number } | null;
 
@@ -35,9 +36,9 @@ function RangeBar({ label, st, marks, lo, hi }: { label: string; st: Stats; mark
   );
 }
 
-export function Comparables({ inputs, industry, onUse }: { inputs: Record<string, any>; industry?: { ev_ebitda?: number; industry?: string } | null;
-  onUse: (patch: Record<string, any>) => void }) {
-  const [b, setB] = useState<any>(null);
+export function Comparables({ inputs, industry, onUse }: { inputs: LboDraft; industry?: { ev_ebitda?: number | null; industry?: string | null } | null;
+  onUse: (patch: Partial<LboDraft>) => void }) {
+  const [b, setB] = useState<BenchmarkResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const entry = Number(inputs.entry_multiple) || null;
@@ -51,7 +52,7 @@ export function Comparables({ inputs, industry, onUse }: { inputs: Record<string
     else if (industry?.industry) q.set('sector', industry.industry);
     if (industry?.ev_ebitda) q.set('industry', String(industry.ev_ebitda));
     setBusy(true);
-    const t = setTimeout(() => api(`/api/v1/pe/benchmark?${q}`).then((j) => { setB(j); setErr(null); }).catch((e) => setErr(e.message)).finally(() => setBusy(false)), 400);
+    const t = setTimeout(() => api<BenchmarkResponse>(`/api/v1/pe/benchmark?${q}`).then((j) => { setB(j); setErr(null); }).catch((e) => setErr(e.message)).finally(() => setBusy(false)), 400);
     return () => clearTimeout(t);
   }, [key]);                                        // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -77,9 +78,9 @@ export function Comparables({ inputs, industry, onUse }: { inputs: Record<string
           {ps && <button onClick={() => onUse({ exit_multiple: Math.round(ps.median * 100) / 100 })} className="px-2 py-1 rounded-md border border-border text-[11px]">Exit at precedent median {xx(ps.median, 1)}</button>}
           {ps && <button onClick={() => onUse({ entry_multiple: Math.round(ps.median * 100) / 100 })} className="px-2 py-1 rounded-md border border-border text-[11px]">Entry at precedent median {xx(ps.median, 1)}</button>}
         </div>
-        {b.trading?.peers?.length > 0 && (
+        {b.trading && b.trading.peers.length > 0 && (
           <details className="text-[11px]"><summary className="cursor-pointer text-text-tertiary">{b.trading.peers.length} listed peers · {b.trading.source}</summary>
-            <table className="w-full mt-1 tabular-nums"><tbody>{b.trading.peers.map((p: any) => (
+            <table className="w-full mt-1 tabular-nums"><tbody>{b.trading.peers.map((p) => (
               <tr key={p.symbol} className={cn('border-t border-border-subtle', !p.usable && 'opacity-50')}>
                 <td className="py-0.5 pr-2">{p.name} <span className="text-text-tertiary">{p.symbol}</span></td><td className="text-text-tertiary">{p.region}</td>
                 <td className="text-right">{p.usable ? xx(p.ev_ebitda, 1) : 'n/m'}</td></tr>))}</tbody></table></details>)}
@@ -92,11 +93,11 @@ const EMPTY = { date: '', target: '', acquirer: '', sector: '', region: '', curr
 
 /** The fund's precedent-transaction book. */
 export function Precedents() {
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [rows, setRows] = useState<Precedent[] | null>(null);
   const [f, setF] = useState({ ...EMPTY });
   const [err, setErr] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
-  const load = useCallback(() => api('/api/v1/pe/precedents').then((j) => setRows(j.precedents)).catch((e) => setErr(e.message)), []);
+  const load = useCallback(() => api<{ precedents: Precedent[] }>('/api/v1/pe/precedents').then((j) => setRows(j.precedents)).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
   const add = async () => {
     try { await api('/api/v1/pe/precedents', f); setF({ ...EMPTY, sector: f.sector, currency: f.currency }); setErr(null); load(); }
@@ -151,8 +152,8 @@ export function Precedents() {
 
 /** The macro and credit backdrop for the deal (Macro area + credit markets), with a link back to the macro model. */
 export function MacroBackdrop({ currency }: { currency?: string }) {
-  const [m, setM] = useState<any>(null);
-  useEffect(() => { api(`/api/v1/pe/macro?currency=${encodeURIComponent(currency || 'USD')}`).then(setM).catch(() => setM(null)); }, [currency]);
+  const [m, setM] = useState<PeMacroResponse | null>(null);
+  useEffect(() => { api<PeMacroResponse>(`/api/v1/pe/macro?currency=${encodeURIComponent(currency || 'USD')}`).then(setM).catch(() => setM(null)); }, [currency]);
   if (!m) return null;
   const cr = m.credit ?? {}, rg = m.b_spread_range;
   const tone = m.credit_conditions === 'tight' ? 'text-green' : m.credit_conditions === 'wide' ? 'text-amber' : 'text-text-primary';
