@@ -18,6 +18,7 @@ import { MacroDataQuality } from './MacroDataQuality';
 import { TimeMachine } from './TimeMachine';
 import { EvidenceResults } from '@/components/markets/EvidenceResults';
 import { errorMessage } from '@/lib/errors';
+import type { ModelOrderPreview, ModelOrdersStaged, ModelParamsMeta, ModelResponse, WorldModelRow } from '@/types/model';
 
 // Categorical slots validated on the dark surface (#0d1117): fixed order, never cycled.
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500'];
@@ -38,13 +39,13 @@ const arrow = (v?: number | null) => (v == null ? '' : v > 0.02 ? '▲' : v < -0
 
 /** The three economies side by side; a card opens that economy's model below. */
 function WorldStrip({ active, onPick }: { active: Economy; onPick: (e: Economy) => void }) {
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [rows, setRows] = useState<WorldModelRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     fetch('/api/v1/model/world').then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j) => { if (alive) setRows(j.economies ?? []); })
-      .catch((e) => { if (alive) setErr(e?.message || 'unavailable'); });
+      .then((j: { economies?: WorldModelRow[] }) => { if (alive) setRows(j.economies ?? []); })
+      .catch((e: Error) => { if (alive) setErr(e?.message || 'unavailable'); });
     return () => { alive = false; };
   }, []);
   return (
@@ -105,15 +106,15 @@ export function MacroModelSection() {
   const { user } = useAuth();
   const canRun = user && ['quant', 'pm', 'admin'].includes(user.role);
   const canStage = user && ['pm', 'quant', 'admin'].includes(user.role);
-  const [data, setData] = useState<any>(null);
-  const [meta, setMeta] = useState<any>(null);
+  const [data, setData] = useState<ModelResponse | null>(null);
+  const [meta, setMeta] = useState<ModelParamsMeta | null>(null);
   const [params, setParams] = useState<Record<string, number>>({});
   const [showParams, setShowParams] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [which, setWhich] = useState<'strategic' | 'tactical'>('strategic');
-  const [orders, setOrders] = useState<any>(null);
-  const [staged, setStaged] = useState<any>(null);
+  const [orders, setOrders] = useState<ModelOrderPreview | null>(null);
+  const [staged, setStaged] = useState<ModelOrdersStaged | null>(null);
   const [economy, setEconomyState] = useState<Economy>(readEconomy);
   const [showInputs, setShowInputs] = useState(false);
   const loadSequence = useRef(0);
@@ -191,7 +192,7 @@ export function MacroModelSection() {
   const port = data?.portfolios?.[which];
   const econ = data?.economy;
   const tradeable = econ ? econ.tradeable !== false : economy === 'us';
-  const series: any[] = data?.data?.series ?? [];
+  const series = data?.data?.series ?? [];
   const bt = data?.backtest;
   const assetRows = useMemo(() => port ? Object.keys(port.weights).map((a) => ({
     asset: a, etf: port.etfs[a], w: port.weights[a], rc: port.risk_contributions[a],
@@ -205,7 +206,7 @@ export function MacroModelSection() {
           <span className="section-tag"><Cpu className="w-3 h-3" /></span>
           <h2 className="section-title">Macro Model</h2>
           {econ && <span className="text-2xs font-mono text-bloomberg">{econ.name} · {econ.currency}</span>}
-          {data && <span className="text-2xs text-text-tertiary font-mono">v{data.version} · data to {data.as_of} · {data.run_id ? `run ${data.run_id}` : (data as any).snapshot ? `computed ${String((data as any).snapshot.saved_at).slice(0, 16).replace('T', ' ')} UTC` : (data as any).computed_at ? `computed ${String((data as any).computed_at).slice(0, 16).replace('T', ' ')} UTC` : 'not yet recorded'} · params {data.params_hash}</span>}
+          {data && <span className="text-2xs text-text-tertiary font-mono">v{data.version} · data to {data.as_of} · {data.run_id ? `run ${data.run_id}` : data.snapshot ? `computed ${String(data.snapshot.saved_at).slice(0, 16).replace('T', ' ')} UTC` : data.computed_at ? `computed ${String(data.computed_at).slice(0, 16).replace('T', ' ')} UTC` : 'not yet recorded'} · params {data.params_hash}</span>}
         </div>
         <div className="flex items-center gap-1">
           {canRun && (
@@ -384,7 +385,7 @@ export function MacroModelSection() {
                     <th className="font-normal text-right">Sharpe</th><th className="font-normal text-right">Sortino</th><th className="font-normal text-right">Max DD</th>
                     <th className="font-normal text-right">Calmar</th><th className="font-normal text-right">Months</th></tr></thead>
                   <tbody>
-                    {Object.entries(bt.stats as Record<string, any>).map(([k, s]) => (
+                    {Object.entries(bt.stats).map(([k, s]) => (
                       <tr key={k} className="border-t border-border-subtle">
                         <td className="py-0.5 font-sans text-text-secondary">{k}</td>
                         <td className="text-right text-text-primary">{pct(s.cagr)}</td><td className="text-right">{pct(s.vol)}</td>
@@ -441,7 +442,7 @@ export function MacroModelSection() {
                 {orders.clipped_by_limits && Object.keys(orders.clipped_by_limits).length > 0 && (
                   <div className="text-2xs text-amber mb-1">
                     Capped at the fund's single-name limit ({pct(orders.single_name_limit, 0)} of NAV, all books), excess held in cash:{' '}
-                    {Object.entries(orders.clipped_by_limits).map(([s, c]: [string, any]) => `${s} ${pct(c.model_weight)} → ${pct(c.capped_weight)}`).join(', ')}
+                    {Object.entries(orders.clipped_by_limits).map(([s, c]) => `${s} ${pct(c.model_weight)} → ${pct(c.capped_weight)}`).join(', ')}
                   </div>
                 )}
                 {orders.order_count === 0 ? <div className="text-2xs text-green">Sleeve already at target.</div> : (
@@ -449,7 +450,7 @@ export function MacroModelSection() {
                     <thead><tr className="text-text-tertiary text-left"><th className="font-normal pb-1">ETF</th><th className="font-normal">Action</th>
                       <th className="font-normal">Side</th><th className="font-normal text-right">Qty</th><th className="font-normal text-right">Notional</th>
                       <th className="font-normal text-right">Target</th></tr></thead>
-                    <tbody>{orders.orders.map((o: any) => (
+                    <tbody>{orders.orders.map((o) => (
                       <tr key={o.symbol} className="border-t border-border-subtle">
                         <td className="py-0.5 text-text-primary">{o.symbol}</td><td className="text-text-tertiary">{o.action}</td>
                         <td className={o.side === 'BUY' ? 'text-green' : 'text-red'}>{o.side}</td>
@@ -462,8 +463,8 @@ export function MacroModelSection() {
               </div>
             )}
             {staged && (() => {
-              const dec = (staged.orders || []).map((o: any) => o.pretrade?.decision);
-              const warn = dec.filter((d: string) => d === 'WARN').length, block = dec.filter((d: string) => d === 'BLOCK').length;
+              const dec = (staged.orders ?? []).map((o) => o.pretrade?.decision);
+              const warn = dec.filter((d) => d === 'WARN').length, block = dec.filter((d) => d === 'BLOCK').length;
               return <div className="mt-2 text-2xs text-green">{staged.staged} orders staged with pre-trade checks — awaiting risk approval in Fund Overview.
                 {(warn > 0 || block > 0) && <span className={block ? 'text-red' : 'text-amber'}> Pre-trade: {block} block, {warn} need risk sign-off.</span>}</div>;
             })()}

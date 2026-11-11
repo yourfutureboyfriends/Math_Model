@@ -19,7 +19,7 @@ beforeEach(() => {
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 600 });
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); delete (HTMLElement.prototype as any).clientWidth; });
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; });
 
 it('opens on the latest decision with its regime, ribbon and quadrant drawn', async () => {
   await act(async () => root.render(<TimeMachine timeline={rows} />));
