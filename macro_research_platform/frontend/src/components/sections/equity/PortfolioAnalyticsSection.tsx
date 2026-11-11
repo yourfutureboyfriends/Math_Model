@@ -7,6 +7,7 @@ import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { useApiData } from '@/hooks/useApiData';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
+import { Unavailable as SharedUnavailable } from '@/components/ui/Unavailable';
 
 type Tab = 'brinson' | 'te' | 'liquidity' | 'lots' | 'tca' | 'ideas' | 'news';
 const TABS: [Tab, string][] = [['brinson', 'Attribution vs benchmark'], ['te', 'Tracking error'], ['liquidity', 'Liquidity'],
@@ -19,7 +20,8 @@ const tone = (v: number | null | undefined, costPositive = false) =>
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 
 function Unavailable({ d }: { d: any }) {
-  return <div className="p-3 text-xs text-amber">{d?.reason ?? 'Loading…'}</div>;
+  if (!d?.reason) return <div className="p-3 text-xs text-text-tertiary">Loading…</div>;
+  return <SharedUnavailable reason={d.reason} fallback="Unavailable." measures="Book analytics" className="p-3 text-xs text-amber" />;
 }
 
 function Brinson() {

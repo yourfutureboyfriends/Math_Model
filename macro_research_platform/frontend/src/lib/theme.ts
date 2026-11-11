@@ -59,10 +59,10 @@ export function useTheme(): { setting: ThemeSetting; theme: Theme } {
 
 // ── Markets skin: 'classic' (black terminal) or 'modern' (follows the theme) ──
 export type MarketsSkin = 'classic' | 'modern';
-const SKIN_KEY = 'mkt_skin_v2';          // v2: the classic terminal look is the default again
+const SKIN_KEY = 'mkt_skin_v3';          // v3: Markets follows the app design ("Slate and brass") by default; classic is opt-in
 const SKIN_EVT = 'mkt-skin';
 export function getMarketsSkin(): MarketsSkin {
-  try { return localStorage.getItem(SKIN_KEY) === 'modern' ? 'modern' : 'classic'; } catch { return 'classic'; }
+  try { return localStorage.getItem(SKIN_KEY) === 'classic' ? 'classic' : 'modern'; } catch { return 'modern'; }
 }
 export function setMarketsSkin(s: MarketsSkin) {
   try { localStorage.setItem(SKIN_KEY, s); } catch { /* storage unavailable */ }

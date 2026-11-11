@@ -24,6 +24,7 @@ export const navigation: NavSection[] = [
     title: 'OVERVIEW',
     items: [
       { id: 'macro-glance', label: 'At a Glance', icon: '◆', permission: 'master_signal', highlight: true },
+      { id: 'quant-glance', label: 'Research at a Glance', icon: '◆', permission: 'master_signal', highlight: true },
       { id: 'macro-model', label: 'Macro Model', icon: '◆', permission: 'master_signal', highlight: true },
       { id: 'morning-brief', label: 'Morning Brief', icon: '☀', permission: 'master_signal', highlight: true },
       { id: 'economic-calendar', label: 'Economic Calendar', icon: '◆', permission: 'economic_calendar', highlight: true },
@@ -176,7 +177,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
     { title: 'GOVERNANCE', ids: ['fund-governance', 'system-audit', 'investment-memo'] },
   ] },
   { id: 'quant', label: 'Quant', desc: 'Build and backtest strategies, validate models, explore the data', groups: [
-    { title: 'LAB', ids: ['quant-lab', 'strategy-lab', 'stock-backtest'] },
+    { title: 'LAB', ids: ['quant-glance', 'quant-lab', 'strategy-lab', 'stock-backtest'] },
     { title: 'MODEL VALIDATION', ids: ['signal-scorecard', 'factor-validation', 'model-agreement', 'factor-decomposition'] },
     { title: 'DATA', ids: ['data-explorer', 'data-providers', 'system-health'] },
   ] },

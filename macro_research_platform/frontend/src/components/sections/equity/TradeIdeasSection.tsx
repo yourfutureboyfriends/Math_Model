@@ -19,7 +19,7 @@ export function TradeIdeasSection({ data }: Props) {
   if (!data) return (
     <div className="terminal-section">
       <div className="section-header">
-        <span className="section-title">TRADE IDEAS</span>
+        <span className="section-title">Trade ideas</span>
         <span style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>
           {_apiLoading ? '— loading…' : _apiError ? `— unavailable: ${_apiError.message}` : '— awaiting data'}
         </span>

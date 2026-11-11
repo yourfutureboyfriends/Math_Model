@@ -177,7 +177,7 @@ export function AlertsPanel({
                         onClick={() => onViewSection?.(alert.action!)}
                         className="px-2 py-1 text-2xs font-medium text-bloomberg border border-bloomberg/30 rounded-sm hover:bg-bloomberg-muted transition-colors"
                       >
-                        VIEW SECTION
+                        View section
                       </button>
                     )}
                     {!alert.acknowledged && (
@@ -185,7 +185,7 @@ export function AlertsPanel({
                         onClick={() => onAcknowledge?.(alert.id)}
                         className="px-2 py-1 text-2xs font-medium text-text-secondary hover:text-text-primary transition-colors"
                       >
-                        DISMISS
+                        Dismiss
                       </button>
                     )}
                   </div>

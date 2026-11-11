@@ -39,7 +39,7 @@ export function ScenarioAnalysisSection({ data }: Props) {
     return (
       <section id="scenarios" className="terminal-section">
         <div className="section-header">
-          <span className="section-tag">SCENARIO</span>
+          <span className="section-tag">Scenario</span>
           <h2 className="section-title">Scenario Analysis</h2>
         </div>
         <div className="p-6 text-text-secondary text-sm bg-surface-1 border border-border">
@@ -78,7 +78,7 @@ export function ScenarioAnalysisSection({ data }: Props) {
   return (
     <section id="scenarios" className="terminal-section">
       <div className="section-header">
-        <span className="section-tag">SCENARIO</span>
+        <span className="section-tag">Scenario</span>
         <h2 className="section-title">Scenario Analysis</h2>
         <Badge variant="neutral" className="ml-2">{regime}</Badge>
       </div>

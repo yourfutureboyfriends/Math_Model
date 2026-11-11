@@ -144,7 +144,7 @@ export function FXMonitorSection({ data: propData }: FXMonitorSectionProps) {
 
   return (
     <Card
-      title="FX MONITOR"
+      title="FX monitor"
       headerRight={
         <div className="flex items-center gap-2">
           <CsvButton
@@ -182,7 +182,7 @@ export function FXMonitorSection({ data: propData }: FXMonitorSectionProps) {
                   : 'bg-surface-2 text-text-secondary border-border-subtle'
               )}
             >
-              TABLE
+              Table
             </button>
           </div>
 

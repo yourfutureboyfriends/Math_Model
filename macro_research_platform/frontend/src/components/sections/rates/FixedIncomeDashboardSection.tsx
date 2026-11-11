@@ -111,7 +111,7 @@ export function FixedIncomeDashboardSection() {
 
   return (
     <Card
-      title="FIXED INCOME DASHBOARD"
+      title="Fixed income dashboard"
       headerRight={<SourceTag source="FRED · Yahoo" timestamp={(data as any)?.lastUpdated} staleAfterSeconds={900} />}
     >
       <div className="grid grid-cols-2 gap-4">

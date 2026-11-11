@@ -157,7 +157,7 @@ export function HorizonTensionSection() {
                   "text-sm font-medium",
                   (next_high_impact?.days_away ?? 999) <= 3 ? "text-red" : "text-amber"
                 )}>
-                  NEXT HIGH-IMPACT EVENT
+                  Next high-impact event
                 </div>
                 <div className="text-sm text-text-primary">{next_high_impact?.event || 'Unknown'}</div>
                 <div className="text-2xs text-text-secondary">

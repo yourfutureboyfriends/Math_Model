@@ -92,17 +92,18 @@ export default {
 
       fontFamily: {
         mono: ['Geist Mono', 'JetBrains Mono', 'Fira Code', 'Consolas', 'Monaco', 'monospace'],
-        sans: ['Geist', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Archivo', 'Inter', 'system-ui', 'sans-serif'],
       },
 
       fontSize: {
-        '2xs': ['10px', { lineHeight: '1.4' }],
-        'xs': ['11px', { lineHeight: '1.4' }],
-        'sm': ['12px', { lineHeight: '1.5' }],
-        'base': ['13px', { lineHeight: '1.5' }],
-        'md': ['14px', { lineHeight: '1.5' }],
-        'lg': ['16px', { lineHeight: '1.4' }],
-        'xl': ['20px', { lineHeight: '1.3' }],
+        // Sized for Archivo (smaller x-height than the old Inter): one step up keeps dense views readable.
+        '2xs': ['11px', { lineHeight: '1.4' }],
+        'xs': ['12px', { lineHeight: '1.45' }],
+        'sm': ['13px', { lineHeight: '1.5' }],
+        'base': ['14px', { lineHeight: '1.5' }],
+        'md': ['15px', { lineHeight: '1.5' }],
+        'lg': ['17px', { lineHeight: '1.4' }],
+        'xl': ['21px', { lineHeight: '1.3' }],
       },
 
       spacing: {

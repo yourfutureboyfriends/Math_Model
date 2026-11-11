@@ -44,7 +44,7 @@ function NavTab({ ov }: { ov: any }) {
   const exp = ov?.exposures ?? {};
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
         <Stat label="NAV" value={usd(ov?.nav)} />
         <Stat label="Unrealized P&L" value={usd(ov?.unrealized_pnl)}
               tone={(ov?.unrealized_pnl ?? 0) >= 0 ? 'text-green' : 'text-red'} />
@@ -53,7 +53,7 @@ function NavTab({ ov }: { ov: any }) {
         <Stat label="VaR 95% 1d" value={usd(ov?.var95_1d_usd)} />
         <Stat label="Vol target" value={pct(ov?.fund?.vol_target, 0)} />
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
         <Stat label="Cash" value={usd(ov?.cash)} />
         <Stat label="Realized P&L" value={usd(ov?.realized_pnl)}
               tone={(ov?.realized_pnl ?? 0) >= 0 ? 'text-green' : 'text-red'} />
@@ -98,7 +98,7 @@ function NavTab({ ov }: { ov: any }) {
           {tr?.label ?? 'Track record'} — {tr?.basis}
         </div>
         {tr?.available ? (
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
             <Stat label="Total return" value={pctSigned(tr.total_return)} />
             <Stat label="Ann. vol" value={pct(tr.annualized_vol)} />
             <Stat label="Sharpe" value={tr.sharpe == null ? '—' : `${fmtSignal(tr.sharpe)}${tr.sharpe_se_annual != null ? ` ±${tr.sharpe_se_annual}` : ''}`} />
@@ -246,7 +246,7 @@ function RebalanceTab() {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
         <Stat label="Regime" value={String(data.regime ?? '—')} />
         <Stat label="Sleeve NAV" value={usd(data.sleeve_nav)} />
         <Stat label="Leverage" value={`${fmtSignal(data.leverage).replace('+', '')}x${data.gross_capped ? ' (cap)' : ''}`}
@@ -586,7 +586,7 @@ export function FundCockpitSection() {
           {ov?.fund && <span className="section-meta">{ov.fund.fund_name} · {ov.fund.base_currency}</span>}
           {limits?.overall && (
             <span className={`ml-2 px-1.5 border text-2xs font-mono ${STATUS_STYLE[limits.overall]}`}>
-              LIMITS {limits.overall}
+              Limits {limits.overall}
             </span>
           )}
         </div>

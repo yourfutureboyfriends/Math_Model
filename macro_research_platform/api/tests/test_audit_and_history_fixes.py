@@ -42,14 +42,17 @@ def test_price_history_drops_placeholder_bars(monkeypatch):
 
 def test_regime_run_survives_a_pending_switch():
     from api.calculations.regime import confirmed_run_start
-    # newest first: 4 days of raw "recovery" (pending, not yet confirmed) over a reflation run since 08-12
-    days = [(f"d{i}", "recovery") for i in range(4)] + [(f"r{i}", "reflation") for i in range(60)] + [("x0", "goldilocks")] * 5
-    assert confirmed_run_start(days, "reflation") == ("r59", True)
-    # a 3-day blip inside the run doesn't end it; history running out makes it a lower bound
-    blip = [("a", "reflation"), ("b", "recovery"), ("c", "recovery"), ("d", "recovery"), ("e", "reflation"), ("f", None)]
-    assert confirmed_run_start(blip, "reflation") == ("e", False)
-    # the old rule (stop at the first off day) returned no run at all here
-    assert confirmed_run_start([("t", "recovery")] * 4, "reflation") == (None, False)
+    # oldest first: goldilocks, then reflation confirmed on r0 (5 days in a row), a 3-day blip, and today 4 days of a
+    # pending recovery — the run started at r0 and is still reflation
+    days = ([(f"g{i}", "goldilocks") for i in range(10)] + [(f"r{i}", "reflation") for i in range(40)]
+            + [(f"b{i}", "recovery") for i in range(3)] + [(f"s{i}", "reflation") for i in range(20)]
+            + [(f"p{i}", "recovery") for i in range(4)])
+    assert confirmed_run_start(days) == ("r0", True, "reflation")
+    # never switched: the first day, unbounded (a lower bound)
+    assert confirmed_run_start([("a", "reflation"), ("b", "reflation")]) == ("a", False, "reflation")
+    # a switch that completes is reported with its own start
+    sw = [(f"x{i}", "reflation") for i in range(5)] + [(f"y{i}", "recovery") for i in range(5)]
+    assert confirmed_run_start(sw) == ("y0", True, "recovery")
 
 
 def test_recession_task_carries_the_cached_headline_without_fitting(monkeypatch):

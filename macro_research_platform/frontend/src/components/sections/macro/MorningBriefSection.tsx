@@ -107,7 +107,7 @@ export function MorningBriefSection() {
     return (
       <div className="terminal-section">
         <div className="section-header">
-          <span className="section-title">DAILY BRIEF</span>
+          <span className="section-title">Daily brief</span>
           <span style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>
             — loading...
           </span>
@@ -120,7 +120,7 @@ export function MorningBriefSection() {
     return (
       <div className="terminal-section">
         <div className="section-header">
-          <span className="section-title">DAILY BRIEF</span>
+          <span className="section-title">Daily brief</span>
           <span style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>
             — {error || 'not available'}
           </span>

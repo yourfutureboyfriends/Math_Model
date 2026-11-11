@@ -100,7 +100,7 @@ export function RiskAnalyticsSection() {
   if (loading) {
     return (
       <div className="terminal-section">
-        <Card title="RISK ANALYTICS">
+        <Card title="Risk analytics">
           <div className="h-64 bg-surface-1 border border-border animate-pulse flex items-center justify-center">
             <span className="text-text-secondary font-mono text-sm">Loading risk analytics...</span>
           </div>
@@ -112,7 +112,7 @@ export function RiskAnalyticsSection() {
   if (error ?? !data) {
     return (
       <div className="terminal-section">
-        <Card title="RISK ANALYTICS">
+        <Card title="Risk analytics">
           <div className="h-32 bg-surface-1 border border-border flex flex-col items-center justify-center gap-2">
             <span className="text-text-secondary font-mono text-sm">Risk analytics temporarily unavailable</span>
             <span className="text-text-tertiary font-mono text-xs">{error?.message || 'No data received'}</span>
@@ -129,12 +129,12 @@ export function RiskAnalyticsSection() {
   }
 
   const tabs: { key: TabType; label: string }[] = [
-    { key: 'returns', label: 'RETURNS' },
-    { key: 'drawdown', label: 'DRAWDOWN' },
-    { key: 'correlation', label: 'CORRELATION' },
-    { key: 'stress', label: 'STRESS TEST' },
-    { key: 'scenarios', label: 'SCENARIOS' },
-    { key: 'positions', label: 'POSITIONS' },
+    { key: 'returns', label: 'Returns' },
+    { key: 'drawdown', label: 'Drawdown' },
+    { key: 'correlation', label: 'Correlation' },
+    { key: 'stress', label: 'Stress test' },
+    { key: 'scenarios', label: 'Scenarios' },
+    { key: 'positions', label: 'Positions' },
   ];
 
   const renderReturnsTab = () => (

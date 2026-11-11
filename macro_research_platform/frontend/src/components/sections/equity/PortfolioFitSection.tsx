@@ -46,7 +46,7 @@ export function PortfolioFitSection({ data }: Props) {
   // a Sharpe of 1.34, rating "A-", etc. whenever the payload was missing).
   if (!data?.metrics || !data?.benchmark) {
     return (
-      <Card title="PORTFOLIO FIT">
+      <Card title="Portfolio fit">
         <div className="p-4 text-xs text-text-tertiary font-mono">
           {loading ? 'Loading…' : 'Portfolio fit metrics unavailable — no performance data supplied.'}
         </div>

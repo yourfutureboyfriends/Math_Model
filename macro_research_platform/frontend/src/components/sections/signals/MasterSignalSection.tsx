@@ -90,7 +90,7 @@ export function MasterSignalSection({ data }: MasterSignalSectionProps) {
         {/* Left: Ensemble Signal */}
         <div className="w-44 flex-shrink-0">
           <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-0.5">
-            COMPOSITE SIGNAL
+            Composite signal
           </div>
           <div className={cn('text-xl font-mono font-bold', signalColors.color)}>
             {signal}
@@ -104,12 +104,11 @@ export function MasterSignalSection({ data }: MasterSignalSectionProps) {
 
         {/* Center: Score Scale Bar */}
         <div className="flex-1 max-w-md">
-          <div className="flex items-center justify-between text-2xs text-text-tertiary mb-1">
-            <span>STRONG RISK-OFF</span>
-            <span>RISK-OFF</span>
-            <span className="text-text-secondary">NEUTRAL</span>
-            <span>RISK-ON</span>
-            <span>STRONG RISK-ON</span>
+          {/* Three anchors, never wrapped: five labels collided once the scale was narrower than ~420px. */}
+          <div className="flex items-center justify-between text-2xs text-text-tertiary mb-1 whitespace-nowrap">
+            <span>Risk-off</span>
+            <span className="text-text-secondary">Neutral</span>
+            <span>Risk-on</span>
           </div>
 
           {/* Scale track */}
@@ -154,7 +153,7 @@ export function MasterSignalSection({ data }: MasterSignalSectionProps) {
           {/* Conviction */}
           <div className="text-right">
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-0.5">
-              CONVICTION
+              Conviction
             </div>
             <div className={cn('text-sm font-mono font-bold', convictionDisplay.colorClass)}>
               {convictionDisplay.text.toUpperCase()}
@@ -167,7 +166,7 @@ export function MasterSignalSection({ data }: MasterSignalSectionProps) {
               title={ensRaw?.effectiveVotes != null
                 ? `Each data driver counted once (${ensRaw.effectiveVotes} independent drivers: ${Object.entries(ensRaw.driverShares ?? {}).map(([d, v]) => `${d} ${Math.round((v as number) * 100)}% bullish`).join(', ')}). Raw vote share ${Math.round((ensRaw.rawAgreement ?? 0) * 100)}%.`
                 : undefined}>
-              AGREEMENT{ensRaw?.effectiveVotes != null && <span className="normal-case"> · {ensRaw.effectiveVotes} drivers</span>}
+              Agreement{ensRaw?.effectiveVotes != null && <span className="normal-case"> · {ensRaw.effectiveVotes} drivers</span>}
             </div>
             <div className={cn(
               'text-sm font-mono font-bold',
@@ -187,7 +186,7 @@ export function MasterSignalSection({ data }: MasterSignalSectionProps) {
           {/* Risk Budget */}
           <div className="text-right">
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-0.5">
-              RISK BUDGET
+              Risk budget
             </div>
             <div className="text-sm font-mono font-bold text-text-primary">
               {riskBudget == null ? '—' : <AnimatedValue value={riskBudget} decimals={2} suffix="x" colorize={false} />}
@@ -198,7 +197,7 @@ export function MasterSignalSection({ data }: MasterSignalSectionProps) {
           {modelDots.length > 0 && (
             <div className="text-right">
               <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">
-                MODEL ALIGNMENT
+                Model alignment
               </div>
               <div className="flex gap-1">
                 {modelDots.map((dot, i) => (

@@ -202,7 +202,7 @@ export function HoverCards() {
       </div>
       {pos.length > 0 && (
         <div className="mt-1.5 p-1.5 border border-bloomberg/40 bg-bloomberg/5 text-[10px]">
-          <span className="text-bloomberg font-semibold">IN THE BOOK </span>
+          <span className="text-bloomberg font-semibold">In the book </span>
           {pos.map((p, i) => (
             <span key={i} className="font-mono text-text-secondary">{i ? ' · ' : ''}{p.quantity} @ {fmt(p.avg_cost, d)}{p.book ? ` (${p.book})` : ''}
               {p.unrealized_pnl != null && <span className={p.unrealized_pnl >= 0 ? 'text-green' : 'text-red'}> {p.unrealized_pnl >= 0 ? '+' : ''}{fmt(p.unrealized_pnl, 0)}</span>}</span>

@@ -123,13 +123,15 @@ def _fetch_fresh_fred_value_uncached(series_id: str) -> Optional[float]:
             f"&units={units}"
             f"&file_type=json"
             f"&sort_order=desc"
-            f"&limit=1"
+            f"&limit=6"
         )
         resp = requests.get(url, timeout=15)
         resp.raise_for_status()
         data = resp.json()
-        if data.get("observations"):
-            val = data["observations"][0].get("value")
+        # FRED lists a not-yet-published period as "." (CPI for October before its release): take the newest real
+        # value. Reading only the newest row made inflation "unavailable (all sources failed)" every month-start.
+        for obs in data.get("observations") or []:
+            val = obs.get("value")
             if val and val != ".":
                 return float(val)
     except Exception as e:

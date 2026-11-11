@@ -304,7 +304,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
       <div className="terminal-section">
         <div className="flex items-center gap-2 mb-4">
           <BarChart3 className="w-4 h-4 text-bloomberg" />
-          <h2 className="terminal-section-title">ALLOCATION RECOMMENDATIONS</h2>
+          <h2 className="terminal-section-title">Allocation recommendations</h2>
         </div>
         <Card className="bg-surface-1 border-border p-8 text-center">
           <p className="text-text-secondary text-sm mb-4">Trade recommendations unavailable</p>
@@ -363,7 +363,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <BarChart3 className="w-4 h-4 text-bloomberg" />
-          <h2 className="terminal-section-title">ALLOCATION RECOMMENDATIONS</h2>
+          <h2 className="terminal-section-title">Allocation recommendations</h2>
           {meta?.engine_version && (
             <Badge variant="neutral" className="text-2xs font-mono">
               v{meta.engine_version}
@@ -372,10 +372,10 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="neutral" className="text-xs font-mono">
-            {fmtRegime(regime).toUpperCase()} REGIME
+            {fmtRegime(regime).toUpperCase()} Regime
           </Badge>
           <Badge variant={macro_score > 0 ? 'success' : macro_score < 0 ? 'danger' : 'neutral'} className="text-xs font-mono">
-            MACRO: {fmtSignal(macro_score)}
+            Macro: {fmtSignal(macro_score)}
           </Badge>
           <button
             onClick={onRefresh}
@@ -390,7 +390,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
       {regimeProbs && (
         <Card className="bg-surface-1 border-border p-3 mb-4">
           <div className="flex items-center gap-4">
-            <span className="text-xs text-text-secondary whitespace-nowrap">REGIME PROBABILITIES</span>
+            <span className="text-xs text-text-secondary whitespace-nowrap">Regime probabilities</span>
             <div className="flex-1 flex gap-1">
               {Object.entries(regimeProbs)
                 .sort((a, b) => b[1] - a[1])
@@ -424,19 +424,19 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
       {/* Summary Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
         <Card className="bg-surface-1 border-border p-3">
-          <div className="text-xs text-text-secondary mb-1">LONGS</div>
+          <div className="text-xs text-text-secondary mb-1">Longs</div>
           <div className="text-lg font-mono text-green">{summary.long_count}</div>
         </Card>
         <Card className="bg-surface-1 border-border p-3">
-          <div className="text-xs text-text-secondary mb-1">SHORTS</div>
+          <div className="text-xs text-text-secondary mb-1">Shorts</div>
           <div className="text-lg font-mono text-red">{summary.short_count}</div>
         </Card>
         <Card className="bg-surface-1 border-border p-3">
-          <div className="text-xs text-text-secondary mb-1">PAIRS</div>
+          <div className="text-xs text-text-secondary mb-1">Pairs</div>
           <div className="text-lg font-mono text-bloomberg">{summary.pair_trade_count}</div>
         </Card>
         <Card className="bg-surface-1 border-border p-3">
-          <div className="text-xs text-text-secondary mb-1">AVG CONFIDENCE</div>
+          <div className="text-xs text-text-secondary mb-1">Avg confidence</div>
           <div className="text-lg font-mono text-text-primary">{fmtProbability(summary.avg_confidence)}</div>
         </Card>
       </div>
@@ -452,7 +452,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-text-secondary">CROWDING</span>
+                <span className="text-xs font-mono text-text-secondary">Crowding</span>
                 <Badge
                   variant={metaStats.crowding_alert === 'LOW' ? 'success' : metaStats.crowding_alert === 'MEDIUM' ? 'warning' : 'danger'}
                   className="text-xs font-mono"
@@ -461,7 +461,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                 </Badge>
               </div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-text-secondary">SIGNAL HEALTH</span>
+                <span className="text-xs font-mono text-text-secondary">Signal health</span>
                 <Badge
                   variant={metaStats.signal_health === 'STRONG' ? 'success' : metaStats.signal_health === 'MODERATE' ? 'warning' : 'danger'}
                   className="text-xs font-mono"
@@ -610,7 +610,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                     {/* Layer Contributions (v2.0) */}
                     {rec.layer_contributions && (
                       <div className="mt-2">
-                        <div className="text-xs text-text-tertiary mb-1">SIGNAL ATTRIBUTION</div>
+                        <div className="text-xs text-text-tertiary mb-1">Signal attribution</div>
                         <div className="grid grid-cols-7 gap-1">
                           {Object.entries(rec.layer_contributions).map(([layer, value]) => (
                             <div key={layer} className="bg-surface-2 p-1.5 rounded text-center">
@@ -702,7 +702,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                     {/* Layer Contributions (v2.0) */}
                     {rec.layer_contributions && (
                       <div className="mt-2">
-                        <div className="text-xs text-text-tertiary mb-1">SIGNAL ATTRIBUTION</div>
+                        <div className="text-xs text-text-tertiary mb-1">Signal attribution</div>
                         <div className="grid grid-cols-7 gap-1">
                           {Object.entries(rec.layer_contributions).map(([layer, value]) => (
                             <div key={layer} className="bg-surface-2 p-1.5 rounded text-center">
@@ -781,7 +781,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
           <Card className="bg-surface-1 border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs font-mono text-text-secondary">
-                FACTOR WEIGHTS ({fmtRegime(regime)})
+                Factor weights ({fmtRegime(regime)})
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -836,7 +836,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
           <Card className="bg-surface-1 border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs font-mono text-text-secondary">
-                REGIME THESIS
+                Regime thesis
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -850,7 +850,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
               {/* Signal Z-Scores (v2.0) */}
               {factorSummary && (
                 <div className="mt-4 pt-4 border-t border-border">
-                  <div className="text-xs text-text-tertiary mb-2">SIGNAL Z-SCORES</div>
+                  <div className="text-xs text-text-tertiary mb-2">Signal z-scores</div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="flex justify-between text-xs">
                       <span>Value</span>
@@ -904,7 +904,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
             <CardHeader className="pb-2">
               <CardTitle className="text-xs font-mono text-text-secondary flex items-center gap-2">
                 <BookOpen className="w-3 h-3" />
-                METHODOLOGY
+                Methodology
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -932,7 +932,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
           <Card className="bg-surface-1 border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs font-mono text-text-secondary">
-                REFERENCES
+                References
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -959,7 +959,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
           <Card className="bg-surface-1 border-border">
             <CardHeader className="pb-2">
               <CardTitle className="text-xs font-mono text-text-secondary">
-                POSITION SIZING METHODOLOGY
+                Position sizing methodology
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -985,7 +985,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
             <Card className="bg-surface-1 border-border">
               <CardHeader className="pb-2">
                 <CardTitle className="text-xs font-mono text-text-secondary">
-                  ENGINE METADATA
+                  Engine metadata
                 </CardTitle>
               </CardHeader>
               <CardContent>

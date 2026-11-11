@@ -134,7 +134,7 @@ export const MarketClockSection: React.FC = () => {
     <section className="terminal-section">
       {/* Section Header */}
       <div className="section-header">
-        <span className="section-tag">CLOCK</span>
+        <span className="section-tag">Clock</span>
         <h2 className="section-title">Market Hours</h2>
         <span className="section-meta text-text-secondary text-xs">
           {openCount} session{openCount !== 1 ? 's' : ''} open

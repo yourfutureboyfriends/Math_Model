@@ -11,6 +11,7 @@ import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarList } from '@/components/ui/BarList';
 import { RefreshCw, ShieldAlert } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
+import { Unavailable } from '@/components/ui/Unavailable';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 
@@ -72,9 +73,7 @@ export function VaRStressSection() {
       {loading && !varData && <div className="p-6 text-center text-sm text-text-secondary">Computing VaR…</div>}
 
       {varData && !available && (
-        <div className="p-6 bg-surface-1 border border-border text-center text-sm text-text-secondary">
-          {varData.reason || 'VaR unavailable — add positions first.'}
-        </div>
+        <Unavailable reason={varData.reason} fallback="VaR unavailable — add positions first." measures="Value at risk" />
       )}
 
       {available && (

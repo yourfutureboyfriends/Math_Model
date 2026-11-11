@@ -32,7 +32,7 @@ class RegimeData(BaseModel):
     current: str
     confidence: str  # Textual confidence (e.g., "high", "medium", "low")
     confidenceScore: float  # Numeric confidence score 0-1
-    duration: int
+    duration: Optional[int] = None   # months the confirmed regime has held; None when it cannot be measured
     history: List[Dict[str, str]]
     interpretations: List[Dict[str, str]]
     alert: Optional[str] = None
@@ -43,6 +43,7 @@ class RegimeData(BaseModel):
     growthScore: Optional[float] = None
     # 10Y–3M spread vs its 5-year norm (z); with growth it drives the duration call
     carryZ: Optional[float] = None
+    durationTilt: Optional[str] = None   # the model's live duration call: 'short' / 'neutral' / 'long'
 
     @field_validator('confidenceScore', mode='before')
     @classmethod

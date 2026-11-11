@@ -46,7 +46,7 @@ function MarketsStrip() {
   const sessionOpen = day === nyToday && nyNow.getHours() < 16;
   return (
     <div className="login-markets" aria-label="Markets snapshot">
-      <div className="login-markets-head"><span>MARKETS</span>{day && <span>{sessionOpen ? 'latest' : 'close'} {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}</div>
+      <div className="login-markets-head"><span>Markets</span>{day && <span>{sessionOpen ? 'latest' : 'close'} {new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}</div>
       <div className="login-markets-grid">
         {rows.map((r) => {
           const [, label, fmt] = STRIP.find(([s]) => s === r.symbol)!;
@@ -144,7 +144,7 @@ export function LoginScreen() {
         <div className="login-logo-plaque">
           {selectedFund?.logo&&!logoError?<img src={`/api/auth/funds/${encodeURIComponent(fundId)}/logo?v=${selectedFund.logo_version??0}`} alt={`${selectedFund.name} logo`} onError={()=>setLogoError(true)}/>:<div className="login-logo-fallback"><Logo size={64}/><Wordmark size="lg"/></div>}
         </div>
-        <div className="login-fund-caption">YOUR INVESTMENT WORKSPACE</div>
+        <div className="login-fund-caption">Your investment workspace</div>
         <h1>{selectedFund?.name??'Macro Terminal'}</h1>
         <h2>From market context<br/>to investment decisions.</h2>
         <p className="login-story-copy">Connect macro research, company valuation and portfolio risk in one working environment.</p>
@@ -155,7 +155,7 @@ export function LoginScreen() {
       </section>
       <section className="login-access" aria-label="Sign in">
         <div className="login-card login-access-card">
-          <span className="login-eyebrow">MEMBER ACCESS</span>
+          <span className="login-eyebrow">Member access</span>
           <h2>Welcome back</h2>
           <p className="login-access-copy">Choose your fund — or your personal workspace — and sign in.</p>
           <form onSubmit={handleSubmit} className="login-form">

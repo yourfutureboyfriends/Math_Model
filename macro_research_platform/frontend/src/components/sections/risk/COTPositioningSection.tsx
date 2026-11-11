@@ -147,7 +147,7 @@ export function COTPositioningSection() {
               <AlertTriangle className="w-4 h-4 text-bloomberg flex-shrink-0 mt-0.5" />
               <div className="flex-1">
                 <div className="text-sm font-medium text-bloomberg mb-1">
-                  CONTRARIAN SIGNALS DETECTED
+                  Contrarian signals detected
                 </div>
                 <div className="text-xs text-text-secondary space-y-0.5">
                   {contrarianLongs.length > 0 && (

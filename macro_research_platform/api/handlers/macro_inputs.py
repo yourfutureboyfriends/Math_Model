@@ -304,8 +304,23 @@ def cpi_release_series(panel) -> DatedSeries:
 # Cached per series (in memory and on disk, like the core inputs) so the dashboard
 # panels that need slow-moving monthly/quarterly series don't refetch them on every
 # build and a restart or FRED outage serves the last real observations.
+# {series_id: (fetched_at, DatedSeries, days_covered)}. The span matters: callers ask for anything from a few months to
+# 60 years of the same series, and keying on the id alone served a 3-year copy to the macro model's 60-year request —
+# UNRATE and CPIAUCSL then had too little history and dropped out of the factors.
 _FRED_SERIES_CACHE: Dict[str, tuple] = {}
 _FRED_SERIES_TTL = 3600
+
+
+def _span(entry: tuple) -> int:
+    return entry[2] if len(entry) > 2 else 0
+
+
+def _window(ds: "DatedSeries", days: int) -> "DatedSeries":
+    """The part of a longer cached series inside the requested window."""
+    import datetime as _dt
+    cut = (_dt.date.today() - _dt.timedelta(days=days)).isoformat()
+    keep = [i for i, d in enumerate(ds.dates) if d >= cut]
+    return DatedSeries(ds.name, [ds.dates[i] for i in keep], [ds.values[i] for i in keep]) if keep else ds
 # FRED allows ~120 requests/min per key and answers bursts with 429, so cap concurrency
 # and retry a rate-limited request with backoff.
 _FRED_CONCURRENCY = 4
@@ -341,8 +356,8 @@ async def load_fred_series(series_ids: List[str], days: int = 1100,
     todo = []
     for sid in dict.fromkeys(series_ids):
         hit = _FRED_SERIES_CACHE.get(sid)
-        if hit and now - hit[0] < _FRED_SERIES_TTL:
-            out[sid] = hit[1]
+        if hit and now - hit[0] < _FRED_SERIES_TTL and _span(hit) >= days:     # only a copy that covers the request
+            out[sid] = _window(hit[1], days)
         else:
             todo.append(sid)
     if todo:
@@ -352,7 +367,10 @@ async def load_fred_series(series_ids: List[str], days: int = 1100,
             async with sem:
                 res = await asyncio.to_thread(_fetch_fred_history_sync, sid, days)
             if res:                        # cached even if it lands after the batch deadline
-                _FRED_SERIES_CACHE[sid] = (time.time(), res)
+                cur = _FRED_SERIES_CACHE.get(sid)
+                # never replace a fresh longer copy with a shorter one
+                if not cur or _span(cur) <= days or time.time() - cur[0] >= _FRED_SERIES_TTL:
+                    _FRED_SERIES_CACHE[sid] = (time.time(), res, days)
             return res
 
         tasks = {sid: asyncio.ensure_future(_one(sid)) for sid in todo}
@@ -371,8 +389,8 @@ async def load_fred_series(series_ids: List[str], days: int = 1100,
                 out[sid] = res
                 continue
             stale = _FRED_SERIES_CACHE.get(sid)
-            if stale:
-                out[sid] = stale[1]
+            if stale and _span(stale) >= days:
+                out[sid] = _window(stale[1], days)
                 continue
             disk = _disk_load(f"series_{sid}_{days}d")          # any age: real, if older, data
             out[sid] = DatedSeries(sid, disk["dates"], disk["values"]) if disk else DatedSeries(sid)

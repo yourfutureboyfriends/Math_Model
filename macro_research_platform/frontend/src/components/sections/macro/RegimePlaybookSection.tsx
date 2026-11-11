@@ -238,7 +238,7 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
     return (
       <section className="terminal-section">
         <div className="section-header">
-          <span className="section-tag">PLAYBOOK</span>
+          <span className="section-tag">Playbook</span>
           <h2 className="section-title">Regime Allocation</h2>
         </div>
         <div className="p-6 text-text-secondary text-sm bg-surface-1 border border-border">
@@ -247,6 +247,17 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
       </section>
     );
   }
+
+  // Treasuries follow the model's live duration call (growth momentum against curve carry — the same call the regime
+  // playbook text makes), not the regime template's fixed bias. When they disagree, say so: the page used to tell the
+  // reader to go long duration in one panel and to hold 0–5% Treasuries in this one.
+  const liveTilt = ((fullDash as any)?.regime?.durationTilt ?? null) as 'short' | 'neutral' | 'long' | null;
+  const liveBias = liveTilt ? liveTilt.toUpperCase() : null;
+  const templateTsy = playbook.assetAllocation.find((a) => a.asset === 'Treasuries');
+  const tiltDisagrees = !!(liveBias && templateTsy && templateTsy.bias !== liveBias);
+  const allocation = playbook.assetAllocation.map((a) => (a.asset === 'Treasuries' && liveBias
+    ? { ...a, bias: liveBias as typeof a.bias, sizing: tiltDisagrees ? `model call · template ${a.sizing} assumed ${a.bias.toLowerCase()}` : a.sizing }
+    : a));
 
   const getBiasIcon = (bias: string) => {
     switch (bias) {
@@ -285,7 +296,7 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
   return (
     <section className="terminal-section">
       <div className="section-header">
-        <span className="section-tag">PLAYBOOK</span>
+        <span className="section-tag">Playbook</span>
         <h2 className="section-title">Regime Allocation</h2>
         <Badge variant="neutral" className="ml-2">{playbook.regime}</Badge>
       </div>
@@ -297,9 +308,15 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
 
       <div className="grid grid-cols-2 gap-4">
         {/* Asset Allocation */}
-        <Card title="TACTICAL ALLOCATION" className="h-full">
+        <Card title="Tactical allocation" className="h-full">
+          {tiltDisagrees && (
+            <p className="mb-2 text-xs text-amber" role="note">
+              Duration: the model's live call is {liveTilt} ({templateTsy!.bias.toLowerCase()} in this regime's template). The Treasuries row
+              follows the model; the duration rules below are the template's.
+            </p>
+          )}
           <div className="space-y-2">
-            {playbook.assetAllocation.map((asset, idx) => (
+            {allocation.map((asset, idx) => (
               <div
                 key={idx}
                 className={cn(
@@ -325,7 +342,7 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
         </Card>
 
         {/* Factor Preferences */}
-        <Card title="FACTOR PREFERENCES" className="h-full">
+        <Card title="Factor preferences" className="h-full">
           <div className="space-y-2">
             {playbook.factorPreferences.map((factor, idx) => (
               <div key={idx} className="p-2 border border-border-subtle bg-surface-2">
@@ -347,7 +364,7 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
         </Card>
 
         {/* Risk Guidelines */}
-        <Card title="RISK GUIDELINES" className="h-full">
+        <Card title="Risk guidelines" className="h-full">
           <div className="space-y-2">
             {playbook.riskGuidelines.map((guideline, idx) => (
               <div key={idx} className="flex items-start gap-2 p-2 border border-border-subtle bg-surface-2">
@@ -364,7 +381,7 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
         </Card>
 
         {/* Trade Setup */}
-        <Card title="TRADE SETUP" className="h-full">
+        <Card title="Trade setup" className="h-full">
           <div className="space-y-3">
             <div className="p-3 border border-bloomberg/30 bg-bloomberg/5">
               <div className="text-2xs text-text-tertiary uppercase mb-1">Primary Trade</div>
@@ -396,7 +413,7 @@ export function RegimePlaybookSection({ data, currentRegime }: Props) {
       <div className="mt-4 p-4 border border-border bg-surface-1">
         <div className="flex items-center gap-2 mb-3">
           <History className="w-4 h-4 text-text-secondary" />
-          <span className="text-sm font-medium text-text-secondary">HISTORICAL RETURNS BY REGIME</span>
+          <span className="text-sm font-medium text-text-secondary">Historical returns by regime</span>
           <span className="text-2xs text-text-tertiary">annualised mean, monthly data — systematic macro model</span>
         </div>
         {hist ? (() => {

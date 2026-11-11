@@ -20,6 +20,7 @@ import { type HelpAnchor, PanelHelpPopover } from '@/components/ui/PanelHelpPopo
 import { ResearchExpander } from '@/components/markets/ResearchExpander';
 import { WhenNear } from '@/components/ui/WhenNear';
 import { MacroGlanceSection } from '@/components/sections/macro/MacroGlanceSection';
+import { QuantGlanceSection } from '@/components/sections/model/QuantGlanceSection';
 import { useHubMode } from '@/lib/hubMode';
 import { AllWeatherPanel, DebtCyclesPanel, EnvironmentsPanel, HolyGrailPanel, WorldOrderPanel } from '@/components/markets/BridgewaterViews';
 import {
@@ -260,6 +261,11 @@ const DashboardPanels = memo(function DashboardPanels() {
       {/* ── At a glance: regime, recession, signal, nowcast, rates, vol — each opens its panel ── */}
       <div id="macro-glance" className="terminal-section">
         <ErrorBoundary sectionName="At a Glance"><MacroGlanceSection /></ErrorBoundary>
+      </div>
+
+      {/* ── Quant: what the research has established (scorecard verdicts, signal decay, forward record) ── */}
+      <div id="quant-glance" className="terminal-section">
+        <ErrorBoundary sectionName="Research at a Glance"><WhenNear label="Research at a Glance" minHeight={120}><QuantGlanceSection /></WhenNear></ErrorBoundary>
       </div>
 
       {/* ── Macro Model: the systematic model as one workflow ──────────────── */}

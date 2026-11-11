@@ -8,6 +8,6 @@ it('leaves the navigation anchor on its dashboard owner', () => {
  try {
   act(()=>root.render(<div id="master-signal"><MasterSignalSection data={{ensembleScore:0.5} as any}/></div>));
   expect(host.querySelectorAll('#master-signal')).toHaveLength(1);
-  expect(host.textContent).toContain('COMPOSITE SIGNAL');
+  expect(host.textContent).toContain('Composite signal');
  } finally { act(()=>root.unmount());vi.unstubAllGlobals(); }
 });

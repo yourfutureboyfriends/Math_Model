@@ -94,7 +94,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
       <div className="terminal-section">
         <div className="flex items-center gap-2 mb-4">
           <Globe className="w-4 h-4 text-bloomberg" />
-          <h2 className="terminal-section-title">EQUITY RESEARCH</h2>
+          <h2 className="terminal-section-title">Equity research</h2>
         </div>
         <Card className="bg-surface-1 border-border p-8 text-center">
           <p className="text-text-secondary text-sm">Equity research data unavailable</p>
@@ -116,7 +116,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
         <div className="terminal-section">
           <div className="flex items-center gap-2 mb-4">
             <Globe className="w-4 h-4 text-bloomberg" />
-            <h2 className="terminal-section-title">EQUITY RESEARCH</h2>
+            <h2 className="terminal-section-title">Equity research</h2>
           </div>
           <Card className="bg-surface-1 border-border p-8 text-center">
             <p className="text-text-secondary text-sm">Equity research data unavailable.</p>
@@ -222,7 +222,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
           <Globe className="w-4 h-4 text-bloomberg" />
-          <h2 className="terminal-section-title">EQUITY RESEARCH</h2>
+          <h2 className="terminal-section-title">Equity research</h2>
         </div>
         <Badge variant="neutral" className="text-xs font-mono">
           {/* FIXED (BUG 8): Use ISO date format */}
@@ -258,7 +258,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary flex items-center gap-2">
                     <TrendingUp className="w-3 h-3" />
-                    SECTOR RECOMMENDATIONS ({sectorRotation.regime})
+                    Sector recommendations ({sectorRotation.regime})
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -302,7 +302,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
               <Card className="bg-surface-1 border-border">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary">
-                    MOMENTUM LEADERS & LAGGARDS
+                    Momentum leaders & laggards
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -339,7 +339,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
               <Card className="bg-surface-1 border-border">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary">
-                    FACTOR WEIGHTS ({factorRotation.regime})
+                    Factor weights ({factorRotation.regime})
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -368,7 +368,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
               <Card className="bg-surface-1 border-border">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary">
-                    FACTOR THESIS
+                    Factor thesis
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -383,7 +383,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
 
                     return (
                       <div className="space-y-2">
-                        <div className="text-xs font-mono text-text-tertiary">OVERWEIGHTS</div>
+                        <div className="text-xs font-mono text-text-tertiary">Overweights</div>
                         {overweights.map((ow) => (
                           <div key={ow.factor} className="flex items-center gap-2">
                             <div
@@ -410,7 +410,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
               <Card className="bg-surface-1 border-border">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary">
-                    MACRO-CONDITIONAL VALUATION
+                    Macro-conditional valuation
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -439,7 +439,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
               <Card className="bg-surface-1 border-border lg:col-span-2">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary">
-                    VALUATION SIGNAL
+                    Valuation signal
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -462,7 +462,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
               <Card className="bg-surface-1 border-border">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary">
-                    COUNTRY ALLOCATION ({countryRanking.globalRegime})
+                    Country allocation ({countryRanking.globalRegime})
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -483,7 +483,7 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
               <Card className="bg-surface-1 border-border">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-mono text-text-secondary">
-                    TOP MARKETS
+                    Top markets
                   </CardTitle>
                 </CardHeader>
                 <CardContent>

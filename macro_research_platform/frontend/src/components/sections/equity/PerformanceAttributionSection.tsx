@@ -11,6 +11,7 @@ import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { Unavailable } from '@/components/ui/Unavailable';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 const pct = (v: number | null | undefined, dp = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), dp)}%`);
@@ -56,7 +57,7 @@ export function PerformanceAttributionSection() {
 
       {loading && !data && <div className="p-6 text-center text-sm text-text-secondary">Computing attribution…</div>}
       {data && !data.available && (
-        <div className="p-6 bg-surface-1 border border-border text-center text-sm text-text-secondary">{data.reason}</div>
+        <Unavailable reason={data.reason} fallback="Attribution unavailable." measures="Performance attribution" />
       )}
 
       {data?.available && (

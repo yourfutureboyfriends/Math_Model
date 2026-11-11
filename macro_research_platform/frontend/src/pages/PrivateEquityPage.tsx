@@ -9,6 +9,7 @@ import { Performance, Waterfall } from '@/components/pe/FundTools';
 import { usePeTab } from '@/components/pe/peShared.lib';
 import { setPeTab } from '@/components/pe/peShared.lib';
 import { PE_TABS } from '@/components/pe/peShared.lib';
+import { PeGlance } from '@/components/pe/PeGlance';
 
 // Where each tool sits in the area's workflow (Underwrite → Compare → Review), shown above its name
 const STAGE: Record<string, string> = { companies: 'Source', funds: 'Select funds', 'real-estate': 'Source & develop', workbench: 'Underwrite', pipeline: 'Compare', precedents: 'Compare', waterfall: 'Review', performance: 'Review' };
@@ -25,6 +26,7 @@ export function PrivateEquityPage() {
         </div>
       </div>
       <div className="pe-tool-body"><PageSections page={`pe-${tab}`}/>
+      {(tab === 'companies' || tab === 'pipeline') && <div className="pe-glance"><PeGlance /></div>}
       {tab === 'companies' && <CompanyOpportunities />}
       {tab === 'funds' && <FundFinder />}
       {tab === 'real-estate' && <RealEstateOpportunities />}

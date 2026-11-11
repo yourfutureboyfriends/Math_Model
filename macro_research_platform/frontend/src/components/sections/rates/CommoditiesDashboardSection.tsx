@@ -69,7 +69,7 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
 
   if (loading) {
     return (
-      <Card title="COMMODITIES DASHBOARD">
+      <Card title="Commodities dashboard">
         <LoadingState message="Loading commodities data..." className="h-64" />
       </Card>
     );
@@ -77,7 +77,7 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
 
   if (error) {
     return (
-      <Card title="COMMODITIES DASHBOARD">
+      <Card title="Commodities dashboard">
         <div className="h-64">
           <ErrorState
             message={error}
@@ -118,7 +118,7 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
 
   return (
     <Card
-      title="COMMODITIES DASHBOARD"
+      title="Commodities dashboard"
       headerRight={
         <div className="flex items-center gap-2">
           <CsvButton

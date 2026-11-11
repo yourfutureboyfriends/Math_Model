@@ -94,7 +94,7 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
           <span className="section-tag" aria-hidden />
           <h2 className="section-title">Signal Regime</h2>
           <span className="section-meta">
-            {fmtRegime(currentRegime).toUpperCase()} · {confidence ? fmtProbability(confidence / 100) : '—'} CONFIDENCE
+            {fmtRegime(currentRegime).toUpperCase()} · {confidence ? fmtProbability(confidence / 100) : '—'} Confidence
           </span>
         </div>
         <ComputedTag section="regime" />

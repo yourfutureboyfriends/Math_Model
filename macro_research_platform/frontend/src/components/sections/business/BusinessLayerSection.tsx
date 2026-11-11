@@ -154,7 +154,7 @@ export const BusinessLayerSection = memo(function BusinessLayerSection() {
                           </div>
                           <div className="flex flex-wrap gap-1">
                             {rec.supportingSignals.map((signal, sidx) => (
-                              <span key={sidx} className="signal-tag bullish text-2xs">{signal}</span>
+                              <span key={sidx} className="signal-tag bullish text-2xs whitespace-normal text-left">{signal}</span>
                             ))}
                           </div>
                         </div>
@@ -168,7 +168,7 @@ export const BusinessLayerSection = memo(function BusinessLayerSection() {
                           </div>
                           <div className="flex flex-wrap gap-1">
                             {rec.opposingSignals.map((signal, sidx) => (
-                              <span key={sidx} className="signal-tag bearish text-2xs">{signal}</span>
+                              <span key={sidx} className="signal-tag bearish text-2xs whitespace-normal text-left">{signal}</span>
                             ))}
                           </div>
                         </div>

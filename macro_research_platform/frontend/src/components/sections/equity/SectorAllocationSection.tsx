@@ -148,7 +148,7 @@ export function SectorAllocationSection({ data }: SectorAllocationSectionProps) 
               <Zap className="w-4 h-4 text-amber flex-shrink-0 mt-0.5" />
               <div className="flex-1">
                 <div className="text-sm font-medium text-amber mb-1">
-                  MACRO-MICRO DIVERGENCE DETECTED
+                  Macro–micro divergence detected
                 </div>
                 <div className="space-y-1">
                   {earningsData?.divergences?.map((div, idx) => (

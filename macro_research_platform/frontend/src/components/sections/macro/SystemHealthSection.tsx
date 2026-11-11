@@ -73,7 +73,7 @@ export function SystemHealthSection() {
   return (
     <section className="terminal-section">
       <div className="section-header mb-3">
-        <span className="section-tag">HEALTH</span>
+        <span className="section-tag">Health</span>
         <h2 className="section-title">System Health</h2>
         {sources && <span className={`ml-2 text-2xs uppercase font-mono ${tone(sources.overall)}`}>{sources.overall}</span>}
         <button onClick={load} disabled={busy} className="ml-auto p-1 text-text-tertiary hover:text-bloomberg disabled:opacity-50" aria-label="Refresh" title="Refresh">

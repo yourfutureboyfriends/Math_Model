@@ -1,4 +1,5 @@
 // The tiles behind the Macro "At a glance" strip: values, one-line context and a tone, from the dashboard payload.
+import type { GlanceTile } from '@/components/ui/GlanceStrip';
 import { fixedDp, pct } from '@/lib/format';
 
 export type Dash = {
@@ -10,8 +11,7 @@ export type Dash = {
   timestamp?: string;
 };
 
-export type Tone = 'good' | 'bad' | 'warn' | 'neutral';
-export type Tile = { key: string; label: string; value: string; sub: string; tone: Tone; panel: string; note?: string | null };
+export type Tile = Omit<GlanceTile, 'open'> & { panel: string };
 
 const title = (s?: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '—');
 const months = (m?: number | null) => (m == null ? 'duration n/a' : m < 1 ? 'under 1 mo' : `${Math.round(m)} mo`);

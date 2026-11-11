@@ -2654,3 +2654,232 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glance-sub { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .glance-note { margin-top: 8px; font-size: 11px; color: rgb(var(--c-amber)); }
+
+/* ── Empty book: what the panel would show, and the next step ───────────────────────────────────────── */
+.empty-book { margin: 4px 0; padding: 18px 20px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface-1); text-align: left; }
+.empty-book-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.empty-book-text { margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--text-secondary); max-width: 70ch; }
+.empty-book-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.empty-book-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; font-size: 11px; border-radius: 6px; }
+.empty-book-primary { background: rgb(var(--c-bloomberg)); color: rgb(var(--c-bg, 0 0 0)); font-weight: 600; }
+.empty-book-primary:hover { filter: brightness(1.08); }
+.empty-book-secondary { border: 1px solid var(--border); color: var(--text-secondary); }
+.empty-book-secondary:hover { color: var(--text-primary); border-color: var(--border-strong); }
+.empty-book-actions button:focus-visible { outline: 2px solid rgb(var(--c-blue)); outline-offset: 1px; }
+
+/* PE sourcing pages: the caveat and scope under the page header, without repeating its title. */
+.pe-scope-note { font-size: 11px; line-height: 1.55; padding: 0 2px; max-width: 110ch; }
+
+.pe-glance { margin: 0 0 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--surface-1); }
+.pe-glance-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; font-size: 12px; color: var(--text-secondary); }
+.pe-glance-empty b { color: var(--text-primary); font-weight: 600; }
+.pe-glance-empty button { padding: 5px 11px; font-size: 11px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-primary); }
+.pe-glance-empty button:hover { border-color: var(--border-strong); }
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+   REDESIGN 2026-11 — "Slate and brass"
+   A macro desk at night: a slate canvas, brass for selection and primary actions only, and one typeface
+   (Archivo) whose width axis carries the hierarchy — semi-condensed for dense figures and tables, normal
+   for prose, expanded for page titles and headline numbers. Headings are sentence case; panels separate
+   by tone and a hairline instead of boxes in boxes. The Markets terminal skin keeps its own identity.
+   Last in the file on purpose: it settles the earlier stacked layers without rewriting them.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* Palette, dark (the default). The :not(#rd) in every selector of this layer lifts it above the older stacked rules without !important. */
+:root:not([data-skin="terminal"]):not(#rd):not([data-theme="light"]):not([data-redesign-off]) {
+  --c-bg: 23 30 35;              /* slate */
+  --c-surface-1: 31 39 45;       /* panel */
+  --c-surface-2: 37 46 53;
+  --c-surface-3: 45 56 64;       /* raised / hover */
+  --c-surface-4: 54 66 75;
+  --c-border: 52 64 74;          /* line */
+  --c-border-subtle: 41 51 59;
+  --c-border-strong: 76 90 101;
+  --c-text-primary: 236 237 231; /* ink */
+  --c-text-secondary: 174 182 180;
+  --c-text-tertiary: 140 151 152; /* ≥ 4.5:1 on the panel */
+  --c-text-inverse: 23 30 35;
+  --c-on-accent: 30 24 10;
+  --c-bloomberg: 212 166 74;     /* brass: selection, primary actions */
+  --c-nav: 212 166 74;
+  --c-green: 107 199 155;
+  --c-red: 229 112 95;
+  --c-amber: 232 137 74;         /* caution — kept apart from brass */
+  --c-blue: 130 169 218;
+  --c-purple: 186 152 214;
+  --c-sea: 70 104 140;
+  --viz-1: #82a9da; --viz-2: #d4a64a; --viz-3: #6bc79b; --viz-4: #c48ab0;
+  --viz-muted: rgb(236 237 231 / .22); --viz-outcome: rgb(236 237 231 / .08);
+  /* the shared card rule reads these: a hairline in the panel's own family, no drop shadow */
+  --std-card-border: rgb(var(--c-border-subtle)); --std-radius-card: 10px; --std-card-shadow: none;
+}
+/* A real fund keeps its own accent (its identity); the canvas follows the redesign. */
+:root[data-brand]:not([data-brand="personal"]):not([data-skin="terminal"]):not([data-theme="light"]):not([data-redesign-off]):not(#rd):not(#rd2) {
+  --c-bloomberg: var(--brand-accent-dark); --c-nav: var(--brand-accent-dark);
+}
+
+/* Palette, light: cool paper and white panels, darker brass for contrast. */
+:root[data-theme="light"]:not([data-skin="terminal"]):not(#rd):not([data-redesign-off]) {
+  --c-bg: 232 236 234;
+  --c-surface-1: 255 255 255;
+  --c-surface-2: 245 247 246;
+  --c-surface-3: 234 238 236;
+  --c-surface-4: 223 229 227;
+  --c-border: 211 218 215;
+  --c-border-subtle: 227 232 230;
+  --c-border-strong: 176 188 184;
+  --c-text-primary: 23 32 38;
+  --c-text-secondary: 63 76 84;
+  --c-text-tertiary: 88 101 108;
+  --c-text-inverse: 255 255 255;
+  --c-on-accent: 255 255 255;
+  --c-bloomberg: 138 102 18;
+  --c-nav: 138 102 18;
+  --c-green: 30 122 76;
+  --c-red: 176 55 43;
+  --c-amber: 166 82 18;
+  --c-blue: 47 94 153;
+  --c-purple: 120 72 160;
+  --c-sea: 120 170 210;
+  --viz-1: #2f5e99; --viz-2: #a87c1c; --viz-3: #1e7a4c; --viz-4: #9a4a7c;
+  --std-card-border: rgb(var(--c-border)); --std-radius-card: 10px; --std-card-shadow: none;
+}
+:root[data-brand]:not([data-brand="personal"])[data-theme="light"]:not([data-skin="terminal"]):not([data-redesign-off]):not(#rd):not(#rd2) {
+  --c-bloomberg: var(--brand-accent-light); --c-nav: var(--brand-accent-light);
+}
+
+/* Type: one family; width does the work. */
+:root:not([data-skin="terminal"]):not(#rd) {
+  --font-ui: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-body: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-display: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-data: 'Archivo', system-ui, -apple-system, sans-serif;
+}
+:root:not([data-skin="terminal"]):not(#rd) body {
+  font-family: var(--font-ui); font-stretch: 100%; background: rgb(var(--c-bg));
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+/* Figures: semi-condensed, fixed-width digits so columns line up. */
+:root:not([data-skin="terminal"]):not(#rd) :is(.font-mono, td, .tabular-nums, .ticker-val, .ticker-sym, .stat-value, .status-bar) {
+  font-family: var(--font-data); font-stretch: 93%; font-variant-numeric: tabular-nums; letter-spacing: 0;
+}
+/* Code stays monospaced. */
+:root:not([data-skin="terminal"]):not(#rd) :is(textarea, pre, code, kbd, pre.font-mono, code.font-mono, textarea.font-mono) {
+  font-family: 'JetBrains Mono', ui-monospace, Menlo, monospace; font-stretch: normal;
+}
+
+/* Sentence case instead of tracked capitals. Text typed in capitals (tickers, NAV, VaR) is left as written. */
+:root:not([data-skin="terminal"]):not(#rd) :is(.uppercase, .section-title, .workspace-eyebrow, .glance-title, .glance-label, .when-near-title,
+  .terminal-card-label, .terminal-label, th) { text-transform: none; letter-spacing: 0; }
+/* The sidebar's group titles are typed in capitals: show them as words. */
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar button.uppercase { text-transform: lowercase; font-size: 11.5px; font-weight: 600;
+  font-stretch: 100%; color: rgb(var(--c-text-tertiary)); padding-top: 14px; }
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar button.uppercase::first-letter { text-transform: uppercase; }
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar button.uppercase.text-bloomberg { color: rgb(var(--c-text-secondary)); }
+
+/* Shell: flat chrome in the panel tone, a hairline below. */
+:root:not([data-skin="terminal"]):not(#rd) .app-header { background: rgb(var(--c-surface-1)); border-bottom-color: rgb(var(--c-border-subtle)); }
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar { background: rgb(var(--c-bg)); border-right-color: rgb(var(--c-border-subtle)); }
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar button:not(.uppercase) .text-xs { font-size: 13px; }
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar [aria-current="page"] { background: rgb(var(--c-surface-1)); box-shadow: inset 2px 0 0 rgb(var(--c-bloomberg)); }
+:root:not([data-skin="terminal"]):not(#rd) .status-bar { background: rgb(var(--c-surface-1)); border-top: 1px solid rgb(var(--c-border-subtle)); }
+
+/* Segmented controls (area switcher, density): the selected item is raised, marked by a brass rule. */
+:root:not([data-skin="terminal"]):not(#rd) .seg-item { font-size: 12px; font-weight: 500; border-radius: 5px; }
+:root:not([data-skin="terminal"]):not(#rd) .seg-item[aria-selected=true] { background: rgb(var(--c-surface-3)); box-shadow: inset 0 -2px 0 rgb(var(--c-bloomberg)); }
+:root:not([data-skin="terminal"]):not(#rd) .seg-item[aria-selected=true]::before { display: none; }
+
+/* Page header: the title is set wide — the area's name as a mark — with no wash behind it. */
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero { background: transparent; border: 0 !important; border-bottom: 1px solid rgb(var(--c-border-subtle)) !important;
+  border-radius: 0 !important; box-shadow: none !important; margin: 4px 16px 14px; padding: 14px 4px 12px; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero h1 { font-family: var(--font-display); font-stretch: 118%; font-weight: 640;
+  font-size: 28px; line-height: 1.1; letter-spacing: -0.015em; color: rgb(var(--c-text-primary)); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero p { font-size: 13px; color: rgb(var(--c-text-secondary)); max-width: 72ch; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-eyebrow { font-size: 12px; color: rgb(var(--c-text-tertiary)); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-emblem { background: transparent; border: 1px solid rgb(var(--c-border)); color: rgb(var(--c-bloomberg)); box-shadow: none; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero-tools { border-top: 0; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-workflow { color: rgb(var(--c-text-tertiary)); }
+:root[data-content-density="compact"]:not([data-skin="terminal"]) .workspace-hero h1 { font-size: 17px; font-stretch: 112%; }
+
+/* Panels: tone on the canvas and a top hairline; larger radius than the controls inside them. */
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section { background: rgb(var(--c-surface-1)); border: 0; border-radius: 10px;
+  box-shadow: inset 0 1px 0 rgb(var(--c-border)); margin-bottom: 14px; }
+:root:not([data-skin="terminal"]):not(#rd) .section-header { background: rgb(var(--c-surface-1)); -webkit-backdrop-filter: none; backdrop-filter: none;
+  border-top-left-radius: 10px; border-top-right-radius: 10px;
+  border-left: 0; border-bottom: 1px solid rgb(var(--c-border-subtle)); padding: 11px 16px; min-height: 44px; }
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section:hover .section-header { background: rgb(var(--c-surface-1)); border-left-color: transparent; }
+:root:not([data-skin="terminal"]):not(#rd) .section-title { font-size: 14.5px; font-weight: 620; font-stretch: 104%; letter-spacing: -0.005em;
+  color: rgb(var(--c-text-primary)); }
+:root:not([data-skin="terminal"]):not(#rd) .section-tag { background: transparent; box-shadow: none; color: rgb(var(--c-text-tertiary)); padding: 0; }
+:root:not([data-skin="terminal"]):not(#rd) .section-tag:empty { width: 6px; height: 6px; background: rgb(var(--c-bloomberg)); }
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section :is(.bg-surface-1, .bg-surface-2).border,
+:root:not([data-skin="terminal"]):not(#rd) .terminal-card { border-color: rgb(var(--c-border-subtle)); border-radius: 6px; box-shadow: none; }
+:root:not([data-skin="terminal"]):not(#rd) .terminal-card::before { display: none; }
+
+/* Tables: quiet headers, generous rows, hover in the raised tone. */
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section th { font-size: 11.5px; font-weight: 500; color: rgb(var(--c-text-tertiary)); font-stretch: 92%; }
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section table tbody tr:hover { background-color: rgb(var(--c-surface-3) / .55); }
+
+/* Controls: smaller radius than panels; brass focus ring. */
+:root:not([data-skin="terminal"]):not(#rd) :is(input, select, textarea):not([type=checkbox]):not([type=radio]):not([type=range]) { border-radius: 5px; }
+:root:not([data-skin="terminal"]):not(#rd) button.border, :root:not([data-skin="terminal"]):not(#rd) a.border { border-radius: 5px; }
+:root:not([data-skin="terminal"]):not(#rd) :focus-visible { outline: 2px solid rgb(var(--c-bloomberg) / .8); outline-offset: 1px; }
+
+/* At a glance: the headline numbers are the one bold element — set wide. Tone is a dot by the label, not a stripe. */
+:root:not([data-skin="terminal"]):not(#rd) .glance { padding: 14px 16px 16px; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-title { font-size: 14.5px; font-weight: 620; font-stretch: 104%; color: rgb(var(--c-text-primary)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-grid { gap: 0; border-top: 1px solid rgb(var(--c-border-subtle)); padding-top: 4px; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile { border: 0; border-radius: 6px; background: transparent; padding: 10px 14px 8px;
+  border-left: 1px solid rgb(var(--c-border-subtle)); border-top-left-radius: 0; border-bottom-left-radius: 0; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile:first-child { border-left: 0; padding-left: 2px; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile:hover { background: rgb(var(--c-surface-3) / .45); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile[data-tone] { border-left-color: rgb(var(--c-border-subtle)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-label { justify-content: flex-start; font-size: 12px; font-weight: 500; color: rgb(var(--c-text-secondary)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-label::before { content: ""; width: 6px; height: 6px; border-radius: 999px; flex: none; background: rgb(var(--c-border-strong)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile[data-tone="good"] .glance-label::before { background: rgb(var(--c-green)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile[data-tone="bad"] .glance-label::before { background: rgb(var(--c-red)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile[data-tone="warn"] .glance-label::before { background: rgb(var(--c-amber)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-label svg { margin-left: auto; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-value { font-family: var(--font-display); font-stretch: 120%; font-weight: 620; font-size: 26px;
+  letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums lining-nums; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-sub { font-size: 12px; color: rgb(var(--c-text-tertiary)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-note { color: rgb(var(--c-amber)); font-size: 12px; }
+@media (max-width: 1280px) { :root:not([data-skin="terminal"]):not(#rd) .glance-tile:nth-child(3n+1) { border-left: 0; padding-left: 2px; } }
+@media (max-width: 640px) { :root:not([data-skin="terminal"]):not(#rd) .glance-tile:nth-child(odd) { border-left: 0; padding-left: 2px; }
+  :root:not([data-skin="terminal"]):not(#rd) .glance-tile:nth-child(even) { border-left: 1px solid rgb(var(--c-border-subtle)); padding-left: 14px; } }
+
+/* Placeholders and empty states follow the panel language. */
+:root:not([data-skin="terminal"]):not(#rd) .when-near-placeholder { border: 0; box-shadow: inset 0 1px 0 rgb(var(--c-border)); border-radius: 10px; }
+:root:not([data-skin="terminal"]):not(#rd) .when-near-title { font-size: 14px; font-weight: 600; color: rgb(var(--c-text-secondary)); }
+:root:not([data-skin="terminal"]):not(#rd) .empty-book { border-style: solid; border-color: rgb(var(--c-border-subtle)); background: rgb(var(--c-surface-2)); }
+
+/* ML workbench in the same language: sentence-case labels, wide headline figures, no lift-on-hover cards. */
+:root:not([data-skin="terminal"]):not(#rd) :is(.ml-stat-label, .ml-hero-fig span) { text-transform: none; letter-spacing: 0; font-size: 12px; color: rgb(var(--c-text-tertiary)); }
+:root:not([data-skin="terminal"]):not(#rd) :is(.ml-stat-value, .ml-card-value, .ml-hero-fig b) { font-family: var(--font-display); font-stretch: 118%;
+  font-weight: 620; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
+:root:not([data-skin="terminal"]):not(#rd) .ml-stat { border-color: rgb(var(--c-border-subtle)); background: rgb(var(--c-surface-1)); border-radius: 8px; }
+:root:not([data-skin="terminal"]):not(#rd) .ml-card { border-color: rgb(var(--c-border-subtle)); }
+:root:not([data-skin="terminal"]):not(#rd) :is(.ml-card:hover, .ml-card:focus-visible) { transform: none; box-shadow: none; border-color: rgb(var(--c-border-strong)); }
+:root:not([data-skin="terminal"]):not(#rd) .ml-card[data-selected="true"] { border-color: rgb(var(--c-bloomberg) / .8); box-shadow: inset 0 0 0 1px rgb(var(--c-bloomberg) / .3); }
+:root:not([data-skin="terminal"]):not(#rd) .ml-card-title { font-size: 13px; }
+
+/* Type scale for Archivo: hard-coded small sizes move up with the Tailwind scale (10px → 11px …), and the fixed-size
+   chrome (ticker, status bar, panel meta) follows, so nothing in the redesign renders below 10.5px. */
+:root:not([data-skin="terminal"]):not(#rd) .text-\[7\.5px\] { font-size: 9px; }
+:root:not([data-skin="terminal"]):not(#rd) :is(.text-\[9px\], .text-\[9\.5px\]) { font-size: 10.5px; }
+:root:not([data-skin="terminal"]):not(#rd) .text-\[10px\] { font-size: 11px; }
+:root:not([data-skin="terminal"]):not(#rd) .text-\[10\.5px\] { font-size: 11.5px; }
+:root:not([data-skin="terminal"]):not(#rd) .text-\[11px\] { font-size: 12px; }
+:root:not([data-skin="terminal"]):not(#rd) .text-\[11\.5px\] { font-size: 12.5px; }
+:root:not([data-skin="terminal"]):not(#rd) .text-\[12px\] { font-size: 13px; }
+:root:not([data-skin="terminal"]):not(#rd) :is(.ticker-sym, .ticker-val, .ticker-chg) { font-size: 11.5px; }
+:root:not([data-skin="terminal"]):not(#rd) :is(.status-bar, .status-item, .status-k, .status-v) { font-size: 11px; }
+:root:not([data-skin="terminal"]):not(#rd) .section-meta { font-size: 11.5px; }
+/* The workspace tabs scroll sideways when they don't fit: fade the right edge so the clip reads as "more", not as a bug. */
+:root:not([data-skin="terminal"]):not(#rd) .workspace-group-bar [role=tablist] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+/* Markets' header is a single compact row (breadcrumb, title, actions): a smaller wide title so it never overruns them. */
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero.mkt-hero h1 { font-size: 18px; font-stretch: 110%; line-height: 1.2; white-space: nowrap; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero.mkt-hero { margin: 0; padding: 8px 4px 10px; }
+/* Markets sidebar function codes (WEI, BORROW …): a slightly wider slot for the six-letter codes at the new size. */
+:root:not([data-skin="terminal"]):not(#rd) .mkt-root .w-12.shrink-0.font-mono { width: 3.5rem; }

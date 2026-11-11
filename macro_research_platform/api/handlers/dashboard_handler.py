@@ -505,18 +505,24 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     # days under a confirmed "Reflation" since August) the duration read 0 months.
     from datetime import date as _date
     from api.calculations.regime import confirmed_run_start
-
-    def _raw_labels_newest_first():                 # lazy: the walk stops as soon as the run's start is found
-        for i in range(len(spx_closes) - 1, -1, -1):
-            d = spx_s.dates[i]
-            g_d = calculate_growth_signal(None, spx_closes[:i + 1])[0]
-            i_d = calculate_inflation_signal(cpi_s.asof(d), be_s.asof(d))[0]
-            l_d = calculate_liquidity_signal(dxy_s.asof(d), dgs10.asof(d), dff.asof(d))[0]
-            yield d, (None if None in (g_d, i_d, l_d) else classify_regime(g_d, i_d, l_d)[0])
-    run_start, duration_bounded = confirmed_run_start(_raw_labels_newest_first(), regime_name)
-    run_start = run_start or spx_s.dates[-1]
-    regime_duration = max(0, round((now.date() - _date.fromisoformat(run_start)).days / 30.44))
-    regime_duration_label = f"{regime_duration}{'' if duration_bounded else '+'} months"
+    # The last ~3 years, replayed forward exactly as the headline is (each step re-reads the price list, so the whole
+    # history would cost O(n²)); a regime older than the window is reported as a lower bound ("36+ months").
+    _seq, _p = [], None
+    for i in range(max(0, len(spx_closes) - 781), len(spx_closes) - 1):
+        d = spx_s.dates[i]
+        g_d = calculate_growth_signal(None, spx_closes[:i + 1])[0]
+        i_d = calculate_inflation_signal(cpi_s.asof(d), be_s.asof(d))[0]
+        l_d = calculate_liquidity_signal(dxy_s.asof(d), dgs10.asof(d), dff.asof(d))[0]
+        if None in (g_d, i_d, l_d):
+            continue
+        _p = classify_regime(g_d, i_d, l_d, previous=_p)[0]
+        _seq.append((d, _p))
+    _seq.append((now.strftime("%Y-%m-%d"), raw_regime))
+    run_start, duration_bounded, _run_label = confirmed_run_start(_seq)
+    if _run_label != regime_name or run_start is None:   # the long replay disagrees with the headline: don't guess
+        run_start, duration_bounded = None, False
+    regime_duration = max(0, round((now.date() - _date.fromisoformat(run_start)).days / 30.44)) if run_start else None
+    regime_duration_label = f"{regime_duration}{'' if duration_bounded else '+'} months" if regime_duration is not None else "unknown"
 
     # Get regime characteristics
     regime_chars = get_regime_characteristics(regime_name)
@@ -623,6 +629,7 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
         inflationDirection=inflation_direction,
         growthScore=growth_score,
         carryZ=carry_z,
+        durationTilt=duration_tilt(regime_name, growth_score, carry_z),
     )
 
     # Create scores

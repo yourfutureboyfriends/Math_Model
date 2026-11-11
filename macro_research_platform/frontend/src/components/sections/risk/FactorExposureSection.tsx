@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Activity, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { Unavailable } from '@/components/ui/Unavailable';
 
 interface FactorRow {
   factor: string; label: string; proxy: string;
@@ -70,9 +71,7 @@ export function FactorExposureSection() {
       )}
 
       {data && !data.available && (
-        <div className="p-6 bg-surface-1 border border-border text-center text-sm text-text-secondary">
-          {data.reason || 'Factor exposure unavailable.'}
-        </div>
+        <Unavailable reason={data.reason} fallback="Factor exposure unavailable." measures="Factor exposure" />
       )}
 
       {data?.available && (

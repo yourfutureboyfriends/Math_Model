@@ -381,25 +381,32 @@ def quadrant_regime_history(growth, inflation, z_window: int = 36, z_min: int = 
     return out
 
 
-def confirmed_run_start(labels_newest_first, current: str, confirm: int = CONFIRM_DAYS):
-    """When the confirmed `current` regime began, walking back through (date, raw label) pairs, newest first.
+def confirmed_run_start(labels_oldest_first, confirm: int = CONFIRM_DAYS):
+    """When the current confirmed regime began, replaying (date, raw label) pairs oldest first under the same rule as
+    confirmed_regime (a new label must hold `confirm` days in a row). The raw labels must come from classify_regime
+    with its `previous` hysteresis, as the headline's do — re-classifying days without it breaks the run at once.
 
-    Same rule as confirmed_regime: fewer than `confirm` consecutive days of another raw label never switched the
-    regime, so they don't end the run (a switch that is merely pending today must not reset the duration to zero).
-    A None label means the inputs ran out. Returns (start_date or None, bounded) — bounded is False when history was
-    exhausted first, so the duration is a lower bound.
+    Returns (start_date, bounded, current): start_date is the day the confirmed label last switched (the first label's
+    date when it never switched — then bounded is False and the duration is a lower bound); current is the confirmed
+    label at the end, so a caller can check it matches its headline. A pending switch never resets the run.
     """
-    start, off = None, 0
-    for d, raw in labels_newest_first:
+    cur, since, bounded, cand, n, cand_since = None, None, False, None, 0, None
+    for d, raw in labels_oldest_first:
         if raw is None:
-            return start, False
-        if raw != current:
-            off += 1
-            if off >= confirm:
-                return start, True
             continue
-        off, start = 0, d
-    return start, False
+        if cur is None:
+            cur, since = raw, d
+            continue
+        if raw == cur:
+            cand, n = None, 0
+            continue
+        if raw == cand:
+            n += 1
+        else:
+            cand, n, cand_since = raw, 1, d
+        if n >= confirm:
+            cur, since, bounded, cand, n = raw, cand_since, True, None, 0
+    return since, bounded, cur
 
 
 def current_run_length(regimes) -> int:
