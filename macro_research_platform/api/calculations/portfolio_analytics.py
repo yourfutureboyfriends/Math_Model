@@ -208,9 +208,13 @@ def corwin_schultz_spread(high: Sequence[float], low: Sequence[float],
 def stressed_spread(high: Sequence[float], low: Sequence[float],
                     close: Optional[Sequence[float]] = None, percentile: float = 95.0) -> Optional[float]:
     """A high percentile of the daily Corwin–Schultz spread distribution — the spread you would actually
-    pay when exiting under stress, rather than the calm-window average. Bangia, Diebold, Schuermann &
-    Stroughair (1999) make the stressed spread, not the average, the correct input to a liquidity-adjusted
-    VaR, since the two widen together exactly when the position has to be sold."""
+    pay when exiting under stress, rather than the calm-window average.
+
+    Bangia, Diebold, Schuermann & Stroughair (1999) motivate liquidity-adjusted VaR by spreads widening
+    exactly when a position has to be sold, but they do not prescribe a stressed-spread estimator, and the
+    often-quoted `mean + k·σ` form could not be traced to a primary source. Taking a high percentile of the
+    same daily estimator is therefore a choice made here, not a cited convention.
+    """
     est = corwin_schultz_spread_series(high, low, close)
     if len(est) < 5:
         return None
@@ -220,10 +224,12 @@ def stressed_spread(high: Sequence[float], low: Sequence[float],
 
 
 # Square-root market-impact law: impact ≈ coefficient · σ_daily · sqrt(shares / ADV).
-# The functional form is well established (Almgren et al. 2005; Frazzini, Israel & Moskowitz 2018,
-# "Trading Costs"), but the coefficient is market- and window-specific and published estimates span
-# roughly 0.2 to 1.0. 0.5 is a deliberately conservative default: calibrate it against your own fills
-# via tca() rather than trusting it.
+# The square-root exponent is the Tóth/Bouchaud empirical result, and the form Frazzini, Israel &
+# Moskowitz (2018, "Trading Costs") impose — they fit 0.35 with R²≈95% but use 1/2 to avoid overfitting.
+# It is NOT Almgren et al. (2005), who found permanent impact linear and temporary impact nearer 3/5.
+# The coefficient is market- and window-specific and published estimates span roughly 0.2 to 1.0, so 0.5
+# is a deliberately conservative default: calibrate it against your own fills via tca() rather than
+# trusting it.
 IMPACT_COEFFICIENT = 0.5
 
 
