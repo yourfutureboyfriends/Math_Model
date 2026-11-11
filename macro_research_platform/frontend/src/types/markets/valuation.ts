@@ -44,7 +44,7 @@ export interface DcfInputs {
   name: string;
   currency: string | null;
   price_currency: string | null;
-  price: number | null;
+  price: number;
   country: string | null;
   revenue: number;
   ebit: number;
@@ -125,6 +125,8 @@ export interface DcfInputs {
   statement_currency_verified?: boolean;
   working_capital_to_sales?: number | null;
   working_capital_source?: string;
+  /** Read by the valuation hub; the current feed does not send it. */
+  price_date?: string;
 }
 
 interface AssumptionsBase {
@@ -133,7 +135,10 @@ interface AssumptionsBase {
 }
 /** FCFF assumptions. */
 export interface FcffAssumptions extends AssumptionsBase {
+  /** 'three_stage' fades growth over `fade_years`. */
   method?: string;
+  fade_years?: number;
+  working_capital_ratio?: number | null;
   growth: number;
   growth_y1?: number;
   margin_now: number;
@@ -151,6 +156,7 @@ export interface FcffAssumptions extends AssumptionsBase {
 }
 /** Excess-return (banks and insurers) assumptions. */
 export interface ExcessReturnAssumptions extends AssumptionsBase {
+  working_capital_ratio?: number | null;
   roe_now: number;
   roe_terminal: number;
   payout_now: number;
@@ -238,6 +244,7 @@ export interface FcffValuation extends ValuationBase {
   implied_ev_ebit_exit: number | null;
   net_debt: number;
   method: string;
+  moat?: Moat | null;
   assumptions: FcffAssumptions;
   wacc: Wacc;
   projection: FcffProjectionRow[];
@@ -422,8 +429,9 @@ export interface CashflowEvidence {
 
 /** The audit trail: every forecast step, the discount build-up and the equity bridge. */
 export interface CalculationDetails {
-  asset_references: { metric: string; source: string; per_share: number | null; currency: string; as_of: string }[];
-  issuer_adjustment: unknown;
+  asset_references: { metric: string; source: string; per_share: number | null; currency: string; as_of: string; published_at?: string; age_days: number; stale: boolean; price_to_reported_assets?: number | null; note?: string }[];
+  /** A curated issuer fact applied to the inputs (api/marketdata/dcf_fundamentals.py). */
+  issuer_adjustment: ({ source: string; as_of: string; provider_ebit?: number | null; provider_source?: string } & Record<string, unknown>) | null;
   cashflow: CashflowEvidence | null;
   forecast_steps: {
     year: number;
@@ -467,7 +475,7 @@ interface DcfCommon {
   ddm: DdmValuation | null;
   /** Why the requested model was replaced by another. */
   fallback_reason?: string | null;
-  market_views?: unknown;
+  market_views?: MarketViews;
   expectations?: DcfExpectations;
   analyst_scenarios?: AnalystScenariosData;
   market_context?: MarketContext;
@@ -480,6 +488,36 @@ export type FcffDcfResponse = DcfCommon & { model: 'fcff'; valuation: FcffValuat
 export type ExcessReturnDcfResponse = DcfCommon & { model: 'excess_return'; valuation: ExcessReturnValuation; sensitivity: ExcessReturnSensitivity };
 export type DdmDcfResponse = DcfCommon & { model: 'ddm'; valuation: DdmValuation; sensitivity: DdmSensitivity };
 export type DcfResponse = FcffDcfResponse | ExcessReturnDcfResponse | DdmDcfResponse;
+
+/** Competitive advantage rating from return-on-capital history (api/marketdata/dcf.py). */
+export interface Moat { rating: string; fade_years: number; basis: string }
+
+export interface MarketScenario { error?: string; per_share: number | null; terminal_share: number | null; assumptions: Record<string, string | number | boolean | null>; checks: string[]; cost_of_debt: number; erp: number }
+export interface MarketView { mature_erp: number; scenarios: Record<string, MarketScenario>; range: { low: number; high: number } | null }
+/** The same company valued at fundamental and at current-market risk premiums. */
+export interface MarketViews {
+  model: string;
+  country_risk: { premium: number; basis: string; weights: unknown };
+  suitability: { status: string; reasons: string[]; note: string; statement_date: string | null; statement_basis: string };
+  fundamental: MarketView;
+  current_market: MarketView;
+  scenario_shifts: Record<string, Record<string, number>>;
+  note: string;
+}
+
+/** Every model's valuation fields, optional: for views that read whichever fields the selected model returned. */
+export type AnyValuation = Partial<Omit<FcffValuation, 'model' | 'assumptions' | 'projection'> & Omit<ExcessReturnValuation, 'model' | 'assumptions' | 'projection' | 'wacc'> & Omit<DdmValuation, 'model' | 'assumptions' | 'projection'>> & {
+  model: ValuationModel;
+  per_share: number | null;
+  assumptions: Partial<FcffAssumptions & ExcessReturnAssumptions & DdmAssumptions>;
+  projection: (FcffProjectionRow | ExcessReturnProjectionRow | DdmProjectionRow)[];
+};
+/** The DCF payload read model-agnostically (the valuation hub). */
+export type AnyDcfResponse = DcfCommon & {
+  model: ValuationModel;
+  valuation: AnyValuation;
+  sensitivity: Partial<FcffSensitivity & ExcessReturnSensitivity & DdmSensitivity>;
+};
 
 /** A bounded root-finder result (api/marketdata/dcf_scenarios.py solve_bounded). */
 export interface SolvedRoot {

@@ -10,10 +10,12 @@ import { fmtBig } from './shared.lib';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { MarketMetaResponse } from '@/types/markets/misc';
+import type { MoversResponse, ScreenResponse, ScreenRow } from '@/types/markets/insights';
 
 const MAJOR: Record<string, string> = { GBp: 'GBP', GBX: 'GBP', ZAc: 'ZAR', ILA: 'ILS' };
 
-function Table({ rows: input, onOpen, showSector = true }: { rows: any[]; onOpen: (s: string) => void; showSector?: boolean }) {
+function Table({ rows: input, onOpen, showSector = true }: { rows: ScreenRow[]; onOpen: (s: string) => void; showSector?: boolean }) {
   const [query,setQuery]=useState('');
   const filtered=useMemo(()=>{const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);return input.filter(r=>terms.every(term=>[r.symbol,r.name,r.sector].join(' ').toLowerCase().includes(term)));},[input,query]);
   const { rows, th } = useSort(filtered);          // click a header to sort; the server order is the default
@@ -44,20 +46,20 @@ function Table({ rows: input, onOpen, showSector = true }: { rows: any[]; onOpen
 }
 
 export function MoversView({ onOpen }: { onOpen: (s: string) => void }) {
-  const meta = useJSON<any>('/api/v1/mkt/meta');
+  const meta = useJSON<MarketMetaResponse>('/api/v1/mkt/meta');
   const area = useRegion();
   const [region, setRegion] = useState(() => REGION_MARKETS[area][0]);
   useEffect(() => { setRegion(REGION_MARKETS[area][0]); }, [area]);         // follow the Markets region
   const [kind, setKind] = useState<'gainers' | 'losers' | 'active'>('gainers');
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/movers?region=${region}&kind=${kind}&count=30`, 300_000);
-  const changes=(data?.rows??[]).map((r:any)=>r.change_pct).filter((v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)).sort((a:number,b:number)=>a-b);
+  const { data, error, loading } = useJSON<MoversResponse>(`/api/v1/mkt/movers?region=${region}&kind=${kind}&count=30`, 300_000);
+  const changes=(data?.rows??[]).map((r) =>r.change_pct).filter((v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)).sort((a:number,b:number)=>a-b);
   const median=changes.length?(changes[Math.floor((changes.length-1)/2)]+changes[Math.ceil((changes.length-1)/2)])/2:null;
   return (
     <div className="space-y-3">
       <div className="mkt-controls flex flex-wrap items-center gap-2">
         <select value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Market"
           className="bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary">
-          {(meta.data?.regions ?? [{ id: 'us', name: 'United States' }]).map((r: any) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          {(meta.data?.regions ?? [{ id: 'us', name: 'United States' }]).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
         <div className="flex border border-border">{(['gainers', 'losers', 'active'] as const).map((k) => (
           <button key={k} onClick={() => setKind(k)} className={cn('px-3 py-1 text-2xs capitalize', kind === k ? 'bg-bloomberg text-bg' : 'text-text-secondary hover:text-text-primary')}>
@@ -103,7 +105,7 @@ export function ScreenerView({ onOpen }: { onOpen: (s: string) => void }) {
     setSaved(next); storeSaved(next);
   };
   const drop = (name: string) => { const { [name]: _gone, ...rest } = saved; setSaved(rest); storeSaved(rest); };
-  const meta = useJSON<any>('/api/v1/mkt/meta');
+  const meta = useJSON<MarketMetaResponse>('/api/v1/mkt/meta');
   const area = useRegion();
   const blank = { market_cap_min: '', market_cap_max: '', pe_min: '', pe_max: '', dividend_yield_min: '', change_pct_min: '' };
   const [f, setF] = useState<Record<string, string>>({ regions: REGION_MARKETS[area][0], sector: '', sort: 'market_cap', ...blank, market_cap_min: '10' });
@@ -133,7 +135,7 @@ export function ScreenerView({ onOpen }: { onOpen: (s: string) => void }) {
     setOffset(off);
     setUrl(`/api/v1/mkt/screen?${p.toString()}`);
   };
-  const { data, error, loading } = useJSON<any>(url);
+  const { data, error, loading } = useJSON<ScreenResponse>(url);
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const preset = (p: Record<string, string>) => {
     const next = { regions: f.regions, sector: f.sector, sort: 'market_cap', ...blank, ...p };
@@ -158,7 +160,7 @@ export function ScreenerView({ onOpen }: { onOpen: (s: string) => void }) {
         <div className="mkt-screen-filters grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
           <label className="text-[10px] uppercase text-text-tertiary col-span-2 md:col-span-1 xl:col-span-2">Market
             <select value={f.regions} onChange={set('regions')} className={inp}>
-              {(meta.data?.regions ?? []).map((r: any) => <option key={r.id} value={r.id}>{r.name} ({r.currency})</option>)}
+              {(meta.data?.regions ?? []).map((r) => <option key={r.id} value={r.id}>{r.name} ({r.currency})</option>)}
               <option value="de,fr,nl,it,es">Eurozone (DE, FR, NL, IT, ES)</option>
             </select></label>
           <label className="text-[10px] uppercase text-text-tertiary col-span-2 md:col-span-1 xl:col-span-2">Sector
@@ -191,7 +193,7 @@ export function ScreenerView({ onOpen }: { onOpen: (s: string) => void }) {
         <Panel title={`Page ${pages.length + 1} · ${data.rows.length} companies${data.listed_total ? ` · from ${data.listed_total.toLocaleString()} listings scanned` : ''}`} right={
           <div className="flex gap-1 text-[10px]">
             <button disabled={!pages.length} onClick={() => { const prev = pages[pages.length - 1]; setPages(pages.slice(0, -1)); run(prev); }} className="px-2 border border-border disabled:opacity-40">← Prev</button>
-            <button disabled={data.next_offset == null} onClick={() => { setPages([...pages, offset]); run(data.next_offset); }} className="px-2 border border-border disabled:opacity-40">Next →</button>
+            <button disabled={data.next_offset == null} onClick={() => { setPages([...pages, offset]); run(data.next_offset ?? undefined); }} className="px-2 border border-border disabled:opacity-40">Next →</button>
           </div>}>
           {data.rows.length ? <Table rows={data.rows} onOpen={onOpen} /> : <EmptyState title="No companies match this screen" detail="Try widening the size or valuation range, selecting all sectors, or choosing a different market."/>}
         </Panel>

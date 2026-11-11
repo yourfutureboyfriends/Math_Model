@@ -6,6 +6,7 @@ import { setMarketsSkin, setUpDown, useMarketsSkin, useUpDown } from '@/lib/them
 import { FUNCTIONS, type MktFunction, findFunction } from './functions';
 import { toTerminal } from './bbg';
 import { useJSON } from './shared.lib';
+import type { NewsItem, NewsResponse } from '@/types/markets/global';
 
 const SECTOR_KEYS: [string, string, string][] = [
   ['GOVT', 'GC', 'Government bonds: yield curves'], ['CORP', 'BTMM', 'Credit spreads & money markets'], ['M-MKT', 'BTMM', 'Money markets'],
@@ -63,12 +64,12 @@ export function FunctionMenu({ items, active, onPick, columns = 'auto', dim }: {
 }
 
 export function NewsCrawl() {
-  const { data } = useJSON<any>('/api/v1/mkt/news?limit=40', 600_000);
-  const text: any[] = useMemo(() => (data?.items ?? []).slice(0, 30), [data]);
+  const { data } = useJSON<NewsResponse>('/api/v1/mkt/news?limit=40', 600_000);
+  const text: NewsItem[] = useMemo(() => (data?.items ?? []).slice(0, 30), [data]);
   if (!text.length) return null;
   const row = (k: string) => (
     <span key={k} className="inline-flex gap-10 pr-10">
-      {text.map((n: any, i: number) => (
+      {text.map((n, i) => (
         <a key={i} href={n.url} target="_blank" rel="noreferrer noopener" className="whitespace-nowrap hover:underline">
           <span className="text-bloomberg">{n.time ? new Date(n.time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''}</span>{' '}
           <span className="text-text-primary">{n.title}</span> <span className="text-text-tertiary">[{n.source}]</span>

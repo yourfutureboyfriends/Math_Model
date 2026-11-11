@@ -278,7 +278,7 @@ function ShipCard({ mmsi, ship, det, loading, error, onClose, onRegistry, follow
         <span key={r} className="px-1.5 py-0.5 rounded border border-amber/50 text-amber text-[10px]">{r}</span>))}</div>}
       {followed && <textarea value={fNote} onChange={(e) => follow.setNote(String(mmsi), e.target.value)} rows={2} placeholder="Your notes on this ship…"
         className="w-full bg-surface-2 border border-border px-2 py-1 text-[11px] text-text-primary" aria-label="Notes" />}
-      {(det || !loading) && <Photos kind="ship" imo={d.imo} name={name} />}
+      {(det != null || !loading) && <Photos kind="ship" imo={d.imo} name={name} />}
       <p className="text-[11px] text-text-tertiary">Destination and ETA are crew-entered declarations. Cargo and load are hypotheses, not manifests. Position and registry information can have different dates.</p>
       {d.note && <p className="text-[11px] text-amber">{d.note}</p>}
       <VesselEvents query={String(mmsi)}/>

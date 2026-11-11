@@ -12,6 +12,8 @@ import { useJSON } from './shared.lib';
 import { apiError } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage, isAbort } from '@/lib/errors';
+import type { AiStatusResponse } from '@/types/markets/misc';
+import type { QuoteSnapshot, QuotesResponse, WatchlistsResponse } from '@/types/markets/quote';
 
 const KEY = 'mkt_rail';
 
@@ -43,12 +45,12 @@ export function RightRail({ symbol, onOpen }: { symbol?: string; onOpen: (s: str
 }
 
 function RailWatchlist({ current, onOpen }: { current?: string; onOpen: (s: string) => void }) {
-  const watchlists=useJSON<{watchlists:any[]}>('/api/v1/mkt/watchlists',120_000);
+  const watchlists=useJSON<WatchlistsResponse>('/api/v1/mkt/watchlists',120_000);
   const lists=watchlists.data?.watchlists??[];
   const [idx,setIdx]=useState(0);
   const list=lists[Math.min(idx,lists.length-1)];
-  const liveQuotes=useJSON<{quotes:any[]}>(list?.symbols?.length?`/api/v1/mkt/quotes?symbols=${encodeURIComponent(list.symbols.join(','))}`:null,60_000);
-  const quotes:Record<string,any>=Object.fromEntries((liveQuotes.data?.quotes??[]).map(q=>[q.symbol,q]));
+  const liveQuotes=useJSON<QuotesResponse>(list?.symbols?.length?`/api/v1/mkt/quotes?symbols=${encodeURIComponent(list.symbols.join(','))}`:null,60_000);
+  const quotes:Record<string,QuoteSnapshot>=Object.fromEntries((liveQuotes.data?.quotes??[]).map(q=>[q.symbol,q]));
   if(!list)return watchlists.error?<div className="p-3"><ErrorBox msg={watchlists.error} onRetry={watchlists.retry}/></div>:watchlists.loading?<Loading label="Loading watchlists…"/>:<div className="p-4 text-xs text-text-tertiary">No watchlists yet. <button className="underline text-bloomberg" onClick={()=>{window.location.hash='#mkt/w';}}>Create a watchlist</button></div>;
   return (
     <div className="flex flex-col h-full">
@@ -75,7 +77,7 @@ function RailWatchlist({ current, onOpen }: { current?: string; onOpen: (s: stri
 }
 
 type Citation = { n: number; label: string; source: string; ok: boolean; target: { mode: string; code?: string; symbol?: string | null; panel?: string } | null };
-type Turn = { role: 'user' | 'assistant'; content: string; tools?: { name: string; args: any; ok: boolean }[]; citations?: Citation[]; meta?: string };
+type Turn = { role: 'user' | 'assistant'; content: string; tools?: { name: string; args: unknown; ok: boolean }[]; citations?: Citation[]; meta?: string };
 
 /** Open the screen a citation's data comes from. */
 function openCitation(c: Citation) {
@@ -106,8 +108,8 @@ function Rich({ text }: { text: string }) {
 }
 
 export function AiChat({ context, compact }: { context?: string; compact?: boolean }) {
-  const statusRequest=useJSON<any>('/api/v1/ai/status');
-  const status=statusRequest.data??(statusRequest.error?{available:false,note:statusRequest.error}:null);
+  const statusRequest=useJSON<AiStatusResponse>('/api/v1/ai/status');
+  const status:Partial<AiStatusResponse>|null=statusRequest.data??(statusRequest.error?{available:false,note:statusRequest.error}:null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -161,7 +163,7 @@ export function AiChat({ context, compact }: { context?: string; compact?: boole
             {t.role === 'assistant' && t.tools && t.tools.length > 0 && (
               <div className="flex flex-wrap gap-1 mb-1">{t.tools.map((c, k) => (
                 <span key={k} className={cn('inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border', c.ok ? 'border-border text-text-tertiary' : 'border-red/40 text-red')}
-                  title={JSON.stringify(c.args)}><Wrench className="w-2.5 h-2.5" />{TOOL_LABEL[c.name] ?? c.name}{c.args?.symbol ? ` ${c.args.symbol}` : ''}</span>))}</div>)}
+                  title={JSON.stringify(c.args)}><Wrench className="w-2.5 h-2.5" />{TOOL_LABEL[c.name] ?? c.name}{(c.args as { symbol?: string } | null)?.symbol ? ` ${(c.args as { symbol: string }).symbol}` : ''}</span>))}</div>)}
             {t.role === 'assistant' ? <Rich text={t.content} /> : t.content}
             {t.role === 'assistant' && (t.citations?.length ?? 0) > 0 && (
               <div className="mt-1 pt-1 border-t border-border-subtle space-y-0.5">

@@ -5,20 +5,21 @@ import { ErrorBox, Loading, Panel } from './shared';
 import { fmtBig } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { FutuBookResponse, FutuBrokersResponse, FutuFlowResponse, FutuLevel, FutuStatusResponse, FutuTicksResponse } from '@/types/markets/misc';
 
 const enc = encodeURIComponent;
 const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
 const px = (x: number | null | undefined) => (x == null ? '—' : x.toLocaleString(undefined, { maximumFractionDigits: 3 }));
 
 export function FutuView({ symbol }: { symbol: string }) {
-  const st = useJSON<any>('/api/v1/mkt/futu/status', 30_000);
+  const st = useJSON<FutuStatusResponse>('/api/v1/mkt/futu/status', 30_000);
   const on = !!st.data?.connected && st.data?.logged_in !== false;
-  const book = useJSON<any>(on ? `/api/v1/mkt/futu/book/${enc(symbol)}` : null, 3_000);
-  const ticks = useJSON<any>(on ? `/api/v1/mkt/futu/ticks/${enc(symbol)}` : null, 5_000);
-  const flow = useJSON<any>(on ? `/api/v1/mkt/futu/flow/${enc(symbol)}` : null, 30_000);
+  const book = useJSON<FutuBookResponse>(on ? `/api/v1/mkt/futu/book/${enc(symbol)}` : null, 3_000);
+  const ticks = useJSON<FutuTicksResponse>(on ? `/api/v1/mkt/futu/ticks/${enc(symbol)}` : null, 5_000);
+  const flow = useJSON<FutuFlowResponse>(on ? `/api/v1/mkt/futu/flow/${enc(symbol)}` : null, 30_000);
   const hk = symbol.toUpperCase().endsWith('.HK');
-  const hkLv2 = ['LV2', 'LV3', 'SF'].includes(st.data?.entitlements?.hk_qot_right);   // the broker queue needs HK LV2
-  const brokers = useJSON<any>(on && hk && hkLv2 ? `/api/v1/mkt/futu/brokers/${enc(symbol)}` : null, 5_000);
+  const hkLv2 = ['LV2', 'LV3', 'SF'].includes(st.data?.entitlements?.hk_qot_right as string);   // the broker queue needs HK LV2
+  const brokers = useJSON<FutuBrokersResponse>(on && hk && hkLv2 ? `/api/v1/mkt/futu/brokers/${enc(symbol)}` : null, 5_000);
 
   if (st.loading && !st.data) return <Loading label="Checking FutuOpenD…" />;
   if (!on) return (
@@ -31,12 +32,12 @@ export function FutuView({ symbol }: { symbol: string }) {
     </Panel>);
 
   const b = book.data, t = ticks.data, f = flow.data;
-  const maxVol = b ? Math.max(1, ...b.bids.map((x: any) => x.volume), ...b.asks.map((x: any) => x.volume)) : 1;
+  const maxVol = b ? Math.max(1, ...b.bids.map((x) => x.volume), ...b.asks.map((x) => x.volume)) : 1;
   // Spread at the touch, and order-book imbalance (bid − ask volume) / (bid + ask volume) over the levels shown:
   // +100% is all bids (buying pressure), −100% all asks.
   const bb = b?.bids?.[0]?.price, ba = b?.asks?.[0]?.price;
   const spread = bb && ba ? ba - bb : null, mid = bb && ba ? (ba + bb) / 2 : null;
-  const sum = (xs: any[], n: number) => xs.slice(0, n).reduce((a: number, x: any) => a + (x.volume || 0), 0);
+  const sum = (xs: FutuLevel[], n: number) => xs.slice(0, n).reduce((a: number, x) => a + (x.volume || 0), 0);
   const imb = (n: number) => { const bv = sum(b?.bids ?? [], n), av = sum(b?.asks ?? [], n); return bv + av ? (bv - av) / (bv + av) : null; };
   const imb1 = b ? imb(1) : null, imbAll = b ? imb(99) : null;
   return (
@@ -72,7 +73,7 @@ export function FutuView({ symbol }: { symbol: string }) {
         <Panel title={`Trades — ${t?.buy_share != null ? `${pc(t.buy_share, 0)} buyer-initiated` : 'tick by tick'}`}>
           {ticks.error ? <ErrorBox msg={ticks.error} /> : !t ? <Loading /> : (
             <div className="max-h-72 overflow-y-auto"><table className="w-full text-[11px] font-mono tabular-nums"><tbody>
-              {t.ticks.slice(0, 120).map((x: any, i: number) => (
+              {t.ticks.slice(0, 120).map((x, i) => (
                 <tr key={i} className="border-t border-border-subtle"><td className="text-text-tertiary">{String(x.time).slice(11, 19)}</td>
                   <td className={cn('text-right', x.side > 0 ? 'text-green' : x.side < 0 ? 'text-red' : '')}>{px(x.price)}</td>
                   <td className="text-right">{fmtBig(x.volume)}</td></tr>))}
@@ -81,7 +82,7 @@ export function FutuView({ symbol }: { symbol: string }) {
         <Panel title="Capital flow today, by order size">
           {flow.error ? <ErrorBox msg={flow.error} /> : !f ? <Loading /> : (
             <div className="space-y-1 text-[11px]">
-              {Object.entries(f.by_order_size ?? {}).map(([k, v]: [string, any]) => (
+              {Object.entries(f.by_order_size ?? {}).map(([k, v]) => (
                 <div key={k} className="flex items-center gap-2"><span className="w-12 text-text-tertiary capitalize">{k}</span>
                   <span className="font-mono text-green w-20 text-right">+{fmtBig(v.in)}</span><span className="font-mono text-red w-20 text-right">−{fmtBig(v.out)}</span>
                   <span className={cn('font-mono w-20 text-right', v.net >= 0 ? 'text-green' : 'text-red')}>{v.net >= 0 ? '+' : '−'}{fmtBig(Math.abs(v.net))}</span></div>))}
@@ -96,7 +97,7 @@ export function FutuView({ symbol }: { symbol: string }) {
             <div className="grid grid-cols-2 gap-3 text-[11px]">
               {(['bid', 'ask'] as const).map((side) => (
                 <div key={side}><div className={cn('mb-1 uppercase text-[10px]', side === 'bid' ? 'text-green' : 'text-red')}>{side}</div>
-                  <div className="flex flex-wrap gap-1">{brokers.data[side].slice(0, 40).map((x: any, i: number) => (
+                  <div className="flex flex-wrap gap-1">{(brokers.data?.[side] ?? []).slice(0, 40).map((x, i) => (
                     <span key={i} className="px-1.5 py-0.5 border border-border-subtle" title={`level ${x.level}`}>{x.broker || x.broker_id}</span>))}</div></div>))}
             </div>)}
         </Panel>)}

@@ -14,9 +14,11 @@ import { fmtPct } from './shared.lib';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { StatementTable, StatementsResponse } from '@/types/markets/misc';
+import type { CompanyNewsResponse, MarketQuote, ProfileResponse } from '@/types/markets/quote';
 
 
-export function QuoteHeader({ d: polled }: { d: any }) {
+export function QuoteHeader({ d: polled }: { d: MarketQuote }) {
   const d = useLiveQuote(polled);
   return (
     <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
@@ -53,7 +55,7 @@ export function Chart({ symbol, height = 380 }: { symbol: string; height?: numbe
 }
 
 export function Profile({ symbol }: { symbol: string }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/profile/${encodeURIComponent(symbol)}`);
+  const { data, error, loading } = useJSON<ProfileResponse>(`/api/v1/mkt/profile/${encodeURIComponent(symbol)}`);
   if (loading && !data) return <Loading />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -139,7 +141,7 @@ export function Financials({ symbol }: { symbol: string }) {
     try { return localStorage.getItem(FA_PERIOD_KEY) === 'quarterly' ? 'quarterly' : 'annual'; } catch { return 'annual'; }
   });
   const setPeriod = (p: FaPeriod) => { setPeriodState(p); try { localStorage.setItem(FA_PERIOD_KEY, p); } catch { /* storage unavailable */ } };
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/statements/${encodeURIComponent(symbol)}`);
+  const { data, error, loading } = useJSON<StatementsResponse>(`/api/v1/mkt/statements/${encodeURIComponent(symbol)}`);
   if (loading && !data) return <Loading label="Loading statements…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -167,7 +169,7 @@ export function Financials({ symbol }: { symbol: string }) {
         </div>
         {data.ratios && <RatioTiles r={data.ratios} />}
         {shown.map(([k, label]) => {
-          const t = data.tables[k];
+          const t = data.tables[k] as StatementTable;
           const ttm = period === 'annual' && k !== 'balance' ? ttmOf(`${k}_q`) : null;
           const hasTtm = ttm && t.periods[0] < ttm.as_of;
           return (
@@ -176,7 +178,7 @@ export function Financials({ symbol }: { symbol: string }) {
                 <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Item</th>
                   {hasTtm && <th className="text-right font-normal px-2 text-bloomberg" title={`Last four quarters to ${ttm!.as_of}`}>TTM</th>}
                   {t.periods.map((p: string) => <th key={p} className="text-right font-normal px-2">{period === 'annual' ? `FY ${p.slice(0, 7)}` : p.slice(0, 7)}</th>)}</tr></thead>
-                <tbody>{t.rows.slice(0, 40).map((r: any, i: number) => (
+                <tbody>{t.rows.slice(0, 40).map((r, i) => (
                   <tr key={r.item} className={cn('border-t', i === t.key_lines ? 'border-border' : 'border-border-subtle')}>
                     <td className={cn('font-sans pr-2 whitespace-nowrap', i < t.key_lines ? 'text-text-primary' : 'text-text-tertiary')}>{r.item}</td>
                     {hasTtm && <td className="text-right px-2 text-text-primary">{ttm!.values[r.item] != null ? fmtCell(r.item, ttm!.values[r.item]) : ''}</td>}
@@ -190,7 +192,7 @@ export function Financials({ symbol }: { symbol: string }) {
       </div>
     );
   }
-  const rows = [...((period === 'annual' ? data.annual : data.quarterly) as any[])].reverse();      // newest first
+  const rows = [...(period === 'annual' ? data.annual : data.quarterly)].reverse();      // newest first
   const r = data.ratios ?? {};
   return (
     <div className="space-y-3">
@@ -207,13 +209,13 @@ export function Financials({ symbol }: { symbol: string }) {
           <tbody>{ROWS.filter(([k]) => rows.some((x) => x[k] != null)).map(([k, label]) => (
             <tr key={k} className="border-t border-border-subtle"><td className="text-text-secondary font-sans pr-2 whitespace-nowrap">{label}</td>
               {period === 'annual' && <td className="text-right px-2 text-text-primary" title={data.ttm?.[k] == null && data.balance?.[k] != null ? `Latest balance sheet, ${data.balance_as_of}` : undefined}>
-                {k === 'eps_diluted' ? (fixedDp(data.ttm?.[k], 2) ?? '') : fmtBig(data.ttm?.[k] ?? data.balance?.[k])}</td>}
-              {rows.map((x) => <td key={x.period_end} className="text-right px-2">{k === 'eps_diluted' ? (fixedDp(x[k], 2) ?? '—') : fmtBig(x[k])}</td>)}
+                {k === 'eps_diluted' ? (fixedDp(data.ttm?.[k] as number | null | undefined, 2) ?? '') : fmtBig((data.ttm?.[k] ?? data.balance?.[k]) as number | null | undefined)}</td>}
+              {rows.map((x) => <td key={x.period_end} className="text-right px-2">{k === 'eps_diluted' ? (fixedDp(x[k] as number | null, 2) ?? '—') : fmtBig(x[k] as number | null)}</td>)}
             </tr>))}</tbody>
         </table></div>
       </Panel>
       <div className="flex flex-wrap gap-2 text-[10px]">
-        {data.filings.map((f: any) => <a key={f.accession} href={f.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 px-2 py-0.5 border border-border text-text-secondary hover:border-bloomberg">
+        {data.filings.map((f) => <a key={f.accession} href={f.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 px-2 py-0.5 border border-border text-text-secondary hover:border-bloomberg">
           {f.form} · {f.filed}<ExternalLink className="w-2.5 h-2.5" /></a>)}
       </div>
       <div className="text-[10px] text-text-tertiary">{data.source} — {data.name}, CIK {data.cik}. Q4 and quarterly cash-flow figures are derived from the 10-K and year-to-date filings.</div>
@@ -222,7 +224,7 @@ export function Financials({ symbol }: { symbol: string }) {
 }
 
 export function News({ symbol }: { symbol: string }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/news/${encodeURIComponent(symbol)}`, 900_000);
+  const { data, error, loading } = useJSON<CompanyNewsResponse>(`/api/v1/mkt/news/${encodeURIComponent(symbol)}`, 900_000);
   if (loading && !data) return <Loading label="Loading news…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -230,7 +232,7 @@ export function News({ symbol }: { symbol: string }) {
     <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-3">
       <Panel title="Headlines">
         {data.news.length === 0 ? <div className="text-2xs text-text-tertiary">No recent headlines from the news provider.</div> : (
-          <ul className="space-y-2">{data.news.map((n: any, i: number) => (
+          <ul className="space-y-2">{data.news.map((n, i) => (
             <li key={i} className="text-xs">
               <a href={n.url} target="_blank" rel="noreferrer noopener" className="text-text-primary hover:text-bloomberg">{n.title}</a>
               <div className="text-[10px] text-text-tertiary">{n.publisher}{n.time ? ` · ${new Date(n.time).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div>
@@ -238,7 +240,7 @@ export function News({ symbol }: { symbol: string }) {
       </Panel>
       <Panel title="SEC filings (official)">
         {data.filings.length === 0 ? <div className="text-2xs text-text-tertiary">Not an SEC filer (non-US company, ETF or other instrument).</div> : (
-          <ul className="space-y-1">{data.filings.map((f: any, i: number) => (
+          <ul className="space-y-1">{data.filings.map((f, i) => (
             <li key={i} className="text-2xs flex gap-2"><span className="font-mono text-text-tertiary w-20 shrink-0">{f.date}</span>
               <a href={f.url} target="_blank" rel="noreferrer noopener" className="text-text-secondary hover:text-bloomberg truncate" title={f.description}>
                 <span className="font-mono text-text-primary">{f.form}</span> {f.description !== f.form ? f.description : ''}</a></li>))}</ul>)}

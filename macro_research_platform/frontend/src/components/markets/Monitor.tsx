@@ -8,6 +8,9 @@ import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { MarketClock } from './MarketClock';
 import { fixedDp } from '@/lib/format';
+import type { MoversResponse } from '@/types/markets/insights';
+import type { NewsResponse } from '@/types/markets/global';
+import type { OverviewGroup, OverviewResponse } from '@/types/markets/misc';
 
 function Pane({ title, code, onCode, children, className, style }: { title: string; code?: string; onCode?: () => void; children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
   return (
@@ -28,14 +31,14 @@ function Bp({ v }: { v?: number | null }) {
   return <span className={cn('font-mono', v == null ? 'text-text-tertiary' : v > 0 ? 'text-red' : v < 0 ? 'text-green' : 'text-text-secondary')}>{v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp(v, 1)}`}</span>;
 }
 
-function GroupTable({ g, onOpen }: { g: any; onOpen: (s: string) => void }) {
+function GroupTable({ g, onOpen }: { g: OverviewGroup; onOpen: (s: string) => void }) {
   const fx = g.group === 'Currencies';
-  const allYield = g.rows.length > 0 && g.rows.every((r: any) => r.is_yield);     // rates pane also holds VIX / MOVE
+  const allYield = g.rows.length > 0 && g.rows.every((r) => r.is_yield);     // rates pane also holds VIX / MOVE
   return (
     <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] leading-[18px]">
       <thead><tr><th className={cn(th, 'text-left')}>Security</th><th className={cn(th, 'text-right')}>{allYield ? 'Yield' : 'Last'}</th>
         <th className={cn(th, 'text-right')} title={g.is_yield ? 'Yields: change in bp · others: % change' : undefined}>{allYield ? 'Chg bp' : g.is_yield ? 'Chg' : '%Chg'}</th><th className={cn(th, 'text-right hidden sm:table-cell')}>YTD</th><th className={cn(th, 'hidden md:table-cell')} /></tr></thead>
-      <tbody>{g.rows.map((r: any) => (
+      <tbody>{g.rows.map((r) => (
         <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="cursor-pointer hover:bg-surface-3 odd:bg-surface-2/40" title={`${r.name} — ${r.symbol}`} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
           <td className={cn(td, 'text-text-primary max-w-[11rem] truncate')}>{r.name}<span className="ml-1 text-text-tertiary">{toTerminal(r.symbol)}</span></td>
           <td className={cn(td, 'text-right font-mono text-text-primary')}><Flash value={r.price}>{r.price == null ? '—' : r.is_yield ? `${fixedDp(r.price, 3)}%` : fmtPrice(r.price, fx ? 'FX' : undefined)}</Flash></td>
@@ -48,13 +51,13 @@ function GroupTable({ g, onOpen }: { g: any; onOpen: (s: string) => void }) {
 }
 
 function Movers({ kind, onOpen }: { kind: 'active' | 'gainers' | 'losers'; onOpen: (s: string) => void }) {
-  const { data } = useJSON<any>(`/api/v1/mkt/movers?region=us&kind=${kind}&count=12`, 300_000);
+  const { data } = useJSON<MoversResponse>(`/api/v1/mkt/movers?region=us&kind=${kind}&count=12`, 300_000);
   if (!data) return <div className="p-2 text-[11px] text-text-tertiary">Loading…</div>;
   return (
     <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] leading-[18px]">
       <thead><tr><th className={cn(th, 'text-left')}>Ticker</th><th className={cn(th, 'text-right')}>Last</th><th className={cn(th, 'text-right')}>%Chg</th>
         <th className={cn(th, 'text-right')}>{kind === 'active' ? 'Volume' : 'Mkt cap'}</th></tr></thead>
-      <tbody>{(data.rows ?? []).map((r: any) => (
+      <tbody>{(data.rows ?? []).map((r) => (
         <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="cursor-pointer hover:bg-surface-3 odd:bg-surface-2/40" title={r.name} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
           <td className={cn(td, 'text-text-primary')}>{toTerminal(r.symbol)}</td>
           <td className={cn(td, 'text-right font-mono text-text-primary')}><Flash value={r.price}>{fmtPrice(r.price)}</Flash></td>
@@ -72,11 +75,11 @@ function compact(v?: number | null) {
 }
 
 function TopNews() {
-  const { data } = useJSON<any>('/api/v1/mkt/news?limit=25', 600_000);
+  const { data } = useJSON<NewsResponse>('/api/v1/mkt/news?limit=25', 600_000);
   if (!data) return <div className="p-2 text-[11px] text-text-tertiary">Loading…</div>;
   return (
     <ol className="text-[11px] leading-[18px]">
-      {(data.items ?? []).slice(0, 25).map((n: any, i: number) => (
+      {(data.items ?? []).slice(0, 25).map((n, i) => (
         <li key={i} className="flex gap-1.5 px-1.5 odd:bg-surface-2/40 hover:bg-surface-3">
           <span className="text-bloomberg w-5 text-right shrink-0">{i + 1})</span>
           <a href={n.url} target="_blank" rel="noreferrer noopener" className="flex-1 min-w-0 truncate text-text-primary hover:underline" title={n.summary || n.title}>{n.title}</a>
@@ -101,8 +104,8 @@ function useColumns(): [React.RefObject<HTMLDivElement>, number] {
 
 export function MonitorHome({ onOpen, onGo }: { onOpen: (s: string) => void; onGo: (fn: string) => void }) {
   const [box, cols] = useColumns();
-  const { data, error } = useJSON<any>('/api/v1/mkt/overview', 120_000);
-  const groups: any[] = data?.groups ?? [];
+  const { data, error } = useJSON<OverviewResponse>('/api/v1/mkt/overview', 120_000);
+  const groups: OverviewGroup[] = data?.groups ?? [];
   const pick = (re: RegExp) => groups.find((g) => re.test(g.group));
   const panes: [RegExp, string, string][] = [[/equit|indic/i, 'World equity indices', 'WEI'], [/rate|yield|vol/i, 'Rates & volatility', 'GC'],
     [/curr/i, 'Currencies', 'WCRS'], [/commod/i, 'Commodities', 'CMDTY'], [/crypto/i, 'Crypto', 'CRYPTO']];
