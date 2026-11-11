@@ -10,6 +10,7 @@ import { num } from './shared.lib';
 import { spct } from './shared.lib';
 import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { DeepDrawdown, DeepReportData, DeepSummary } from '@/types/quant/codelab';
 
 const MLAB = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
@@ -31,9 +32,9 @@ const Box = ({ title, children, right }: { title: string; children: React.ReactN
 type Tab = 'overview' | 'calendar' | 'drawdowns' | 'regimes' | 'robustness' | 'trades';
 
 /** Collapsible: fetches only when opened. `request` = [url, body?]; body → POST. */
-export function DeepAnalysis({ request, title = 'Deep analysis', defaultOpen = false }: { request: [string, any?]; title?: string; defaultOpen?: boolean }) {
+export function DeepAnalysis({ request, title = 'Deep analysis', defaultOpen = false }: { request: [string, unknown?]; title?: string; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [d, setD] = useState<any>(null);
+  const [d, setD] = useState<DeepReportData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const key = JSON.stringify(request);
   useEffect(() => { setD(null); setErr(null); }, [key]);
@@ -41,7 +42,7 @@ export function DeepAnalysis({ request, title = 'Deep analysis', defaultOpen = f
     if (!open || d) return;
     let live = true;
     const [url, body] = request;
-    api(url, body !== undefined ? { json: body } : undefined).then((x) => live && setD(x)).catch((e) => live && setErr(e.message));
+    api<DeepReportData>(url, body !== undefined ? { json: body } : undefined).then((x) => live && setD(x)).catch((e: Error) => live && setErr(e.message));
     return () => { live = false; };
   }, [open, key, d]);   // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -56,17 +57,17 @@ export function DeepAnalysis({ request, title = 'Deep analysis', defaultOpen = f
   );
 }
 
-export function DeepReport({ d }: { d: any }) {
+export function DeepReport({ d }: { d: DeepReportData }) {
   const [tab, setTab] = useState<Tab>('overview');
-  const s = d.summary ?? {}, b = d.benchmark_summary, rel = d.relative, rb = d.robustness ?? {};
+  const s: DeepSummary = d.summary ?? {}, b = d.benchmark_summary, rel = d.relative, rb: Partial<NonNullable<DeepReportData['robustness']>> = d.robustness ?? {};
   const tabs: [Tab, string][] = [['overview', 'Overview'], ['calendar', 'Calendar'], ['drawdowns', 'Drawdowns'], ['regimes', 'Regimes & crises'], ['robustness', 'Robustness'],
     ...(d.trades ? [['trades', 'Trades'] as [Tab, string]] : [])];
-  const row = (k: string, l: string, f: (v: any) => string = (v) => spct(v)) => (
+  const row = (k: string, l: string, f: (v: number | null | undefined) => string = (v) => spct(v)) => (
     <tr key={k} className="border-t border-border-subtle"><td className="py-0.5 text-text-secondary">{l}</td><td className="text-right text-text-primary">{f(s[k])}</td>{b && <td className="text-right text-text-tertiary">{f(b[k])}</td>}</tr>);
   return (
     <div className="space-y-3 text-2xs">
       <div className="text-text-tertiary">{d.label} · {d.start} → {d.end} · {d.frequency} returns{d.benchmark_label ? ` · vs ${d.benchmark_label}` : ''}{d.deployed_at ? ` · deployed ${d.deployed_at} (${d.live_days} live sessions)` : ''}</div>
-      <Pills label="Deep analysis view" value={tab} onChange={setTab} options={tabs as any} />
+      <Pills label="Deep analysis view" value={tab} onChange={setTab} options={tabs} />
 
       {tab === 'overview' && <>
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
@@ -96,7 +97,7 @@ export function DeepReport({ d }: { d: any }) {
           <Box title="Rolling 12 months">
             <div className="workspace-chart"><LineChart rows={d.rolling} x="date" height={140} controls={false} fmt={(v) => fixedDp(v, 2)} baseline={0}
               lines={[{ key: 'sharpe_12m', label: 'Sharpe', color: 'rgb(var(--c-blue))' }, ...(rel ? [{ key: 'beta_24m', label: 'Beta (24m)', color: 'rgb(var(--c-amber))' }, { key: 'corr_24m', label: 'Correlation (24m)', color: 'rgb(168 85 247)' }] : [])]} /></div>
-            <div className="workspace-chart"><LineChart rows={d.rolling.map((x: any) => ({ ...x, r: x.return_12m != null ? x.return_12m * 100 : null, v: x.vol_12m != null ? x.vol_12m * 100 : null }))} x="date" height={120} controls={false} fmt={(v) => `${fixedDp(v, 0)}%`} baseline={0}
+            <div className="workspace-chart"><LineChart rows={d.rolling.map((x) => ({ ...x, r: x.return_12m != null ? x.return_12m * 100 : null, v: x.vol_12m != null ? x.vol_12m * 100 : null }))} x="date" height={120} controls={false} fmt={(v) => `${fixedDp(v, 0)}%`} baseline={0}
               lines={[{ key: 'r', label: '12-month return', color: 'rgb(var(--c-green))' }, { key: 'v', label: '12-month volatility', color: 'rgb(var(--c-red))' }]} /></div>
           </Box>
         </div>
@@ -107,7 +108,7 @@ export function DeepReport({ d }: { d: any }) {
               row('gain_pain', 'Gain-to-pain', (v) => num(v)), row('best', 'Best period'), row('worst', 'Worst period'), row('avg_win', 'Average gain'), row('avg_loss', 'Average loss')]}</tbody></table></div>
         </Box>
         <Box title="Distribution of monthly returns">
-          <div className="flex items-end gap-0.5 h-28">{(() => { const mx = Math.max(1, ...d.distribution.flatMap((x: any) => [x.strategy, x.benchmark ?? 0])); return d.distribution.map((x: any) => (
+          <div className="flex items-end gap-0.5 h-28">{(() => { const mx = Math.max(1, ...d.distribution.flatMap((x) => [x.strategy, x.benchmark ?? 0])); return d.distribution.map((x) => (
             <div key={x.bin} className="flex-1 flex items-end gap-px h-full" title={`${x.bin}: ${x.strategy} months${x.benchmark != null ? ` (benchmark ${x.benchmark})` : ''}`}>
               <div className="flex-1 bg-blue/70" style={{ height: `${(x.strategy / mx) * 100}%` }} />{x.benchmark != null && <div className="flex-1 bg-text-tertiary/40" style={{ height: `${(x.benchmark / mx) * 100}%` }} />}</div>)); })()}</div>
           <div className="flex justify-between text-[10px] text-text-tertiary mt-0.5"><span>{d.distribution[0]?.bin} or worse</span><span>0</span><span>+{d.distribution[d.distribution.length - 1]?.bin.replace('-', '')} or better</span></div>
@@ -116,17 +117,17 @@ export function DeepReport({ d }: { d: any }) {
 
       {tab === 'calendar' && <Box title="Monthly returns">
         <div className="overflow-x-auto"><table className="w-full font-mono tabular-nums"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Year</th>{MLAB.map((m) => <th key={m} className="text-right font-normal px-1">{m}</th>)}<th className="text-right font-normal px-1">Year</th>{d.benchmark_label && <th className="text-right font-normal px-1">Bench</th>}</tr></thead>
-          <tbody>{[...d.calendar].reverse().map((y: any) => (
+          <tbody>{[...d.calendar].reverse().map((y) => (
             <tr key={y.year} className="border-t border-border-subtle"><td className="py-0.5 text-text-secondary">{y.year}</td>
               {MLAB.map((_, i) => { const v = y.months[i + 1]; return <td key={i} className="text-right px-1" style={{ background: heat(v) }}>{v != null ? fixedDp((v * 100), 1) : ''}</td>; })}
               <td className={cn('text-right px-1 font-semibold', tone(y.total))}>{fixedDp((y.total * 100), 1)}</td>{d.benchmark_label && <td className="text-right px-1 text-text-tertiary">{y.benchmark != null ? fixedDp((y.benchmark * 100), 1) : ''}</td>}</tr>))}</tbody></table></div>
       </Box>}
 
       {tab === 'drawdowns' && <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
-        {[[d.label, d.drawdowns], ...(d.benchmark_drawdowns ? [[d.benchmark_label, d.benchmark_drawdowns]] : [])].map(([lab, rows]: any) => (
+        {([[d.label, d.drawdowns], ...(d.benchmark_drawdowns ? [[d.benchmark_label, d.benchmark_drawdowns]] : [])] as [string, DeepDrawdown[]][]).map(([lab, rows]) => (
           <Box key={lab} title={`Five worst drawdowns — ${lab}`}>
             <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Peak</th><th className="text-left font-normal">Trough</th><th className="text-left font-normal">Recovered</th><th className="text-right font-normal">Depth</th><th className="text-right font-normal">Fall</th><th className="text-right font-normal">Recovery</th></tr></thead>
-              <tbody>{rows.map((x: any) => (
+              <tbody>{rows.map((x) => (
                 <tr key={x.start} className="border-t border-border-subtle"><td className="py-0.5">{x.start}</td><td>{x.trough}</td><td className={x.recovered ? '' : 'text-amber'}>{x.recovered ?? 'not yet'}</td>
                   <td className="text-right text-red">{pct(x.depth)}</td><td className="text-right text-text-secondary">{x.days_to_trough}d</td><td className="text-right text-text-secondary">{x.days_to_recover != null ? `${x.days_to_recover}d` : '—'}</td></tr>))}</tbody></table></div>
           </Box>))}
@@ -137,14 +138,14 @@ export function DeepReport({ d }: { d: any }) {
           {([['environment', 'Growth / inflation environment (Bridgewater)'], ['volatility', 'Market stress (VIX)'], ['market_trend', 'Benchmark trend']] as const).map(([k, t]) => d.regimes?.[k]?.length ? (
             <Box key={k} title={t}>
               <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal" /><th className="text-right font-normal">Months</th><th className="text-right font-normal">Return/yr</th><th className="text-right font-normal">Sharpe</th>{d.benchmark_label && <th className="text-right font-normal">Bench/yr</th>}</tr></thead>
-                <tbody>{d.regimes[k].map((x: any) => (
+                <tbody>{d.regimes[k]?.map((x) => (
                   <tr key={x.regime} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-secondary">{x.regime}</td><td className="text-right">{x.months}</td>
                     <td className={cn('text-right', tone(x.return))}>{spct(x.return)}</td><td className="text-right">{num(x.sharpe)}</td>{d.benchmark_label && <td className="text-right text-text-tertiary">{spct(x.benchmark_return)}</td>}</tr>))}</tbody></table></div>
             </Box>) : null)}
         </div>
-        {d.crises?.length > 0 && <Box title="Crises">
+        {d.crises && d.crises.length > 0 && <Box title="Crises">
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Episode</th><th className="text-left font-normal">Dates</th><th className="text-right font-normal">{d.label}</th>{d.benchmark_label && <><th className="text-right font-normal">{d.benchmark_label}</th><th className="text-right font-normal">Difference</th></>}</tr></thead>
-            <tbody>{d.crises.map((c: any) => (
+            <tbody>{d.crises.map((c) => (
               <tr key={c.episode} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-primary">{c.episode}</td><td className="text-text-tertiary">{c.start} → {c.end}</td>
                 <td className={cn('text-right', tone(c.return))}>{spct(c.return)}</td>{d.benchmark_label && <><td className={cn('text-right', tone(c.benchmark))}>{spct(c.benchmark)}</td>
                   <td className={cn('text-right font-semibold', tone(c.benchmark != null ? c.return - c.benchmark : null))}>{c.benchmark != null ? spct(c.return - c.benchmark) : '—'}</td></>}</tr>))}</tbody></table></div>
@@ -154,13 +155,13 @@ export function DeepReport({ d }: { d: any }) {
       {tab === 'robustness' && <div className="space-y-2">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           <Tile label="Probabilistic Sharpe" value={pct(rb.psr, 1)} sub="chance the true Sharpe is above zero" />
-          <Tile label="Track record needed" value={rb.min_track_record_years != null ? `${num(rb.min_track_record_years, 1)} years` : 'n/a'} sub={`have ${num(s.years, 1)} years`} cls={rb.min_track_record_years != null && s.years >= rb.min_track_record_years ? 'text-green' : 'text-amber'} />
+          <Tile label="Track record needed" value={rb.min_track_record_years != null ? `${num(rb.min_track_record_years, 1)} years` : 'n/a'} sub={`have ${num(s.years, 1)} years`} cls={rb.min_track_record_years != null && s.years != null && s.years >= rb.min_track_record_years ? 'text-green' : 'text-amber'} />
           <Tile label="Years with positive Sharpe" value={pct(rb.pct_years_positive_sharpe, 0)} sub={`spread of yearly Sharpes ${num(rb.sharpe_dispersion)}`} />
           <Tile label="Max drawdown range" value={`${pct(rb.bootstrap?.max_drawdown?.p50, 0)} typical`} sub={`1-in-20 worst ${pct(rb.bootstrap?.max_drawdown?.p95_worst, 0)}`} />
         </div>
         {rb.bootstrap && <Box title="Monte Carlo — annualised return over the next 1, 3 and 5 years (block bootstrap)">
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Horizon</th><th className="text-right font-normal">Bad (5%)</th><th className="text-right font-normal">25%</th><th className="text-right font-normal">Median</th><th className="text-right font-normal">75%</th><th className="text-right font-normal">Good (95%)</th><th className="text-right font-normal">Chance of a loss</th></tr></thead>
-            <tbody>{['1y', '3y', '5y'].filter((h) => rb.bootstrap[h]).map((h) => { const x = rb.bootstrap[h]; return (
+            <tbody>{(['1y', '3y', '5y'] as const).flatMap((h) => { const x = rb.bootstrap?.[h]; return x ? [[h, x] as const] : []; }).map(([h, x]) => { return (
               <tr key={h} className="border-t border-border-subtle"><td className="py-0.5">{h.replace('y', ' year' + (h === '1y' ? '' : 's'))}</td><td className="text-right text-red">{spct(x.p5)}</td><td className="text-right">{spct(x.p25)}</td>
                 <td className="text-right text-text-primary font-semibold">{spct(x.p50)}</td><td className="text-right">{spct(x.p75)}</td><td className="text-right text-green">{spct(x.p95)}</td><td className="text-right">{pct(x.prob_loss, 0)}</td></tr>); })}</tbody></table></div>
         </Box>}
@@ -168,15 +169,15 @@ export function DeepReport({ d }: { d: any }) {
           <Box title="Out-of-sample check — first half vs second half">
             <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal" /><th className="text-right font-normal">First half</th><th className="text-right font-normal">Second half</th></tr></thead>
               <tbody>{([['cagr', 'CAGR', spct], ['sharpe', 'Sharpe', num], ['max_drawdown', 'Max drawdown', pct], ['vol', 'Volatility', pct]] as const).map(([k, l, f]) => (
-                <tr key={k} className="border-t border-border-subtle"><td className="py-0.5 text-text-secondary">{l}</td><td className="text-right">{(f as any)(rb.first_half?.[k])}</td><td className="text-right">{(f as any)(rb.second_half?.[k])}</td></tr>))}</tbody></table></div>
+                <tr key={k} className="border-t border-border-subtle"><td className="py-0.5 text-text-secondary">{l}</td><td className="text-right">{f(rb.first_half?.[k])}</td><td className="text-right">{f(rb.second_half?.[k])}</td></tr>))}</tbody></table></div>
             <div className="text-[10px] text-text-tertiary mt-1">A strategy whose edge is real should look similar in both halves; a big drop in the second half often means the first half was fitted or the edge has been arbitraged away.</div>
           </Box>
           <Box title="Year by year">
-            <div className="flex items-end gap-0.5 h-32">{(() => { const mx = Math.max(0.01, ...rb.by_year.map((y: any) => Math.abs(y.return ?? 0))); return rb.by_year.map((y: any) => (
+            <div className="flex items-end gap-0.5 h-32">{(() => { const mx = Math.max(0.01, ...(rb.by_year ?? []).map((y) => Math.abs(y.return ?? 0))); return (rb.by_year ?? []).map((y) => (
               <div key={y.year} className="flex-1 flex flex-col justify-center h-full" title={`${y.year}: ${spct(y.return)} · Sharpe ${num(y.sharpe)}`}>
                 <div className="h-1/2 flex items-end"><div className="w-full bg-green/70" style={{ height: `${Math.max(0, y.return) / mx * 100}%` }} /></div>
                 <div className="h-1/2 flex items-start"><div className="w-full bg-red/70" style={{ height: `${Math.max(0, -y.return) / mx * 100}%` }} /></div></div>)); })()}</div>
-            <div className="flex justify-between text-[10px] text-text-tertiary"><span>{rb.by_year[0]?.year}</span><span>{rb.by_year[rb.by_year.length - 1]?.year}</span></div>
+            <div className="flex justify-between text-[10px] text-text-tertiary"><span>{rb.by_year?.[0]?.year}</span><span>{rb.by_year?.[rb.by_year.length - 1]?.year}</span></div>
           </Box>
         </div>
       </div>}
@@ -190,33 +191,33 @@ export function DeepReport({ d }: { d: any }) {
           <Tile label="Worst losing streak" value={`${d.trades.max_consecutive_losses} trades`} />
         </div>
         <Box title={`Distribution of trade results (${d.trades.unit === 'R' ? 'R-multiples: profit ÷ initial risk' : 'returns'})`}>
-          <div className="flex items-end gap-1 h-28">{(() => { const mx = Math.max(1, ...d.trades.histogram.map((h: any) => h.count)); return d.trades.histogram.map((h: any) => (
+          <div className="flex items-end gap-1 h-28">{(() => { const mx = Math.max(1, ...d.trades.histogram.map((h) => h.count)); return d.trades.histogram.map((h) => (
             <div key={h.bin} className="flex-1 flex flex-col items-center justify-end h-full" title={`${h.bin}: ${h.count}`}>
               <div className={cn('w-full', h.bin.startsWith('-') ? 'bg-red/60' : 'bg-green/60')} style={{ height: `${(h.count / mx) * 100}%` }} /><span className="text-[10px] text-text-tertiary">{h.bin.split(' to ')[0]}</span></div>)); })()}</div>
         </Box>
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-2">
-          {([['by_exit', 'By exit reason'], ['by_holding', 'By holding period'], ['by_group', `By ${d.trades.group_name ?? 'group'}`]] as const).map(([k, t]) => d.trades[k]?.length ? (
+          {([['by_exit', 'By exit reason'], ['by_holding', 'By holding period'], ['by_group', `By ${d.trades.group_name ?? 'group'}`]] as const).map(([k, t]) => d.trades?.[k]?.length ? (
             <Box key={k} title={t}>
               <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal" /><th className="text-right font-normal">Trades</th><th className="text-right font-normal">Win rate</th><th className="text-right font-normal">Average</th><th className="text-right font-normal">Total</th></tr></thead>
-                <tbody>{d.trades[k].map((x: any) => (
+                <tbody>{d.trades?.[k]?.map((x) => (
                   <tr key={x.group} className="border-t border-border-subtle"><td className="py-0.5 font-sans text-text-secondary">{x.group}</td><td className="text-right">{x.trades}</td><td className="text-right">{pct(x.win_rate, 0)}</td>
                     <td className={cn('text-right', tone(x.avg))}>{num(x.avg, 2)}</td><td className={cn('text-right', tone(x.total))}>{num(x.total, 1)}</td></tr>))}</tbody></table></div>
             </Box>) : null)}
         </div>
-        {d.trades.by_year?.length > 0 && <Box title="By year of entry">
-          <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{d.trades.by_year.map((x: any) => (
+        {d.trades.by_year && d.trades.by_year.length > 0 && <Box title="By year of entry">
+          <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{d.trades.by_year.map((x) => (
             <tr key={x.group} className="border-t border-border-subtle first:border-0"><td className="py-0.5 text-text-secondary">{x.group}</td><td className="text-right">{x.trades} trades</td><td className="text-right">{pct(x.win_rate, 0)} won</td>
               <td className={cn('text-right', tone(x.avg))}>{num(x.avg, 2)} avg</td><td className={cn('text-right', tone(x.total))}>{num(x.total, 1)} total</td></tr>))}</tbody></table></div>
         </Box>}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
           {([['best', 'Best trades'], ['worst', 'Worst trades']] as const).map(([k, t]) => (
-            <Box key={k} title={t}><div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{d.trades[k].map((x: any, i: number) => (
+            <Box key={k} title={t}><div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{d.trades?.[k].map((x, i) => (
               <tr key={i} className="border-t border-border-subtle first:border-0"><td className="py-0.5 text-text-primary">{x.symbol ?? '—'}</td><td className="text-text-tertiary">{x.entry_date} → {x.exit_date}</td>
                 <td className="text-text-tertiary">{x.reason}</td><td className={cn('text-right', tone(x.r ?? x.ret))}>{x.r != null ? `${num(x.r, 2)}R` : spct(x.ret)}</td></tr>))}</tbody></table></div></Box>))}
         </div>
       </div>}
 
-      <div className="text-[10px] text-text-tertiary space-y-0.5">{(d.notes ?? []).map((n: string) => <div key={n}>{n}</div>)}{d.trades_note && <div className="text-amber">{d.trades_note}</div>}
+      <div className="text-[10px] text-text-tertiary space-y-0.5">{(d.notes ?? []).map((n) => <div key={n}>{n}</div>)}{d.trades_note && <div className="text-amber">{d.trades_note}</div>}
         {d.data_quality && <div>Data quality: {d.data_quality.rule} {d.data_quality.excluded_jump_trades != null ? `${d.data_quality.excluded_jump_trades} trades excluded.` : ''}{d.data_quality.positions_closed_on_suspect_jumps != null ? `${d.data_quality.positions_closed_on_suspect_jumps} positions closed this way.` : ''}</div>}</div>
     </div>
   );

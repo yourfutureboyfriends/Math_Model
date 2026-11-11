@@ -1,13 +1,17 @@
 import { fixedDp } from '@/lib/format';
 
-export async function api(url: string, init?: RequestInit & { json?: unknown; }) {
+/** Fetch JSON from the quant API; throws the server's `detail` message on an error status. */
+export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown; }): Promise<T> {
   const { json, ...rest } = init ?? {};
   const r = await fetch(url, json !== undefined
     ? { ...rest, method: rest.method ?? 'POST', headers: { 'Content-Type': 'application/json', ...(rest.headers ?? {}) }, body: JSON.stringify(json) }
     : rest);
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : j?.detail?.message || `HTTP ${r.status}`);
-  return j;
+  const j: unknown = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const detail = (j as { detail?: unknown } | null)?.detail;
+    throw new Error(typeof detail === 'string' ? detail : (detail as { message?: string } | null | undefined)?.message || `HTTP ${r.status}`);
+  }
+  return j as T;
 }
 export const usd = (v: number | null | undefined, d = 0) => v == null ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d })}`;
 /** An amount in any currency (ISO code), e.g. money(1.2e6, 'JPY') → ¥1,200,000. */

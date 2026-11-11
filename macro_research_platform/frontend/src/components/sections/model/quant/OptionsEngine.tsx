@@ -18,6 +18,7 @@ import { usd } from './shared.lib';
 import { api } from './shared.lib';
 import { errorMessage } from '@/lib/errors';
 import { rawField } from '@/components/sections/model/quant/OptionsEngine.lib';
+import type { OptEngineBook, OptEngineConfig, OptEngineConfigRow, OptEngineEvent, OptEngineMeta, OptEngineReplay, OptEngineTick } from '@/types/quant/optengine';
 
 const BASE = '/api/v1/quant/options-engine';
 type View = 'configs' | 'books' | 'backtest';
@@ -31,18 +32,19 @@ const short = (id?: string) => (id ? `${id.slice(0, 10)}…` : '—');
 const btn = 'inline-flex items-center gap-1 px-2 py-1 text-2xs border border-border hover:border-bloomberg disabled:opacity-40';
 const primary = 'inline-flex items-center gap-1 px-2 py-1 text-2xs bg-bloomberg text-bg disabled:opacity-40';
 
-function parse(text: string): any {
+function parse(text: string): unknown {
   try { return JSON.parse(text); } catch (e) { throw new Error(`Not valid JSON: ${errorMessage(e)}`); }
 }
 
 /** POST a body whose `field` is pasted JSON, sent as typed rather than re-serialised. */
-async function postRaw(url: string, field: string, text: string, rest: Record<string, unknown> = {}) {
+async function postRaw<T>(url: string, field: string, text: string, rest: Record<string, unknown> = {}): Promise<T> {
   parse(text);                                                            // a clear error for malformed JSON
   const head = JSON.stringify(rest).slice(1, -1);
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: `{${head}${head ? ',' : ''}"${field}":${text}}` });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
-  return j;
+  const j: unknown = await r.json().catch(() => ({}));
+  const detail = (j as { detail?: unknown } | null)?.detail;
+  if (!r.ok) throw new Error(typeof detail === 'string' ? detail : `HTTP ${r.status}`);
+  return j as T;
 }
 
 export function OptionsEngine() {
@@ -50,18 +52,18 @@ export function OptionsEngine() {
   const role = user?.role ?? '';
   const canReview = ['pm', 'risk', 'admin'].includes(role);
   const canTrade = ['quant', 'pm', 'risk', 'admin'].includes(role);
-  const [meta, setMeta] = useState<any>(null);
-  const [configs, setConfigs] = useState<any[] | null>(null);
-  const [books, setBooks] = useState<any[] | null>(null);
+  const [meta, setMeta] = useState<OptEngineMeta | null>(null);
+  const [configs, setConfigs] = useState<OptEngineConfigRow[] | null>(null);
+  const [books, setBooks] = useState<OptEngineBook[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [view, setView] = useState<View>('configs');
 
   const load = useCallback(() => {
     setErr(null);
-    api(`${BASE}/configs`).then((j) => setConfigs(j.configs)).catch((e) => setErr(e.message));
-    api(`${BASE}/books`).then((j) => setBooks(j.books)).catch((e) => setErr(e.message));
+    api<{ configs: OptEngineConfigRow[] }>(`${BASE}/configs`).then((j) => setConfigs(j.configs)).catch((e: Error) => setErr(e.message));
+    api<{ books: OptEngineBook[] }>(`${BASE}/books`).then((j) => setBooks(j.books)).catch((e: Error) => setErr(e.message));
   }, []);
-  useEffect(() => { api(`${BASE}/meta`).then(setMeta).catch((e) => setErr(e.message)); load(); }, [load]);
+  useEffect(() => { api<OptEngineMeta>(`${BASE}/meta`).then(setMeta).catch((e: Error) => setErr(e.message)); load(); }, [load]);
 
   return (
     <div className="space-y-3">
@@ -89,7 +91,9 @@ export function OptionsEngine() {
 }
 
 // ── configurations ───────────────────────────────────────────────────────────
-function Configs({ rows, meta, canReview, canTrade, reload, onBook }: any) {
+interface Access { canReview: boolean; canTrade: boolean; reload: () => void }
+
+function Configs({ rows, meta, canReview, canTrade, reload, onBook }: Access & { rows: OptEngineConfigRow[] | null; meta: OptEngineMeta | null; onBook: () => void }) {
   const [paste, setPaste] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -97,7 +101,7 @@ function Configs({ rows, meta, canReview, canTrade, reload, onBook }: any) {
 
   const importExport = async (text: string) => {
     setBusy(true); setErr(null);
-    try { const r = await postRaw(`${BASE}/configs`, 'export', text); setPaste(''); setOpen(r.config_id); reload(); }
+    try { const r = await postRaw<OptEngineConfig>(`${BASE}/configs`, 'export', text); setPaste(''); setOpen(r.config_id); reload(); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
 
@@ -121,7 +125,7 @@ function Configs({ rows, meta, canReview, canTrade, reload, onBook }: any) {
       </div>
       {!rows ? <div className="text-2xs text-text-tertiary">Loading…</div>
         : !rows.length ? <div className="text-2xs text-text-tertiary">No configurations yet.</div>
-        : rows.map((c: any) => (
+        : rows.map((c) => (
           <div key={c.config_id} className="bg-surface-1 border border-border">
             <button className="w-full flex flex-wrap items-center gap-2 p-2 text-2xs text-left hover:bg-surface-2/50" onClick={() => setOpen(open === c.config_id ? null : c.config_id)}
               aria-expanded={open === c.config_id}>
@@ -137,8 +141,8 @@ function Configs({ rows, meta, canReview, canTrade, reload, onBook }: any) {
   );
 }
 
-function ConfigDetail({ c, canReview, canTrade, reload, onBook }: any) {
-  const [full, setFull] = useState<any>(null);
+function ConfigDetail({ c, canReview, canTrade, reload, onBook }: Access & { c: OptEngineConfigRow; onBook: () => void }) {
+  const [full, setFull] = useState<OptEngineConfig | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ev, setEv] = useState({ run_id: '', validation_id: '', validation_end: '', reviewed_by: '' });
   const [ack, setAck] = useState(false);
@@ -146,12 +150,12 @@ function ConfigDetail({ c, canReview, canTrade, reload, onBook }: any) {
   const [capital, setCapital] = useState('1000000');
   const [mode, setMode] = useState<'research' | 'paper'>('research');
 
-  useEffect(() => { api(`${BASE}/configs/${c.config_id}`).then((r) => {
+  useEffect(() => { api<OptEngineConfig>(`${BASE}/configs/${c.config_id}`).then((r) => {
     setFull(r);
     setEv((v) => ({ ...v, validation_id: r.config?.forecast?.validation_id ?? '' }));
-  }).catch((e) => setErr(e.message)); }, [c.config_id]);
+  }).catch((e: Error) => setErr(e.message)); }, [c.config_id]);
 
-  const act = (p: Promise<any>, after?: () => void) => { setErr(null); p.then(() => { reload(); after?.(); }).catch((e) => setErr(e.message)); };
+  const act = (p: Promise<unknown>, after?: () => void) => { setErr(null); p.then(() => { reload(); after?.(); }).catch((e: Error) => setErr(e.message)); };
   const approve = () => act(api(`${BASE}/configs/${c.config_id}/approve`, { json: { acknowledge: ack, evidence: { ...ev, config_id: c.config_id } } }));
   const revoke = () => act(api(`${BASE}/configs/${c.config_id}/revoke`, { json: { reason } }));
   const book = () => act(api(`${BASE}/books`, { json: { config_id: c.config_id, capital: Number(capital), mode } }), onBook);
@@ -193,13 +197,13 @@ function ConfigDetail({ c, canReview, canTrade, reload, onBook }: any) {
 }
 
 // ── books ────────────────────────────────────────────────────────────────────
-function Books({ rows, canReview, canTrade, reload }: any) {
+function Books({ rows, canReview, canTrade, reload }: Access & { rows: OptEngineBook[] | null }) {
   const [open, setOpen] = useState<string | null>(null);
   if (!rows) return <div className="text-2xs text-text-tertiary">Loading…</div>;
   if (!rows.length) return <div className="text-2xs text-text-tertiary">No books yet — open one from a configuration.</div>;
   return (
     <div className="space-y-2">
-      {rows.map((b: any) => {
+      {rows.map((b) => {
         const ret = b.capital ? b.nav / b.capital - 1 : null;
         const dd = b.peak_nav ? b.nav / b.peak_nav - 1 : null;
         return (
@@ -219,24 +223,24 @@ function Books({ rows, canReview, canTrade, reload }: any) {
   );
 }
 
-function BookDetail({ b, canReview, canTrade, reload }: any) {
-  const [events, setEvents] = useState<any[] | null>(null);
+function BookDetail({ b, canReview, canTrade, reload }: Access & { b: OptEngineBook }) {
+  const [events, setEvents] = useState<OptEngineEvent[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [tick, setTick] = useState('');
   const [busy, setBusy] = useState(false);
-  const [last, setLast] = useState<any>(null);
+  const [last, setLast] = useState<OptEngineTick | null>(null);
   const [reason, setReason] = useState('');
   const [ack, setAck] = useState(false);
 
-  const loadEvents = useCallback(() => api(`${BASE}/books/${b.id}/events?limit=200`).then((j) => setEvents(j.events)).catch((e) => setErr(e.message)), [b.id]);
+  const loadEvents = useCallback(() => api<{ events: OptEngineEvent[] }>(`${BASE}/books/${b.id}/events?limit=200`).then((j) => setEvents(j.events)).catch((e: Error) => setErr(e.message)), [b.id]);
   useEffect(() => { loadEvents(); }, [loadEvents, b.revision]);
 
   const runTick = async () => {
     setBusy(true); setErr(null);
-    try { const r = await postRaw(`${BASE}/books/${b.id}/tick`, 'data', tick.trim()); setLast(r); reload(); }
+    try { const r = await postRaw<OptEngineTick>(`${BASE}/books/${b.id}/tick`, 'data', tick.trim()); setLast(r); reload(); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
-  const stop = () => { setErr(null); api(`${BASE}/books/${b.id}/stop`, { json: { reason, acknowledge: ack } }).then(reload).catch((e) => setErr(e.message)); };
+  const stop = () => { setErr(null); api(`${BASE}/books/${b.id}/stop`, { json: { reason, acknowledge: ack } }).then(reload).catch((e: Error) => setErr(e.message)); };
 
   return (
     <div className="border-t border-border p-3 space-y-3 text-2xs">
@@ -280,21 +284,21 @@ function BookDetail({ b, canReview, canTrade, reload }: any) {
 }
 
 // ── historical replay ────────────────────────────────────────────────────────
-function Backtest({ configs, onDone }: { configs: any[]; onDone: () => void }) {
+function Backtest({ configs, onDone }: { configs: OptEngineConfigRow[]; onDone: () => void }) {
   const [cid, setCid] = useState('');
   const [data, setData] = useState('');
   const [capital, setCapital] = useState('1000000');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = useState<OptEngineReplay | null>(null);
   useEffect(() => { if (!cid && configs.length) setCid(configs[0].config_id); }, [configs, cid]);
 
   const run = async () => {
     setBusy(true); setErr(null); setRes(null);
-    try { setRes(await postRaw(`${BASE}/backtest`, 'data', data.trim(), { config_id: cid, capital: Number(capital) })); onDone(); }
+    try { setRes(await postRaw<OptEngineReplay>(`${BASE}/backtest`, 'data', data.trim(), { config_id: cid, capital: Number(capital) })); onDone(); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
-  const nav = (res?.record ?? []).filter((r: any) => Number.isFinite(r.nav)).map((r: any) => ({ d: String(r.asof).slice(0, 10), nav: r.nav / Number(capital) }));
+  const nav = (res?.record ?? []).flatMap((r) => (r.nav != null && Number.isFinite(r.nav) ? [{ d: String(r.asof).slice(0, 10), nav: r.nav / Number(capital) }] : []));
   const m = res?.metrics;
 
   return (

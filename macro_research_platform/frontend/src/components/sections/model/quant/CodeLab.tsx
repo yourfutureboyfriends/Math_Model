@@ -27,6 +27,7 @@ import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { COST_DEFAULTS } from '@/components/sections/model/quant/CodeLab.lib';
+import type { CodeAnalysis, CodeCheck, CodeChecks, CodeHeader, CodeJob, CodeResult, CustomDataset, Execution, FactorLensReport, LeanRunResult, LeanStatus, MonteCarloReport, Optimisation as OptimisationReport, PerfMetrics, Provenance, QcHeader, TradableCatalog, TrialRegistry, Validation as ValidationReport } from '@/types/quant/codelab';
 
 export const STARTER = `# Global configured equities; USD valuations/FX and venue costs supplied by Macro Terminal.
 # Server-job strategy. Account sessions use ACWI's observed calendar.
@@ -165,7 +166,8 @@ export type Costs = typeof COST_DEFAULTS;
 const MC_DEFAULTS = { mc_years: 10, max_leverage: 2, dd_limit: 0.5 };
 
 // ── Python runner (Web Worker) ──────────────────────────────────────────────
-type Msg = { type: string; [k: string]: any };
+/** A message to or from the Python worker; payload fields depend on the type. */
+type Msg = { type: string; id?: string; text?: string; error?: string; [k: string]: unknown };
 let shared: { worker: Worker; ready: Promise<void> } | null = null;
 
 function getWorker(onStatus: (s: string) => void, onStdout: (s: string) => void) {
@@ -191,14 +193,14 @@ function getWorker(onStatus: (s: string) => void, onStdout: (s: string) => void)
   }
   const w = shared.worker;
   w.onmessage = (ev: MessageEvent<Msg>) => {
-    if (ev.data.type === 'status') onStatus(ev.data.text);
-    if (ev.data.type === 'stdout') onStdout(ev.data.text);
+    if (ev.data.type === 'status') onStatus(ev.data.text ?? '');
+    if (ev.data.type === 'stdout') onStdout(ev.data.text ?? '');
   };
   return shared;
 }
 
 /** Fold research_checks() output into a result shown before the checks ran. */
-function mergeChecks(r: any, k: any) {
+function mergeChecks(r: CodeResult, k: CodeChecks): CodeResult {
   const { checks_pending, ...rest } = r;
   return {
     ...rest,
@@ -209,13 +211,14 @@ function mergeChecks(r: any, k: any) {
   };
 }
 
-function call(worker: Worker, msg: Msg, expect: string, timeoutMs: number): Promise<any> {
+/** Send `msg` to the worker and resolve with its `expect` reply (the reply's shape is the caller's T). */
+function call<T>(worker: Worker, msg: Msg, expect: string, timeoutMs: number): Promise<T> {
   const id = Math.random().toString(36).slice(2);
-  return new Promise((res, rej) => {
+  return new Promise<T>((res, rej) => {
     const timer = setTimeout(() => { cleanup(); worker.terminate(); shared = null; rej(new Error(`Stopped after ${timeoutMs / 1000}s — the strategy took too long.`)); }, timeoutMs);
     const h = (ev: MessageEvent<Msg>) => {
       if (ev.data.id !== id) return;
-      if (ev.data.type === expect) { cleanup(); res(ev.data); }
+      if (ev.data.type === expect) { cleanup(); res(ev.data as unknown as T); }
       if (ev.data.type === 'error') { cleanup(); rej(new Error(ev.data.error)); }
     };
     const cleanup = () => { clearTimeout(timer); worker.removeEventListener('message', h); };
@@ -392,9 +395,9 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   const [log, setLog] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [result, setResult] = useState<any>(null);
-  const [analysis, setAnalysis] = useState<any>(null);
-  const [check, setCheck] = useState<{ ok: boolean; error?: string; tradable?: string | null; account?: string; universe?: string[]; fx_hedge?: number | null; options?: any[]; mode?: string; params?: Record<string, any[]> } | null>(null);
+  const [result, setResult] = useState<CodeResult | null>(null);
+  const [analysis, setAnalysis] = useState<CodeAnalysis | null>(null);
+  const [check, setCheck] = useState<CodeCheck | null>(null);
   const [busy, setBusy] = useState(false);
   const [capital, setCapital] = useState(1_000_000);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -403,62 +406,62 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   const ccy = check?.ok ? check.account ?? 'USD' : 'USD';
   // keep the header (account currency, universe size) current while editing, without running anything
   useEffect(() => {
-    const t = setTimeout(() => { api('/api/v1/quant/code/check', { json: { code } }).then(setCheck).catch(() => {}); }, 800);
+    const t = setTimeout(() => { api<CodeCheck>('/api/v1/quant/code/check', { json: { code } }).then(setCheck).catch(() => {}); }, 800);
     return () => clearTimeout(t);
   }, [code]);
   // the server sandbox: big universes, and event-driven strategies with a PARAMS grid (a Python loop per bar per
   // parameter set is several times faster natively than in the browser)
-  const combos = (chk: any) => Object.values(chk?.params ?? {}).reduce((n: number, v: any) => n * (Array.isArray(v) ? v.length : 1), 1);
+  const combos = (chk: CodeCheck | null) => Object.values(chk?.params ?? {}).reduce((n: number, v) => n * (Array.isArray(v) ? v.length : 1), 1);
   // server: a named universe, a long list, a parameter grid, or libraries the browser does not carry (torch, arch …)
-  const onServer = (chk: any) => chk?.ok && (chk.tradable || (chk.universe?.length ?? 0) > UNIVERSE_LIMIT || (chk.mode === 'event' && combos(chk) > 1) || chk.runtime === 'full');
+  const onServer = (chk: CodeCheck | null): chk is CodeCheck => !!(chk?.ok && (chk.tradable || (chk.universe?.length ?? 0) > UNIVERSE_LIMIT || (chk.mode === 'event' && combos(chk) > 1) || chk.runtime === 'full'));
 
   // FX hedge: the code's FX_HEDGE unless overridden here (null = follow the code)
   const [hedge, setHedge] = useState<number | null>(null);
   const runCosts = useMemo(() => (hedge == null ? costs : { ...costs, fx_hedge: hedge }), [costs, hedge]);
-  const runOnServer = async (chk: any) => {
+  const runOnServer = async (chk: CodeCheck): Promise<CodeResult> => {
     // TRADABLE_UNIVERSE or a long UNIVERSE list: run in the server sandbox as a background job (one cross-section)
-    const job = await api('/api/v1/quant/code/jobs', { json: { code, costs: runCosts } });
+    const job = await api<CodeJob<CodeResult>>('/api/v1/quant/code/jobs', { json: { code, costs: runCosts } });
     setJobId(job.id);
     let j = job;
     while (j.state === 'queued' || j.state === 'running') {
       setStatus(`${j.message} (${Math.round(j.elapsed_s ?? 0)} s)`);
       await new Promise((res) => setTimeout(res, 2000));
-      j = await api(`/api/v1/quant/code/jobs/${job.id}`);
+      j = await api<CodeJob<CodeResult>>(`/api/v1/quant/code/jobs/${job.id}`);
     }
     setJobId(null);
     if (j.state !== 'done') throw new Error(j.state === 'cancelled' ? 'Cancelled.' : (j.error || 'The job failed.'));
-    return { ...j.result, benchmark_label: chk.benchmark };
+    return { ...(j.result as CodeResult), benchmark_label: chk.benchmark };
   };
 
   // every run is stored for reopening and comparison (Runs & compare tab); a failed save never blocks the result
-  const storeRun = (r: any, a: any) => {
-    api('/api/v1/quant/code/runs', { json: { label: name || 'Strategy', result: r, analysis: a, code } })
+  const storeRun = (r: CodeResult, a: CodeAnalysis) => {
+    api<{ id: number }>('/api/v1/quant/code/runs', { json: { label: name || 'Strategy', result: r, analysis: a, code } })
       .then((j) => setNote(`Stored as run #${j.id} — reopen or compare it in Runs & compare.`)).catch(() => {});
   };
 
   // QuantConnect algorithms on QuantConnect's own LEAN engine (unmodified; platform daily data) as a server job
-  const [lean, setLean] = useState<any>(null);
-  const [leanOk, setLeanOk] = useState<any>(null);
-  useEffect(() => { api('/api/v1/quant/lean/status').then(setLeanOk).catch(() => setLeanOk(null)); }, []);
+  const [lean, setLean] = useState<LeanRunResult | null>(null);
+  const [leanOk, setLeanOk] = useState<LeanStatus | null>(null);
+  useEffect(() => { api<LeanStatus>('/api/v1/quant/lean/status').then(setLeanOk).catch(() => setLeanOk(null)); }, []);
   const runLean = async () => {
     setBusy(true); setErr(null); setNote(null); setLean(null); setResult(null); setAnalysis(null);
     try {
-      const job = await api('/api/v1/quant/lean/jobs', { json: { code } });
+      const job = await api<CodeJob<LeanRunResult>>('/api/v1/quant/lean/jobs', { json: { code } });
       setJobId(job.id);
       let j = job;
       while (j.state === 'queued' || j.state === 'running') {
         setStatus(`${j.message} (${Math.round(j.elapsed_s ?? 0)} s)`);
         await new Promise((res) => setTimeout(res, 2000));
-        j = await api(`/api/v1/quant/code/jobs/${job.id}`);
+        j = await api<CodeJob<LeanRunResult>>(`/api/v1/quant/code/jobs/${job.id}`);
       }
       setJobId(null);
       if (j.state !== 'done') throw new Error(j.state === 'cancelled' ? 'Cancelled.' : (j.error || 'The LEAN run failed.'));
-      setLean(j.result);
+      setLean(j.result ?? null);
       const r = j.result?.codelab;
       if (r) {                     // LEAN's equity curve through the same results view, deep analysis and run store
         setResult(r);
         setStatus('Monte Carlo and deep analysis of the LEAN result…');
-        const a = await api('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: `${name || 'Strategy'} (LEAN)`, benchmark_label: r.benchmark_label, provenance: r.provenance, ...mc } });
+        const a = await api<CodeAnalysis>('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: `${name || 'Strategy'} (LEAN)`, benchmark_label: r.benchmark_label, provenance: r.provenance, ...mc } });
         setAnalysis(a);
         storeRun(r, a);
       }
@@ -474,14 +477,14 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
 
   const run = useCallback(async () => {
     setBusy(true); setErr(null); setNote(null); setLog([]); setResult(null); setAnalysis(null); setLean(null);
-    let chk: any = null;
-    try { chk = await api('/api/v1/quant/code/check', { json: { code } }); setCheck(chk); } catch { setCheck(null); }
+    let chk: CodeCheck | null = null;
+    try { chk = await api<CodeCheck>('/api/v1/quant/code/check', { json: { code } }); setCheck(chk); } catch { setCheck(null); }
     try {
       if (onServer(chk)) {
         const r = await runOnServer(chk);
         setResult(r);
         setStatus('Monte Carlo and deep analysis…');
-        const a = await api('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: name || 'Strategy', benchmark_label: chk.benchmark, provenance: r.provenance, ...mc } });
+        const a = await api<CodeAnalysis>('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: name || 'Strategy', benchmark_label: chk.benchmark, provenance: r.provenance, ...mc } });
         setAnalysis(a);
         setStatus(null);
         storeRun(r, a);
@@ -490,20 +493,20 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
       const sh = getWorker(setStatus, (s) => setLog((l) => [...l.slice(-200), s]));
       await sh.ready;
       setStatus('Reading your code…');
-      const { header } = await call(sh.worker, { type: 'prepare', code }, 'prepared', 60_000);
+      const { header } = await call<{ header: CodeHeader }>(sh.worker, { type: 'prepare', code }, 'prepared', 60_000);
       setStatus(`Loading prices for ${header.universe.length} ticker${header.universe.length > 1 ? 's' : ''}…`);
       const data = await api(`/api/v1/quant/code/data?universe=${encodeURIComponent(header.universe.join(','))}&start=${header.start}&benchmark=${encodeURIComponent(header.benchmark)}&account=${encodeURIComponent(header.account || 'USD')}${header.options?.length ? `&options=${encodeURIComponent(JSON.stringify(header.options))}` : ''}${header.fundamentals?.length ? `&fundamentals=${encodeURIComponent(header.fundamentals.join(','))}` : ''}${header.custom?.length ? `&custom=${encodeURIComponent(header.custom.join(','))}` : ''}`);
       setStatus('Backtesting (net of costs)…');
-      const { result: r } = await call(sh.worker, { type: 'run', code, data, costs: runCosts }, 'result', 600_000);
+      const { result: r } = await call<{ result: CodeResult }>(sh.worker, { type: 'run', code, data, costs: runCosts }, 'result', 600_000);
       setResult({ ...r, benchmark_label: header.benchmark });
       setStatus('Monte Carlo and deep analysis…');
-      const a = await api('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: name || 'Strategy', benchmark_label: header.benchmark, provenance: r.provenance, ...mc } });
+      const a = await api<CodeAnalysis>('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: name || 'Strategy', benchmark_label: header.benchmark, provenance: r.provenance, ...mc } });
       setAnalysis(a);
       // the slower checks (look-ahead re-runs, capacity, factor risk, signal research) fill in after the result is shown
-      let full = { ...r, benchmark_label: header.benchmark };
+      let full: CodeResult = { ...r, benchmark_label: header.benchmark };
       setStatus('Checking for look-ahead, capacity and factor risk…');
       try {
-        const { checks } = await call(sh.worker, { type: 'checks' }, 'checked', 600_000);
+        const { checks } = await call<{ checks: CodeChecks }>(sh.worker, { type: 'checks' }, 'checked', 600_000);
         full = mergeChecks(full, checks);
         setResult(full);
       } catch (e) {
@@ -520,8 +523,8 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
     const spec = { kind: 'code', name: name || 'Untitled strategy', code };
     try {
       const j = asNew || strategyId == null
-        ? await api('/api/v1/quant/strategies', { json: { spec } })
-        : await api(`/api/v1/quant/strategies/${strategyId}`, { method: 'PUT', json: { spec } });
+        ? await api<{ id: number; name: string }>('/api/v1/quant/strategies', { json: { spec } })
+        : await api<{ id: number; name: string }>(`/api/v1/quant/strategies/${strategyId}`, { method: 'PUT', json: { spec } });
       setStrategyId(j.id); setNote(`Saved “${j.name}”.`); onSaved();
     } catch (e) { setErr(errorMessage(e)); }
   };
@@ -535,7 +538,7 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
     if (gov === null) return;
     setErr(null); setBusy(true); setStatus('Deploying…');
     try {
-      const d = await api('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'code', name: name || 'Code strategy', code, costs: runCosts }, capital, strategy_id: strategyId, ...gov } });
+      const d = await api<{ name: string; book: string; deployed_at: string; preparing?: boolean }>('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'code', name: name || 'Code strategy', code, costs: runCosts }, capital, strategy_id: strategyId, ...gov } });
       const label = ({ macro: 'Macro', fundamental: 'Fundamental', technical: 'Technical' } as Record<string, string>)[d.book] ?? 'Macro';
       setNote(`Deployed “${d.name}” to the ${label} Quant Trader — live from the session after ${d.deployed_at}.${d.preparing ? ' Its backtest is being prepared in the background (a large universe can take a few minutes) — it already shows in the trader as preparing.' : ''}`);
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); setStatus(null); }
@@ -573,7 +576,7 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
                 <Play className="w-3 h-3" />Run on built-in layer
               </button>)}
             {isQc && !leanFirst && leanOk && (
-              <span className="text-[10px] text-amber" title={leanOk?.reason}>Real LEAN unavailable ({leanOk?.reason ?? 'checking…'}) — running on the built-in layer</span>)}
+              <span className="text-[10px] text-amber" title={leanOk.reason ?? undefined}>Real LEAN unavailable ({leanOk?.reason ?? 'checking…'}) — running on the built-in layer</span>)}
             {canSave && <button onClick={() => save(false)} disabled={busy} className="inline-flex items-center gap-1 px-3 py-1 text-2xs border border-border hover:border-bloomberg"><Save className="w-3 h-3" />{strategyId ? 'Save' : 'Save as'}</button>}
             {canSave && strategyId && <button onClick={() => save(true)} disabled={busy} className="px-3 py-1 text-2xs border border-border hover:border-bloomberg">Save copy</button>}
             {canDeploy && (
@@ -588,10 +591,10 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
             <div className={cn('text-[10px] flex items-center gap-1', check.ok ? 'text-text-tertiary' : 'text-amber')}>
               {check.ok ? <ShieldCheck className="w-3 h-3" /> : <ShieldAlert className="w-3 h-3" />}
               {check.ok
-                ? `${check.tradable ? `Tradable universe '${check.tradable}'` : `${check.universe?.length ?? 0} ticker${(check.universe?.length ?? 0) === 1 ? '' : 's'}`}${check.options?.length ? ` + ${check.options.length} option${check.options.length === 1 ? '' : 's'} (${check.options.map((o: any) => o.name).join(', ')})` : ''} · account in ${ccy} · ${onServer(check) ? 'runs on the server as a sandboxed job' : 'runs in your browser'}; deployable.`
+                ? `${check.tradable ? `Tradable universe '${check.tradable}'` : `${check.universe?.length ?? 0} ticker${(check.universe?.length ?? 0) === 1 ? '' : 's'}`}${check.options?.length ? ` + ${check.options.length} option${check.options.length === 1 ? '' : 's'} (${check.options.map((o) => o.name).join(', ')})` : ''} · account in ${ccy} · ${onServer(check) ? 'runs on the server as a sandboxed job' : 'runs in your browser'}; deployable.`
                 : `Runs here, but can't be deployed: ${check.error}`}
             </div>)}
-          {(check as any)?.qc && <QcReport qc={(check as any).qc} />}
+          {check?.qc && <QcReport qc={check.qc} />}
           {leanFirst && (
             <div className="text-[10px] text-bloomberg">QuantConnect algorithm — <b>Run</b> executes it unmodified on QuantConnect's own LEAN engine with the platform's free data (US equities, point-in-time S&amp;P 500 universes with SEC fundamentals, crypto, FX, custom data from your get_source). The report below is the built-in layer's; it does not limit a LEAN run.</div>)}
           {lean && <LeanResult r={lean} />}
@@ -693,9 +696,9 @@ function ApiHelp() {
 }
 
 function UniverseHelp() {
-  const [cat, setCat] = useState<any>(null);
+  const [cat, setCat] = useState<TradableCatalog | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = () => { if (!cat) api('/api/v1/quant/code/universes').then(setCat).catch((e) => setErr(e.message)); };
+  const load = () => { if (!cat) api<TradableCatalog>('/api/v1/quant/code/universes').then(setCat).catch((e: Error) => setErr(e.message)); };
   return (
     <details className="p-3 bg-surface-1 border border-border text-[11px] text-text-secondary" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) load(); }}>
       <summary className="cursor-pointer text-xs font-semibold text-text-primary">Universes & currencies</summary>
@@ -705,15 +708,15 @@ function UniverseHelp() {
         <div className="mt-2 space-y-2">
           <div>
             <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-0.5">TRADABLE_UNIVERSE · {cat.total.toLocaleString()} stocks</div>
-            <ul className="space-y-0.5">{cat.universes.map((u: any) => (
+            <ul className="space-y-0.5">{cat.universes.map((u) => (
               <li key={u.name}><code>"{u.name}"</code>{u.count != null && <span className="text-text-tertiary"> · {u.count.toLocaleString()}</span>} — {u.about}</li>))}</ul>
             <div className="mt-1">…or a listing country, alone or combined: <code>"JP"</code>, <code>"GB+DE+FR"</code>, <code>["HK", "CN"]</code>.</div>
-            <div className="mt-1 flex flex-wrap gap-1 font-mono">{cat.countries.map((c: any) => (
+            <div className="mt-1 flex flex-wrap gap-1 font-mono">{cat.countries.map((c) => (
               <span key={c.code} title={`${c.name ?? c.code} · quoted in ${c.currencies.join(', ')}`} className="px-1 border border-border">{c.code} {c.count}</span>))}</div>
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-0.5">ACCOUNT_CURRENCY — prices, NAV, costs and cash interest in that currency</div>
-            <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><tbody>{cat.account_currencies.map((c: any) => (
+            <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><tbody>{cat.account_currencies.map((c) => (
               <tr key={c.code} className="border-t border-border-subtle align-top">
                 <td className="pr-2 font-mono">{c.code}</td>
                 <td className={cn(!c.known && 'text-amber')}>{c.known ? `${c.source}${c.kind === 'proxy' ? ' (pegged: proxy)' : ''}${c.stale_since ? ` · no data since ${c.stale_since}` : ''}` : 'no free cash-rate series: cash earns 0'}</td>
@@ -728,7 +731,7 @@ function UniverseHelp() {
 function curve(dates: string[], rets: number[], bench?: number[] | null, gross?: number[] | null, base?: number[] | null) {
   const n = dates.length, step = Math.max(1, Math.ceil(n / 900));
   let e = 1, g = 1, b = 1, q = 1;
-  const rows: any[] = [];
+  const rows: Record<string, string | number>[] = [];
   for (let i = 0; i < n; i++) {
     e *= 1 + rets[i]; if (gross) g *= 1 + gross[i]; if (bench) b *= 1 + (bench[i] || 0); if (base) q *= 1 + (base[i] || 0);
     if (i % step === 0 || i === n - 1) rows.push({ date: dates[i], net: +fixedDp(e, 4), ...(gross ? { gross: +fixedDp(g, 4) } : {}),
@@ -741,10 +744,10 @@ const RESULT_TABS = [['summary', 'Summary'], ['trades', 'Trades'], ['validation'
   ['charts', 'Charts'], ['signal', 'Signal'], ['deep', 'Deep report']] as const;
 type ResultTab = (typeof RESULT_TABS)[number][0];
 
-export function CodeResults({ r, a }: { r: any; a: any | null }) {
-  const m = r.metrics ?? {}, g = r.metrics_gross, c = r.costs, b = r.benchmark_metrics, opt = r.optimisation ?? {};
+export function CodeResults({ r, a }: { r: CodeResult; a: CodeAnalysis | null | undefined }) {
+  const m: Partial<PerfMetrics> = r.metrics ?? {}, g = r.metrics_gross, c = r.costs, b = r.benchmark_metrics, opt: OptimisationReport = r.optimisation ?? {};
   const rows = useMemo(() => curve(r.dates, r.returns, r.benchmark, r.gross, r.baseline_returns), [r]);
-  const ew = r.baseline_equal_weight, prov = r.provenance ?? {}, ex = r.execution, reg = a?.registry;
+  const ew = r.baseline_equal_weight, prov: Provenance = r.provenance ?? {}, ex = r.execution, reg = a?.registry;
   const mc = a?.monte_carlo;
   const [tab, setTab] = useState<ResultTab>('summary');
   return (
@@ -787,7 +790,7 @@ export function CodeResults({ r, a }: { r: any; a: any | null }) {
             <div className="text-[10px] text-text-tertiary">Average long {pct(c.avg_long, 0)} · short {pct(c.avg_short, 0)} of capital.</div>
             {r.weights_last && Object.keys(r.weights_last).length > 0 && (
               <BarList title="Latest target (what the model wants)" diverging fmt={(v) => `${fixedDp((v * 100), 1)}%`}
-                data={Object.entries(r.weights_last).sort((x: any, y: any) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 12).map(([k, v]) => {
+                data={Object.entries(r.weights_last).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 12).map(([k, v]) => {
                   const isOpt = !!r.provenance?.market_rules?.options?.[k];
                   return { label: isOpt ? `${k} (notional)` : k, value: v as number,
                     sub: r.holdings_last ? `held ${fixedDp(((r.holdings_last[k] ?? 0) * 100), 1)}%${isOpt ? ' in premium' : ''}` : undefined };
@@ -832,8 +835,8 @@ export function CodeResults({ r, a }: { r: any; a: any | null }) {
 
 /** One line on whether to trust the result: look-ahead, overfitting, out-of-sample, baseline, risk-adjusted return,
  *  capacity — each a pass or a named problem. */
-function Verdict({ r, reg }: { r: any; reg: any }) {
-  const v = r.validation ?? {}, m = r.metrics ?? {}, ew = r.baseline_equal_weight, opt = r.optimisation ?? {};
+function Verdict({ r, reg }: { r: CodeResult; reg: TrialRegistry | null | undefined }) {
+  const v: ValidationReport = r.validation ?? {}, m: Partial<PerfMetrics> = r.metrics ?? {}, ew = r.baseline_equal_weight, opt: OptimisationReport = r.optimisation ?? {};
   const checks: { label: string; ok: boolean | null; why: string; critical?: boolean }[] = [
     { label: 'No look-ahead', ok: r.checks_pending ? null : v.causality?.passed ?? null, critical: true,
       why: r.checks_pending ? 'checking…' : v.causality?.passed === false ? 'decisions use future data — the result cannot be trusted' : v.causality?.passed ? 'decisions only use past data' : 'not checked' },
@@ -870,9 +873,10 @@ function Verdict({ r, reg }: { r: any; reg: any }) {
 }
 
 
-function Optimisation({ opt, m }: { opt: any; m: any }) {
+function Optimisation({ opt, m }: { opt: OptimisationReport; m: Partial<PerfMetrics> }) {
   const ib = opt.in_sample_best;
-  const changes = opt.chosen.filter((c: any, i: number) => i === 0 || JSON.stringify(c.params) !== JSON.stringify(opt.chosen[i - 1].params));
+  const chosen = opt.chosen ?? [];
+  const changes = chosen.filter((c, i) => i === 0 || JSON.stringify(c.params) !== JSON.stringify(chosen[i - 1].params));
   return (
     <div className="p-3 bg-surface-1 border border-border text-[11px] space-y-1">
       <div className="text-xs font-semibold text-text-primary">Walk-forward optimisation</div>
@@ -882,13 +886,13 @@ function Optimisation({ opt, m }: { opt: any; m: any }) {
         {ib && <> Picking the best set with hindsight would have shown CAGR {spct(ib.cagr)} / Sharpe {num(ib.sharpe)} — the gap is the overfitting a single backtest hides.</>}
       </div>
       <div className="flex flex-wrap gap-1 font-mono">
-        {changes.map((c: any) => <span key={c.year} className="px-1.5 py-0.5 border border-border">{c.year}: {Object.entries(c.params).map(([k, v]) => `${k}=${v}`).join(', ')}</span>)}
+        {changes.map((c) => <span key={c.year} className="px-1.5 py-0.5 border border-border">{c.year}: {Object.entries(c.params).map(([k, v]) => `${k}=${v}`).join(', ')}</span>)}
       </div>
     </div>
   );
 }
 
-function RecordPanel({ r, prov, ex, reg }: { r: any; prov: any; ex: any; reg: any }) {
+function RecordPanel({ r, prov, ex, reg }: { r: CodeResult; prov: Provenance; ex: Execution | null | undefined; reg: TrialRegistry | null | undefined }) {
   const h = r.holdout;
   return (
     <div className="p-3 bg-surface-1 border border-border text-[11px] space-y-2">
@@ -900,9 +904,9 @@ function RecordPanel({ r, prov, ex, reg }: { r: any; prov: any; ex: any; reg: an
       {prov.rf_known === false && <div className="text-amber">{prov.cash_rate?.note || `The ${prov.account_currency || 'USD'} cash rate was unavailable`}: cash earned 0% and Sharpe is on raw returns.</div>}
       {prov.cash_rate?.kind === 'proxy' && <div className="text-text-secondary">{prov.cash_rate.note}.</div>}
       {prov.cash_rate?.stale_since && <div className="text-amber">The {prov.account_currency} cash rate has no observation since {prov.cash_rate.stale_since}; the last value is carried forward.</div>}
-      {prov.fx?.dropped_no_fx?.length > 0 && <div className="text-amber">No FX history for {prov.fx.missing_fx.join(', ')}: {prov.fx.dropped_no_fx.length} listing(s) left out.</div>}
+      {(prov.fx?.dropped_no_fx?.length ?? 0) > 0 && <div className="text-amber">No FX history for {prov.fx?.missing_fx?.join(', ')}: {prov.fx?.dropped_no_fx?.length} listing(s) left out.</div>}
       {prov.engine_mismatch && <div className="text-amber">{prov.engine_mismatch}</div>}
-      {prov.stale_symbols?.length > 0 && <div className="text-amber">Served from an out-of-date cache (download failed): {prov.stale_symbols.join(', ')}.</div>}
+      {(prov.stale_symbols?.length ?? 0) > 0 && <div className="text-amber">Served from an out-of-date cache (download failed): {prov.stale_symbols?.join(', ')}.</div>}
       {h && (
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="font-mono"><tbody>
           <tr><td className="pr-3 text-text-tertiary">Before holdout ({h.start})</td><td className="pr-3">CAGR {spct(h.in_sample?.cagr)}</td><td>Sharpe {num(h.in_sample?.sharpe)}</td></tr>
@@ -910,12 +914,12 @@ function RecordPanel({ r, prov, ex, reg }: { r: any; prov: any; ex: any; reg: an
           <tr><td className="pr-3 text-text-tertiary">Equal-weight universe, holdout</td><td className="pr-3">CAGR {spct(h.baseline_holdout?.cagr)}</td><td>Sharpe {num(h.baseline_holdout?.sharpe)}</td></tr>
         </tbody></table></div>)}
       {ex && <div className="text-text-secondary">Execution: {ex.unfilled_order_days} day(s) with orders that could not fill (no opening print or no volume) · {ex.stale_position_days} position-day(s) valued at a stale price · {ex.listings_ended} listing(s) ended while held (settled at last close).</div>}
-      {ex?.option_notional_avg != null && <div className="text-text-secondary">Options: underlying notional averaged {pct(ex.option_notional_avg, 0)} of NAV (peak {pct(ex.option_notional_max, 0)}) · {ex.options_expired} contract expir{ex.options_expired === 1 ? 'y' : 'ies'} settled. Option prices are modelled, not historical quotes ({Object.values(prov.market_rules?.options ?? {}).map((o: any) => o.vol_source).filter((v, i, a) => a.indexOf(v) === i).join('; ')}).</div>}
-      {ex && (ex.board_lots || ex.fx_hedged?.length > 0 || ex.fx_unhedged?.length > 0) && (
+      {ex?.option_notional_avg != null && <div className="text-text-secondary">Options: underlying notional averaged {pct(ex.option_notional_avg, 0)} of NAV (peak {pct(ex.option_notional_max, 0)}) · {ex.options_expired} contract expir{ex.options_expired === 1 ? 'y' : 'ies'} settled. Option prices are modelled, not historical quotes ({Object.values(prov.market_rules?.options ?? {}).map((o) => o.vol_source).filter((v, i, a) => a.indexOf(v) === i).join('; ')}).</div>}
+      {ex && (ex.board_lots || (ex.fx_hedged?.length ?? 0) > 0 || (ex.fx_unhedged?.length ?? 0) > 0) && (
         <div className="text-text-secondary">
           {ex.board_lots && <>Board lots: on average {pct(ex.lot_residual_avg, 3)} of NAV per day left untraded by rounding to whole lots{prov.market_rules?.board_lot_listings ? ` (${Object.keys(prov.market_rules.board_lot_listings).length} listing(s) trade in lots)` : ''}. </>}
-          {ex.fx_hedged?.length > 0 && <>Hedged: {ex.fx_hedged.join(', ')}. </>}
-          {ex.fx_unhedged?.length > 0 && <span className="text-amber">Unhedged (no free short-rate history to price the forward): {ex.fx_unhedged.join(', ')}.</span>}
+          {(ex.fx_hedged?.length ?? 0) > 0 && <>Hedged: {ex.fx_hedged?.join(', ')}. </>}
+          {(ex.fx_unhedged?.length ?? 0) > 0 && <span className="text-amber">Unhedged (no free short-rate history to price the forward): {ex.fx_unhedged?.join(', ')}.</span>}
         </div>)}
       <details><summary className="cursor-pointer text-text-tertiary">Provenance</summary>
         <div className="mt-1 grid grid-cols-1 md:grid-cols-2 gap-x-4 font-mono text-[10px] text-text-tertiary">
@@ -927,34 +931,34 @@ function RecordPanel({ r, prov, ex, reg }: { r: any; prov: any; ex: any; reg: an
           {r.benchmark_definition && <div className="md:col-span-2 font-sans">Benchmark: {r.benchmark_definition}</div>}
         </div>
       </details>
-      {r.events?.length > 0 && (
-        <details><summary className="cursor-pointer text-text-tertiary">{r.events.length} account event(s)</summary>
-          <ul className="mt-1 font-mono text-[10px] text-text-tertiary">{r.events.map((e: any, i: number) => <li key={i}>{e.date} {e.ticker ?? ''} {e.event}</li>)}</ul></details>)}
+      {(r.events?.length ?? 0) > 0 && (
+        <details><summary className="cursor-pointer text-text-tertiary">{r.events?.length} account event(s)</summary>
+          <ul className="mt-1 font-mono text-[10px] text-text-tertiary">{r.events?.map((e, i) => <li key={i}>{e.date} {e.ticker ?? ''} {e.event}</li>)}</ul></details>)}
     </div>
   );
 }
 
-function Variants({ opt }: { opt: any }) {
+function Variants({ opt }: { opt: OptimisationReport }) {
   return (
     <div className="p-3 bg-surface-1 border border-border text-[11px] space-y-2">
       <div className="text-xs font-semibold text-text-primary">What each layer of the platform adds</div>
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono">
         <thead className="text-text-tertiary"><tr>{['Version', 'CAGR', 'Vol', 'Sharpe', 'Max DD', 'Calmar'].map((h) => <th key={h} className="text-right first:text-left font-normal px-1.5">{h}</th>)}</tr></thead>
-        <tbody>{opt.variants.map((v: any) => (
+        <tbody>{(opt.variants ?? []).map((v) => (
           <tr key={v.label} className="border-t border-border-subtle">
             <td className="px-1.5 font-sans">{v.label}</td><td className="text-right px-1.5">{spct(v.cagr)}</td><td className="text-right px-1.5">{pct(v.vol)}</td>
             <td className="text-right px-1.5">{num(v.sharpe)}</td><td className="text-right px-1.5">{pct(v.max_drawdown)}</td><td className="text-right px-1.5">{num(v.calmar)}</td></tr>))}</tbody>
       </table></div>
-      {opt.events?.length > 0 && (
-        <details><summary className="cursor-pointer text-text-tertiary">{opt.n_events ?? opt.events.length} risk events (pods cut, closed, re-hired) — latest {opt.events.length}</summary>
-          <div className="mt-1 flex flex-wrap gap-1 font-mono">{opt.events.slice().reverse().map((e: any, i: number) => (
+      {(opt.events?.length ?? 0) > 0 && (
+        <details><summary className="cursor-pointer text-text-tertiary">{opt.n_events ?? opt.events?.length} risk events (pods cut, closed, re-hired) — latest {opt.events?.length}</summary>
+          <div className="mt-1 flex flex-wrap gap-1 font-mono">{opt.events?.slice().reverse().map((e, i) => (
             <span key={i} className={cn('px-1.5 py-0.5 border', e.event.startsWith('closed') ? 'border-red/50 text-red' : e.event.startsWith('capital') ? 'border-amber/50 text-amber' : 'border-border text-text-tertiary')}>
               {e.date} {e.pod}: {e.event}</span>))}</div></details>)}
     </div>
   );
 }
 
-function FactorLens({ f }: { f: any }) {
+function FactorLens({ f }: { f: FactorLensReport }) {
   return (
     <div className="p-3 bg-surface-1 border border-border text-[11px] space-y-2">
       <div className="flex flex-wrap items-baseline gap-2">
@@ -969,7 +973,7 @@ function FactorLens({ f }: { f: any }) {
         </div>
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono">
           <thead className="text-text-tertiary"><tr>{['Factor', 'Exposure (β)', 't', 'Return explained /yr'].map((h) => <th key={h} className="text-right first:text-left font-normal px-1.5">{h}</th>)}</tr></thead>
-          <tbody>{f.factors.map((x: any) => (
+          <tbody>{f.factors.map((x) => (
             <tr key={x.factor} className={cn('border-t border-border-subtle', Math.abs(x.t) < 2 && 'text-text-tertiary')}>
               <td className="px-1.5 font-sans">{x.factor}</td><td className="text-right px-1.5">{num(x.beta)}</td>
               <td className="text-right px-1.5">{num(x.t)}</td><td className="text-right px-1.5">{spct(x.contribution, 2)}</td></tr>))}</tbody>
@@ -980,8 +984,8 @@ function FactorLens({ f }: { f: any }) {
   );
 }
 
-function MonteCarlo({ mc }: { mc: any }) {
-  const maxCount = Math.max(...mc.hist.map((h: any) => h.count), 1);
+function MonteCarlo({ mc }: { mc: MonteCarloReport }) {
+  const maxCount = Math.max(...mc.hist.map((h) => h.count), 1);
   return (
     <div className="p-3 bg-surface-1 border border-border space-y-3">
       <div className="flex flex-wrap items-baseline gap-2">
@@ -1006,7 +1010,7 @@ function MonteCarlo({ mc }: { mc: any }) {
         <div>
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Distribution of {mc.years}-year CAGR</div>
           <div className="flex items-end gap-px h-[180px] border-b border-border" role="img" aria-label="Histogram of simulated CAGR">
-            {mc.hist.map((h: any, i: number) => (
+            {mc.hist.map((h, i) => (
               <div key={i} title={`${spct(h.cagr)}: ${h.count} paths`} className={cn('flex-1 rounded-t-sm', h.cagr < 0 ? 'bg-red/70' : 'bg-bloomberg/70')}
                 style={{ height: `${(h.count / maxCount) * 100}%` }} />))}
           </div>
@@ -1017,7 +1021,7 @@ function MonteCarlo({ mc }: { mc: any }) {
         <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Leverage — what more risk buys (financing at T-bill + spread above 1×)</div>
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-[11px] font-mono">
           <thead className="text-text-tertiary"><tr>{['Leverage', 'Median CAGR', '5th pct CAGR', 'Median worst DD', 'P(DD beyond limit)', 'P(loss)'].map((h) => <th key={h} className="text-right first:text-left font-normal px-1.5">{h}</th>)}</tr></thead>
-          <tbody>{mc.leverage.map((x: any) => (
+          <tbody>{mc.leverage.map((x) => (
             <tr key={x.leverage} className={cn('border-t border-border-subtle', x.leverage === mc.recommended_leverage && 'bg-bloomberg/10 font-semibold')}>
               <td className="px-1.5">{x.leverage}×{x.leverage === mc.recommended_leverage ? ' ← recommended' : ''}</td>
               <td className={cn('text-right px-1.5', x.median_cagr >= 0 ? 'text-green' : 'text-red')}>{spct(x.median_cagr)}</td>
@@ -1033,8 +1037,8 @@ function MonteCarlo({ mc }: { mc: any }) {
 
 
 /** QuantConnect compatibility report for an imported LEAN algorithm (static — nothing is executed to produce it). */
-function QcReport({ qc }: { qc: any }) {
-  const rows: any[] = qc.report ?? [];
+function QcReport({ qc }: { qc: QcHeader }) {
+  const rows = qc.report ?? [];
   const unsupported = rows.filter((r) => r.level === 'unsupported');
   const checks = rows.filter((r) => r.level === 'check');
   return (
@@ -1044,7 +1048,7 @@ function QcReport({ qc }: { qc: any }) {
         {unsupported.length ? <span className="text-red">{unsupported.length} unsupported</span> : <span className="text-green">runs here</span>}
         {checks.length > 0 && <span className="text-red"> · {checks.length} not in the layer</span>}
         {rows.length - unsupported.length - checks.length > 0 && <span className="text-amber"> · {rows.length - unsupported.length - checks.length} approximated</span>}
-        {qc.universe?.length > 0 && <span className="text-text-tertiary"> · {qc.universe.join(', ')}</span>}
+        {(qc.universe?.length ?? 0) > 0 && <span className="text-text-tertiary"> · {qc.universe?.join(', ')}</span>}
         {qc.dynamic_universe && <span className="text-text-tertiary"> · dynamic universe on point-in-time S&amp;P 500</span>}
         {qc.start && <span className="text-text-tertiary"> · {qc.start}{qc.end ? ` → ${qc.end}` : ''}</span>}
       </summary>
@@ -1064,11 +1068,11 @@ function QcReport({ qc }: { qc: any }) {
 
 /** Uploaded custom datasets: CUSTOM_DATA = ["name"] in a strategy, or self.add_data(MyData, "name") in an algorithm. */
 function CustomData() {
-  const [list, setList] = useState<any[] | null>(null);
+  const [list, setList] = useState<CustomDataset[] | null>(null);
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => api('/api/v1/quant/custom-data').then((j: any) => setList(j.datasets)).catch(() => setList([])), []);
+  const load = useCallback(() => api<{ datasets: CustomDataset[] }>('/api/v1/quant/custom-data').then((j) => setList(j.datasets)).catch(() => setList([])), []);
   useEffect(() => { load(); }, [load]);
   const upload = async (file: File) => {
     const n = (name || file.name.replace(/\.[^.]+$/, '')).toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^[^a-z]+/, '').slice(0, 40);
@@ -1110,9 +1114,9 @@ function CustomData() {
 
 
 /** A backtest from QuantConnect's own LEAN engine: its statistics, equity curve and orders, as LEAN reports them. */
-function LeanResult({ r }: { r: any }) {
-  const stats: [string, any][] = Object.entries(r.statistics ?? {});
-  const curve = (r.equity_curve ?? []).map((p: any) => ({ date: p.date, equity: p.equity }));
+function LeanResult({ r }: { r: LeanRunResult }) {
+  const stats = Object.entries(r.statistics ?? {});
+  const curve = (r.equity_curve ?? []).map((p) => ({ date: p.date, equity: p.equity }));
   return (
     <div className="border border-bloomberg/40 bg-surface-1 p-2 space-y-2 text-[11px]">
       <div className="text-xs font-semibold text-text-primary">Real LEAN result <span className="font-normal text-text-tertiary">· {r.engine} · {r.image}{r.image_date ? ` (${r.image_date})` : ''} · {r.order_count} orders</span></div>
@@ -1121,9 +1125,9 @@ function LeanResult({ r }: { r: any }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-0.5 font-mono">
         {stats.map(([k, v]) => <div key={k} className="flex justify-between gap-2"><span className="text-text-tertiary truncate">{k}</span><span className="text-text-primary">{String(v)}</span></div>)}
       </div>
-      {r.runtime_errors?.length > 0 && <div className="text-red">{r.runtime_errors.join(' | ')}</div>}
-      {r.data?.skipped?.length > 0 && <div className="text-amber">Not run on LEAN (no data in a format LEAN takes): {r.data.skipped.join(', ')}</div>}
-      {r.data?.notes?.length > 0 && <div className="text-amber">{r.data.notes.join(' · ')}</div>}
+      {(r.runtime_errors?.length ?? 0) > 0 && <div className="text-red">{r.runtime_errors?.join(' | ')}</div>}
+      {(r.data?.skipped?.length ?? 0) > 0 && <div className="text-amber">Not run on LEAN (no data in a format LEAN takes): {r.data?.skipped?.join(', ')}</div>}
+      {(r.data?.notes?.length ?? 0) > 0 && <div className="text-amber">{r.data?.notes?.join(' · ')}</div>}
       <div className="text-text-tertiary">Data: {r.data?.source} · {r.data?.data_start} → {r.data?.data_end}. Isolation: {r.isolation}.</div>
     </div>
   );
