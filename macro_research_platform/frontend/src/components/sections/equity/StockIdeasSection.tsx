@@ -11,6 +11,7 @@ import { marketTag, marketTitle } from '@/lib/marketTag';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { openStockAnalysis } from '@/components/sections/equity/StockIdeasSection.lib';
+import type { StockIdea, StockIdeasResponse } from '@/types/stocks';
 
 const px = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
 const pct = (v: number | null | undefined, d = 0) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
@@ -22,7 +23,7 @@ const CLASS_TONE: Record<string, string> = {
   Frontier: 'border-[#199e70]/50 text-[#199e70]', Standalone: 'border-border text-text-tertiary',
 };
 
-function MarketTag({ r }: { r: any }) {
+function MarketTag({ r }: { r: StockIdea }) {
   return (
     <span className={cn('px-1 border text-[10px] font-mono whitespace-nowrap', CLASS_TONE[r.market_class] ?? 'border-border text-text-tertiary')}
       title={marketTitle(r)}>
@@ -32,7 +33,7 @@ function MarketTag({ r }: { r: any }) {
 }
 
 export function StockIdeasSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<StockIdeasResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cls, setCls] = useState('All');
   const [region, setRegion] = useState('All');
@@ -58,19 +59,19 @@ export function StockIdeasSection() {
 
   const refresh = async () => {
     await fetch('/api/v1/stock/ideas/refresh', { method: 'POST' }).catch(() => {});
-    setData((d: any) => ({ ...(d ?? {}), status: { running: true } }));
+    setData((d) => ({ available: true, ...d, status: { running: true } }));
     setTimeout(load, 1500);
   };
 
   const all = useMemo(() => [...(data?.buy ?? []), ...(data?.pullback ?? [])], [data]);
-  const opts = (key: string, base: any[] = all) => ['All', ...Array.from(new Set(base.map((r: any) => r[key]).filter(Boolean))).sort()];
-  const match = (r: any) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)
+  const opts = (key: 'market_class' | 'region' | 'country' | 'sector', base: StockIdea[] = all) => ['All', ...Array.from(new Set(base.map((r) => r[key]).filter(Boolean))).sort()];
+  const match = (r: StockIdea) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)
     && (country === 'All' || r.country === country) && (sector === 'All' || r.sector === sector);
   const buy = (data?.buy ?? []).filter(match);
   const pullback = (data?.pullback ?? []).filter(match);
   const running = data?.status?.running;
   const tr = data?.track_record;
-  const countryName = (c: string) => (data?.by_country ?? []).find((x: any) => x.key === c)?.name ?? c;
+  const countryName = (c: string) => (data?.by_country ?? []).find((x) => x.key === c)?.name ?? c;
 
   const Select = ({ value, set, options, label, render }: { value: string; set: (v: string) => void; options: string[]; label: string; render?: (v: string) => string }) => (
     <select value={value} onChange={(e) => set(e.target.value)} aria-label={label}
@@ -88,7 +89,7 @@ export function StockIdeasSection() {
           {data?.available && (
             <span className="text-2xs text-text-tertiary font-mono">
               {data.screened?.toLocaleString()} stocks · {(data.by_country ?? []).length} markets screened → {data.stage2} analysed ·{' '}
-              {new Date(data.as_of).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+              {new Date(data.as_of ?? '').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
             </span>
           )}
         </div>
@@ -113,7 +114,7 @@ export function StockIdeasSection() {
             <div className="workspace-controls flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs">
               <span className={data.market?.ok ? 'text-green' : 'text-amber'}>Global market (MSCI ACWI) {data.market?.ok ? 'supportive' : 'unfavourable'}</span>
               <span className="text-text-secondary">Breadth above 200-day:{' '}
-                {(data.by_class ?? []).filter((g: any) => g.names >= 10).map((g: any) => (
+                {(data.by_class ?? []).filter((g) => g.names >= 10).map((g) => (
                   <span key={g.key} className="mr-2"><span className="text-text-tertiary">{g.key}</span> <span className="font-mono text-text-primary">{pct(g.above_200d)}</span></span>
                 ))}
               </span>
@@ -137,16 +138,16 @@ export function StockIdeasSection() {
               </div>
               <Select value={region} set={(v) => { setRegion(v); setCountry('All'); }} options={opts('region')} label="Region" />
               <Select value={country} set={setCountry} label="Country"
-                options={opts('country', all.filter((r: any) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)))}
+                options={opts('country', all.filter((r) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)))}
                 render={(c) => `${countryName(c)} (${c})`} />
               <Select value={sector} set={setSector} options={opts('sector')} label="Sector" />
             </div>
             {showBreadth && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1 text-[10px] font-mono">
                 <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-text-tertiary text-left font-sans"><th className="font-normal">Region</th><th className="font-normal text-right">Stocks</th><th className="font-normal text-right">&gt; 200d</th><th className="font-normal text-right">Strong set-ups</th></tr></thead>
-                  <tbody>{(data.by_region ?? []).map((g: any) => <tr key={g.key} className="border-t border-border-subtle"><td className="font-sans text-text-secondary">{g.key}</td><td className="text-right">{g.names}</td><td className="text-right">{pct(g.above_200d)}</td><td className="text-right">{g.strong}</td></tr>)}</tbody></table></div>
+                  <tbody>{(data.by_region ?? []).map((g) => <tr key={g.key} className="border-t border-border-subtle"><td className="font-sans text-text-secondary">{g.key}</td><td className="text-right">{g.names}</td><td className="text-right">{pct(g.above_200d)}</td><td className="text-right">{g.strong}</td></tr>)}</tbody></table></div>
                 <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-text-tertiary text-left font-sans"><th className="font-normal">Strongest markets</th><th className="font-normal text-right">Stocks</th><th className="font-normal text-right">&gt; 200d</th><th className="font-normal text-right">Avg set-up</th></tr></thead>
-                  <tbody>{(data.by_country ?? []).filter((g: any) => g.names >= 8).slice(0, 10).map((g: any) => (
+                  <tbody>{(data.by_country ?? []).filter((g) => g.names >= 8).slice(0, 10).map((g) => (
                     <tr key={g.key} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" onClick={() => { setCls('All'); setRegion('All'); setCountry(g.key); }} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                       <td className="font-sans text-text-secondary">{g.name}</td><td className="text-right">{g.names}</td><td className="text-right">{pct(g.above_200d)}</td><td className="text-right">{g.avg_setup == null ? '—' : fixedDp(g.avg_setup, 2)}</td></tr>))}</tbody></table></div>
               </div>
@@ -158,7 +159,7 @@ export function StockIdeasSection() {
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1.5">Buy now — set-up and entry aligned ({buy.length})</div>
             {buy.length === 0 ? <div className="p-3 text-2xs text-text-tertiary border border-border-subtle">No stock passes every test for this filter today.</div> : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-                {buy.slice(0, 24).map((r: any) => (
+                {buy.slice(0, 24).map((r) => (
                   <div key={r.symbol} className="p-3 bg-surface-1 border border-border border-l-2 border-l-green flex flex-col">
                     <div className="flex items-baseline gap-2">
                       <span className="font-mono text-sm font-bold text-text-primary">{r.symbol}</span>
@@ -200,7 +201,7 @@ export function StockIdeasSection() {
                     <th className="font-normal pb-1">Stock</th><th className="font-normal">Market</th><th className="font-normal">Why wait</th><th className="font-normal text-right">Set-up</th>
                     <th className="font-normal text-right">Price</th><th className="font-normal text-right">Entry zone</th><th className="font-normal text-right">Away</th></tr></thead>
                   <tbody>
-                    {pullback.slice(0, 30).map((r: any) => {
+                    {pullback.slice(0, 30).map((r) => {
                       const away = r.entry_high && r.price ? r.entry_high / r.price - 1 : null;
                       return (
                         <tr key={r.symbol} onClick={() => openStockAnalysis(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
@@ -224,7 +225,7 @@ export function StockIdeasSection() {
           {(data.watchlist ?? []).length > 0 && (
             <div className="px-3 py-2 bg-surface-1 border border-border text-2xs">
               <span className="text-text-tertiary uppercase tracking-wider mr-2">Your watchlist</span>
-              {data.watchlist.map((w: any) => (
+              {(data.watchlist ?? []).map((w) => (
                 <button key={w.symbol} onClick={() => openStockAnalysis(w.symbol)} className="mr-3 hover:underline">
                   <span className="font-mono text-text-primary">{w.symbol}</span>{' '}
                   <span className={w.verdict === 'BUY' ? 'text-green' : w.verdict === 'AVOID' ? 'text-red' : 'text-amber'}>{w.verdict}</span>
@@ -239,7 +240,7 @@ export function StockIdeasSection() {
             {tr?.ideas ? (
               <>past buy ideas since {tr.since}: <span className="font-mono text-text-primary">{tr.ideas}</span> ·
                 avg return <span className="font-mono text-text-primary">{spct(tr.avg_return)}</span> ·
-                vs MSCI ACWI <span className={cn('font-mono', tr.avg_excess >= 0 ? 'text-green' : 'text-red')}>{spct(tr.avg_excess)}</span> ·
+                vs MSCI ACWI <span className={cn('font-mono', (tr.avg_excess ?? 0) >= 0 ? 'text-green' : 'text-red')}>{spct(tr.avg_excess)}</span> ·
                 beat the index <span className="font-mono text-text-primary">{pct(tr.beat_spx)}</span></>
             ) : <span className="text-text-tertiary">{tr?.message ?? '—'}</span>}
           </div>

@@ -107,22 +107,26 @@ export interface SentimentRiskData {
   lastUpdated?: string;
 }
 
+/** A valuation metric; live rows carry `value`, older ones `currentValue`. z-score and mean are null without history. */
 export interface ValuationMetric {
   name: string;
-  currentValue: number;
-  historicalMean: number;
-  zScore: number;
-  percentile: number;
-  signal: string;
-  interpretation: string;
+  value?: number | null;
+  currentValue?: number | null;
+  historicalMean: number | null;
+  zScore: number | null;
+  percentile: number | null;
+  signal?: string;
+  interpretation?: string;
 }
 
+/** Valuation: the live payload sends `metrics` (and `available`); the composite fields are the older shape. */
 export interface ValuationFilterData {
-  compositeScore: number;
-  regime: string;
+  available?: boolean;
+  compositeScore?: number | null;
+  regime?: string;
   metrics: ValuationMetric[];
-  expectedReturns: Record<string, number>;
-  description: string;
+  expectedReturns?: Record<string, number>;
+  description?: string;
 }
 
 export interface AssetMomentum {
@@ -228,10 +232,18 @@ export interface ExpectedReturnScenario {
   probability: number;
   expectedReturn: number;
   confidenceInterval: [number, number];
+  /** Months of history in this regime, transitions into it and months in the current regime. */
+  months?: number;
+  transitionCount?: number;
+  fromMonths?: number;
 }
 
 export interface ExpectedReturnsData {
-  currentRegimeReturn: number;
+  /** A fraction (older payloads); the live one sends weightedPortfolioReturn in percent instead. */
+  currentRegimeReturn?: number;
+  weightedPortfolioReturn?: number | null;
+  currentQuadrant?: string;
+  sectors?: unknown[];
   next12Months: ExpectedReturnScenario[];
   byAssetClass: Record<string, number>;
   riskAdjustedReturns: Record<string, number>;

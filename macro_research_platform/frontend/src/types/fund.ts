@@ -133,3 +133,78 @@ export interface ModelScorecard {
   };
   signals?: { label: string; independent?: number; hit_rate_independent?: number | null; sharpe?: number | null; p_value?: number | null }[];
 }
+
+// ── Portfolio analytics (api/routers/portfolio_analytics.py) ──
+// Each response carries `available`; when false only `reason` is set.
+interface Availability { available: boolean; reason?: string }
+
+/** GET /api/v1/portfolio/analytics/brinson: Brinson–Fachler attribution vs the fund benchmark. */
+export interface BrinsonResponse extends Availability {
+  currency?: string;
+  benchmark: string;
+  benchmark_label?: string;
+  portfolio_return: number | null;
+  benchmark_return: number | null;
+  active_return_bps: number | null;
+  ex_post_tracking_error?: number | null;
+  information_ratio?: number | null;
+  by_sector: { sector: string; allocation: number | null; selection: number | null; interaction: number | null; total_bps: number | null }[];
+  benchmark_construction_bps?: number | null;
+  effects_bps: Record<'allocation' | 'selection' | 'interaction', number | null>;
+  period: { start: string; end: string; sessions: number };
+  method: string;
+  limitations: string;
+}
+/** GET /api/v1/portfolio/analytics/tracking-error. */
+export interface TrackingErrorResponse extends Availability {
+  benchmark: string;
+  ex_ante_tracking_error: number;
+  portfolio_beta: number | null;
+  invested_net: number;
+  /** Symbol → active weight and its share of tracking error. */
+  active_weights: Record<string, number>;
+  te_contribution: Record<string, number | null>;
+  as_of: string;
+  note: string;
+}
+/** GET /api/v1/portfolio/analytics/liquidity. */
+export interface LiquidityResponse extends Availability {
+  liquidity_cost_total: number;
+  max_days_to_liquidate: number;
+  positions: { symbol: string; book: string; market_value: number | null; pct_of_adv: number | null; days_to_liquidate: number | null; spread_bps: number | null; liquidity_cost: number | null }[];
+  method: string;
+}
+/** GET /api/v1/portfolio/lots: open tax lots by symbol. */
+export interface LotsResponse extends Availability {
+  lots: Record<string, { date: string; quantity: number; price: number; holding_days?: number | null; term?: string | null; source: string }[]>;
+  method: string;
+}
+/** GET /api/v1/portfolio/tca: fills against arrival, VWAP proxy and close. */
+export interface TcaResponse extends Availability {
+  by_book: Record<string, { fills: number; median_vs_arrival_bps: number | null; shortfall_usd: number | null }>;
+  fills: {
+    fill_date: string; book: string; symbol: string; side: string; fill_price: number; currency: string;
+    vs_arrival_bps: number | null; vs_vwap_proxy_bps: number | null; vs_close_bps: number | null; shortfall_usd: number | null;
+    fx_date?: string | null; arrival_basis?: string | null; vwap_basis?: string | null;
+  }[];
+  method: string;
+}
+/** GET /api/v1/portfolio/ideas/performance: how proposed ideas did since. */
+export interface IdeasPerformanceResponse extends Availability {
+  summary: { ideas: number; with_prices: number; hit_rate: number | null; average_return: number | null };
+  ideas: {
+    id: number | string; source: string; symbol: string; direction: string; created: string; entry: number | null;
+    entry_used: number | null; entry_adjusted?: boolean; entry_vs_market_pct?: number | null; return: number | null;
+    status: string; closed_on?: string | null; max_favourable: number | null; max_adverse: number | null;
+  }[];
+  method: string;
+}
+/** GET /api/v1/portfolio/news: headlines and filings per holding. */
+export interface HoldingNewsResponse extends Availability {
+  holdings: Record<string, {
+    side: string; topic?: string; average_tone?: number | null; against_position?: boolean;
+    headlines: { tone: number; title: string; url?: string; publisher: string; time?: string | null }[];
+    filings?: { form?: string; type?: string; date?: string; filed?: string }[];
+  }>;
+  method: string;
+}

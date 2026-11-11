@@ -20,8 +20,7 @@ export function ValuationSection({ data }: ValuationSectionProps) {
   // Backend payload is {metrics:[{name,value,zScore,percentile}], summary}; derive the
   // composite/regime/signal fields this view expects so it renders the real valuation
   // metrics instead of crashing on data.regime / data.compositeScore.
-  const anyData = data as any;
-  const metrics = (anyData.metrics ?? []).map((m: any) => {
+  const metrics = (data.metrics ?? []).map((m) => {
     // A metric without history has no z-score: keep it null (shown as '—'), not 0σ.
     const z: number | null = typeof m.zScore === 'number' ? m.zScore : null;
     return {
@@ -36,12 +35,12 @@ export function ValuationSection({ data }: ValuationSectionProps) {
   });
   // A composite needs at least two scored inputs; with one (only the real yield has
   // history) the "composite" was that single z-score relabelled as equity "Expensive".
-  const scored = metrics.filter((m: any) => m.zScore != null);
-  const compositeScore: number | null = anyData.compositeScore
-    ?? (scored.length >= 2 ? scored.reduce((s: number, m: any) => s + m.zScore, 0) / scored.length : null);
-  const regime = anyData.regime ?? (compositeScore == null ? (scored.length === 1 ? 'Single input' : 'N/A')
+  const scored = metrics.filter((m): m is typeof m & { zScore: number } => m.zScore != null);
+  const compositeScore: number | null = data.compositeScore
+    ?? (scored.length >= 2 ? scored.reduce((s, m) => s + m.zScore, 0) / scored.length : null);
+  const regime = data.regime ?? (compositeScore == null ? (scored.length === 1 ? 'Single input' : 'N/A')
     : compositeScore > 1 ? 'Expensive' : compositeScore < -1 ? 'Cheap' : 'Fair');
-  const num = (v: any, d = 2) => (typeof v === 'number' && isFinite(v) ? fixedDp(v, d) : '—');
+  const num = (v: unknown, d = 2) => (typeof v === 'number' && isFinite(v) ? fixedDp(v, d) : '—');
 
   const getSignalIcon = (signal: string) => {
     switch (signal.toLowerCase()) {
@@ -111,7 +110,7 @@ export function ValuationSection({ data }: ValuationSectionProps) {
 
         {/* Metrics */}
         <div className="space-y-2">
-          {metrics.map((metric: any) => (
+          {metrics.map((metric) => (
             <div key={metric.name} className="p-2 bg-surface-1 border border-border">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs font-medium text-text-primary">{metric.name}</span>

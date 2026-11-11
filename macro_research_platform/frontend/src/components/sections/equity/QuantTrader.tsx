@@ -20,6 +20,7 @@ import { api } from '../model/quant/shared.lib';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { LivePerformance } from './LivePerformance';
 import { errorMessage } from '@/lib/errors';
+import type { TraderBook, TraderDeployment } from '@/types/quant/trader';
 
 const STATUS: Record<string, string> = {
   'on track': 'border-green/50 text-green', 'too early': 'border-border text-text-tertiary',
@@ -81,14 +82,14 @@ export function TechnicalQuantTrader({ stockLive, stockBacktest }: { stockLive: 
 function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
   const { user } = useAuth();
   const canManage = ['admin', 'pm', 'quant'].includes(user?.role ?? '');
-  const [d, setD] = useState<any>(null);
+  const [d, setD] = useState<TraderBook | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dialog, ask] = useConfirm();
   const load = useCallback((refresh = false, quiet = false) => {
     if (!quiet) setBusy(true);
     setErr(null);
-    api(`/api/v1/quant/trader?book=${book}${refresh ? '&refresh=true' : ''}`).then(setD).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+    api<TraderBook>(`/api/v1/quant/trader?book=${book}${refresh ? '&refresh=true' : ''}`).then(setD).catch((e: Error) => setErr(e.message)).finally(() => setBusy(false));
   }, [book]);
   useEffect(() => load(), [load]);
   // the server answers at once from its latest results and refreshes stale algos in the background: poll quietly
@@ -98,12 +99,12 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
     return () => clearTimeout(t);
   }, [d, load]);
   const [showAll, setShowAll] = useState(false);
-  const stop = async (dep: any) => {
+  const stop = async (dep: TraderDeployment) => {
     if (!(await ask({ title: `Stop “${dep.name}”?`, body: 'Its paper record ends today.', confirmLabel: 'Stop', danger: true }))) return;
     try { await api(`/api/v1/quant/trader/deployments/${dep.id}`, { method: 'DELETE' }); load(true); } catch (e) { setErr(errorMessage(e)); }
   };
   if (!d) return err ? <ErrorNote msg={err} /> : <div className="flex items-center gap-2 text-2xs text-text-tertiary p-3"><Loader2 className="w-3 h-3 animate-spin" />Updating deployed algos…</div>;
-  const pending = (d.pending ?? []) as any[];
+  const pending = d.pending ?? [];
   if (!d.deployments.length && pending.length) return (
     <div className="flex items-center gap-2 p-3 text-2xs text-text-secondary border border-border">
       <Loader2 className="w-3 h-3 animate-spin" />Preparing {pending.map((x) => `“${x.name}”`).join(', ')} for the first time — a large universe can take a few minutes; this page updates by itself.
@@ -112,7 +113,7 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
   if (!d.deployments.length) return (
     <div className="p-4 border border-dashed border-border text-2xs text-text-secondary">
       No {book} algos deployed yet. Open the <a href="#quant-lab" className="underline text-bloomberg">Quant Lab</a>, run a {({ macro: 'cross-asset / ETF', fundamental: 'value or quality (company-fundamentals)', technical: 'stock momentum, reversal or low-volatility' } as const)[book]} strategy from the library or your own code, then press <b>Deploy</b> — it is routed to this trader automatically.
-      {d.errors?.length > 0 && <ErrorNote msg={d.errors.map((e: any) => `${e.name}: ${e.error}`).join(' · ')} />}
+      {d.errors?.length > 0 && <ErrorNote msg={d.errors.map((e) => `${e.name}: ${e.error}`).join(' · ')} />}
     </div>
   );
   return (
@@ -127,7 +128,7 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}</button>
       </div>
       <KpiStrip items={[
-        { label: 'Book NAV (USD)', value: usd(d.nav), sub: `capital ${usd(d.capital)}${d.deployments?.some((x: any) => x.currency && x.currency !== 'USD') ? ' · other-currency accounts converted at as-of FX' : ''}`, accent: true },
+        { label: 'Book NAV (USD)', value: usd(d.nav), sub: `capital ${usd(d.capital)}${d.deployments?.some((x) => x.currency && x.currency !== 'USD') ? ' · other-currency accounts converted at as-of FX' : ''}`, accent: true },
         { label: 'Return', value: spct(d.return, 2), tone: tone(d.return) },
         { label: 'Algos running', value: String(d.deployments.length) },
         { label: 'Gross exposure', value: d.gross_exposure == null ? '—' : `${num(d.gross_exposure)}×` },
@@ -141,8 +142,8 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
         </div>
       )}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
-        {d.deployments.map((x: any) => <AlgoCard key={x.id} x={x} canManage={canManage} onStop={stop} />)}
-        {pending.map((x: any) => (
+        {d.deployments.map((x) => <AlgoCard key={x.id} x={x} canManage={canManage} onStop={stop} />)}
+        {pending.map((x) => (
           <div key={x.id} className="p-3 bg-surface-1 border border-dashed border-border text-2xs text-text-secondary flex items-center gap-2">
             <Loader2 className="w-3 h-3 animate-spin shrink-0" />
             <span><b className="text-text-primary">{x.name}</b> — preparing its backtest in the background (a large universe can take a few minutes); it appears here when ready.</span>
@@ -152,7 +153,7 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
         <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-2">
           <div className="p-3 bg-surface-1 border border-border">
             <Donut title="Book exposure by sector (longs)" fmt={(v) => usd(v)}
-              data={(d.by_sector ?? []).filter((e: any) => e.usd > 0).map((e: any) => ({ label: e.sector, value: e.usd }))} />
+              data={(d.by_sector ?? []).filter((e) => e.usd > 0).map((e) => ({ label: e.sector, value: e.usd }))} />
           </div>
           <div className="p-3 bg-surface-1 border border-border overflow-x-auto">
             <div className="flex items-baseline gap-2 mb-1">
@@ -160,14 +161,14 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
               <div className="text-[10px] text-text-tertiary">{d.positions_total ?? d.exposure.length} in total</div>
             </div>
             <table className="w-full text-2xs font-mono"><tbody>
-              {(showAll ? d.exposure : d.exposure.slice(0, 15)).map((e: any) => (
+              {(showAll ? d.exposure : d.exposure.slice(0, 15)).map((e) => (
                 <tr key={e.symbol} className="border-t border-border-subtle"><td>{e.symbol}</td>
                   <td className="font-sans text-text-tertiary truncate max-w-[10rem]">{e.sector}</td>
                   <td className={cn('text-right', e.usd < 0 && 'text-red')}>{usd(e.usd)}</td><td className="text-right text-text-tertiary">{pct(e.weight)}</td></tr>))}
               {(() => {
                 const hidden = showAll ? [] : d.exposure.slice(15);
                 const n = hidden.length + (d.exposure_other?.count ?? 0);
-                const v = hidden.reduce((a: number, e: any) => a + e.usd, 0) + (d.exposure_other?.usd ?? 0);
+                const v = hidden.reduce((a, e) => a + e.usd, 0) + (d.exposure_other?.usd ?? 0);
                 return n > 0 ? (
                   <tr className="border-t border-border-subtle text-text-tertiary"><td colSpan={2} className="font-sans">Other {n} position{n === 1 ? '' : 's'}</td>
                     <td className="text-right">{usd(v)}</td><td className="text-right">{d.nav ? pct(v / d.nav) : '—'}</td></tr>) : null;
@@ -179,13 +180,13 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
           </div>
         </div>
       )}
-      {d.errors?.length > 0 && <ErrorNote msg={d.errors.map((e: any) => `${e.name}: ${e.error}`).join(' · ')} />}
+      {d.errors?.length > 0 && <ErrorNote msg={d.errors.map((e) => `${e.name}: ${e.error}`).join(' · ')} />}
     </div>
   );
 }
 
 /** One deployed algo: headline numbers, range check, its five largest holdings (expandable), deep analysis on demand. */
-const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: any; canManage: boolean; onStop: (x: any) => void }) {
+const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: TraderDeployment; canManage: boolean; onStop: (x: TraderDeployment) => void }) {
   const [more, setMore] = useState(false);
   const band = x.expected_range ?? {};
   const shown = more ? x.positions : x.positions.slice(0, 5);
@@ -226,7 +227,7 @@ const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: any; canM
       )}
       {x.positions.length > 0 && (
         <div className="workspace-controls flex flex-wrap items-center gap-1 text-[10px] font-mono">
-          {shown.map((p: any) => (
+          {shown.map((p) => (
             <span key={p.symbol} className={cn('px-1.5 py-0.5 border border-border', p.weight < 0 && 'text-red')}>{p.symbol} {spct(p.weight, 1)}</span>))}
           {hiddenCount > 0 && (
             <button onClick={() => setMore(!more)} className="px-1.5 py-0.5 text-text-tertiary underline">

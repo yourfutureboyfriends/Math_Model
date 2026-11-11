@@ -355,6 +355,9 @@ export interface Sector {
   signal: 'Overweight' | 'Slight Overweight' | 'Neutral' | 'Slight Underweight' | 'Underweight';
   conviction: 'High' | 'Medium' | 'Low';
   rationale: string;
+  /** The regime playbook's target weight and stance for the sector. */
+  allocation?: number | null;
+  playbookStance?: string;
 }
 
 export interface SectorChartPoint {

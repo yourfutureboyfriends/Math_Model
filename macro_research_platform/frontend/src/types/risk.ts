@@ -167,6 +167,8 @@ export interface TradeIdea {
   asset?: string;            // optional alias used as a render-key fallback
   direction: 'LONG' | 'SHORT';
   thesis: string;
+  /** Older payloads name the thesis `rationale`. */
+  rationale?: string;
   entry?: number | null;
   target?: number | null;
   stop?: number | null;
@@ -190,6 +192,8 @@ export interface TradeIdeasData {
   regime?: string;
   total_ideas?: number;
   generated_at?: string;
+  lastUpdated?: string;
+  timestamp?: string;
   risk_budget?: number;
 }
 
