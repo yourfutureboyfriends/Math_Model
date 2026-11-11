@@ -11,13 +11,14 @@ import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { BookAttributionResponse } from '@/types/stocks';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 const pct = (v: number | null | undefined, dp = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), dp)}%`);
 
 export function PerformanceAttributionSection() {
   useBaseCurrency();
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<BookAttributionResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -34,12 +35,12 @@ export function PerformanceAttributionSection() {
   const c = data?.contribution;
   const f = data?.factor;
   const factorRows = f?.available
-    ? [...Object.entries(f.by_factor as Record<string, number>).map(([k, v]) => ({ label: k, value: v })),
+    ? [...Object.entries(f.by_factor).map(([k, v]) => ({ label: k, value: v })),
        { label: 'idiosyncratic', value: f.idiosyncratic_return }]
         .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
     : [];
   const maxFactor = Math.max(0.001, ...factorRows.map((r) => Math.abs(r.value)));
-  const maxBook = c ? Math.max(1, ...c.by_book.map((b: any) => Math.abs(b.pnl))) : 1;
+  const maxBook = c ? Math.max(1, ...c.by_book.map((b) => Math.abs(b.pnl))) : 1;
 
   return (
     <section className="terminal-section">
@@ -95,11 +96,11 @@ export function PerformanceAttributionSection() {
           )}
 
           {/* Contribution by book */}
-          {c?.by_book?.length > 0 && (
+          {c && c.by_book.length > 0 && (
             <div className="p-3 bg-surface-1 border border-border">
               <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">P&L Contribution by Book</div>
               <div className="space-y-1">
-                {c.by_book.map((b: any) => {
+                {c.by_book.map((b) => {
                   const w = (Math.abs(b.pnl) / maxBook) * 100;
                   return (
                     <div key={b.book} className="flex items-center gap-2 text-xs">
@@ -130,7 +131,7 @@ export function PerformanceAttributionSection() {
                 </tr>
               </thead>
               <tbody>
-                {(c?.by_position ?? []).map((p: any) => (
+                {(c?.by_position ?? []).map((p) => (
                   <tr key={p.symbol} className="border-b border-border-subtle last:border-0">
                     <td className="py-2 px-3 text-sm text-text-primary">{p.symbol}</td>
                     <td className="py-2 px-3 text-xs text-text-secondary">{p.book}</td>

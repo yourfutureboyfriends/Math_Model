@@ -208,3 +208,102 @@ export interface HoldingNewsResponse extends Availability {
   }>;
   method: string;
 }
+
+// ── Broker link (api/routers/broker.py: /api/v1/broker/ibkr …) ──
+export interface IbkrStatus { account_id?: string | null; flex_configured: boolean; gateway_url?: string; gateway?: { reachable?: boolean; authenticated?: boolean } | null; env_keys: string[] }
+export interface IbkrSnapshot {
+  source: string;
+  account_id?: string | null;
+  positions: { symbol: string; quantity: number; cost_price?: number | null; mark_price?: number | null; market_value?: number | null; currency?: string; exchange?: string }[];
+  cash?: { currency: string; ending_cash: number | null }[];
+}
+export interface IbkrReconcile { ok: boolean; matched: number; breaks: { ticker: string; broker?: number | null; platform?: number | null; status: string }[] }
+export interface IbkrImport { source: string; account_id?: string | null; imported: number; notes?: string[] }
+
+// ── Team positions (api/routers/positions.py: /api/v1/positions …) ──
+export interface TeamPosition {
+  key: string;
+  title: string;
+  tier: number;
+  base_role: string;
+  capabilities: string[];
+  panels: string[];
+  description: string;
+  seats: number;
+  holders: string[];
+  people?: number;
+  created_at?: string;
+}
+export interface TeamPositionsResponse {
+  can_manage: boolean;
+  positions: TeamPosition[];
+  /** Capability key → label. */
+  capabilities: Record<string, string>;
+  base_roles: string[];
+  tiers: Record<string, string>;
+  templates: string[];
+}
+/** GET /api/v1/positions/me: the caller's position and what it can do. */
+export interface MyAccessResponse {
+  role: string;
+  read_only?: boolean;
+  position: { title: string; tier: number; tier_label: string } | null;
+  capabilities: Record<string, boolean>;
+  capability_labels: Record<string, string>;
+}
+
+// ── Trade lifecycle (api/routers/trading.py: /api/v1/trading/lifecycle, /corporate-actions, /fund/nav-series) ──
+export interface LifecycleOrder {
+  order_id: number;
+  symbol: string;
+  side: string;
+  quantity: number;
+  state: string;
+  approved_by?: string | null;
+  history: { state?: string; by?: string }[];
+  pitch?: { id?: number; status?: string; missing?: boolean } | null;
+  assessment?: { id?: number; ts?: string; user?: string; verdict?: string; total_bps?: number | null; market_state?: string | null; link?: string; decision_price?: number | null; price_currency?: string } | null;
+  fill?: { price: number; source: string; ts: string } | null;
+  tca?: {
+    decision_price?: number | null;
+    estimate?: { execution_bps?: number | null; explicit_bps?: number | null; total_bps?: number | null } | null;
+    actual: { delay_bps: number | null; execution_bps: number | null; explicit_bps: number | null; implementation_shortfall_bps: number | null };
+    actual_minus_estimate_bps?: { execution?: number | null; explicit?: number | null } | null;
+    note?: string;
+    note_fx?: string;
+  } | null;
+}
+export interface LifecycleResponse {
+  summary: { orders: number; executed: number; with_assessment: number; with_pitch: number; avg_estimated_bps: number | null; avg_shortfall_bps: number | null };
+  orders: LifecycleOrder[];
+  method: string;
+}
+export interface CorporateActionsResponse {
+  pending: { book: string; symbol: string; ex_date: string; ratio: number; quantity: number; reason?: string; needs_review?: boolean }[];
+  applied: { id: number; book: string; symbol: string; ex_date: string; ratio: number; how?: string; quantity_before: number; quantity_after: number; avg_cost_before: number | null; avg_cost_after: number | null; applied_by: string; applied_at: string }[];
+  method?: string;
+}
+export interface NavSeriesResponse { series: { currency: string; start: string; end: string; snapshots: number; current: boolean }[] }
+
+// ── Trade workflow (api/routers/portfolio*.py: /portfolio/what-if, /portfolio/trade-ideas, /portfolio/generate-ideas) ──
+interface BookSnapshot { summary?: { gross_exposure?: number | null; net_exposure?: number | null }; var_95_1d: number | null }
+/** POST /api/v1/portfolio/what-if: the book before and after a proposed trade, with vol-based sizing. */
+export interface PortfolioWhatIf {
+  available: boolean;
+  reason?: string;
+  proposed: { symbol: string; quantity: number; price: number | null; notional: number | null };
+  before: BookSnapshot;
+  after: BookSnapshot;
+  /** Change after − before (var_95_1d, gross_exposure, net_exposure). */
+  delta: Record<string, number | null>;
+  sizing?: { daily_vol: number; max_notional: number | null; suggested_shares: number | null } | null;
+}
+export interface DeskTradeIdea { id: number; symbol: string; direction: string; conviction: string; thesis: string; state: string }
+/** GET /api/v1/portfolio/generate-ideas: regime-driven candidate trades. */
+export interface GeneratedIdeas {
+  available: boolean;
+  reason?: string;
+  regime?: string;
+  book?: string;
+  ideas: { kind: string; factor?: string; proxy: string; direction: string; rationale: string }[];
+}

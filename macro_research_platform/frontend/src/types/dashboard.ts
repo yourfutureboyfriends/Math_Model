@@ -126,7 +126,7 @@ export interface DashboardData {
   pureAlpha?: PureAlphaData;
   portfolioAnalytics?: PortfolioAnalytics;
   expectedReturns?: ExpectedReturnsData;
-  factorRotation?: FactorRotationData;
+  factorRotation?: FactorRotationScores;
   geopoliticalRisk?: GeopoliticalRiskData;
   optionsIntelligence?: OptionsIntelligenceData;
   trendSignals?: TrendSignalsData;
@@ -364,6 +364,18 @@ export interface SectorChartPoint {
   sector: string;
   score: number;
   color: string;
+}
+
+/** The dashboard's factor rotation: each style's 0–1 relative-strength percentile and the resulting call. */
+export interface FactorRotationScores {
+  momentum?: number;
+  value?: number;
+  growth?: number;
+  quality?: number;
+  interpretation?: string;
+  rotationSignal?: string;
+  /** Factors left out of the call because they are unstable out of sample. */
+  excludedUnstable?: string[];
 }
 
 export interface FactorRotationData {

@@ -12,9 +12,10 @@ export function errorMessage(j: unknown, status: number): string {
   return `HTTP ${status}`;
 }
 
-export async function apiCall(url: string, method = 'GET', body?: unknown): Promise<any> {
+/** JSON request; throws the server's error message on an error status. T is the caller's response shape. */
+export async function apiCall<T = unknown>(url: string, method = 'GET', body?: unknown): Promise<T> {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(errorMessage(j, r.status));
-  return j;
+  return j as T;
 }

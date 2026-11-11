@@ -12,6 +12,7 @@ import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { Sparkline } from '@/components/ui/Sparkline';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { GlobalMarketsResponse } from '@/types/macro';
 
 interface WorldIndex {
   name: string; region: string; ticker: string;
@@ -21,7 +22,7 @@ interface WorldIndex {
 }
 
 export function GlobalMarketsSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<GlobalMarketsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 

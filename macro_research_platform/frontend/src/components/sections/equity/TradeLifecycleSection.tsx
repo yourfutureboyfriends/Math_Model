@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { fixedDp, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { CorporateActionsResponse, LifecycleResponse, NavSeriesResponse } from '@/types/fund';
 
 const bp = (v?: number | null) => (v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, 1)}`);
 const costTone = (v?: number | null) => (v == null ? 'text-text-tertiary' : v > 0 ? 'text-red' : v < 0 ? 'text-green' : 'text-text-secondary');
@@ -19,10 +20,10 @@ const call = apiCall;
 type Tab = 'lifecycle' | 'corp' | 'nav';
 
 function Lifecycle() {
-  const [d, setD] = useState<any>(null);
+  const [d, setD] = useState<LifecycleResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => { call('/api/v1/trading/lifecycle').then(setD).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => { call<LifecycleResponse>('/api/v1/trading/lifecycle').then(setD).catch((e: Error) => setErr(e.message)); }, []);
   if (err) return <div className="p-3 text-xs text-amber">{err}</div>;
   if (!d) return <div className="p-3 text-xs text-text-tertiary flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" />Loading…</div>;
   const s = d.summary;
@@ -45,7 +46,7 @@ function Lifecycle() {
             <th className="text-right font-normal">Fill</th><th className="text-right font-normal">Est. (bp)</th>
             <th className="text-right font-normal">Shortfall (bp)</th></tr></thead>
           <tbody>
-            {d.orders.map((o: any) => (
+            {d.orders.map((o) => (
               <Fragment key={o.order_id}>
                 <tr className="border-b border-border-subtle cursor-pointer hover:bg-surface-2" onClick={() => setOpen(open === o.order_id ? null : o.order_id)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                   <td className="py-1 font-mono">#{o.order_id} {o.side} {num(o.quantity, 0)} {o.symbol}</td>
@@ -78,7 +79,7 @@ function Lifecycle() {
                       {o.tca?.note && <div className="text-amber">{o.tca.note}</div>}
                       {o.tca?.note_fx && <div className="text-text-tertiary">{o.tca.note_fx}</div>}
                       {o.history?.length > 0 && (
-                        <div className="text-text-tertiary">Trail: {o.history.map((h: any) => `${h.state ?? ''} (${h.by ?? ''})`).join(' → ')}</div>)}
+                        <div className="text-text-tertiary">Trail: {o.history.map((h) => `${h.state ?? ''} (${h.by ?? ''})`).join(' → ')}</div>)}
                     </td>
                   </tr>)}
               </Fragment>))}
@@ -90,12 +91,12 @@ function Lifecycle() {
 }
 
 function CorporateActions() {
-  const [d, setD] = useState<any>(null);
+  const [d, setD] = useState<CorporateActionsResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback(() => { call('/api/v1/corporate-actions').then(setD).catch((e) => setErr(e.message)); }, []);
+  const load = useCallback(() => { call<CorporateActionsResponse>('/api/v1/corporate-actions').then(setD).catch((e: Error) => setErr(e.message)); }, []);
   useEffect(load, [load]);
-  const apply = async (p: any) => {
+  const apply = async (p: CorporateActionsResponse['pending'][number]) => {
     setBusy(`${p.book}${p.symbol}${p.ex_date}`); setErr(null);
     try { await call('/api/v1/corporate-actions/apply', 'POST', { book: p.book, symbol: p.symbol, ex_date: p.ex_date, ratio: p.ratio }); load(); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
@@ -108,7 +109,7 @@ function CorporateActions() {
         <div className="text-2xs text-text-tertiary uppercase mb-1">Pending</div>
         {d.pending.length === 0 ? <div className="text-text-tertiary">None — every split on a held position is applied.</div> : (
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><tbody>
-            {d.pending.map((p: any) => (
+            {d.pending.map((p) => (
               <tr key={`${p.book}${p.symbol}${p.ex_date}`} className="border-b border-border-subtle">
                 <td className="py-1 font-mono">{p.symbol}</td><td>{p.book}</td><td className="font-mono">{p.ex_date}</td>
                 <td className="font-mono">{p.ratio >= 1 ? `${p.ratio}:1 split` : `1:${num(1 / p.ratio, 2)} consolidation`}</td>
@@ -124,7 +125,7 @@ function CorporateActions() {
         <div className="text-2xs text-text-tertiary uppercase mb-1">Applied</div>
         {d.applied.length === 0 ? <div className="text-text-tertiary">None yet.</div> : (
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><tbody>
-            {d.applied.map((a: any) => (
+            {d.applied.map((a) => (
               <tr key={a.id} className="border-b border-border-subtle">
                 <td className="py-1 font-mono">{a.symbol}</td><td>{a.book}</td><td className="font-mono">{a.ex_date}</td>
                 <td className="font-mono">{num(a.ratio, 4)}:1</td>
@@ -139,8 +140,8 @@ function CorporateActions() {
 }
 
 function NavRecord() {
-  const [d, setD] = useState<any>(null);
-  useEffect(() => { call('/api/v1/fund/nav-series').then(setD).catch(() => setD({ series: [] })); }, []);
+  const [d, setD] = useState<NavSeriesResponse | null>(null);
+  useEffect(() => { call<NavSeriesResponse>('/api/v1/fund/nav-series').then(setD).catch(() => setD({ series: [] })); }, []);
   if (!d) return <div className="p-3 text-xs text-text-tertiary">Loading…</div>;
   return (
     <div className="text-xs space-y-2">
@@ -148,7 +149,7 @@ function NavRecord() {
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
           <th className="text-left font-normal py-1">Currency</th><th className="text-left font-normal">From</th><th className="text-left font-normal">To</th>
           <th className="text-right font-normal">Snapshots</th><th className="text-right font-normal">Status</th></tr></thead>
-          <tbody>{d.series.map((r: any) => (
+          <tbody>{d.series.map((r) => (
             <tr key={r.start} className="border-b border-border-subtle"><td className="py-1 font-mono">{r.currency}</td><td className="font-mono">{r.start}</td>
               <td className="font-mono">{r.end}</td><td className="text-right font-mono">{r.snapshots}</td>
               <td className="text-right">{r.current ? 'current series' : 'earlier series (kept, not converted)'}</td></tr>))}

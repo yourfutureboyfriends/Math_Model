@@ -236,3 +236,36 @@ export interface MorningBriefResponse {
 }
 /** GET /api/v1/brief/delivery: scheduled delivery channels. */
 export interface BriefDeliveryStatus { channels?: Record<string, boolean>; schedule?: { enabled?: boolean; time?: string; tz?: string }; last_sent?: string | null; how?: string }
+
+// ── Market panels (GET /api/v1/event-vol, /api/global-correlation, /api/global-markets) ──
+export interface EventRow { date: string; event: string; impact: string; release_id: number | null; source: string; days_away: number }
+/** Realised volatility around scheduled releases vs the baseline. */
+export interface EventVolResponse {
+  available: boolean;
+  reason?: string;
+  next_event: EventRow | null;
+  upcoming: EventRow[];
+  /** Set whenever `available`. */
+  baseline_vol: number;
+  event_vol: number;
+  expansion_pct: number | null;
+  n_events: number;
+  per_event?: { event_date: string; window_vol: number }[];
+  window: number;
+  source: string;
+  historical_dates_source?: string;
+  note: string;
+  as_of: string;
+}
+export interface GlobalCorrelationResponse { available: boolean; reason?: string; as_of: string; source: string; window: number; labels: string[]; matrix: (number | null)[][]; observations: number }
+export interface GlobalMarketsResponse {
+  available: boolean;
+  markets: {
+    name: string; region: string; ticker: string; level: number | null; change1d: number | null; change1m: number | null; spark: number[];
+    valuation?: { etf: string; pe: number | null; earnings_yield_pct: number | null; dividend_yield_pct: number | null };
+    available: boolean;
+  }[];
+  regions_covered: string[];
+  source: string;
+  as_of: string;
+}

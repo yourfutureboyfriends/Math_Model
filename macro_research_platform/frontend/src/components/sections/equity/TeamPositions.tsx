@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { panelLabel } from '@/lib/panels';
 import { apiCall } from '@/lib/http';
 import { errorMessage } from '@/lib/errors';
+import type { MyAccessResponse, TeamPositionsResponse } from '@/types/fund';
 
 const call = apiCall;
 const inputCls = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary focus:border-bloomberg outline-none';
@@ -17,8 +18,8 @@ const ROLE_LABEL: Record<string, string> = { pm: 'portfolio manager', risk: 'ris
 const TIER_TONE: Record<number, string> = { 1: 'border-bloomberg text-bloomberg', 2: 'border-nav text-nav', 3: 'border-border-strong text-text-secondary', 4: 'border-border text-text-tertiary' };
 
 export function MyAccess() {
-  const [me, setMe] = useState<any>(null);
-  useEffect(() => { call('/api/v1/positions/me').then(setMe).catch(() => setMe(null)); }, []);
+  const [me, setMe] = useState<MyAccessResponse | null>(null);
+  useEffect(() => { call<MyAccessResponse>('/api/v1/positions/me').then(setMe).catch(() => setMe(null)); }, []);
   if (!me) return null;
   const caps = Object.entries(me.capability_labels) as [string, string][];
   return (
@@ -44,31 +45,31 @@ export function MyAccess() {
 const EMPTY = { key: '', title: '', tier: 3, base_role: 'analyst', capabilities: [] as string[], panels: [] as string[], description: '', seats: 1 };
 
 export function TeamPositions() {
-  const [d, setD] = useState<any>(null);
-  const [people, setPeople] = useState<any[]>([]);
+  const [d, setD] = useState<TeamPositionsResponse | null>(null);
+  const [people, setPeople] = useState<{ username: string; disabled?: boolean }[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [edit, setEdit] = useState<any>(null);
+  const [edit, setEdit] = useState<(typeof EMPTY & { key: string; created_at?: string }) | null>(null);
   const load = useCallback(() => {
-    call('/api/v1/positions').then((j) => { setD(j); if (j.can_manage) call('/api/v1/positions/people').then((p) => setPeople(p.people)).catch(() => {}); })
-      .catch((e) => setErr(e.message));
+    call<TeamPositionsResponse>('/api/v1/positions').then((j) => { setD(j); if (j.can_manage) call<{ people: { username: string; disabled?: boolean }[] }>('/api/v1/positions/people').then((p) => setPeople(p.people)).catch(() => {}); })
+      .catch((e: Error) => setErr(e.message));
   }, []);
   useEffect(load, [load]);
-  const act = async (fn: () => Promise<any>) => { setErr(null); try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
+  const act = async (fn: () => Promise<unknown>) => { setErr(null); try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   const holderOf = new Map<string, string>();
-  d.positions.forEach((p: any) => p.holders.forEach((h: string) => holderOf.set(h, p.title)));
+  d.positions.forEach((p) => p.holders.forEach((h) => holderOf.set(h, p.title)));
   return (
     <div className="space-y-3 text-xs">
       <MyAccess />
       {err && <div className="text-amber text-2xs">{err}</div>}
       {[1, 2, 3, 4].map((tier) => {
-        const ps = d.positions.filter((p: any) => p.tier === tier);
+        const ps = d.positions.filter((p) => p.tier === tier);
         if (!ps.length) return null;
         return (
           <div key={tier}>
             <div className="text-2xs uppercase tracking-wider text-text-tertiary mb-1">Tier {tier} · {d.tiers[tier]}</div>
             <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-2">
-              {ps.map((p: any) => (
+              {ps.map((p) => (
                 <div key={p.key} className={cn('border bg-surface-2 p-2 space-y-1', tier === 1 ? 'border-bloomberg/40' : 'border-border')}>
                   <div className="flex items-start gap-2">
                     <div className="flex-1 min-w-0">
@@ -120,7 +121,7 @@ export function TeamPositions() {
           </div>
           <input className={cn(inputCls, 'w-full')} placeholder="what this position does" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
           <div className="grid grid-cols-2 md:grid-cols-3 gap-x-3">
-            {Object.entries(d.capabilities).map(([k, label]: any) => (
+            {Object.entries(d.capabilities).map(([k, label]) => (
               <label key={k} className="flex items-center gap-1 text-[11px]"><input type="checkbox" checked={edit.capabilities.includes(k)}
                 onChange={(e) => setEdit({ ...edit, capabilities: e.target.checked ? [...edit.capabilities, k] : edit.capabilities.filter((x: string) => x !== k) })} />{label}</label>))}
           </div>

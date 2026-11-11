@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { fixedDp, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { PitchDetail, PitchListResponse } from '@/types/stocks';
 
 const inputCls = 'w-full bg-surface-1 border border-border px-2 py-1 text-xs font-mono text-text-primary focus:border-bloomberg outline-none';
 const spct = (v?: number | null) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`);
@@ -23,25 +24,27 @@ const EMPTY = {
 };
 
 const call = apiCall;
+/** The open form: EMPTY's text fields, plus the pitch id when revising. */
+type PitchForm = typeof EMPTY & { _revise?: number; note?: string } & Record<string, string | number | undefined>;
 
 export function PitchReviewSection() {
-  const [list, setList] = useState<any>(null);
-  const [sel, setSel] = useState<any>(null);
-  const [form, setForm] = useState<any>(null);          // null = closed; {…, _revise: id} = revising
+  const [list, setList] = useState<PitchListResponse | null>(null);
+  const [sel, setSel] = useState<PitchDetail | null>(null);
+  const [form, setForm] = useState<PitchForm | null>(null);          // null = closed; {…, _revise: id} = revising
   const [kills, setKills] = useState<Kill[]>([{ type: 'price_below', level: '', description: '' }]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState('');
 
   const load = useCallback(async () => {
-    try { setList(await call('/api/v1/pitches')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
+    try { setList(await call<PitchListResponse>('/api/v1/pitches')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  const open = async (id: number) => { setBusy(true); try { setSel(await call(`/api/v1/pitches/${id}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
+  const open = async (id: number) => { setBusy(true); try { setSel(await call<PitchDetail>(`/api/v1/pitches/${id}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
 
   const toBody = () => {
-    const f = form;
-    const body: any = {
+    const f = form as PitchForm;
+    const body: Record<string, unknown> = {
       thesis: f.thesis, horizon_years: Number(f.horizon_years), valuation_method: f.valuation_method,
       scenarios: { bear: { value: Number(f.bear), probability: Number(f.bear_p) }, base: { value: Number(f.base), probability: Number(f.base_p) },
                    bull: { value: Number(f.bull), probability: Number(f.bull_p) } },
@@ -55,30 +58,32 @@ export function PitchReviewSection() {
     return body;
   };
   const save = async () => {
+    if (!form) return;
     setBusy(true); setErr(null);
     try {
       const p = form._revise
-        ? await call(`/api/v1/pitches/${form._revise}/versions`, 'POST', { body: toBody(), note: form.note || '' })
-        : await call('/api/v1/pitches', 'POST', { symbol: form.symbol, title: form.title || form.symbol, body: toBody() });
+        ? await call<{ id: number }>(`/api/v1/pitches/${form._revise}/versions`, 'POST', { body: toBody(), note: form.note || '' })
+        : await call<{ id: number }>('/api/v1/pitches', 'POST', { symbol: form.symbol, title: form.title || form.symbol, body: toBody() });
       setForm(null); await load(); await open(p.id);
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
-  const act = async (path: string, body?: any) => {
+  const act = async (path: string, body?: unknown) => {
     setBusy(true); setErr(null);
-    try { const p = await call(`/api/v1/pitches/${sel.id}/${path}`, 'POST', body); await load(); await open(p.id); setNotes(''); }
+    try { const p = await call<{ id: number }>(`/api/v1/pitches/${sel?.id}/${path}`, 'POST', body); await load(); await open(p.id); setNotes(''); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const revise = () => {
+    if (!sel) return;
     const c = sel.current;
     setForm({ ...EMPTY, _revise: sel.id, symbol: sel.symbol, title: sel.title, thesis: c.thesis, horizon_years: String(c.horizon_years), valuation_method: c.valuation_method ?? '',
       bear: String(c.scenarios.bear.value), bear_p: String(c.scenarios.bear.probability), base: String(c.scenarios.base.value), base_p: String(c.scenarios.base.probability),
       bull: String(c.scenarios.bull.value), bull_p: String(c.scenarios.bull.probability),
       entry_low: c.entry_range ? String(c.entry_range.low) : '', entry_high: c.entry_range ? String(c.entry_range.high) : '',
       target_weight: c.target_weight ? String(c.target_weight * 100) : '' });
-    setKills((c.kill_criteria ?? []).map((k: any) => ({ ...k, level: k.level != null ? String(k.level) : '', threshold: k.threshold != null ? String(k.threshold) : '' })));
+    setKills((c.kill_criteria ?? []).map((k) => ({ ...k, level: k.level != null ? String(k.level) : '', threshold: k.threshold != null ? String(k.threshold) : '' })));
   };
   const F = (k: string, label: string, w = 'w-24', ph = '') => (
-    <label className="text-2xs text-text-tertiary">{label}<br /><input className={cn(inputCls, w)} value={form[k]} placeholder={ph} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>);
+    <label className="text-2xs text-text-tertiary">{label}<br /><input className={cn(inputCls, w)} value={form?.[k]} placeholder={ph} onChange={(e) => setForm({ ...(form as PitchForm), [k]: e.target.value })} /></label>);
 
   return (
     <section id="pitch-review" className="terminal-section">
@@ -140,7 +145,7 @@ export function PitchReviewSection() {
               <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-2xs">
                 <thead><tr className="text-text-tertiary border-b border-border"><th className="text-left p-1.5">Security</th><th className="text-left p-1.5">Status</th><th className="text-right p-1.5">Value (p-wtd)</th><th className="text-left p-1.5">Analyst</th><th className="text-left p-1.5">Updated</th></tr></thead>
                 <tbody>
-                  {list.pitches.map((p: any) => (
+                  {list.pitches.map((p) => (
                     <tr key={p.id} onClick={() => open(p.id)} className={cn('cursor-pointer border-b border-border-subtle hover:bg-surface-3', sel?.id === p.id && 'bg-surface-3')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                       <td className="p-1.5 font-mono text-text-primary">{p.symbol}<span className="text-text-tertiary font-sans"> {p.title !== p.symbol ? p.title : ''}</span></td>
                       <td className={cn('p-1.5 uppercase', STATUS_TONE[p.status])}>{p.status} v{p.current_version}</td>
@@ -169,7 +174,7 @@ export function PitchReviewSection() {
               </div>)}
             <div className="text-2xs">
               <div className="text-text-tertiary uppercase tracking-wider mb-0.5">Kill criteria</div>
-              {(sel.kill_criteria_status ?? []).map((k: any, i: number) => (
+              {(sel.kill_criteria_status ?? []).map((k, i) => (
                 <div key={i} className={cn(k.status === 'triggered' ? 'text-red' : k.status === 'ok' ? 'text-green' : 'text-text-tertiary')}>
                   {k.status === 'triggered' ? '✗ TRIGGERED' : k.status === 'ok' ? '✓ ok' : k.status === 'manual' ? '· manual check' : '· not evaluable'} — {k.description || k.type.replace(/_/g, ' ')}
                   {k.level != null ? ` (level ${num(k.level)})` : ''}{k.threshold != null ? ` (threshold ${k.threshold})` : ''}{k.observed != null ? ` · now ${typeof k.observed === 'number' ? num(k.observed, 3) : k.observed}` : ''}
@@ -177,8 +182,8 @@ export function PitchReviewSection() {
             </div>
             {sel.current?.catalysts?.length > 0 && (
               <div className="text-2xs"><span className="text-text-tertiary uppercase tracking-wider">Catalysts </span>
-                {sel.current.catalysts.map((c: any, i: number) => <span key={i} className="mr-3">{c.event} {c.expected_date ? `${c.expected_date} (${c.date_confidence})` : '(undated)'}</span>)}</div>)}
-            <div className="text-2xs text-text-tertiary">Versions: {sel.versions.map((v: any) => `v${v.version} ${String(v.created_at).slice(0, 10)} ${v.author}${v.note ? ` — ${v.note}` : ''}`).join(' · ')}</div>
+                {sel.current.catalysts.map((c, i) => <span key={i} className="mr-3">{c.event} {c.expected_date ? `${c.expected_date} (${c.date_confidence})` : '(undated)'}</span>)}</div>)}
+            <div className="text-2xs text-text-tertiary">Versions: {sel.versions.map((v) => `v${v.version} ${String(v.created_at).slice(0, 10)} ${v.author}${v.note ? ` — ${v.note}` : ''}`).join(' · ')}</div>
             {sel.decision_notes && <div className="text-2xs">PMC notes: {sel.decision_notes}</div>}
             <div className="workspace-controls flex flex-wrap gap-2 items-center pt-1 border-t border-border-subtle">
               {['draft', 'rejected'].includes(sel.status) && <button disabled={busy} onClick={() => act('submit')} className="px-2 py-0.5 text-2xs border border-amber text-amber">Submit to PMC</button>}
