@@ -67,3 +67,56 @@ async def market_bars(symbol: str, interval: str = "1d", period: str = "1y",
         raise _HTTPException(400, {"message": str(e), "allowed_periods": mb.allowed_periods(interval)})
     except LookupError as e:
         raise _HTTPException(404, str(e))
+
+
+@router.get("/api/market/summary")
+async def market_summary() -> Dict[str, Any]:
+    """Breadth across the tracked symbols — advancers, decliners, average move, cache
+    freshness — and whether the US cash session is open right now."""
+    from api.services.price_service import price_service
+    summary = price_service.get_market_summary()
+    market_open = price_service.is_market_open_hours()
+    if "error" in summary:
+        return {"available": False, "reason": summary["error"], "market_open": market_open}
+    return {"available": True, **summary, "market_open": market_open}
+
+
+@router.get("/api/market/{symbol}/analytics")
+async def market_symbol_analytics(symbol: str, period: str = "1y") -> Dict[str, Any]:
+    """Where the last close sits in its own history: the percentile of the period's range,
+    and annualized realized volatility from daily percentage changes.
+
+    The percentile is measured against the price the repository currently tracks, so it is
+    null for a symbol outside that tracked set — reported as such rather than guessed from
+    the last bar, which would silently mix two price sources."""
+    import asyncio as _asyncio
+    from fastapi import HTTPException as _HTTPException
+    from api import market_bars as mb
+    from api.services.price_service import price_service
+
+    try:
+        data = await _asyncio.to_thread(mb.bars, symbol, "1d", period, None, None, 0)
+    except ValueError as e:
+        raise _HTTPException(400, {"message": str(e), "allowed_periods": mb.allowed_periods("1d")})
+    except LookupError as e:
+        raise _HTTPException(404, str(e))
+
+    closes = [b["c"] for b in data["bars"] if b.get("c") is not None]
+    changes = [
+        (closes[i] / closes[i - 1] - 1.0) * 100.0
+        for i in range(1, len(closes))
+        if closes[i - 1]
+    ]
+    percentile = price_service.calculate_percentile(data["symbol"], closes)
+    volatility = price_service.calculate_volatility(changes)
+    return {
+        "symbol": data["symbol"],
+        "period": data["period"],
+        "currency": data["currency"],
+        "bars": len(closes),
+        "last_close": closes[-1] if closes else None,
+        "percentile_in_range": round(percentile, 2) if percentile is not None else None,
+        "percentile_basis": "tracked_price" if percentile is not None else "symbol not tracked by the price repository",
+        "realized_volatility_pct": round(volatility, 2) if volatility is not None else None,
+        "annualized": True,
+    }

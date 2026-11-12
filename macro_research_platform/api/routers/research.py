@@ -573,6 +573,41 @@ async def factor_validation_v1():
     return await factor_validation()
 
 
+@router.get("/api/v1/regime-playbook")
+async def regime_playbook_v1(regime: str | None = None):
+    """The playbook that follows from a macro regime: sector tilts and factor bias.
+
+    Reads the current regime by default; pass ?regime= for any of the five Bridgewater 2x2
+    regimes. Sector recommendations are a static mapping keyed on the regime, so an explicit
+    regime answers even when classification is unavailable. Factor bias is not: it is derived
+    from the current regime only, so it is withheld rather than shown against a different
+    regime's sectors."""
+    from api.services.regime_service import Regime, regime_service
+
+    target = None
+    if regime:
+        target = next((r for r in Regime if r.value.lower() == regime.strip().lower()), None)
+        if target is None:
+            return {"available": False,
+                    "reason": f"unknown regime '{regime}'",
+                    "allowed": [r.value for r in Regime]}
+
+    current = regime_service.get_regime_as_dict()
+    if target is None and current is None:
+        return {"available": False, "reason": "regime classification unavailable"}
+
+    describes_current = target is None or (current is not None and target.value == current.get("current"))
+    return {
+        "available": True,
+        "current": current,
+        "regime": target.value if target else (current or {}).get("current"),
+        "sector_recommendations": regime_service.get_sector_recommendations(target),
+        "factor_bias": regime_service.get_factor_bias() if describes_current else None,
+        "factor_bias_note": None if describes_current
+        else "factor bias is derived from the current regime only",
+    }
+
+
 @router.get("/api/v1/regime-transition")
 @ttl_cache(300, offload=True)
 async def regime_transition_v1():

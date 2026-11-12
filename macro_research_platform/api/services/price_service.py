@@ -45,7 +45,7 @@ class PriceService:
     def get_price_with_change(self, symbol: str) -> Optional[Dict[str, Any]]:
         """Get price with change data."""
         price = self._repository.get_price(symbol)
-        change = self._repository.get_change(symbol)
+        change = self.get_change_pct(symbol)
 
         if price is None:
             return None
