@@ -536,3 +536,46 @@ are left standing.
 two routers, which needs `api/main.py` and so is blocked by rule 1; repository (4) are accessors
 with no consumer that plausibly should exist; models_ml (4) and ml/institutional (2) are
 methodology decisions; quant (4) are most likely KEEP-DEAD library surface.
+
+## 15. Q4 resolved and fixed — and §3.6 / §9 were wrong
+
+**Retraction.** §3.6 and §9 describe `conviction_history` as scoring "104/104 at one month and
+none at three, six or twelve", and reason from that to "the only scorer is manual and defaults
+to `1M`". The counts were read correctly and the conclusion was not. Querying the table settles
+it: **1 distinct `recorded_at` day** (2026-05-06), **2 distinct `recorded_at` seconds**, dates
+spread over **87 days of 2024**, `metadata` NULL for all 104. Every row including its
+`realized_return_1m` value was written by one synthetic burst. There is **no working scorer for
+any horizon**; the burst simply filled one column and left three NULL. The manual
+`update_realized_return` default of `"1M"` is real but is not the explanation.
+
+**What the defect actually was.** `get_conviction_history`
+(`api/services/conviction_calibration.py:231`) is the single read path for all four metric
+functions in the module, and it filtered on nothing but `conviction_score IS NOT NULL` — so all
+104 back-filled rows qualified. `compute_conviction_buckets("1M")` then published a LOW bucket
+with `n_forecasts 34`, `avg_realized_return -0.0246`, `sharpe_ratio -0.9569`, `hit_rate 0.1765`,
+with MEDIUM and HIGH beside it. Observed by running it, not inferred. A calibration surface is
+the worst place for invented numbers, because it is the one meant to be trusted later when the
+model is adjusted against it.
+
+**Fixed in `d35fa94f`** by applying the rule this repo already established for the identical
+shape at `api/routers/fund.py:847` — a row counts only where
+`substr(recorded_at,1,10) = substr(date,1,10)`. It defaults to on, so all four metric call sites
+are covered without editing them; the raw history endpoint at `api/diagnostics.py:1130` opts out
+explicitly, since a history browser that silently dropped 104 rows would misrepresent the table
+in the other direction. Verified against the live database: 104 rows unfiltered, **0 genuine**,
+`compute_conviction_buckets("1M")` now `[]`. 5 new tests, 3 of which fail against `HEAD`.
+
+**Why no scorer was built — now established, not assumed.** `conviction_history` records **no
+instrument**: its columns are `date`, `recorded_at`, `conviction_score`, five component scores,
+`risk_budget`, `forecast_horizon`, four `realized_return_*` columns and `metadata`, and
+`metadata` is NULL for all 104 rows. A conviction is a scalar confidence in the macro view, not
+a claim about an asset, so no realized return is defined. Filling those columns means choosing a
+benchmark and writing its return into a column named for the return of something never named.
+**That is the one remaining owner decision**, and it is now smaller: nothing claims an answer
+while the question is open.
+
+**Q1 is unchanged and still needs its decision** (§3.1). The same genuineness filter is *not*
+applicable there, because `forecast_history` rows are logged on the day they describe and the
+expected-return scorer already exists; what is missing is a decision about which of the two
+records is authoritative, and the sector/asset-class vocabulary mismatch that blocks a
+mechanical merge.
