@@ -91,37 +91,6 @@ def check_fred_data_freshness(
     )
 
 
-def validate_all_freshness(
-    observation_dates: Dict[str, Optional[datetime]]
-) -> List[DataFreshnessStatus]:
-    """
-    Validate freshness of all FRED series.
-
-    Args:
-        observation_dates: Dict of {series_id: last_observation_date}
-
-    Returns:
-        List of freshness statuses
-    """
-    results = []
-    for series_id, last_date in observation_dates.items():
-        status = check_fred_data_freshness(series_id, last_date)
-        results.append(status)
-
-        if status.is_critical:
-            logger.critical(
-                f"[FRESHNESS] CRITICAL: {status.metric_name} ({series_id}) "
-                f"is {status.days_since_update} days stale (max: {status.max_acceptable_lag})"
-            )
-        elif status.is_stale:
-            logger.warning(
-                f"[FRESHNESS] STALE: {status.metric_name} ({series_id}) "
-                f"is {status.days_since_update} days stale (max: {status.max_acceptable_lag})"
-            )
-
-    return results
-
-
 def get_freshness_summary(statuses: List[DataFreshnessStatus]) -> Dict:
     """
     Generate summary of freshness checks for dashboard.
@@ -148,20 +117,6 @@ def get_freshness_summary(statuses: List[DataFreshnessStatus]) -> Dict:
         "staleSeries": stale_series[:10],  # Top 10 for display
         "lastChecked": datetime.now().isoformat(),
     }
-
-
-# Expected release dates for known series (as of May 2026)
-EXPECTED_RELEASES = {
-    # CPI: Released monthly, typically around 10-15th
-    "CPIAUCSL_PC1": datetime(2026, 5, 12),  # Next release
-    # GDP: Quarterly
-    "A191RL1Q225SBEA": datetime(2026, 4, 29),  # Q1 2026 advance
-}
-
-
-def get_next_expected_release(series_id: str) -> Optional[datetime]:
-    """Get expected next release date for a series."""
-    return EXPECTED_RELEASES.get(series_id)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
