@@ -26,29 +26,24 @@ logger = logging.getLogger(__name__)
 REPORTS_DIR = Path(__file__).parent.parent / "reports" / "archive"
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
+# The route reports are rendered through. Pinned against the router's own route
+# table by a test: this was once /api/report/export, which no route served, so
+# every scheduled run 404'd and the failure only ever reached the log.
+REPORT_PATH = "/api/report/generate"
+
 # Schedule configuration
+# /api/report/generate ignores `type` and always renders the same daily brief, so a
+# single slot is scheduled; a second and third would only archive duplicates of it.
 SCHEDULE = {
-    "morning_briefing": "07:00",
-    "midday_update": "12:00",
     "eod_summary": "17:00",
 }
 
 # Report type to endpoint mapping
 REPORT_TYPES = {
-    "morning_briefing": {
-        "name": "Morning Briefing",
-        "type": "morning-briefing",
-        "description": "Full 4-page institutional morning briefing",
-    },
-    "midday_update": {
-        "name": "Midday Update",
-        "type": "risk-summary",
-        "description": "Risk indicators and signal update",
-    },
     "eod_summary": {
         "name": "End of Day Summary",
-        "type": "global-macro",
-        "description": "Global macro summary and daily wrap",
+        "type": "full",
+        "description": "Macro Terminal daily brief: regime, signal scores, flagged anomalies",
     },
 }
 
@@ -178,14 +173,14 @@ class ReportScheduler:
         time_str = now.strftime("%H%M")
 
         # Generate filename
-        filename = f"{report_type}_{date_str}_{time_str}.html"
+        filename = f"{report_type}_{date_str}_{time_str}.pdf"
         filepath = self.reports_dir / filename
 
         try:
             # Fetch report from API
-            url = f"{self.api_base_url}/api/report/export"
+            url = f"{self.api_base_url}{REPORT_PATH}"
             params = {
-                "format": "html",
+                "format": "pdf",
                 "type": config["type"],
             }
 
@@ -194,9 +189,8 @@ class ReportScheduler:
             response.raise_for_status()
 
             # Save report
-            html_content = response.text
-            with open(filepath, "w") as f:
-                f.write(html_content)
+            with open(filepath, "wb") as f:
+                f.write(response.content)
 
             logger.info(f"[Scheduler] Saved {report_type} to {filepath}")
 
@@ -228,7 +222,7 @@ class ReportScheduler:
                 if file.is_file():
                     # Try to parse date from filename
                     try:
-                        # Format: {type}_{date}_{time}.html
+                        # Format: {type}_{date}_{time}.pdf
                         parts = file.stem.split("_")
                         if len(parts) >= 2:
                             date_str = parts[1]
@@ -303,7 +297,7 @@ class ReportScheduler:
                 }
                 for name, report in self.reports.items()
             },
-            "archiveCount": len(list(self.reports_dir.glob("*.html"))),
+            "archiveCount": len(list(self.reports_dir.glob("*.pdf"))),
             "retentionDays": RETENTION_DAYS,
         }
 
@@ -350,7 +344,7 @@ def get_scheduler_info() -> Dict:
 def get_archive_stats() -> Dict:
     """Get archive statistics for display."""
     try:
-        reports = list(REPORTS_DIR.glob("*.html"))
+        reports = list(REPORTS_DIR.glob("*.pdf"))
         if not reports:
             return {
                 "totalReports": 0,
