@@ -34,8 +34,8 @@ Usage:
 """
 
 import logging
-from datetime import datetime
-from typing import Dict, List, Optional, Any
+from datetime import date, datetime, timedelta, timezone
+from typing import Dict, List, Mapping, Optional, Any
 from dataclasses import dataclass, asdict
 
 from database.db import (
@@ -92,6 +92,11 @@ class ForecastTracker:
     HORIZON_6M = "6M"
     HORIZON_12M = "12M"
     HORIZON_LONGTERM = "longterm"
+
+    # Realized window a CMA forecast is scored over. The forecast is an annualized
+    # long-run expectation, so it is compared against a full year of what actually
+    # happened and never against a shorter slice of it.
+    EXPECTED_RETURNS_WINDOW_DAYS = 365
 
     def __init__(self):
         self._logger = logging.getLogger(__name__)
@@ -274,6 +279,7 @@ class ForecastTracker:
         asset_class: str,
         expected_return: float,
         components: Dict[str, float],
+        proxy: str,
         volatility: Optional[float] = None,
         sharpe_ratio: Optional[float] = None
     ) -> int:
@@ -292,6 +298,8 @@ class ForecastTracker:
             asset_class: CMA asset class name (e.g. "US Large Cap", "US Bonds")
             expected_return: Predicted return (annualized, percent)
             components: Building blocks exactly as the CMA produced them
+            proxy: Instrument whose realized return scores this forecast. Stored on the
+                row so the record names what it refers to even if the asset table changes.
             volatility: Realized annualized volatility (percent), if available
             sharpe_ratio: Excess return over cash per unit volatility, if available
 
@@ -307,6 +315,7 @@ class ForecastTracker:
             predicted_value=expected_return,
             model_params={
                 "components": components,
+                "proxy": proxy,
                 "volatility": volatility,
                 "sharpe_ratio": sharpe_ratio,
             },
@@ -500,6 +509,87 @@ class ForecastTracker:
                 f"[ForecastTracker] Backfilled {updated} regime forecasts for {forecast_date}"
             )
         return updated
+
+    def backfill_expected_returns_realized(
+        self,
+        prices: Mapping[str, Mapping[str, float]],
+        as_of: Optional[str] = None
+    ) -> int:
+        """
+        Score matured expected-return forecasts against what the proxy actually did.
+
+        realized_value is the proxy's return over the year following the forecast,
+        annualized and in percent — the basis expected_return is already stated in, so
+        the bias compute_forecast_accuracy reports is a like-for-like gap rather than an
+        annual figure measured against a partial one.
+
+        A forecast is scored only once that whole year has closed. Scaling a long-run
+        expectation down to whatever has elapsed so far would compare it against noise
+        and file a number that looks measured and is not, so a forecast logged today is
+        scored from today plus a year and never sooner.
+
+        Args:
+            prices: {symbol: {"YYYY-MM-DD": close}} spanning the window. The dashboard
+                already loads two years of daily closes for every CMA proxy, so this
+                needs no fetch of its own.
+            as_of: ISO date treated as today; defaults to the current UTC date
+
+        Returns:
+            Number of forecasts scored
+        """
+        import json
+        from database.db import get_db
+
+        today = date.fromisoformat(as_of) if as_of else datetime.now(timezone.utc).date()
+        matured = (today - timedelta(days=self.EXPECTED_RETURNS_WINDOW_DAYS)).isoformat()
+        # LIKE treats "_" as a single-character wildcard, so every separator in the model
+        # name is escaped. The query string is raw so the backslash reaches SQLite rather
+        # than being consumed as a Python escape.
+        prefix = (self.EXPECTED_RETURNS + "_").replace("_", r"\_") + "%"
+
+        with get_db() as conn:
+            rows = conn.execute(r"""
+                SELECT id, forecast_date, model_params FROM forecast_history
+                WHERE realized_value IS NULL AND realized_class IS NULL
+                  AND model_name LIKE ? ESCAPE '\' AND forecast_date <= ?
+                ORDER BY forecast_date ASC
+            """, (prefix, matured)).fetchall()
+
+        scored, unscored = 0, 0
+        for row in rows:
+            params = json.loads(row["model_params"]) if row["model_params"] else {}
+            dated = prices.get(params.get("proxy") or "") or {}
+            forecast_day = row["forecast_date"]
+            window_end = (date.fromisoformat(forecast_day)
+                          + timedelta(days=self.EXPECTED_RETURNS_WINDOW_DAYS)).isoformat()
+            days = sorted(dated)
+            # Entry at the first close on or after the forecast, exit at the first on or
+            # after a year later: both fall on trading days, so the window runs a year
+            # plus at most a few days.
+            d0 = next((d for d in days if d >= forecast_day), None)
+            d1 = next((d for d in days if d >= window_end), None)
+            realized = None
+            if d0 and d1 and d1 > d0 and float(dated[d0]) > 0:
+                elapsed = (date.fromisoformat(d1) - date.fromisoformat(d0)).days
+                c0, c1 = float(dated[d0]), float(dated[d1])
+                realized = round(((c1 / c0) ** (365.0 / elapsed) - 1.0) * 100.0, 4)
+            if realized is None:
+                unscored += 1
+                continue
+            if update_forecast_realized(row["id"], realized_value=realized):
+                scored += 1
+
+        if unscored:
+            self._logger.warning(
+                "[ForecastTracker] %d matured expected-return forecast(s) could not be "
+                "scored: the proxy is absent from the supplied prices, or they do not "
+                "reach a year past the forecast date", unscored
+            )
+        if scored:
+            self._logger.info(
+                f"[ForecastTracker] Scored {scored} matured expected-return forecast(s)"
+            )
+        return scored
 
     def get_history(
         self,

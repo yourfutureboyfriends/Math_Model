@@ -70,6 +70,7 @@ def test_expected_returns_logs_the_decomposition_the_cma_produces(db):
         fid = t.log_expected_returns(
             forecast_date="2026-01-01", asset_class=f["assetClass"],
             expected_return=f["expectedReturn"], components=f["components"],
+            proxy=f["proxy"],
             volatility=f.get("volatility"), sharpe_ratio=f.get("sharpeRatio"),
         )
         assert fid > 0
@@ -84,6 +85,7 @@ def test_expected_returns_logs_the_decomposition_the_cma_produces(db):
         assert stored["components"] == f["components"]
         assert stored["volatility"] == f["volatility"]
         assert stored["sharpe_ratio"] == f["sharpeRatio"]
+        assert stored["proxy"] == f["proxy"], "the row must name what gets scored"
         assert "regime_premium" not in stored, "the CMA models no regime premium"
         assert row["features_used"] == sorted(f["components"])
         # No producer models forecast uncertainty, so no bounds may be invented.
@@ -96,6 +98,7 @@ def test_expected_returns_logs_the_decomposition_the_cma_produces(db):
         t.log_expected_returns(
             forecast_date="2026-01-01", asset_class=f["assetClass"],
             expected_return=f["expectedReturn"], components=f["components"],
+            proxy=f["proxy"],
         )
     assert len(t.get_history()) == 5, "one row per asset per day, not per request"
 
@@ -117,6 +120,98 @@ def test_unavailable_cma_logs_nothing_and_raises_nothing(db):
         t.log_expected_returns(
             forecast_date="2026-01-01", asset_class=f["assetClass"],
             expected_return=f["expectedReturn"], components=f["components"],
+            proxy=f["proxy"],
         )
     assert t.get_history() == []
+
+
+def test_matured_expected_return_is_scored_against_the_proxy(db):
+    """A forecast whose year has closed is scored, on the same annualized basis."""
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    t.log_expected_returns(
+        forecast_date="2025-01-02", asset_class="US Large Cap", expected_return=6.3,
+        components={"earnings_yield": 4.0, "inflation": 2.3}, proxy="SPY",
+    )
+    # The window runs to the first trading day on or after 2026-01-02, so 368 days.
+    prices = {"SPY": {"2025-01-02": 100.0, "2025-06-30": 104.0, "2026-01-05": 110.0}}
+
+    assert t.backfill_expected_returns_realized(prices, as_of="2026-01-05") == 1
+
+    row = t.get_history()[0]
+    raw = (110.0 / 100.0 - 1.0) * 100.0               # 10% over 368 days
+    assert row["realized_value"] < raw, "a 368-day return must be annualized down"
+    assert 9.8 < row["realized_value"] < raw
+    assert round(row["forecast_error"], 4) == round(row["realized_value"] - 6.3, 4)
+    assert row["directional_hit"] == 1, "both figures are positive returns"
+
+    acc = t.get_model_accuracy("expected_returns_us_large_cap")
+    assert acc.evaluated == 1 and acc.mae is not None and acc.bias is not None
+
+
+def test_immature_expected_return_is_left_unscored(db):
+    """Nothing is scored before its year closes, even with prices already spanning it."""
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    t.log_expected_returns(
+        forecast_date="2026-01-02", asset_class="US Large Cap", expected_return=6.3,
+        components={"earnings_yield": 4.0, "inflation": 2.3}, proxy="SPY",
+    )
+    # The whole window is supplied, so only the maturity rule can be holding this back.
+    # Ten months in, a partial return could otherwise be filed as though it were the
+    # year the CMA was making a claim about.
+    prices = {"SPY": {"2026-01-02": 100.0, "2026-11-01": 112.0, "2027-01-05": 118.0}}
+
+    assert t.backfill_expected_returns_realized(prices, as_of="2026-11-12") == 0
+    row = t.get_history()[0]
+    assert row["realized_value"] is None and row["forecast_error"] is None
+    assert t.get_model_accuracy("expected_returns_us_large_cap").evaluated == 0
+
+    # The same row, from the same prices, scores once the year has actually closed --
+    # so the wait defers the measurement rather than losing it.
+    assert t.backfill_expected_returns_realized(prices, as_of="2027-01-05") == 1
+    assert t.get_history()[0]["realized_value"] is not None
+
+
+def test_backfill_survives_a_missing_proxy_and_scores_once(db):
+    """An absent proxy is skipped, not fatal; a scored row is never scored twice."""
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    for asset_class, proxy in (("US Large Cap", "SPY"), ("US Bonds", "AGG")):
+        t.log_expected_returns(
+            forecast_date="2025-01-02", asset_class=asset_class, expected_return=5.0,
+            components={"earnings_yield": 4.0, "inflation": 2.3}, proxy=proxy,
+        )
+    prices = {"SPY": {"2025-01-02": 100.0, "2026-01-05": 110.0}}   # no AGG at all
+
+    assert t.backfill_expected_returns_realized(prices, as_of="2026-01-05") == 1
+    assert t.backfill_expected_returns_realized(prices, as_of="2026-01-06") == 0, \
+        "a scored row is not scored again, and an unscorable one is not forced"
+
+    scored = {r["model_name"]: r["realized_value"] for r in t.get_history()}
+    assert scored["expected_returns_us_bonds"] is None
+    assert scored["expected_returns_us_large_cap"] is not None
+
+
+def test_backfill_touches_no_other_model(db):
+    """Only CMA rows may be selected; every other forecast keeps its realized fields."""
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    t.log_expected_returns(
+        forecast_date="2025-01-02", asset_class="US Large Cap", expected_return=6.3,
+        components={"earnings_yield": 4.0, "inflation": 2.3}, proxy="SPY",
+    )
+    t.log_regime_forecast("Reflation", 0.6, 0.9, 0.5)
+    t.log_forecast("recession_probit", "2025-01-02", "12M", predicted_value=0.3)
+    prices = {"SPY": {"2025-01-02": 100.0, "2026-01-05": 110.0}}
+
+    assert t.backfill_expected_returns_realized(prices, as_of="2026-01-05") == 1
+    for row in t.get_history():
+        if not row["model_name"].startswith("expected_returns_"):
+            assert row["realized_value"] is None, f"{row['model_name']} was scored"
+            assert row["realized_class"] is None, f"{row['model_name']} was classified"
 

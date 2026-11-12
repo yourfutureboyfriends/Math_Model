@@ -1047,12 +1047,23 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
                 asset_class=_cma_f["assetClass"],
                 expected_return=_cma_f["expectedReturn"],
                 components=_cma_f["components"],
+                proxy=_cma_f["proxy"],
                 volatility=_cma_f.get("volatility"),
                 sharpe_ratio=_cma_f.get("sharpeRatio"),
             )
         except Exception as _cma_e:
             logger.warning("[cma] could not log expected-return forecast for %s: %s",
                            _cma_f.get("assetClass"), _cma_e)
+
+    # Score the forecasts whose year has since closed, using the same dated closes the
+    # CMA was built from. Off the event loop because it reads the database. It costs
+    # nothing until a forecast matures: with no candidates the query returns empty and
+    # no prices are touched.
+    try:
+        await _dash_asyncio.to_thread(
+            forecast_tracker.backfill_expected_returns_realized, _sections.prices)
+    except Exception as _cma_e:
+        logger.warning("[cma] expected-return backfill failed: %s", _cma_e)
 
     # Advanced Indicators — Sahm rule (FRED SAHMREALTIME), credit impulse (FRED bank
     # credit vs GDP), LEI (no source → unavailable), inverse-vol risk-parity weights.
