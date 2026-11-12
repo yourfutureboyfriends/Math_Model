@@ -1039,11 +1039,11 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     # must not cost the whole dashboard.
     # UTC rather than the dashboard's local `now`: insert_forecast dedups on the UTC day,
     # so a local date lets one logical day straddle two write-days and double the row.
-    _cma_today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    _today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     for _cma_f in _gmo_forecasts.get("forecasts", []):
         try:
             forecast_tracker.log_expected_returns(
-                forecast_date=_cma_today,
+                forecast_date=_today_utc,
                 asset_class=_cma_f["assetClass"],
                 expected_return=_cma_f["expectedReturn"],
                 components=_cma_f["components"],
@@ -1068,6 +1068,22 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     # Advanced Indicators — Sahm rule (FRED SAHMREALTIME), credit impulse (FRED bank
     # credit vs GDP), LEI (no source → unavailable), inverse-vol risk-parity weights.
     _advanced = build_advanced_indicators(_sections, sahm_s, now)
+
+    # Record the allocation in force so it can later be scored against what the proxies
+    # actually did. The block's own "regime" key is the stock–bond correlation state, not
+    # the macro regime, so regime_name is passed separately rather than reused; and the
+    # method is named for what computed it, inverse 60d volatility, not risk parity.
+    _rp = _advanced.get("riskParity")
+    if _rp:
+        try:
+            forecast_tracker.log_portfolio_allocation(
+                forecast_date=_today_utc,
+                weights=_rp["allocations"],
+                method="inverse_vol",
+                regime=regime_name,
+            )
+        except Exception as _alloc_e:
+            logger.warning("[allocation] could not log portfolio allocation: %s", _alloc_e)
 
     # Build risk-indicator stub from computed scores (no separate handler yet)
     _risk_indicators = {

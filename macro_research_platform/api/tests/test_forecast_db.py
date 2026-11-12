@@ -125,6 +125,72 @@ def test_unavailable_cma_logs_nothing_and_raises_nothing(db):
     assert t.get_history() == []
 
 
+WEIGHTS = {"stocks": 0.42, "bonds": 0.38, "commodities": 0.20}
+
+
+def test_allocation_records_the_method_that_produced_it(db):
+    """The method was hardcoded to "risk_parity" while the producer is inverse 60d-vol
+    weighting, which ignores correlation and so is not risk parity."""
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    assert t.log_portfolio_allocation(
+        forecast_date="2026-01-01", weights=WEIGHTS, method="inverse_vol",
+        regime="Reflation",
+    ) > 0
+
+    row = t.get_history(model_name=t.PORTFOLIO_ALLOCATION)[0]
+    params = row["model_params"]
+    assert params["method"] == "inverse_vol"
+    assert params["method"] != "risk_parity", "the producer does not balance risk contributions"
+    assert params["weights"] == WEIGHTS
+    assert params["regime"] == "Reflation"
+    assert row["features_used"] == sorted(WEIGHTS)
+
+
+def test_allocation_is_a_state_not_a_prediction(db):
+    """It logged horizon "1M" with predicted_class "rebalance", a claim that a rebalance
+    happens within a month that no producer computes."""
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    t.log_portfolio_allocation(forecast_date="2026-01-01", weights=WEIGHTS,
+                               method="inverse_vol")
+    row = t.get_history(model_name=t.PORTFOLIO_ALLOCATION)[0]
+    assert row["horizon"] == "current"
+    assert row["predicted_class"] is None
+    assert row["predicted_value"] is None
+
+
+def test_allocation_omits_metrics_no_producer_supplied(db):
+    """An absent risk figure stays absent rather than becoming a zero or a guess."""
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    t.log_portfolio_allocation(forecast_date="2026-01-01", weights=WEIGHTS,
+                               method="inverse_vol")
+    params = t.get_history(model_name=t.PORTFOLIO_ALLOCATION)[0]["model_params"]
+    for absent in ("risk_contributions", "target_volatility", "actual_volatility",
+                   "diversification_ratio", "regime"):
+        assert absent not in params, f"{absent} was invented"
+
+    t.log_portfolio_allocation(forecast_date="2026-01-02", weights=WEIGHTS,
+                               method="inverse_vol", actual_volatility=9.4)
+    kept = t.get_history(model_name=t.PORTFOLIO_ALLOCATION, horizon="current")
+    assert any(r["model_params"].get("actual_volatility") == 9.4 for r in kept), \
+        "a metric the producer did supply must be kept"
+
+
+def test_allocation_keeps_one_row_per_day(db):
+    from api.services.forecast_tracker import ForecastTracker
+
+    t = ForecastTracker()
+    for _ in range(3):
+        t.log_portfolio_allocation(forecast_date="2026-01-01", weights=WEIGHTS,
+                                   method="inverse_vol")
+    assert len(t.get_history(model_name=t.PORTFOLIO_ALLOCATION)) == 1
+
+
 def test_matured_expected_return_is_scored_against_the_proxy(db):
     """A forecast whose year has closed is scored, on the same annualized basis."""
     from api.services.forecast_tracker import ForecastTracker

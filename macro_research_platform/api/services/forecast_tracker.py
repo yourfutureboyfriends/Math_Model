@@ -373,31 +373,46 @@ class ForecastTracker:
         self,
         forecast_date: str,
         weights: Dict[str, float],
+        method: str,
+        regime: Optional[str] = None,
         risk_contributions: Optional[Dict[str, float]] = None,
         target_volatility: Optional[float] = None,
         actual_volatility: Optional[float] = None,
-        diversification_ratio: Optional[float] = None,
-        regime: Optional[str] = None
+        diversification_ratio: Optional[float] = None
     ) -> int:
         """
-        Log a portfolio allocation decision.
+        Log the portfolio allocation in force, as a state rather than a prediction.
+
+        `method` is required and must name what actually produced the weights. It was
+        hardcoded to "risk_parity", but the producer is inverse 60-day volatility
+        weighting, which ignores correlation and so is not risk parity — the dashboard's
+        own comment distinguishes the two. Recording the wrong method misattributes every
+        row in a durable accuracy record.
+
+        Horizon is "current" and nothing is predicted: this logged horizon "1M" with
+        predicted_class "rebalance", which reads as a claim that a rebalance happens
+        within a month. No producer computes such a claim.
+
+        The optional risk metrics are stored only when a producer supplied them. None is
+        inferred, so an absent figure stays absent rather than becoming a zero.
 
         Args:
             forecast_date: Allocation date
-            weights: Asset class weights
-            risk_contributions: Risk contribution by asset
-            target_volatility: Target volatility level
-            actual_volatility: Estimated portfolio volatility
-            diversification_ratio: Diversification ratio
-            regime: Current regime at time of allocation
+            weights: Asset weights, keyed as the producer names them
+            method: What produced the weights (e.g. "inverse_vol")
+            regime: Macro regime in force at the time. Not the producer's stock–bond
+                correlation label, which is a different thing under a similar name.
+            risk_contributions: Risk contribution by asset, if computed
+            target_volatility: Target volatility level, if one is set
+            actual_volatility: Estimated portfolio volatility, if computed
+            diversification_ratio: Diversification ratio, if computed
 
         Returns:
             Forecast ID
         """
-        params = {
-            "weights": weights,
-            "method": "risk_parity",
-        }
+        params = {"weights": weights, "method": method}
+        if regime:
+            params["regime"] = regime
         if risk_contributions:
             params["risk_contributions"] = risk_contributions
         if target_volatility:
@@ -406,16 +421,13 @@ class ForecastTracker:
             params["actual_volatility"] = actual_volatility
         if diversification_ratio:
             params["diversification_ratio"] = diversification_ratio
-        if regime:
-            params["regime"] = regime
 
         return self.log_forecast(
             model_name=self.PORTFOLIO_ALLOCATION,
             forecast_date=forecast_date,
-            horizon=self.HORIZON_1M,
-            predicted_class="rebalance",
+            horizon=self.HORIZON_CURRENT,
             model_params=params,
-            features_used=list(weights.keys())
+            features_used=sorted(weights)
         )
 
     def update_realized(
