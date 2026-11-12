@@ -106,7 +106,10 @@ def convert_currency(
         amount: Amount in from_currency
         from_currency: Source currency (e.g., "EUR")
         to_currency: Target currency (e.g., "USD")
-        fx_rates: Dict of pair -> rate
+        fx_rates: Dict of pair -> rate, keyed base+quote with the value in units of
+            quote per one base -- the convention the rest of this module uses, so
+            EURUSD=1.08 means one EUR buys 1.08 USD (see FX_RANGES, and
+            normalize_fx_rate, which sets base=pair[:3] and quote=pair[3:6]).
 
     Returns:
         Converted amount or None.
@@ -114,15 +117,21 @@ def convert_currency(
     if from_currency == to_currency:
         return amount
 
-    # Try direct pair
-    pair = f"{to_currency}{from_currency}"
-    if pair in fx_rates:
-        return amount * fx_rates[pair]
+    # Both lookups used to be inverted against that convention: the reverse-named pair
+    # multiplied and the direct pair divided, so 100 EUR at EURUSD=1.08 returned 92.59
+    # instead of 108.0 and 100 USD at USDJPY=150 returned 0.667 instead of 15000. The
+    # function had no caller, so nothing ever observed it.
 
-    # Try inverse pair
-    pair = f"{from_currency}{to_currency}"
-    if pair in fx_rates:
-        return amount / fx_rates[pair]
+    # FROMTO is quoted as TO per FROM, so multiply.
+    direct = fx_rates.get(f"{from_currency}{to_currency}")
+    if direct is not None:
+        return amount * direct
+
+    # TOFROM is quoted as FROM per TO, so divide. Truthiness rather than `is not None`
+    # here: a zero rate would divide by zero and is not a usable quote.
+    reverse = fx_rates.get(f"{to_currency}{from_currency}")
+    if reverse:
+        return amount / reverse
 
     logger.warning(f"Cannot convert {from_currency} to {to_currency}: no rate")
     return None
