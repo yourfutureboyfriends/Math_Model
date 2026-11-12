@@ -2,14 +2,19 @@
 """Verify dead-path candidates against a TRUE repo-wide token index.
 
 The sweep only parsed api/ src/ scripts/ tests/ frontend/src. A function could
-still be called from a notebook, a dashboard script, a shell file, or docs.
+still be called from a notebook, a dashboard script, a shell file, or CI config.
 This pass indexes every text file in the repo (excluding vendored/generated and
 bulk-data trees) and re-counts each candidate.
 
+Prose is not a call, so mentions in PROSE_SUFFIXES never count as evidence of life.
+Without that rule the sweep defeats itself: its own report names every candidate it
+found, so committing the report turns all of them LIVE and a re-run finds nothing.
+
 Verdict per candidate:
-  CONFIRMED  - the name appears exactly once in the whole repo: its own def.
-  DEFLINE-ONLY appears only in its defining file (could be a doc/log mention).
-  LIVE       - appears in some other file -> the sweep was wrong, discard.
+  CONFIRMED    - the name appears exactly once in the whole repo: its own def.
+  PROSE-ONLY   - written about somewhere, called from nowhere.
+  SAME-FILE-ONLY appears only in its defining file (could be a doc/log mention).
+  LIVE         - appears in some other executable file -> the sweep was wrong, discard.
 """
 import json
 import re
@@ -30,6 +35,8 @@ SKIP_SUFFIXES = {
     ".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz", ".parquet",
     ".pkl", ".h5", ".npy", ".npz", ".woff", ".woff2", ".ttf", ".mp4", ".lock",
 }
+# Indexed, but a mention here is documentation about a name, not a use of it.
+PROSE_SUFFIXES = {".md", ".markdown", ".rst", ".txt"}
 MAX_BYTES = 3_000_000
 
 rep = json.load(open(report_path))
@@ -71,13 +78,17 @@ def classify(cand, site_field, get_files):
     token = cand[site_field]
     h = hits.get(token, [])
     deffiles = set(get_files(cand))
-    other = [(f, ln) for f, ln in h if f not in deffiles]
-    if not other:
-        # every mention is inside the defining file(s)
-        if len(h) <= len(deffiles):
-            return "CONFIRMED", h
-        return "SAME-FILE-ONLY", h
-    return "LIVE", other
+    elsewhere = [(f, ln) for f, ln in h if f not in deffiles]
+    called = [(f, ln) for f, ln in elsewhere
+              if Path(f).suffix.lower() not in PROSE_SUFFIXES]
+    if called:
+        return "LIVE", called
+    if elsewhere:
+        return "PROSE-ONLY", elsewhere
+    # every mention is inside the defining file(s)
+    if len(h) <= len(deffiles):
+        return "CONFIRMED", h
+    return "SAME-FILE-ONLY", h
 
 
 out_a = []

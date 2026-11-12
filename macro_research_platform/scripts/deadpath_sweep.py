@@ -231,6 +231,22 @@ PURE_WRAPPER_DECORATORS = {
     # have no call site in the source. They must be treated as registering.
 }
 
+# Overrides a framework dispatches *by name*, so they carry no decorator and have no
+# call site anywhere in this repo. Dunders are skipped separately; these are the rest.
+FRAMEWORK_HOOKS = {
+    "handle_starttag", "handle_endtag", "handle_data",       # html.parser.HTMLParser
+    "handle_entityref", "handle_charref", "handle_comment",
+    "model_post_init",                                       # pydantic
+    "redirect_request",                                      # urllib.request.OpenerDirector
+    "seekable", "readinto", "readable", "writable",          # io protocol
+}
+
+# Files reimplementing an external SDK. Their callers are user-authored scripts that
+# live outside this repo, so an in-repo scan cannot see them and must not report them.
+EXTERNAL_SDK_FILES = {
+    "api/quant/qcalgo.py",       # QuantConnect Lean algorithm API
+}
+
 pass_a = []
 for name, sites in sorted(defs.items()):
     if name.startswith("__") and name.endswith("__"):
@@ -245,6 +261,12 @@ for name, sites in sorted(defs.items()):
     if _registers(decs):
         continue
     if name.startswith("test_"):
+        continue
+    if name.startswith("pytest_"):      # pytest hooks, dispatched by the runner
+        continue
+    if name in FRAMEWORK_HOOKS:
+        continue
+    if all(s["file"] in EXTERNAL_SDK_FILES for s in sites):
         continue
     pass_a.append({
         "name": name,
