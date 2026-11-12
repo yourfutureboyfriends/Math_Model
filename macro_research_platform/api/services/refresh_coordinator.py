@@ -259,7 +259,15 @@ class RefreshCoordinator:
         return {name: status.__dict__ for name, status in self._statuses.items()}
 
     def is_healthy(self) -> bool:
-        """Check if data sources are healthy."""
+        """Check if data sources are healthy.
+
+        False when nothing has been refreshed yet. An empty status dict used to fall
+        straight through the loop and return True, so this reported healthy precisely
+        when it had no evidence at all -- a cold process and a working one looked
+        identical. Callers that need to tell those apart check get_status() as well.
+        """
+        if not self._statuses:
+            return False
         for status in self._statuses.values():
             if status.is_stale and status.state != ProviderState.SUCCESS:
                 return False

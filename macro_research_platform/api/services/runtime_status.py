@@ -79,27 +79,70 @@ def get_validation_status() -> Dict[str, Any]:
 
 
 def get_data_freshness_status() -> Dict[str, Any]:
-    """Get data freshness status.
+    """Data-source freshness, graded against each series' release calendar.
 
-    Returns:
-        Dict with data freshness information.
+    This called get_freshness_summary() with no arguments, but that function requires the
+    list of statuses to summarise, so it raised TypeError on every single call and the
+    except branch returned valid: True with freshness "unavailable" -- permanently, and
+    invisibly, because the failure was logged at debug level. It also targeted the
+    superseded days-since-update heuristic; get_live_freshness is the release-calendar
+    grading the rest of the app already serves at /api/v1/freshness.
+
+    Per-series detail is deliberately omitted: that is what the freshness route is for,
+    and a health payload repeating it would be large and unreadable.
     """
     try:
-        from api.data_freshness import get_freshness_summary
+        from api.data_freshness import get_live_freshness
 
-        freshness = get_freshness_summary()
+        freshness = get_live_freshness()
+        if not freshness.get("available"):
+            return {
+                "valid": False,
+                "freshness": "unavailable",
+                "reason": freshness.get("reason"),
+                "timestamp": datetime.now().isoformat(),
+            }
+        # A check in which FRED answered nothing is not a pass, whatever the counts say.
+        graded = freshness["total"] - freshness["unknown"]
         return {
-            "valid": True,
-            "freshness": freshness,
+            "valid": graded > 0 and freshness["stale"] == 0,
+            "fresh": freshness["fresh"],
+            "stale": freshness["stale"],
+            "unknown": freshness["unknown"],
+            "total": freshness["total"],
+            "score_pct": freshness["score_pct"],
+            "checked_at": freshness["checked_at"],
             "timestamp": datetime.now().isoformat(),
         }
     except Exception as e:
-        logger.debug(f"Could not get freshness summary: {e}")
+        logger.error(f"Could not get data freshness status: {e}")
         return {
-            "valid": True,  # Don't fail if freshness not available
+            "valid": False,
             "freshness": "unavailable",
             "error": str(e),
         }
+
+
+def get_provider_status() -> Dict[str, Any]:
+    """Refresh-coordinator health for the price and macro data sources.
+
+    is_healthy had no caller at all, so the health surface never consulted the one object
+    that actually knows whether a refresh succeeded. `refreshed` is reported separately
+    because a process that has not yet run its first scheduled refresh is not the same
+    thing as one whose providers are failing, and only the second is an outage.
+    """
+    try:
+        from api.services.refresh_coordinator import refresh_coordinator
+
+        statuses = refresh_coordinator.get_status()
+        return {
+            "refreshed": bool(statuses),
+            "healthy": refresh_coordinator.is_healthy(),
+            "providers": statuses,
+        }
+    except Exception as e:
+        logger.error(f"Error getting provider status: {e}")
+        return {"refreshed": False, "healthy": False, "error": str(e)}
 
 
 def get_scheduler_status() -> Dict[str, Any]:
@@ -163,6 +206,11 @@ def get_logging_status() -> Dict[str, Any]:
 def get_system_health() -> Dict[str, Any]:
     """Get overall system health.
 
+    `status` is "degraded" when a component that can actually fail reports invalid: the
+    cache, data freshness, or a provider that has run and is failing. Freshness and the
+    providers are new to that list -- both were collected into `components` and then
+    ignored, so a system with no current data at all still reported "healthy".
+
     Returns:
         Dict with comprehensive system health status.
     """
@@ -185,6 +233,15 @@ def get_system_health() -> Dict[str, Any]:
     # Check data freshness
     freshness_status = get_data_freshness_status()
     health["components"]["data_freshness"] = freshness_status
+    if not freshness_status.get("valid", True):
+        health["status"] = "degraded"
+
+    # Check the data-source refreshers. A cold start has refreshed nothing yet, which is
+    # not an outage, so only a provider that has run and is failing degrades the system.
+    provider_status = get_provider_status()
+    health["components"]["providers"] = provider_status
+    if provider_status.get("refreshed") and not provider_status.get("healthy", True):
+        health["status"] = "degraded"
 
     # Check scheduler
     scheduler_status = get_scheduler_status()
