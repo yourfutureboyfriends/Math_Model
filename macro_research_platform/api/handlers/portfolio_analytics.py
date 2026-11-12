@@ -510,6 +510,7 @@ def tracking_error(book: Optional[str] = None, benchmark: Optional[str] = None) 
 def _tracking_error_vs_ticker(book: Optional[str] = None, benchmark: str = "SPY") -> Dict[str, Any]:
     """Ex-ante TE: active weights (holdings on NAV minus 100% benchmark) on a 1-year daily covariance."""
     import numpy as np
+    import pandas as pd
     pos, _, capital, realized = _book(book)
     if not pos:
         return {"available": False, "reason": "No positions."}
@@ -517,22 +518,36 @@ def _tracking_error_vs_ticker(book: Optional[str] = None, benchmark: str = "SPY"
     allsyms = syms + ([benchmark] if benchmark not in syms else [])
     with ThreadPoolExecutor(max_workers=6) as ex:
         px = dict(zip(allsyms, ex.map(_bars, allsyms)))
-    days = sorted(set.intersection(*[set(px[s]) for s in allsyms if px[s]]))[-253:]
+    # A name with no price history can be neither weighted nor put in the covariance. Dropping it and saying so
+    # beats the KeyError that used to fail the whole endpoint when one holding was delisted or mis-typed.
+    unpriced = sorted({s for s in syms if not px.get(s)})
+    if unpriced:
+        syms = [s for s in syms if px.get(s)]
+        allsyms = [s for s in allsyms if s not in set(unpriced)]
+    if not px.get(benchmark):
+        return {"available": False, "reason": f"No price history for the benchmark {benchmark}."}
+    if not syms:
+        return {"available": False, "reason": f"No price history for any holding ({', '.join(unpriced)})."}
+    days = sorted(set.intersection(*[set(px[s]) for s in allsyms]))[-253:]
     if len(days) < 60:
         return {"available": False, "reason": "Under 60 common sessions of history."}
     R = np.array([[px[s][days[i]]["c"] / px[s][days[i - 1]]["c"] - 1 for s in allsyms] for i in range(1, len(days))])
     # Ledoit–Wolf, for the reason given in tracking_error().
     from api.model.core import shrunk_covariance
     cov = shrunk_covariance(pd.DataFrame(R, columns=allsyms))
-    qty = {str(p["symbol"]).upper(): 0.0 for p in pos}
-    cost = {}
+    qty = {s: 0.0 for s in syms}
+    basis = {s: 0.0 for s in syms}
     for p in pos:
         s = str(p["symbol"]).upper()
+        if s not in qty:
+            continue                                   # unpriced: out of the weights and out of NAV alike
         qty[s] += float(p["quantity"])
-        cost[s] = float(p.get("avg_cost") or 0)
+        # Cost basis accumulates. Taking the last row's average cost instead understated NAV whenever a symbol was
+        # held in more than one position row, which then skewed every weight, the tracking error and beta.
+        basis[s] += float(p["quantity"]) * float(p.get("avg_cost") or 0)
     last = days[-1]
     mv = {s: qty[s] * px[s][last]["c"] for s in syms}
-    nav = capital + realized + sum(qty[s] * (px[s][last]["c"] - cost[s]) for s in syms)
+    nav = capital + realized + sum(mv[s] - basis[s] for s in syms)
     w = np.array([mv.get(s, 0) / nav for s in allsyms])
     b = np.array([1.0 if s == benchmark else 0.0 for s in allsyms])
     active = w - b
@@ -547,7 +562,9 @@ def _tracking_error_vs_ticker(book: Optional[str] = None, benchmark: str = "SPY"
             "active_weights": {s: round(float(active[i]), 4) for i, s in enumerate(allsyms)},
             "te_contribution": contrib,
             "note": ("A book mostly in cash has an ex-ante TE close to the benchmark's own volatility: the active "
-                     "position is −100% benchmark plus the holdings.")}
+                     "position is −100% benchmark plus the holdings."
+                     + (f" Excluded, with no price history and so absent from NAV and from every weight: "
+                        f"{', '.join(unpriced)}." if unpriced else ""))}
 
 
 def liquidity(book: Optional[str] = None, participation: float = 0.20,

@@ -311,3 +311,47 @@ def test_assessment_order_fill_lifecycle_over_http(tmp_path, monkeypatch):
     assert c["pm"].get("/api/v1/corporate-actions").status_code == 200
     assert TestClient(app).get("/api/v1/trading/lifecycle").status_code == 401
     accounts.invalidate_cache()
+
+
+# ── tracking error against an ad-hoc ticker benchmark ────────────────────────
+@pytest.fixture()
+def ticker_px(monkeypatch):
+    """Two priced names over 84 sessions, enough to clear the endpoint's 60-session floor."""
+    from api.handlers import portfolio_analytics as h
+    days = [f"2025-{m:02d}-{d:02d}" for m in (1, 2, 3) for d in range(1, 29)]
+    px = {"AAA": {d: {"c": 100.0 + i} for i, d in enumerate(days)},
+          "SPY": {d: {"c": 500.0 + 2 * i} for i, d in enumerate(days)}}
+    monkeypatch.setattr(h, "_bars", lambda s, period="1y": px.get(s, {}))
+    return px, days
+
+
+def test_ticker_tracking_error_answers_instead_of_raising(ticker_px, monkeypatch):
+    """This path built a DataFrame with `pd` it never imported, so every benchmark outside the registered
+    set answered `NameError: name 'pd' is not defined` instead of a tracking error."""
+    from api.handlers import portfolio_analytics as h
+    monkeypatch.setattr(h, "_book", lambda b: ([{"symbol": "AAA", "quantity": 100, "avg_cost": 10.0}], [], 0.0, 0.0))
+    r = h._tracking_error_vs_ticker(None, "SPY")
+    assert r["available"] is True
+    assert r["ex_ante_tracking_error"] >= 0
+    assert r["active_weights"]["AAA"] > 0 and r["active_weights"]["SPY"] == -1.0
+
+
+def test_ticker_tracking_error_sums_cost_basis_across_position_rows(ticker_px, monkeypatch):
+    from api.handlers import portfolio_analytics as h
+    _, days = ticker_px
+    monkeypatch.setattr(h, "_book", lambda b: ([{"symbol": "AAA", "quantity": 100, "avg_cost": 10.0},
+                                                {"symbol": "AAA", "quantity": 50, "avg_cost": 20.0}], [], 0.0, 0.0))
+    r = h._tracking_error_vs_ticker(None, "SPY")
+    last_close = 100.0 + len(days) - 1
+    # The last row's average cost used to stand in for the whole position, understating NAV by 1,000.
+    assert r["nav"] == pytest.approx(150 * last_close - (100 * 10.0 + 50 * 20.0))
+
+
+def test_ticker_tracking_error_names_a_holding_it_could_not_price(ticker_px, monkeypatch):
+    """One unpriced name used to raise a KeyError and lose the whole panel, not just that holding."""
+    from api.handlers import portfolio_analytics as h
+    monkeypatch.setattr(h, "_book", lambda b: ([{"symbol": "AAA", "quantity": 100, "avg_cost": 100.0},
+                                                {"symbol": "BBB", "quantity": 10, "avg_cost": 5.0}], [], 0.0, 0.0))
+    r = h._tracking_error_vs_ticker(None, "SPY")
+    assert r["available"] is True and "BBB" in r["note"]
+    assert "BBB" not in r["active_weights"] and "AAA" in r["active_weights"]
