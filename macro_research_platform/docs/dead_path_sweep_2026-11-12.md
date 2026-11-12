@@ -148,3 +148,13 @@ Keys produced in `api/` `return {...}` literals that appear nowhere in `frontend
 `pyflakes` 4.0.1 is installed in `~/Math_Model/.venv` and is wired into **nothing** — no reference in any `.toml`, `.cfg`, `.ini`, `.yml`, `Makefile`, `.sh` or `.py` in the repo. It clears 841 backend files in seconds. That is why the `pd` NameError shipped. Adding it to the test suite or a pre-commit hook is the cheapest available prevention.
 
 The two scripts in `/tmp` are the reusable version of this sweep. They encode the registry-decorator, pydantic-validator, framework-hook and Lean-SDK exclusions described above, and are worth keeping under version control rather than in `/tmp`.
+
+## Addendum (post-sweep): `log_expected_returns` is wired
+
+The sweep listed `api/services/forecast_tracker.py:270 log_expected_returns` under *Services with dead public methods*. It now has a caller: `api/handlers/dashboard_handler.py` logs every CMA forecast after `build_cma`, so one row per asset class per day accumulates in `forecast_history` (`insert_forecast` upserts on model/date/horizon/day).
+
+Its signature changed, because the reason it had no caller was a genuine methodology gap rather than a forgotten call. `api/calculations/cma.py` decomposes equities as earnings yield + 10Y breakeven inflation and bonds as the 10Y yield alone, over **5 asset classes** — while the `regime_premium` the method demanded has no producer. The only candidate, `REGIME_PREMIUMS` in `api/services/expected_returns_validation.py`, is never read, is keyed to **11 sector ETFs** that share no member with the CMA's asset universe, and cites a provenance ("from main.py") that does not exist: `main.py` holds only `REGIME_BASE_SCORES`, four classification scalars from −0.60 to +0.60, in different units and a different shape. The method now takes the CMA's own `components` dict, so nothing is recorded that a producer did not compute, and no confidence bounds are stored because the CMA models no forecast uncertainty.
+
+`log_portfolio_allocation`, listed on the same line, is **still dead**.
+
+Worth noting while establishing this: the 476 rows in `expected_returns_history` are synthetic, not research history. All were written in an 11-hour burst on 2026-05-06/07, every hour's row count divisible by 11 (the sector count), the `regime_premium` values form a ladder of multiples of 1.2 (XLE 21.6 where `REGIME_PREMIUMS` says 2.0), and `realized_return` is NULL for all 476 — so the validator's accuracy metrics have never had an observation to score. That table's only writer is `POST /api/diagnostics/expected-returns/log-forecast`, which nothing calls automatically. It is a separate path from `forecast_history` and was left untouched.

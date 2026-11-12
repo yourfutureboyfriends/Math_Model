@@ -5,7 +5,7 @@ Phase 1 of Model Validation. Tracks:
 - Regime predictions (threshold and HMM methods)
 - Recession probability forecasts
 - Nowcast predictions (GDP growth)
-- Expected returns by sector
+- Expected returns by asset class
 - Momentum signals
 - Portfolio allocations
 
@@ -91,6 +91,7 @@ class ForecastTracker:
     HORIZON_3M = "3M"
     HORIZON_6M = "6M"
     HORIZON_12M = "12M"
+    HORIZON_LONGTERM = "longterm"
 
     def __init__(self):
         self._logger = logging.getLogger(__name__)
@@ -270,47 +271,46 @@ class ForecastTracker:
     def log_expected_returns(
         self,
         forecast_date: str,
-        horizon: str,
-        sector: str,
+        asset_class: str,
         expected_return: float,
-        regime: str,
-        earnings_yield: float,
-        regime_premium: float,
-        confidence_lower: Optional[float] = None,
-        confidence_upper: Optional[float] = None
+        components: Dict[str, float],
+        volatility: Optional[float] = None,
+        sharpe_ratio: Optional[float] = None
     ) -> int:
         """
-        Log an expected return forecast for a sector/asset.
+        Log a capital-market-assumption forecast for one asset class.
+
+        `components` is stored verbatim from api.calculations.cma: equities decompose
+        as earnings yield + 10Y breakeven inflation, bonds as the 10Y yield alone.
+        There is no regime-premium term, because the CMA is built only from observed
+        inputs — a premium recorded here would be an assumption attributed to data.
+        No confidence interval is stored either; the CMA models no forecast
+        uncertainty, so the bounds stay NULL rather than being invented.
 
         Args:
             forecast_date: Forecast date
-            horizon: "1M", "3M", "6M", "12M"
-            sector: Sector or asset class name
-            expected_return: Predicted return (annualized)
-            regime: Current regime classification
-            earnings_yield: Earnings yield component
-            regime_premium: Regime premium component
-            confidence_lower: Lower CI bound
-            confidence_upper: Upper CI bound
+            asset_class: CMA asset class name (e.g. "US Large Cap", "US Bonds")
+            expected_return: Predicted return (annualized, percent)
+            components: Building blocks exactly as the CMA produced them
+            volatility: Realized annualized volatility (percent), if available
+            sharpe_ratio: Excess return over cash per unit volatility, if available
 
         Returns:
             Forecast ID
         """
-        model_name = f"{self.EXPECTED_RETURNS}_{sector.lower()}"
+        model_name = f"{self.EXPECTED_RETURNS}_{asset_class.lower().replace(' ', '_')}"
 
         return self.log_forecast(
             model_name=model_name,
             forecast_date=forecast_date,
-            horizon=horizon,
+            horizon=self.HORIZON_LONGTERM,
             predicted_value=expected_return,
-            confidence_lower=confidence_lower,
-            confidence_upper=confidence_upper,
             model_params={
-                "regime": regime,
-                "earnings_yield": earnings_yield,
-                "regime_premium": regime_premium,
+                "components": components,
+                "volatility": volatility,
+                "sharpe_ratio": sharpe_ratio,
             },
-            features_used=["earnings_yield", "regime"]
+            features_used=sorted(components)
         )
 
     def log_momentum_signal(

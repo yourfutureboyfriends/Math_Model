@@ -44,3 +44,58 @@ def test_registered_schema_applies_to_new_db(db, tmp_path, monkeypatch):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "second.db")
     with db.get_db() as conn:
         assert conn.execute("SELECT count(*) FROM probe_table").fetchone()[0] == 0
+
+
+def test_expected_returns_logs_the_decomposition_the_cma_produces(db):
+    """Every component the tracker stores must be one api.calculations.cma computed.
+
+    log_expected_returns used to require a regime_premium no producer supplied — the CMA
+    decomposes equities as earnings yield + 10Y breakeven inflation over 5 asset classes,
+    while the never-read REGIME_PREMIUMS table keyed 11 sectors — so filling the field
+    meant attributing an assumption to observed data. The method takes the CMA's own
+    components dict instead."""
+    from datetime import datetime
+    from api.calculations.cma import longterm_forecasts
+    from api.services.forecast_tracker import ForecastTracker
+
+    out = longterm_forecasts(
+        4.6, datetime(2026, 1, 1), risk_free=3.9, breakeven=2.3,
+        earnings_yields={"SPY": 4.0, "IWM": 3.0, "EFA": 5.0, "EEM": 6.0},
+        vols={"SPY": 15.0, "IWM": 18.0, "EFA": 16.0, "EEM": 20.0, "AGG": 5.0},
+    )
+    assert out["available"] and len(out["forecasts"]) == 5
+
+    t = ForecastTracker()
+    for f in out["forecasts"]:
+        fid = t.log_expected_returns(
+            forecast_date="2026-01-01", asset_class=f["assetClass"],
+            expected_return=f["expectedReturn"], components=f["components"],
+            volatility=f.get("volatility"), sharpe_ratio=f.get("sharpeRatio"),
+        )
+        assert fid > 0
+
+    by_model = {r["model_name"]: r for r in t.get_history()}
+    assert len(by_model) == 5, "one tracked model per asset class"
+
+    for f in out["forecasts"]:
+        row = by_model["expected_returns_" + f["assetClass"].lower().replace(" ", "_")]
+        stored = row["model_params"]                  # get_forecast_history deserialises
+        assert row["horizon"] == "longterm"
+        assert stored["components"] == f["components"]
+        assert stored["volatility"] == f["volatility"]
+        assert stored["sharpe_ratio"] == f["sharpeRatio"]
+        assert "regime_premium" not in stored, "the CMA models no regime premium"
+        assert row["features_used"] == sorted(f["components"])
+        # No producer models forecast uncertainty, so no bounds may be invented.
+        assert row["confidence_lower"] is None and row["confidence_upper"] is None
+        # Components must actually add up to the logged return (equity = earnings yield +
+        # inflation, bond = the 10Y yield), within the rounding cma.py applies.
+        assert abs(sum(stored["components"].values()) - row["predicted_value"]) <= 0.051
+
+    for f in out["forecasts"]:                        # a second request the same day
+        t.log_expected_returns(
+            forecast_date="2026-01-01", asset_class=f["assetClass"],
+            expected_return=f["expectedReturn"], components=f["components"],
+        )
+    assert len(t.get_history()) == 5, "one row per asset per day, not per request"
+

@@ -31,6 +31,7 @@ from api.handlers.dashboard_sections import (
 from api.providers import YahooFinanceProvider
 from api.services.validation_orchestrator import validate_dashboard_payload
 from api.services.event_logger import log_dashboard_event, log_validation_event
+from api.services.forecast_tracker import forecast_tracker
 
 logger = logging.getLogger(__name__)
 _yahoo_provider = YahooFinanceProvider()
@@ -1031,6 +1032,24 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     # 10Y breakeven, 10Y yield, realized vol); shared by /api/forecasts/longterm and
     # /api/business/expected-returns.
     _gmo_forecasts = build_cma(_sections, ten_yr, dgs3mo.latest, be_s.latest, now)
+
+    # Persist each forecast so a realized return can be scored against it later. Logged on
+    # every request because insert_forecast upserts per (model, date, horizon) per day, so
+    # this keeps one row per asset per day. get_db re-raises, and a failed history write
+    # must not cost the whole dashboard.
+    for _cma_f in _gmo_forecasts.get("forecasts", []):
+        try:
+            forecast_tracker.log_expected_returns(
+                forecast_date=now.strftime("%Y-%m-%d"),
+                asset_class=_cma_f["assetClass"],
+                expected_return=_cma_f["expectedReturn"],
+                components=_cma_f["components"],
+                volatility=_cma_f.get("volatility"),
+                sharpe_ratio=_cma_f.get("sharpeRatio"),
+            )
+        except Exception as _cma_e:
+            logger.warning("[cma] could not log expected-return forecast for %s: %s",
+                           _cma_f.get("assetClass"), _cma_e)
 
     # Advanced Indicators — Sahm rule (FRED SAHMREALTIME), credit impulse (FRED bank
     # credit vs GDP), LEI (no source → unavailable), inverse-vol risk-parity weights.
