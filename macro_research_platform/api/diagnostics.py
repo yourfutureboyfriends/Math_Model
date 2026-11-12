@@ -130,21 +130,29 @@ async def health_cache() -> Dict[str, Any]:
     Returns:
         - Cache keys
         - TTL / freshness
-        - Hit/miss counts (if available)
-        - Last invalidation times
+        - Stale entry counts
+        - Last update times
     """
     market_meta = market_repository.get_metadata()
     macro_meta = macro_repository.get_metadata()
 
+    is_fresh = bool(market_meta.get("is_fresh"))
+    stale_entries = market_meta.get("stale_symbols", 0)
+
     return {
-        "status": "healthy",
+        # Was a hardcoded "healthy", so this endpoint could not report a problem and the
+        # cache leg of /api/health/overall -- which aggregates these three statuses --
+        # was a constant. Graded on the market cache alone: macro_repository.get_metadata
+        # (api/repository/macro_repository.py:79) returns a count and a timestamp and no
+        # freshness signal, so grading it would mean inventing a TTL nothing configures.
+        "status": "healthy" if is_fresh and not stale_entries else "degraded",
         "timestamp": datetime.utcnow().isoformat(),
         "caches": {
             "market_prices": {
                 "keys": market_meta.get("symbol_count", 0),
-                "is_fresh": market_meta.get("is_fresh"),
+                "is_fresh": is_fresh,
                 "last_update": market_meta.get("last_update"),
-                "stale_entries": market_meta.get("stale_symbols", 0),
+                "stale_entries": stale_entries,
             },
             "macro_indicators": {
                 "keys": macro_meta.get("metric_count", 0),
