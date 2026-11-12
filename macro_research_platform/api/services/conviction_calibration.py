@@ -232,7 +232,8 @@ class ConvictionCalibrator:
         self,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        min_observations: int = 30
+        min_observations: int = 30,
+        genuine_only: bool = True
     ) -> pd.DataFrame:
         """
         Retrieve conviction history with realized returns.
@@ -241,9 +242,20 @@ class ConvictionCalibrator:
             start_date: Start date filter
             end_date: End date filter
             min_observations: Minimum observations required
+            genuine_only: Restrict to convictions logged on the day they describe.
 
         Returns:
             DataFrame with conviction history
+
+        `genuine_only` applies the rule api/routers/fund.py:847 already uses for recession
+        forecasts: a row counts only where substr(recorded_at, 1, 10) = substr(date, 1, 10).
+        All 104 rows in the live table fail it -- written in a one-second burst on 2026-05-06
+        (two distinct recorded_at seconds) carrying dates spread across 2024, with
+        realized_return_1m populated for all 104 and 3m/6m/12m null for all 104. So the
+        one-month figures were never measured either; the burst simply filled that column.
+        Scoring them publishes a Sharpe and a hit rate computed from invented numbers, which
+        is worse than reporting nothing. Default True so every metric path is safe by
+        default; the raw history endpoint opts out explicitly.
         """
         try:
             with get_db() as conn:
@@ -253,6 +265,8 @@ class ConvictionCalibrator:
                 """
                 params = []
 
+                if genuine_only:
+                    query += " AND substr(recorded_at, 1, 10) = substr(date, 1, 10)"
                 if start_date:
                     query += " AND date >= ?"
                     params.append(start_date)

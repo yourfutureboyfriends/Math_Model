@@ -1127,9 +1127,14 @@ async def conviction_history(
     - end_date: End date filter
     - limit: Maximum records
     """
+    # Raw history view: shows every row, including back-filled ones, because hiding them
+    # would make the table look emptier than it is. The metric endpoints do filter --
+    # get_conviction_history defaults to genuine_only=True -- so nothing computes a Sharpe
+    # or a hit rate over rows nobody logged on the day they describe.
     df = conviction_calibrator.get_conviction_history(
         start_date=start_date,
         end_date=end_date,
+        genuine_only=False,
     )
 
     if df.empty:
