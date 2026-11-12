@@ -276,23 +276,32 @@ class PortfolioSync:
             cutoff = (datetime.now() - timedelta(days=days)).isoformat()
 
             with sqlite3.connect(DB_PATH) as conn:
-                # Get filled orders
+                # Named columns, not SELECT *: this read column 5 of a 13-column table as
+                # the trade size, but column 5 is `type`, a text column, so the sum raised
+                # TypeError and the handler below returned an error for every call that had
+                # anything to report. Naming the columns means a reordering cannot repeat it.
+                conn.row_factory = sqlite3.Row
                 rows = conn.execute("""
-                    SELECT * FROM order_history
+                    SELECT symbol, COALESCE(filled_qty, qty) AS trade_size
+                    FROM order_history
                     WHERE status = 'filled' AND timestamp > ?
                 """, (cutoff,)).fetchall()
 
                 if not rows:
                     return {"message": "No trades in period"}
 
-                # Calculate statistics
-                total_trades = len(rows)
+                # A filled order's executed size is filled_qty; qty is what was asked for.
+                # COALESCE falls back only where the fill was never recorded.
+                sizes = [r["trade_size"] for r in rows if r["trade_size"] is not None]
+                symbols = [r["symbol"] for r in rows if r["symbol"]]
 
                 return {
                     "period_days": days,
-                    "total_trades": total_trades,
-                    "avg_trade_size": sum(r[5] for r in rows) / total_trades if total_trades > 0 else 0,
-                    "most_traded_symbol": max(set(r[3] for r in rows), key=lambda x: sum(1 for r in rows if r[3] == x)) if rows else None,
+                    "total_trades": len(rows),
+                    # None rather than 0 when no row carries a size: 0 would read as
+                    # "trades of zero size" rather than "size not recorded".
+                    "avg_trade_size": round(sum(sizes) / len(sizes), 4) if sizes else None,
+                    "most_traded_symbol": max(set(symbols), key=symbols.count) if symbols else None,
                 }
 
         except Exception as e:
