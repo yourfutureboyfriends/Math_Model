@@ -335,6 +335,18 @@ def stop_scheduler():
         _scheduler = None
 
 
+def get_scheduler_info() -> Dict:
+    """Report on the global scheduler without constructing or starting it.
+
+    A status read must not create the scheduler it is describing, otherwise an
+    unstarted scheduler becomes indistinguishable from one that was built on
+    demand by the diagnostics call itself.
+    """
+    if _scheduler is None:
+        return {"started": False, "running": False, "reports": {}}
+    return {"started": True, **_scheduler.get_status()}
+
+
 def get_archive_stats() -> Dict:
     """Get archive statistics for display."""
     try:

@@ -119,7 +119,7 @@ def get_scheduler_status() -> Dict[str, Any]:
     except Exception as e:
         logger.debug(f"Could not get scheduler info: {e}")
         return {
-            "valid": True,
+            "valid": False,
             "scheduler": {
                 "status": "unavailable",
                 "error": str(e),
