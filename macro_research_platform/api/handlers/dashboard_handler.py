@@ -1,6 +1,6 @@
 """Dashboard data handler using shared calculations module."""
 from api.schemas.models import DashboardData, RegimeData, KeyMetrics, RecessionData, SignalsData, SignalDetails, Scores, DataMetadata, RegimePlaybookData, BusinessLayerData, MetricWithSparkline, SignalStackData, SignalStackLayer
-from datetime import date as _date_cls, datetime, timedelta
+from datetime import date as _date_cls, datetime, timedelta, timezone
 from typing import Optional
 import logging
 
@@ -1037,10 +1037,13 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     # every request because insert_forecast upserts per (model, date, horizon) per day, so
     # this keeps one row per asset per day. get_db re-raises, and a failed history write
     # must not cost the whole dashboard.
+    # UTC rather than the dashboard's local `now`: insert_forecast dedups on the UTC day,
+    # so a local date lets one logical day straddle two write-days and double the row.
+    _cma_today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     for _cma_f in _gmo_forecasts.get("forecasts", []):
         try:
             forecast_tracker.log_expected_returns(
-                forecast_date=now.strftime("%Y-%m-%d"),
+                forecast_date=_cma_today,
                 asset_class=_cma_f["assetClass"],
                 expected_return=_cma_f["expectedReturn"],
                 components=_cma_f["components"],
