@@ -147,6 +147,7 @@ def get_logging_status() -> Dict[str, Any]:
             # logger ever stops reporting them, this must not imply a history exists.
             "persists_to_database": el_status.get("persists_to_database", False),
             "destination": el_status.get("destination", "python_logger"),
+            "events_persisted": el_status.get("events_persisted"),
             "configuration": {
                 "ENABLE_EVENT_LOGGING": ENABLE_EVENT_LOGGING,
             }

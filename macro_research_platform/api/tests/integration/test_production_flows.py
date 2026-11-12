@@ -79,6 +79,16 @@ class TestValidationOrchestrationWired:
 class TestEventLoggerWired:
     """Test that event logger is properly wired."""
 
+    @pytest.fixture(autouse=True)
+    def _isolated_db(self, tmp_path, monkeypatch):
+        """Event logging now persists, so these calls must not reach the live database.
+
+        The module is loaded fresh, but it imports get_db from database.db, which reads
+        DB_PATH at call time -- patching the module attribute redirects the write.
+        """
+        import database.db as d
+        monkeypatch.setattr(d, "DB_PATH", tmp_path / "events.db")
+
     def test_event_logger_functions_exist(self):
         """Event logger functions exist."""
         el_path = os.path.join(
