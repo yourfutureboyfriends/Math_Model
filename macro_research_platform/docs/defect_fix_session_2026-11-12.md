@@ -485,10 +485,54 @@ gitignored, so nothing in version control would have shown the loss.
    wrong; reading the lines showed they document a different module. It is retracted there
    rather than quietly deleted, since the retraction is the useful part.
 
-**Final state.** Twelve commits including this one, `api/main.py` never touched, zero
-collisions with the other agent's files (compared with the `macro_research_platform/` prefix
-normalised on both sides).
+**Final state.** Fourteen commits including the two that carry this note, `api/main.py` never
+touched, zero collisions with the other agent's files (compared with the
+`macro_research_platform/` prefix normalised on both sides).
 Offline verification complete: 1922 passed / 29 skipped backend, 68 passed torch,
 `npx tsc --noEmit` exit 0. Still not run, and still requiring a live server or network:
 `make test-live` (`api/tests/integration`, `tests/`), `make test-network`, and
 `make test-frontend`.
+
+## 14. The `normalization` cluster, worked — one broken body, two honest no-ops
+
+`docs/dead_path_triage_brief.md` lists three dead pure utilities in `api/normalization/` and
+asks, for these specifically, whether something computes the same thing inline today — because
+if so the verdict is WIRE with a named call site, since that removes a duplicated formula.
+Grepping for the arithmetic rather than the name answers all three.
+
+**`fx.convert_currency` — dead AND broken; fixed in `f09f336f`.** Both lookups were inverted
+against the convention the same file states twice (`FX_RANGES` annotates `"EURUSD"` as "USD per
+EUR"; `normalize_fx_rate` sets `base=pair[:3]`, `quote=pair[3:6]`). Measured on the live
+function: 100 EUR at `EURUSD=1.08` → **92.59259** instead of 108.0; 100 USD at `USDJPY=150` →
+**0.6667** instead of 15000; 15000 JPY back → **2250000** instead of 100. The two errors are
+reciprocals, so a round trip returned 1/1.1664 of the original. This is the clearest instance
+yet of the brief's rule that deadness says nothing about whether a body works — and the obvious
+future caller is converting a fill into the account currency, where an inverted rate corrupts a
+durable trading record silently instead of raising.
+
+**No call site was manufactured for it.** The live currency path never uses a pair-keyed rate
+table: `api/routers/stock.py:149 _usd_per_unit` returns one "USD per unit of quote currency"
+scalar, supplied via `api/handlers/portfolio_analytics.py` to `api/routers/book.py:89-94` and
+`api/routers/fund.py:479-485`, and `api/quant` scales pandas columns by it. Wiring
+`convert_currency` in would mean either reshaping that path or handing it a rate dict nothing
+produces. So it is correct and tested and still uncalled, which is a better state than wired
+with a fabricated rate table. **13 tests** in `api/tests/test_fx_conversion.py`; the
+load-bearing one is parametrized over all seven `FX_RANGES` pairs at each band midpoint and
+requires a base→quote→base round trip to return its input, so it pins the convention
+structurally. 10 of 13 fail against `HEAD`.
+
+**`macro_series.calculate_yoy_growth` and `macro_series.annualize_monthly_rate` — leave dead.**
+No inline duplicate exists. Grepping `** 12` / `**12` across `api/` outside this module returns
+one hit, a markdown bold marker in `api/tests/test_ai_assistant.py:33`. The `yoy` hits
+(`api/routers/research.py:465-481`, `api/regime_data.py:205-314`) are all **column names** on
+the macro panel — `growth_yoy`, `cpi_yoy`, `us_m2_yoy` — computed upstream in the panel build,
+not inline arithmetic these functions could replace. So there is no duplicated formula to
+consolidate and wiring either one would mean inventing a consumer, which the brief explicitly
+rules out ("wiring them would mean manufacturing a call site"). Both are correct as written and
+are left standing.
+
+**Cluster verdict: 1 fixed, 2 leave-dead, 0 deleted.** The remaining untriaged clusters from the
+44 are unchanged and are the next work: brokerage (5) and performance (4) are gated on mounting
+two routers, which needs `api/main.py` and so is blocked by rule 1; repository (4) are accessors
+with no consumer that plausibly should exist; models_ml (4) and ml/institutional (2) are
+methodology decisions; quant (4) are most likely KEEP-DEAD library surface.
