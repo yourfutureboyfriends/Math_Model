@@ -364,8 +364,7 @@ named, the backfill is a close copy of `backfill_expected_returns_realized`.
    module and is now a reference to nothing. Left alone deliberately — editing an
    architecture document's aspirational caching section is a separate change from removing
    dead code.
-4. **The full backend suite was still never run.** Counts in §1 and in the addendum commits
-   are per-file, not a green suite.
+4. ~~**The full backend suite was still never run.**~~ **Done — see §12. It is green.**
 
 ## 11. Verification added in the addendum
 
@@ -387,3 +386,54 @@ named, the backfill is a close copy of `backfill_expected_returns_realized`.
   Separately 57 passed / 1 skipped for the `price_cache` deletion check. Non-vacuity was
   proven for each new file by reverting the source to `HEAD` and confirming 2/4, 5/5 and the
   earlier 6/6, 4/6, 1/3 failed, restoring byte-exact with `diff -q` every time.
+
+## 12. The full backend suite, run properly — green
+
+`pytest api/tests` **cannot be run as one command**, and discovering that is worth recording.
+`api/tests/conftest.py:93-100` calls `pytest.exit(..., returncode=4)` when `torch` is in
+`sys.modules` and `MACRO_TEST_TORCH != "1"`, because torch's `libiomp5.dylib` and LightGBM's
+`libomp.dylib` export the same OpenMP symbols and dyld resolves them by flat lookup — fitting
+a LightGBM model once torch is loaded segfaults the interpreter at a test that looks
+unrelated, and which test dies moves between runs. A naive full-tree run therefore produces
+`no tests ran in 12.64s` and exit code 4, which reads like a broken suite rather than a
+deliberate guard.
+
+The supported commands are the two Makefile groups. **`make` uses bare `pytest`, which on this
+machine resolves to the system `/Library/Frameworks/Python.framework/Versions/3.12/bin/pytest`,
+not `~/Math_Model/.venv`** — so the groups were run expanded against the venv interpreter
+instead, keeping the Makefile's own `MACRO_TEST_OFFLINE=1` and ignore list:
+
+| Group | Command | Result |
+|---|---|---|
+| `test-backend` | `MACRO_TEST_OFFLINE=1 ../.venv/bin/python -m pytest api/tests --ignore=api/tests/integration` + the four torch files ignored | **1922 passed, 29 skipped, 0 failed** in 8m18s |
+| `test-torch` | `MACRO_TEST_OFFLINE=1 MACRO_TEST_TORCH=1 ../.venv/bin/python -m pytest` on the four torch files | **68 passed, 0 failed** in 12s |
+
+**1990 passed, 29 skipped, zero failures** across everything that runs offline. Not run, by
+design: `api/tests/integration` and `tests/` (`make test-live`, need the API on :8000),
+`make test-network` (live Yahoo/FRED/SEC and LEAN in Docker), and `make test-frontend`
+(forbidden — probes :8000 and can rewrite git-tracked `data/us_economic_data.csv`).
+
+### Pollution check
+
+Both live databases were copied to
+`~/.qwen/macro-platform-snapshots/db-20261112-221828/` **before** the run, and all 123 table
+row counts across both files were diffed against the baseline afterwards: **identical, no
+change**. This matters because the suite includes tests that call persistence functions, and
+both files are gitignored so `git status` would never have shown a write. `MACRO_TEST_OFFLINE=1`
+is what keeps the data-refresh paths from firing.
+
+`git status` went from 117 entries at session start to 121; the four new paths
+(`.qwen_checklist.md`, `.qwen_scratch_diag.py`, `api/ml/institutional/registry.py`,
+`api/tests/test_ml_lifecycle.py`) are the other agent's and none of the 117 disappeared.
+`data/us_economic_data.csv` was already modified before this session began and was left
+untouched.
+
+### One caveat on attribution
+
+A **second, concurrent full-suite run** was executing in this checkout while the backend group
+ran (PID 19053/19054, logging to `/tmp/backend_suite.log`, launched with
+`MACRO_TEST_OFFLINE=1 /Users/daltonyuen/Math_Model/.venv/bin/python -m pytest api/tests ...`).
+It is not this session's. Two runs sharing the same live SQLite files could in principle
+contend, and any DB write during the window is not attributable to one run or the other —
+though the baseline diff came back clean, so neither wrote. Worth knowing before treating a
+future flake in this repo as real: check for a sibling pytest process first.
