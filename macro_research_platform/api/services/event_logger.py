@@ -1,7 +1,10 @@
-"""Production event logging for forecasts, signals, and risk outputs.
+"""Event logging for forecast, signal, risk, dashboard and validation outputs.
 
-This module provides centralized event logging to the database.
-It uses existing repository/database abstractions and handles failures gracefully.
+Every logger here emits a structured record to the Python logger and swallows its own
+failures, so a logging problem cannot break an endpoint response. None of them persists
+to the database: there is no event table, and the three bodies marked TODO are where the
+writes belong. What callers get is an audit trail in the process log, not a queryable
+history — so nothing here should be relied on to reconstruct past output.
 """
 import logging
 import os
@@ -33,7 +36,7 @@ def log_forecast_event(
     payload: Dict[str, Any],
     metadata: Optional[Dict[str, Any]] = None
 ) -> None:
-    """Persist forecast event using existing DB/repository layer.
+    """Emit a forecast event to the Python logger. Does not persist — see the TODO below.
 
     Args:
         event_type: Type of forecast event (e.g., 'recession', 'gdp_nowcast', 'expected_returns')
@@ -73,7 +76,7 @@ def log_signal_event(
     payload: Dict[str, Any],
     metadata: Optional[Dict[str, Any]] = None
 ) -> None:
-    """Persist signal event using existing DB/repository layer.
+    """Emit a signal event to the Python logger. Does not persist — see the TODO below.
 
     Args:
         event_type: Type of signal event (e.g., 'final_signal', 'signal_stack', 'conviction')
@@ -117,7 +120,7 @@ def log_risk_event(
     payload: Dict[str, Any],
     metadata: Optional[Dict[str, Any]] = None
 ) -> None:
-    """Persist risk event using existing DB/repository layer.
+    """Emit a risk event to the Python logger. Does not persist — see the TODO below.
 
     Args:
         event_type: Type of risk event (e.g., 'recession_probability', 'risk_metrics', 'alert')
@@ -264,15 +267,31 @@ def _summarize_payload(payload: Dict[str, Any], max_depth: int = 2) -> Dict[str,
     return summary
 
 
+_LOGGERS = {
+    "forecast": log_forecast_event,
+    "signal": log_signal_event,
+    "risk": log_risk_event,
+    "dashboard": log_dashboard_event,
+    "validation": log_validation_event,
+}
+
+
 def get_logging_status() -> Dict[str, Any]:
-    """Return current logging configuration status."""
+    """What event logging does, and what it does not.
+
+    `loggers_available` reports whether a logger will actually emit, which follows the
+    feature flag and the presence of the function: with logging disabled every one of
+    them returns before doing anything. These were five hardcoded True values, so the
+    surface could not report a problem and get_system_health repeated it as healthy.
+    Availability still says nothing about durability — `persists_to_database` does, and
+    it is False, because no event table exists.
+    """
     return {
         "enabled": ENABLE_EVENT_LOGGING,
         "loggers_available": {
-            "forecast": True,
-            "signal": True,
-            "risk": True,
-            "dashboard": True,
-            "validation": True,
-        }
+            name: bool(ENABLE_EVENT_LOGGING) and callable(fn)
+            for name, fn in _LOGGERS.items()
+        },
+        "persists_to_database": False,
+        "destination": "python_logger",
     }

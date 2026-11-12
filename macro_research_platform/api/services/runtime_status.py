@@ -142,6 +142,11 @@ def get_logging_status() -> Dict[str, Any]:
         return {
             "enabled": el_status.get("enabled", ENABLE_EVENT_LOGGING),
             "loggers_available": el_status.get("loggers_available", {}),
+            # Carried through so a health consumer can tell "logging is on" apart from
+            # "logging is durable". Both default to the pessimistic answer: if the event
+            # logger ever stops reporting them, this must not imply a history exists.
+            "persists_to_database": el_status.get("persists_to_database", False),
+            "destination": el_status.get("destination", "python_logger"),
             "configuration": {
                 "ENABLE_EVENT_LOGGING": ENABLE_EVENT_LOGGING,
             }
