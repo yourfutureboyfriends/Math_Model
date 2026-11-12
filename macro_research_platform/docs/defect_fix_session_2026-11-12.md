@@ -342,28 +342,38 @@ named, the backfill is a close copy of `backfill_expected_returns_realized`.
 
 ## 10. Still outstanding
 
-1. **`api/core/auth.py` dead async path — verified, recipe written, not executed.**
-   `get_user_from_db` (`:58`), `authenticate_user` (`:83`), `get_current_user` (`:93`) and
-   `require_permission` (`:128`) have no consumers outside the re-export list in
-   `api/core/__init__.py:8-11,20-23`. Supersession is unambiguous and live:
-   `api/core/access.py:159 require_roles` has **50** call sites and `:154 current_user` has
-   **10**. `oauth2_scheme` (`:19`) and `token_blacklist` (`:20`) become dead with
-   `get_current_user`. Keep `prehash_password`, `get_password_hash`, `verify_password`,
-   `create_access_token` (live at `api/core/accounts.py:260`), `get_db_path` and
-   `init_users_table` (live at `api/core/accounts.py:66`). After deleting, these imports
-   become unused and pyflakes will flag them: `Depends`, `HTTPException`, `status`,
-   `OAuth2PasswordBearer`, `JWTError`, `ROLE_PERMISSIONS`, and the whole
-   `from api.models.auth import User, TokenData`. `get_user_from_db` also leaks its
-   connection on any exception; deleting it removes the leak.
-2. **Frontend typecheck still owed.** `npx tsc --noEmit` in `frontend/`. Two payload shapes
-   changed (`get_cache_status` in `939ac06e`, `/expected-returns/sector-metrics` in
-   `a0f4347c`); the evidence that nothing consumes the removed keys is a grep over
-   `frontend/src`, not a compile. Do not regenerate `api-generated.ts` (rule 3).
-3. **`ARCHITECTURE.md:219,323,326`** still describes a `price_cache` built on a `TTLCache`
-   with `ttl_seconds=300` and a `.get(fetch_function)` call. That never matched the deleted
-   module and is now a reference to nothing. Left alone deliberately — editing an
-   architecture document's aspirational caching section is a separate change from removing
-   dead code.
+1. ~~**`api/core/auth.py` dead async path — verified, recipe written, not executed.**~~
+   **Done in `6825567c`.** All four functions plus `oauth2_scheme`, `token_blacklist` and
+   the seven newly-unused imports are gone, and the re-exports were dropped from
+   `api/core/__init__.py`. The connection leak went with `get_user_from_db`. Verified by
+   re-running the whole offline backend group (1922 passed / 29 skipped, identical totals to
+   before the deletion) plus the torch group (68 passed) and 47 targeted auth tests — a
+   package `__init__` change is not something to clear on targeted files alone. The original
+   verification stands: `get_user_from_db` (`:58`), `authenticate_user` (`:83`),
+   `get_current_user` (`:93`) and `require_permission` (`:128`) had no consumers outside the
+   re-export list, and the supersession is live — `api/core/access.py:159 require_roles` has
+   **50** call sites and `:154 current_user` has **10**.
+2. ~~**Frontend typecheck still owed.**~~ **Done — `npx tsc --noEmit` exits 0** (TypeScript
+   5.9.3, no output, no errors). That closes the only verification gap on the two commits
+   that changed response payload shape (`939ac06e` removed the fabricated `caches` key,
+   `a0f4347c` changed `/expected-returns/sector-metrics`): the frontend compiles against
+   both. `api-generated.ts` was not regenerated.
+3. **RETRACTED — `ARCHITECTURE.md` was never stale about `price_cache`.** An earlier
+   revision of this note claimed `ARCHITECTURE.md:219,323,326` described the deleted
+   `api/price_cache.py` and now referred to nothing. That is wrong, and it was inferred from
+   a grep hit rather than read. Those lines document `api/utils/cache.py`'s `TTLCache`, which
+   exists (`class TTLCache` at `:11`, `get(fetch_fn)` at `:28`); `price_cache` in the example
+   at `:323` is a **local variable name**, and `:219`'s `(price_cache, etc.)` sits under a
+   box labelled `api/utils/cache.py`. `api/utils/cache.py` contains no occurrence of
+   `price_cache` at all. No edit to ARCHITECTURE.md is warranted, and none was made.
+
+   The accurate finding underneath is different and smaller: `TTLCache` is exported at
+   `api/utils/__init__.py:2,28` but has **no consumer anywhere in `api/`** — the only hits
+   are the re-export itself — so ARCHITECTURE.md §4 "TTL Caching / Centralized cache
+   management" documents a facility nothing uses, and `api/utils/cache.py:70 get_age` was
+   already on the sweep's dead list. Left alone deliberately: it is a general-purpose
+   utility exported as package API, which is the weakest case for deletion, and retiring it
+   is a decision about the documented architecture rather than a defect fix.
 4. ~~**The full backend suite was still never run.**~~ **Done — see §12. It is green.**
 
 ## 11. Verification added in the addendum
@@ -436,4 +446,49 @@ ran (PID 19053/19054, logging to `/tmp/backend_suite.log`, launched with
 It is not this session's. Two runs sharing the same live SQLite files could in principle
 contend, and any DB write during the window is not attributable to one run or the other —
 though the baseline diff came back clean, so neither wrote. Worth knowing before treating a
-future flake in this repo as real: check for a sibling pytest process first.
+future flake in this repo as real: check for a sibling pytest process first. **§13 revises
+this: the second run's diff was not clean, and the rows turned out to be the application's,
+not the suite's.**
+
+## 13. Three rows appeared in the live application database, and they are not test pollution
+
+After the second backend run (the one that cleared the auth deletion), diffing all 123 table
+counts against the pre-session baseline showed three changes in `api/macro_terminal.db`:
+`decision_log` 247→248, `gov_model_pnl` 6→7, `nav_history` 20→21. Reading the rows settled
+it, and none of them came from pytest:
+
+- `decision_log` id 545 — `action='login'`, `user='admin'`, `rationale='admin signed in'`,
+  `ts='2026-11-12T22:47:29+00:00'`. Written by the login route's `audit_store.add_decision`
+  call at `api/routers/auth.py:86`.
+- `nav_history` — the row dated `2026-11-12`, `recorded_at='2026-11-12T22:47:03+00:00'`,
+  nav 25000.0 GBP, regime `recovery`, 0 positions. The previous row is `2026-11-11T23:01`,
+  so this is that day's snapshot, taken 26 seconds before the login.
+- `gov_model_pnl` — `model_id=1, date='2026-11-12', pnl=0.0`, the matching daily roll,
+  written by the `ON CONFLICT DO UPDATE` at `api/governance.py:865`.
+
+A suite running under `MACRO_TEST_OFFLINE=1` neither posts to `/api/auth/login` nor takes a
+NAV snapshot; these are a real session against a running backend, which is consistent with
+the concurrent agent activity already noted. **They were deliberately left in place.** A
+pre-run copy of both databases exists at
+`~/.qwen/macro-platform-snapshots/db-20261112-221828/`, and restoring it would have deleted a
+genuine audit record and a day's NAV snapshot to make a diff look tidy. Both files are
+gitignored, so nothing in version control would have shown the loss.
+
+**Two methodological notes, recorded because both nearly produced a wrong claim.**
+
+1. A background-task "completed" notification arrived while the suite was still at 70%.
+   The status file still said `running` and `pgrep` still showed the interpreter. The first
+   DB diff was taken against that mid-run state, which is why it could not be attributed.
+   Confirm completion from the run's own output — this log ends with a summary line, `EXIT=`
+   and a `DONE` marker — not from a task notification.
+2. The claim in §10 item 3 about `ARCHITECTURE.md` was inferred from a grep hit and was
+   wrong; reading the lines showed they document a different module. It is retracted there
+   rather than quietly deleted, since the retraction is the useful part.
+
+**Final state.** Twelve commits including this one, `api/main.py` never touched, zero
+collisions with the other agent's files (compared with the `macro_research_platform/` prefix
+normalised on both sides).
+Offline verification complete: 1922 passed / 29 skipped backend, 68 passed torch,
+`npx tsc --noEmit` exit 0. Still not run, and still requiring a live server or network:
+`make test-live` (`api/tests/integration`, `tests/`), `make test-network`, and
+`make test-frontend`.
