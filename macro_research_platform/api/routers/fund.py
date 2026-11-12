@@ -837,17 +837,24 @@ async def model_scorecard():
     try:
         import sqlite3
         from database.db import DB_PATH
-        # Score only GENUINE forecasts: logged on the day they were made, by the current
-        # model (its log carries a "model" field). Older rows include back-filled "history"
-        # from a retired heuristic — dated 2018-2027 but all written on one day — which would
-        # be scoring hindsight, not forecasts.
-        with sqlite3.connect(str(DB_PATH)) as conn:
-            rows = conn.execute(
-                "SELECT date, blended_prob FROM recession_forecast_history "
-                "WHERE horizon = '12M' AND substr(recorded_at, 1, 10) = substr(date, 1, 10) "
-                "AND metadata LIKE '%\"model\"%' ORDER BY date").fetchall()
-            excluded = conn.execute(
-                "SELECT COUNT(*) FROM recession_forecast_history WHERE horizon = '12M'").fetchone()[0] - len(rows)
+
+        def _genuine_forecasts():
+            # Score only GENUINE forecasts: logged on the day they were made, by the current
+            # model (its log carries a "model" field). Older rows include back-filled "history"
+            # from a retired heuristic — dated 2018-2027 but all written on one day — which would
+            # be scoring hindsight, not forecasts.
+            with sqlite3.connect(str(DB_PATH)) as conn:
+                rows = conn.execute(
+                    "SELECT date, blended_prob FROM recession_forecast_history "
+                    "WHERE horizon = '12M' AND substr(recorded_at, 1, 10) = substr(date, 1, 10) "
+                    "AND metadata LIKE '%\"model\"%' ORDER BY date").fetchall()
+                excluded = conn.execute(
+                    "SELECT COUNT(*) FROM recession_forecast_history "
+                    "WHERE horizon = '12M'").fetchone()[0] - len(rows)
+            return rows, excluded
+
+        # Two blocking queries, off the loop like every other blocking call in this handler.
+        rows, excluded = await _thread(_genuine_forecasts)
         from api.handlers.macro_inputs import _fred
         res = await _thread(lambda: _fred().fetch_series("USREC", start_date="2018-01-01"))
         usrec = {o.date: o.value for o in (res.data or [])}
