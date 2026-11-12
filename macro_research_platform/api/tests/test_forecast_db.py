@@ -99,3 +99,24 @@ def test_expected_returns_logs_the_decomposition_the_cma_produces(db):
         )
     assert len(t.get_history()) == 5, "one row per asset per day, not per request"
 
+
+def test_unavailable_cma_logs_nothing_and_raises_nothing(db):
+    """A CMA with no observed inputs must cost the dashboard nothing.
+
+    dashboard_handler iterates the payload's forecasts inline while rendering, so the
+    unavailable shape has to yield an empty list rather than an absent key."""
+    from api.calculations.cma import longterm_forecasts
+    from api.services.forecast_tracker import ForecastTracker
+
+    out = longterm_forecasts(None)
+    assert out["available"] is False
+    assert "forecasts" in out and out["forecasts"] == [], "the loop must find nothing to log"
+
+    t = ForecastTracker()
+    for f in out.get("forecasts", []):                # the handler's own iteration
+        t.log_expected_returns(
+            forecast_date="2026-01-01", asset_class=f["assetClass"],
+            expected_return=f["expectedReturn"], components=f["components"],
+        )
+    assert t.get_history() == []
+
