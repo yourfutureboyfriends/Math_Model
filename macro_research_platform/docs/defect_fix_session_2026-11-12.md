@@ -301,3 +301,89 @@ diff.
 `api/services/conviction_calibration.py` and the `conviction_history` scoring half
 (§3.6) — same shape as the allocation split, already quantified, and the query to resume
 from is in §3.6. If question 1 gets answered first, do that instead: it is worth more.
+
+---
+
+# Addendum — same session, after the owner said "choose the most effective options"
+
+Four further commits. Questions 1, 2 and 3 from §7 are now answered and acted on; question
+4 (conviction scoring) is **diagnosed** but deliberately not built. Sections 3.2, 3.4 and
+part of 3.1 are superseded by this addendum.
+
+| Commit | Question | Decision and action |
+|---|---|---|
+| `c972014e` | Q2 — freshness 60s or 120s? | **120s**, and `is_fresh()` now honours `_cache_ttl` instead of hardcoding. The constructor default moved to 120 because that is the value actually in force and the right one: the coordinator refreshes every 60 seconds (`api/main.py:684-688`), so a window equal to the interval would read scheduling jitter as stale. Effective behaviour unchanged for both callers; the dead switch is gone. |
+| `f108990a` | Q3 — delete `api/price_cache.py`? | **Deleted**, 254 lines. Zero code references after `939ac06e`, no `importlib`/`__import__` path, and its docstring made three false claims about being the sole price source and being scheduler-refreshed. |
+| `a0f4347c` | Q1 — which record is authoritative? | **Neither was rewired** — see below. The diagnostics surface now states that its zero is structural. |
+| — | Q4 — conviction 3m/6m/12m | **Diagnosed, not built.** Mechanism in §9. |
+
+## 9. Q4 answered: why conviction scoring fills only the 1-month column
+
+`ConvictionCalibrator.update_realized_return` (`api/services/conviction_calibration.py:188`)
+takes `horizon: str = "1M"` and maps it to a column at `:206-209`. It has exactly **two**
+callers in the repo, both manual diagnostics endpoints — `api/diagnostics.py:1073` and
+`:1099` — and there is **no automatic backfill for convictions at all**. Expected returns
+got one (`backfill_expected_returns_realized`, wired into the dashboard refresh at
+`api/handlers/dashboard_handler.py:1064`); convictions never did. So the 104/104 versus
+0/104 split is not a broken scorer — it is that the only scorer is manual, defaults to `1M`,
+and whoever ran it took the default.
+
+`compute_conviction_buckets("3M")` returns `[]` with a log line "Insufficient realized data:
+0". Honest, but an empty list does not distinguish "no data" from "no buckets matched", and
+the route at `api/diagnostics.py:922` passes it straight through. Same shape as the
+expected-returns surface fixed in `a0f4347c`, one level milder.
+
+**Not built, and why:** an automatic conviction backfill needs to know which instrument a
+conviction is about, in order to fetch a realized return for it. I did not establish that
+from the schema, and guessing a proxy would write an invented number into a column whose
+whole purpose is scoring accuracy — rule 5. **This is the one item that still needs an
+owner answer:** what is the realized return of a conviction measured against? Once that is
+named, the backfill is a close copy of `backfill_expected_returns_realized`.
+
+## 10. Still outstanding
+
+1. **`api/core/auth.py` dead async path — verified, recipe written, not executed.**
+   `get_user_from_db` (`:58`), `authenticate_user` (`:83`), `get_current_user` (`:93`) and
+   `require_permission` (`:128`) have no consumers outside the re-export list in
+   `api/core/__init__.py:8-11,20-23`. Supersession is unambiguous and live:
+   `api/core/access.py:159 require_roles` has **50** call sites and `:154 current_user` has
+   **10**. `oauth2_scheme` (`:19`) and `token_blacklist` (`:20`) become dead with
+   `get_current_user`. Keep `prehash_password`, `get_password_hash`, `verify_password`,
+   `create_access_token` (live at `api/core/accounts.py:260`), `get_db_path` and
+   `init_users_table` (live at `api/core/accounts.py:66`). After deleting, these imports
+   become unused and pyflakes will flag them: `Depends`, `HTTPException`, `status`,
+   `OAuth2PasswordBearer`, `JWTError`, `ROLE_PERMISSIONS`, and the whole
+   `from api.models.auth import User, TokenData`. `get_user_from_db` also leaks its
+   connection on any exception; deleting it removes the leak.
+2. **Frontend typecheck still owed.** `npx tsc --noEmit` in `frontend/`. Two payload shapes
+   changed (`get_cache_status` in `939ac06e`, `/expected-returns/sector-metrics` in
+   `a0f4347c`); the evidence that nothing consumes the removed keys is a grep over
+   `frontend/src`, not a compile. Do not regenerate `api-generated.ts` (rule 3).
+3. **`ARCHITECTURE.md:219,323,326`** still describes a `price_cache` built on a `TTLCache`
+   with `ttl_seconds=300` and a `.get(fetch_function)` call. That never matched the deleted
+   module and is now a reference to nothing. Left alone deliberately — editing an
+   architecture document's aspirational caching section is a separate change from removing
+   dead code.
+4. **The full backend suite was still never run.** Counts in §1 and in the addendum commits
+   are per-file, not a green suite.
+
+## 11. Verification added in the addendum
+
+- **No live-database pollution.** `a0f4347c`'s tests genuinely write (they call
+  `log_forecast` and `update_realized_return`), so the live `database/macro_platform.db` was
+  re-queried before and after: `expected_returns_history` 476, `portfolio_allocation_history`
+  46, `forecast_history` 1902, `conviction_history` 104 — unchanged, and `order_history` in
+  `api/macro_terminal.db` still 0. The `db` fixture monkeypatching `database.db.DB_PATH` to
+  `tmp_path` is what makes that true; copy it from `api/tests/test_forecast_db.py:9`.
+- **One of my own tests was wrong and was caught.** It logged 3 unscored and 12 scored rows
+  into the same sector; `update_realized_return` keys on date+sector, so it scored all 15 and
+  the two verdicts could not be distinguished. It now uses two sectors. Recorded because the
+  assertion `n_evaluated == 12` failing with `15` is the only reason this surfaced — a looser
+  assertion would have passed and proved nothing.
+- **Test counts as they actually were:** 50 passed across
+  `test_expected_returns_surface.py` (5, new), `test_health_cache_status.py` (6),
+  `test_runtime_status.py` (16), `test_market_repository_freshness.py` (4, new),
+  `test_model_scorecard.py` (3), `test_pyflakes_gate.py` (3), `test_forecast_db.py` (13).
+  Separately 57 passed / 1 skipped for the `price_cache` deletion check. Non-vacuity was
+  proven for each new file by reverting the source to `HEAD` and confirming 2/4, 5/5 and the
+  earlier 6/6, 4/6, 1/3 failed, restoring byte-exact with `diff -q` every time.
