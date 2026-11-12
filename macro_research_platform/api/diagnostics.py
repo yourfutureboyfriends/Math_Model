@@ -1432,6 +1432,19 @@ async def recession_history(
 # EXPECTED RETURNS VALIDATION ENDPOINTS (Phase 6: Model Validation)
 # ═══════════════════════════════════════════════════════════════════════════════
 
+# expected_returns_history is written only by the two manual endpoints below
+# (log-forecast, update-realized). The expected-return forecasts the dashboard actually
+# logs and scores go to forecast_history under model_name='expected_returns_*', over five
+# CMA asset classes rather than these eleven sector ETFs, so a zero here is structural and
+# will not resolve by waiting. Said explicitly because "insufficient data" reads as "not
+# yet", and the validator's own metrics are honestly null rather than zero.
+_NO_SCORED_OBSERVATIONS = (
+    "no scored observations: this table is written only by the manual log-forecast and "
+    "update-realized endpoints, while the CMA forecasts the dashboard logs and scores live "
+    "in forecast_history over a different asset universe"
+)
+
+
 @diagnostics_router.get("/expected-returns/sector-metrics")
 async def expected_returns_sector_metrics(
     sector: Optional[str] = None
@@ -1448,23 +1461,33 @@ async def expected_returns_sector_metrics(
         metrics = expected_returns_validator.compute_sector_metrics(sector)
         if not metrics:
             return {
+                "available": False,
                 "timestamp": datetime.utcnow().isoformat(),
                 "sector": sector,
-                "note": "Insufficient data for metrics",
+                "reason": _NO_SCORED_OBSERVATIONS,
             }
         return {
+            "available": metrics.n_evaluated > 0,
             "timestamp": datetime.utcnow().isoformat(),
             "sector": sector,
             "metrics": metrics.to_dict(),
+            **({} if metrics.n_evaluated else {"reason": _NO_SCORED_OBSERVATIONS}),
         }
 
     # All sectors
     all_metrics = expected_returns_validator.compute_all_sector_metrics()
-    return {
+    evaluated = sum(m.n_evaluated for m in all_metrics.values())
+    out: Dict[str, Any] = {
+        "available": evaluated > 0,
         "timestamp": datetime.utcnow().isoformat(),
         "sectors": {k: v.to_dict() for k, v in all_metrics.items()},
         "count": len(all_metrics),
+        # Logged rows against scored ones: 476 and 0 today. The gap is the finding.
+        "evaluated": evaluated,
     }
+    if not evaluated:
+        out["reason"] = _NO_SCORED_OBSERVATIONS
+    return out
 
 
 @diagnostics_router.get("/expected-returns/error-decomposition")
