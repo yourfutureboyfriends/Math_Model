@@ -42,13 +42,15 @@ class MarketRepository:
                     cls._instance._initialized = False
         return cls._instance
 
-    def __init__(self, cache_ttl_seconds: int = 60):
+    def __init__(self, cache_ttl_seconds: int = 120):
         if self._initialized:
             return
 
         self._cache: Dict[str, Dict[str, Any]] = {}
         self._changes: Dict[str, Optional[float]] = {}
         self._last_update: Optional[datetime] = None
+        # Twice the 60-second interval the coordinator refreshes on (api/main.py:687).
+        # A window equal to the interval would read ordinary scheduling jitter as stale.
         self._cache_ttl = cache_ttl_seconds
         self._provider = YahooFinanceProvider()
         self._initialized = True
@@ -84,12 +86,19 @@ class MarketRepository:
         """Get daily change for a symbol."""
         return self._changes.get(symbol.upper())
 
-    def is_fresh(self, max_age_seconds: int = 120) -> bool:
-        """Check if cache is fresh."""
+    def is_fresh(self, max_age_seconds: Optional[int] = None) -> bool:
+        """Check if cache is fresh, against the configured TTL unless one is passed.
+
+        `max_age_seconds` used to default to 120 while the constructor stored a
+        `cache_ttl_seconds` that nothing ever read, so a caller constructing the
+        repository with a different TTL got a freshness window that ignored it. Both
+        callers pass no argument, so defaulting to the configured value preserves the
+        120-second behaviour that was actually in force.
+        """
         if self._last_update is None:
             return False
         age = (datetime.utcnow() - self._last_update).total_seconds()
-        return age < max_age_seconds
+        return age < (self._cache_ttl if max_age_seconds is None else max_age_seconds)
 
     def get_last_update(self) -> Optional[datetime]:
         """Get timestamp of last update."""
