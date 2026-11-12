@@ -16,36 +16,44 @@ logger = logging.getLogger(__name__)
 
 
 def get_cache_status() -> Dict[str, Any]:
-    """Get cache status information.
+    """Market-price cache state, read from the cache the refresh coordinator fills.
 
-    Returns:
-        Dict with cache status including validity and age information.
+    This imported a `price_cache` singleton from `api.price_cache` and called
+    `get_cache_info()` on it. Neither name exists: that module exposes module-level
+    functions over its own `_PRICE_CACHE`, and nothing in the repo calls its
+    `refresh_prices()` -- `api/main.py:685` schedules
+    `refresh_coordinator.refresh_prices()`, which writes `market_repository`
+    (`api/services/refresh_coordinator.py:124`). So the import raised ImportError on
+    every call it ever had, was logged at *debug*, and the fallback returned a
+    hardcoded inventory of three caches named market_data, indicators and signals,
+    each valid with age_seconds 0. No cache under any of those names exists in the
+    backend, and `get_system_health` degraded on `valid`, so the cache component
+    reported "fresh, zero seconds old" however stale or empty the real cache was.
+
+    `refreshed` is reported apart from `valid` for the reason the providers report
+    it: nothing fetched yet is a cold start rather than an outage, but it is not
+    verified-healthy either.
     """
     try:
-        # Try to get cache info from price_cache if available
-        try:
-            from api.price_cache import price_cache
-            cache_info = price_cache.get_cache_info()
-            return {
-                "valid": True,
-                "cache_type": "price_cache",
-                "details": cache_info,
-            }
-        except Exception as e:
-            logger.debug(f"Could not get price cache info: {e}")
+        from api.repository.market_repository import market_repository
 
-        # Fallback: return default cache status
+        last_update = market_repository.get_last_update()
+        prices = market_repository.get_all_prices()
+        # get_last_update() stamps datetime.utcnow(); grading that against local time
+        # would misreport the age by the whole UTC offset.
+        age = (datetime.utcnow() - last_update).total_seconds() if last_update else None
         return {
-            "valid": True,
-            "caches": {
-                "market_data": {"valid": True, "age_seconds": 0, "ttl_seconds": 300},
-                "indicators": {"valid": True, "age_seconds": 0, "ttl_seconds": 900},
-                "signals": {"valid": True, "age_seconds": 0, "ttl_seconds": 300},
-            }
+            "valid": market_repository.is_fresh() and bool(prices),
+            "refreshed": last_update is not None,
+            "cache_type": "market_repository",
+            "symbols_cached": len(prices),
+            "stale_symbols": len(market_repository.get_stale_symbols()),
+            "age_seconds": round(age, 1) if age is not None else None,
+            "last_update": last_update.isoformat() if last_update else None,
         }
     except Exception as e:
         logger.error(f"Error getting cache status: {e}")
-        return {"valid": False, "error": str(e)}
+        return {"valid": False, "refreshed": False, "error": str(e)}
 
 
 def get_validation_status() -> Dict[str, Any]:
@@ -209,7 +217,10 @@ def get_system_health() -> Dict[str, Any]:
     `status` is "degraded" when a component that can actually fail reports invalid: the
     cache, data freshness, or a provider that has run and is failing. Freshness and the
     providers are new to that list -- both were collected into `components` and then
-    ignored, so a system with no current data at all still reported "healthy".
+    ignored, so a system with no current data at all still reported "healthy". The cache
+    joins them on the same terms as the providers: it used to be the only component that
+    could degrade the verdict, but it read a module that does not exist and so could only
+    ever answer valid, which made the rule unreachable rather than wrong.
 
     Returns:
         Dict with comprehensive system health status.
@@ -220,10 +231,11 @@ def get_system_health() -> Dict[str, Any]:
         "components": {},
     }
 
-    # Check cache
+    # Check cache. A cold start has fetched nothing yet, which is not an outage, so only
+    # a cache that has been filled and is now stale or empty degrades the system.
     cache_status = get_cache_status()
     health["components"]["cache"] = cache_status
-    if not cache_status.get("valid", True):
+    if cache_status.get("refreshed") and not cache_status.get("valid", True):
         health["status"] = "degraded"
 
     # Check validation

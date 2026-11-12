@@ -1,6 +1,6 @@
 """The system-health surface must be able to report a problem.
 
-Three defects, all of which made "healthy" the only reachable answer:
+Four defects, all of which made "healthy" the only reachable answer:
 
 * get_data_freshness_status called get_freshness_summary() with no arguments, but that
   function requires the list of statuses to summarise, so it raised TypeError on every
@@ -9,7 +9,13 @@ Three defects, all of which made "healthy" the only reachable answer:
   dict, so it reported healthy precisely when it had no evidence.
 * get_system_health collected freshness and provider state into `components` and then
   ignored both; only the cache could ever move `status` off "healthy".
+* get_cache_status imported a `price_cache` singleton and a `get_cache_info()` method
+  that exist nowhere, so it raised ImportError on every call and returned a hardcoded
+  inventory of three caches -- market_data, indicators, signals -- each valid and zero
+  seconds old. The one component allowed to degrade the verdict therefore could not.
 """
+from datetime import datetime, timedelta
+
 import pytest
 
 from api.services import runtime_status as rs
@@ -22,6 +28,30 @@ def db(tmp_path, monkeypatch):
     import database.db as d
     monkeypatch.setattr(d, "DB_PATH", tmp_path / "health.db")
     yield d
+
+
+@pytest.fixture(autouse=True)
+def repo(monkeypatch):
+    """Isolate the market_repository singleton, which otherwise lives for the whole
+    pytest process and would leak another module's prices into these verdicts."""
+    from api.repository.market_repository import market_repository
+    monkeypatch.setattr(market_repository, "_cache", {})
+    monkeypatch.setattr(market_repository, "_changes", {})
+    monkeypatch.setattr(market_repository, "_last_update", None)
+    return market_repository
+
+
+def _fill(repo, symbols=("SPY", "QQQ"), age_seconds=0):
+    """Cache prices through the real normalize -> validate -> store path, so the entry
+    shape is the one refresh_coordinator produces rather than one invented here."""
+    from api.normalization.prices import normalize_prices
+    from api.providers.yahoo_provider import PriceRecord
+
+    stamped = datetime.utcnow() - timedelta(seconds=age_seconds)
+    records = {s: PriceRecord(symbol=s, price=100.0 + i, timestamp=stamped)
+               for i, s in enumerate(symbols)}
+    errors = repo.update_prices(normalize_prices(records))
+    assert not errors, errors
 
 
 def _fresh(total=12, fresh=12, stale=0, unknown=0, available=True, **extra):
@@ -146,3 +176,66 @@ def test_a_cold_start_is_not_an_outage(monkeypatch):
     health = rs.get_system_health()
     assert health["status"] == "healthy"
     assert health["components"]["providers"]["refreshed"] is False
+
+
+def test_cache_status_reports_a_cache_that_was_never_filled():
+    status = rs.get_cache_status()
+    assert status["cache_type"] == "market_repository"
+    assert status["refreshed"] is False
+    assert status["valid"] is False
+    assert status["symbols_cached"] == 0
+    assert status["age_seconds"] is None and status["last_update"] is None
+    # The fabricated inventory named three caches that exist nowhere in the backend.
+    assert "caches" not in status
+    assert "error" not in status
+
+
+def test_cache_status_reads_the_repository_the_coordinator_fills(repo):
+    _fill(repo)
+    status = rs.get_cache_status()
+    assert status["refreshed"] is True and status["valid"] is True
+    assert status["symbols_cached"] == 2
+    assert status["stale_symbols"] == 0
+    assert 0 <= status["age_seconds"] < 60
+    assert status["last_update"] is not None
+
+
+def test_a_stale_cache_reports_invalid_and_counts_the_stale_symbols(repo, monkeypatch):
+    _fill(repo, age_seconds=600)
+    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(minutes=10))
+    status = rs.get_cache_status()
+    assert status["refreshed"] is True
+    assert status["valid"] is False, "is_fresh() grades at 120s; ten minutes is stale"
+    assert status["stale_symbols"] == 2, "per-entry timestamps are ten minutes old too"
+    assert status["age_seconds"] >= 600
+
+
+def test_a_fresh_cache_holding_no_prices_is_not_valid(repo):
+    """A refresh in which every price failed validation stamps the time and stores
+    nothing. Calling that valid would report an empty cache as healthy."""
+    repo._last_update = datetime.utcnow()
+    status = rs.get_cache_status()
+    assert status["refreshed"] is True
+    assert status["valid"] is False
+    assert status["symbols_cached"] == 0
+
+
+def test_system_health_degrades_on_a_stale_cache(repo, monkeypatch):
+    _fill(repo)
+    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(minutes=10))
+    monkeypatch.setattr(rs, "get_data_freshness_status", lambda: {"valid": True})
+    monkeypatch.setattr(rs, "get_provider_status",
+                        lambda: {"refreshed": True, "healthy": True, "providers": {}})
+    health = rs.get_system_health()
+    assert health["status"] == "degraded"
+    assert health["components"]["cache"]["valid"] is False
+
+
+def test_an_unfilled_cache_leaves_the_system_healthy(monkeypatch):
+    """Same cold-start rule the providers follow: nothing fetched yet is not an outage."""
+    monkeypatch.setattr(rs, "get_data_freshness_status", lambda: {"valid": True})
+    monkeypatch.setattr(rs, "get_provider_status",
+                        lambda: {"refreshed": False, "healthy": False, "providers": {}})
+    health = rs.get_system_health()
+    assert health["status"] == "healthy"
+    assert health["components"]["cache"]["refreshed"] is False
