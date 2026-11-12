@@ -45,7 +45,8 @@ def init_db() -> None:
                 book TEXT DEFAULT 'Macro',
                 strategy_bucket TEXT,
                 created_at TEXT,
-                updated_at TEXT
+                updated_at TEXT,
+                entry_date_assumed INTEGER DEFAULT 0
             )
             """
         )
@@ -55,6 +56,14 @@ def init_db() -> None:
             try:
                 conn.execute("ALTER TABLE positions ADD COLUMN cost_usd_per_unit REAL")
             except Exception as e:                                             # another process added it first
+                if "duplicate column" not in str(e):
+                    raise
+        # 1 when entry_date was not supplied and was stamped with the load date. Pre-existing rows default to 0,
+        # so a date fabricated before this column existed is indistinguishable from a real one.
+        if "entry_date_assumed" not in cols:
+            try:
+                conn.execute("ALTER TABLE positions ADD COLUMN entry_date_assumed INTEGER DEFAULT 0")
+            except Exception as e:
                 if "duplicate column" not in str(e):
                     raise
         conn.commit()
@@ -100,10 +109,13 @@ def add_position(data: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("symbol, quantity and avg_cost are required")
     d.setdefault("asset_class", "Equity")
     d.setdefault("book", "Macro")
+    # A position loaded without an opening date still needs one, so it gets the load date — but flagged, since
+    # that date cannot show the position predates anything (a split's ex-date, a long-term holding period).
+    assumed = 0 if str(d.get("entry_date") or "").strip() else 1
     d.setdefault("entry_date", datetime.now(timezone.utc).date().isoformat())
     now = _now()
-    cols = list(d.keys()) + ["created_at", "updated_at"]
-    vals = list(d.values()) + [now, now]
+    cols = list(d.keys()) + ["created_at", "updated_at", "entry_date_assumed"]
+    vals = list(d.values()) + [now, now, assumed]
     placeholders = ",".join("?" for _ in cols)
     with _conn() as conn:
         cur = conn.execute(f"INSERT INTO positions ({','.join(cols)}) VALUES ({placeholders})", vals)
@@ -131,6 +143,8 @@ def update_position(pos_id: int, data: Dict[str, Any]) -> Optional[Dict[str, Any
     if not d:
         return get_position(pos_id)
     d["updated_at"] = _now()
+    if str(d.get("entry_date") or "").strip():
+        d["entry_date_assumed"] = 0                    # a real opening date supersedes the stamped one
     sets = ",".join(f"{k} = ?" for k in d)
     with _conn() as conn:
         conn.execute(f"UPDATE positions SET {sets} WHERE id = ?", list(d.values()) + [pos_id])

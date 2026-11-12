@@ -78,6 +78,43 @@ def test_split_before_entry_ignored_and_trade_after_ex_date_needs_review(book, s
     assert ca.apply_pending_automatically()["applied"] == []                  # left for a person
 
 
+def test_position_with_no_entry_date_is_flagged_and_its_split_goes_to_review(book, splits):
+    """A stamped load date cannot show the book predates the split, so it must surface, not vanish."""
+    from api import corporate_actions as ca, portfolio_store
+    p = portfolio_store.add_position({"symbol": "NVDA", "quantity": 50, "avg_cost": 1000.0, "book": "Equity"})
+    assert p["entry_date"] and p["entry_date_assumed"] == 1                   # dated today, but flagged as assumed
+    pend = ca.pending(today="2026-10-25")
+    assert len(pend) == 1 and pend[0]["needs_review"]
+    assert "No opening date was supplied" in pend[0]["reason"]
+    assert ca.apply_pending_automatically()["applied"] == []                  # never guessed at
+    # Supplying the real opening date clears the flag, and the split becomes unambiguous again.
+    portfolio_store.update_position(p["id"], {"entry_date": "2024-01-02"})
+    assert portfolio_store.get_position(p["id"])["entry_date_assumed"] == 0
+    assert not ca.pending(today="2026-10-25")[0]["needs_review"]
+
+
+def test_a_supplied_entry_date_is_not_flagged(book):
+    from api import portfolio_store
+    p = portfolio_store.add_position({"symbol": "NVDA", "quantity": 5, "avg_cost": 100.0,
+                                      "entry_date": "2024-01-02", "book": "Equity"})
+    assert p["entry_date_assumed"] == 0
+
+
+def test_lots_reports_no_tax_term_for_a_stamped_entry_date(book):
+    """Zero days held reads as 'short-term'; on a fabricated date that is a confident wrong tax answer."""
+    from api import portfolio_store
+    from api.handlers import portfolio_analytics as h
+    portfolio_store.add_position({"symbol": "AAPL", "quantity": 10, "avg_cost": 100.0, "book": "Equity"})
+    stamped = h.lots("Equity")["lots"]["AAPL"][0]
+    assert stamped["source"] == "opening position"
+    assert stamped["holding_days"] is None and stamped["term"] is None
+    portfolio_store.add_position({"symbol": "MSFT", "quantity": 10, "avg_cost": 100.0, "book": "Equity",
+                                  "entry_date": "2020-01-02"})
+    dated = h.lots("Equity")["lots"]["MSFT"][0]
+    assert dated["holding_days"] > 365 and dated["term"] == "long-term"
+    assert h.lots("Equity")["lots"]["AAPL"][0]["term"] is None                # unchanged by the other position
+
+
 def test_split_factor_puts_old_fills_in_todays_shares(splits):
     from api import corporate_actions as ca
     from api.calculations import portfolio_analytics as pa

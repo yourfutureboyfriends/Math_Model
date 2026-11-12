@@ -7,8 +7,10 @@ share, so it stays as it is.
 
 Splits come from Yahoo (free). One is applied to a position automatically (the daily job) when the position was opened
 before the ex-date and nothing was traded in that name on or after it — then the book is unambiguously in pre-split
-shares. When there was a trade on or after the ex-date the book may already be partly in post-split shares: that
-split is listed for review and only applied by a person (POST /api/v1/corporate-actions/apply).
+shares. When there was a trade on or after the ex-date the book may already be partly in post-split shares, and a
+position whose opening date was never supplied carries a stamped load date that cannot show it predates the split at
+all: either way it is ambiguous, so that split is listed for review and only applied by a person
+(POST /api/v1/corporate-actions/apply).
 
 Every application is recorded (once per book, symbol and ex-date) and audit-logged; trades in the blotter are never
 rewritten — analytics that need history in today's share units scale earlier fills with `split_factor_after`.
@@ -79,9 +81,15 @@ def pending(today: Optional[str] = None) -> List[Dict[str, Any]]:
     for p in pos:
         sym, book = str(p["symbol"]).upper(), p.get("book") or "Macro"
         entry = str(p.get("entry_date") or p.get("created_at") or "")[:10]
+        assumed = bool(p.get("entry_date_assumed"))
         for s in splits(sym):
             key = (book, sym, s["ex_date"])
-            if not (entry and entry < s["ex_date"] <= today) or key in done or key in seen:
+            if not s["ex_date"] <= today or key in done or key in seen:
+                continue
+            # An assumed entry date is the load date, not the date the position was opened, so it cannot show the
+            # book predates the split. Skipping it leaves the quantity in pre-split units against split-adjusted
+            # prices forever; applying it automatically would be a guess. Either way it goes to a person.
+            if not assumed and not (entry and entry < s["ex_date"]):
                 continue
             seen.add(key)
             later = [t for t in trades if t["book"] == book and str(t["symbol"]).upper() == sym
@@ -89,8 +97,11 @@ def pending(today: Optional[str] = None) -> List[Dict[str, Any]]:
             out.append({"position_id": p["id"], "book": book, "symbol": sym, "ex_date": s["ex_date"],
                         "ratio": s["ratio"], "kind": "split" if s["ratio"] >= 1 else "consolidation",
                         "quantity": float(p["quantity"]), "avg_cost": float(p["avg_cost"]), "entry_date": entry,
-                        "needs_review": bool(later),
-                        "reason": (f"{len(later)} trade(s) in {sym} on or after the ex-date: the book may already be "
+                        "needs_review": bool(later) or assumed,
+                        "reason": ("No opening date was supplied for this position, so the recorded one is the load "
+                                   "date and cannot show the book predates the split — confirm the real opening "
+                                   "date before applying") if assumed else
+                                  (f"{len(later)} trade(s) in {sym} on or after the ex-date: the book may already be "
                                    "partly in post-split shares — check before applying") if later else None})
     return out
 

@@ -662,19 +662,27 @@ def lots(book: Optional[str] = None) -> Dict[str, Any]:
                   for t in mine]                     # in today's share units after any split
         out[s] = pa.fifo_lots(fills)
     today = date.today()
+    assumed = {str(p["symbol"]).upper() for p in pos if p.get("entry_date_assumed")}
     for s, ls in out.items():
         for l in ls:
-            try:
-                held = (today - date.fromisoformat(l["date"])).days
-            except ValueError:
+            # An opening lot dated from a stamped load date has no real holding period. Left alone it computes to
+            # zero days and reads as "short-term" — a confident tax answer built on a fabricated date.
+            if s in assumed and l.get("source") == "opening position":
                 held = None
+            else:
+                try:
+                    held = (today - date.fromisoformat(l["date"])).days
+                except ValueError:
+                    held = None
             l["holding_days"] = held
             l["term"] = None if held is None else ("long-term" if held > 365 else "short-term")
     if not out:
         return {"available": False, "reason": "No positions.", "lots": {}}
     return {"available": True, "lots": out, "method": "FIFO; positions loaded without fills appear as one "
                                                       "opening lot at their average cost and entry date. Fills before "
-                                                      "a split are shown in today's share units."}
+                                                      "a split are shown in today's share units. An opening lot whose "
+                                                      "entry date was never supplied shows no holding period or tax "
+                                                      "term, because the recorded date is the load date."}
 
 
 _FX_CACHE: Dict[str, Any] = {}
