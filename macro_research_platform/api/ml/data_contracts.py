@@ -32,6 +32,13 @@ FED_PUBLIC = 'Federal Reserve Board public data'
 YAHOO_TERMS = 'Yahoo Finance: personal/research use; no redistribution'
 STALE_MONTHS = 4
 MAX_INTERIOR_GAP = 0.05
+# Documented source facts that explain missing months. They never change a quality verdict; they say why it failed.
+SOURCE_NOTES = {
+    'sent_d6': ('FRED UMCSENT: the Michigan survey was published quarterly (with early irregular gaps) before January 1978, '
+                'and FRED marks every other month of those years as missing. No monthly source exists for that period '
+                '(FRED UMCSENT1 holds the same 92 quarterly values). The 6-month change also needs 6 months of monthly '
+                'history, so it is continuous from 1978-08.'),
+}
 
 # key -> (provider, series id, units, frequency, seasonal adjustment, transform, lag months, class, licence,
 #          typical release delay in months after the period ends)
@@ -100,6 +107,7 @@ def quality(values, today):
     gap = 1 - len(finite) / span
     behind = _number(today.strftime('%Y-%m')) - _number(finite[-1])
     failures = []
+    profile = gap_profile(finite)
     if gap > MAX_INTERIOR_GAP:
         failures.append(f'interior gaps {gap:.1%} of span')
     if behind > STALE_MONTHS:
@@ -107,7 +115,27 @@ def quality(values, today):
     if checks['non_finite']:
         failures.append(f"{checks['non_finite']} non-finite values")
     return {**checks, 'from': finite[0], 'to': finite[-1], 'interior_gap_share': round(gap, 4), 'months_behind': behind,
-            'passed': not failures, 'failures': failures}
+            'gap_profile': profile, 'passed': not failures, 'failures': failures}
+
+
+def gap_profile(months):
+    """Where the missing months are: counts by decade, the first month of the final unbroken monthly run, and how
+    many months are missing since then. Descriptive only; the verdict still uses the whole span."""
+    nums = [_number(m) for m in months]
+    missing = [k for a, b in zip(nums, nums[1:]) for k in range(a + 1, b)]
+    month_of = lambda k: f'{(k - 1) // 12:04d}-{(k - 1) % 12 + 1:02d}'
+    run_start = nums[-1]
+    for a, b in zip(reversed(nums[:-1]), reversed(nums[1:])):
+        if b - a != 1:
+            break
+        run_start = a
+    decades = {}
+    for k in missing:
+        d = month_of(k)[:3] + '0s'
+        decades[d] = decades.get(d, 0) + 1
+    return {'missing_months': len(missing), 'first_missing': month_of(missing[0]) if missing else None,
+            'last_missing': month_of(missing[-1]) if missing else None, 'missing_by_decade': decades,
+            'contiguous_since': month_of(run_start), 'contiguous_months': nums[-1] - run_start + 1}
 
 
 def _admitted(key):
@@ -481,8 +509,18 @@ def task_readiness(now=None):
             if q is None:
                 dev_block.append({'input': key, 'reason': 'No data contract judges this input', 'action': 'Run the daily receipt collection job.'})
             elif not q.get('passed'):
-                dev_block.append({'input': key, 'reason': '; '.join(q.get('failures', [])),
-                                  'action': f'Repair or replace {key}: its history fails the contract checks.'})
+                gp = q.get('gap_profile') or {}
+                note = SOURCE_NOTES.get(key)
+                if note and gp.get('missing_months') and gp.get('last_missing', '9999') < gp.get('contiguous_since', '0000'):
+                    action = (f"{note} The {gp['missing_months']} missing months ({gp['first_missing']} to {gp['last_missing']}) are "
+                              f"genuine source gaps, not a fetch or alignment fault; the series is complete since {gp['contiguous_since']} "
+                              f"({gp['contiguous_months']} months). Options: keep this task blocked; or evaluate a separately versioned "
+                              f"specification that uses {key} only from {gp['contiguous_since']} (a new candidate, never substituted "
+                              'into production); or use a different sentiment input. Values are never filled in.')
+                else:
+                    action = f'Repair or replace {key}: its history fails the contract checks.'
+                dev_block.append({'input': key, 'reason': '; '.join(q.get('failures', [])), 'action': action,
+                                  'gap_profile': gp or None})
             if q and (q.get('months_behind') or 0) > max(2, (d.get('lag_months') or 1) + 1):
                 shadow_block.append({'input': key, 'reason': f"Newest value is {q['months_behind']} months old",
                                      'action': f'Refresh {key}; a shadow forecast would read stale inputs and abstain.'})

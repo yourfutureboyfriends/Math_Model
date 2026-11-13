@@ -636,7 +636,7 @@ async def lifespan(app: FastAPI):
                            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=12 * 3600)
         def _ml_tasks():
             from api.ml import engine as _ml
-            logger.info("[ml] tasks: %s", _ml.run_all())                  # retrains on a new month; logs one forecast each
+            logger.info("[ml] tasks: %s", _ml.run_all())                  # queues a durable native_fit job if a result is not fresh; never fits here
         from datetime import datetime as _dt, timedelta as _td, timezone as _tz
         def _neural_learning():
             from api.ml.continual import cycle
@@ -679,7 +679,7 @@ async def lifespan(app: FastAPI):
                            max_instances=1, coalesce=True, misfire_grace_time=12 * 3600)
         _scheduler.add_job(func=_knowledge_scan, trigger=CronTrigger(day=2, hour=7, minute=30), id="ml_knowledge_scan",
                            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=3 * 24 * 3600)
-        # after a restart the tasks' monthly fits are rebuilt in the background, so the ML area fills in by itself
+        # after a restart: published results are served at once; a separate native_fit worker refits only what is not fresh
         from datetime import datetime as _dt, timedelta as _td, timezone as _tz
         _scheduler.add_job(func=_ml_tasks, trigger="date", run_date=_dt.now(_tz.utc) + _td(seconds=60), id="ml_tasks_warm",
                            replace_existing=True, misfire_grace_time=3600)
@@ -1514,17 +1514,46 @@ async def get_data_debug():
 
 # PHASE 1: UNIFIED DASHBOARD API (Standardised Data Contract)
 
+_REFRESH = {'running': False, 'started_at': None, 'by': None, 'last': None}
+_REFRESH_LOCK = threading.Lock()
+
+
+def _manual_refresh_run():
+    """One manual pipeline run at a time; its outcome (including a failure) is kept for /api/data/refresh/status."""
+    try:
+        import api.data_pipeline as _dp
+        result = _dp.run_daily_pipeline(_served_dashboard_cache(), _DASHBOARD_CACHE_LOCK)
+    except Exception as e:                                                   # noqa: BLE001 — reported, not raised
+        result = {'error': f'{type(e).__name__}: {e}'}
+    with _REFRESH_LOCK:
+        _REFRESH.update(running=False, last={**(result or {}), 'by': _REFRESH['by'], 'finished_at': datetime.now(timezone.utc).isoformat(timespec='seconds')})
+
+
 @app.post("/api/data/refresh")
-async def manual_refresh(background_tasks: BackgroundTasks):
-    """Force immediate data pipeline run with CSV update + cache invalidation."""
-    background_tasks.add_task(
-        run_daily_pipeline, _served_dashboard_cache(), _DASHBOARD_CACHE_LOCK
-    )
+async def manual_refresh(request: Request, background_tasks: BackgroundTasks):
+    """Force immediate data pipeline run with CSV update + cache invalidation (signed-in members; the auth middleware
+    refuses anonymous and read-only callers). A refresh already running is reported instead of starting a second."""
+    user = (getattr(request.state, 'user', None) or {}).get('username')
+    with _REFRESH_LOCK:
+        if _REFRESH['running']:
+            return {'status': 'refresh_already_running', 'started_at': _REFRESH['started_at'], 'by': _REFRESH['by'],
+                    'message': 'A data refresh is already running; follow it at /api/data/refresh/status'}
+        _REFRESH.update(running=True, started_at=datetime.now(timezone.utc).isoformat(timespec='seconds'), by=user)
+    background_tasks.add_task(_manual_refresh_run)
     return {
         'status': 'refresh_started',
-        'message': 'Data pipeline running in background — check /api/data/freshness in 30s',
+        'message': 'Data pipeline running in background — check /api/data/refresh/status or /api/data/freshness in 30s',
         'scheduler_active': _scheduler.running if hasattr(_scheduler, 'running') else False
     }
+
+
+@app.get("/api/data/refresh/status")
+async def manual_refresh_status(request: Request):
+    """Whether a manual refresh is running and how the last one ended (fields fetched, CSV updated, error)."""
+    from api.core import web
+    web.user(request, None)
+    with _REFRESH_LOCK:
+        return {k: _REFRESH[k] for k in ('running', 'started_at', 'by', 'last')}
 
 
 # FIXED: R-01 - Data freshness endpoint with scheduler status
