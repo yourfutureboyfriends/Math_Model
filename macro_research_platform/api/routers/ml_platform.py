@@ -437,7 +437,29 @@ def _maturity():
         tasks[name] = {'horizon_months': HORIZON.get(name), 'known_after_months': t.known_after,
                        'publication_note': f'A label for target month M is final {t.known_after} months later.',
                        'restricted_windows': [w for w in windows if w['task'] == name]}
+    from api.ml import engine
+    from api.ml.forecast_contract import target_version
+    import sqlite3
+    engine._init()
+    try:
+        with engine._conn() as c:
+            ref = [dict(r) for r in c.execute('SELECT task, model, month, probability, logged_at, target_version, artifact, info_cutoff '
+                                              'FROM ml_forecasts ORDER BY logged_at DESC LIMIT 2000')]
+    except sqlite3.OperationalError:  # a store that predates the pairing columns: everything in it is legacy
+        with engine._conn() as c:
+            ref = [{**dict(r), 'target_version': None, 'artifact': None, 'info_cutoff': None}
+                   for r in c.execute('SELECT task, model, month, probability, logged_at FROM ml_forecasts ORDER BY logged_at DESC LIMIT 2000')]
+    current = target_version()
+    reference = [{'task': r['task'], 'model': r['model'], 'origin': r['month'], 'issued_at': r['logged_at'], 'info_cutoff': r['info_cutoff'],
+                  'artifact': r['artifact'], 'estimated_maturity': _shift(r['month'], TASKS[r['task']].known_after) if r['task'] in TASKS else None,
+                  'eligible_metadata': bool(r['target_version'] == current and r['artifact'])}
+                 for r in ref if r['target_version']]
+    legacy = sum(1 for r in ref if not r['target_version'])
     return {'forecasts': rows, 'tasks': tasks, 'month': month, 'vaulted_counts': campaigns.vault_counts(),
+            'reference': {'forecasts': reference[:300], 'legacy_without_metadata': legacy,
+                          'note': ('Prospective reference forecasts from the serving models and the base-rate rule, logged by the native engine '
+                                   'with target version, artifact identity and information cutoff. They are benchmarks, not candidates. '
+                                   f'{legacy} earlier rows lack this metadata and are not used as prospective evidence.')},
             'empty_reason': None if rows else ('No shadow forecast exists: no recipe has survived the multiplicity-corrected screen, '
                                                'so nothing has been enrolled. A forecast appears here only after a candidate is enrolled '
                                                'and its first eligible origin is issued; its outcome then matures after the task\'s known-after delay.'),
@@ -527,3 +549,83 @@ async def ml_promotion_policy(request: Request):
     from api.ml.forecast_contract import policy, REASONS
     _user(request)
     return {**policy(), 'exclusion_reasons': REASONS}
+
+
+# ── operations: unified status, schedules, incidents, reliability, readiness, backups ──
+class IncidentIn(BaseModel):
+    note: str = Field('', max_length=300)
+
+
+@router.get('/api/v1/ml/ops/status')
+async def ml_ops_status(request: Request):
+    """Component status (healthy / degraded / unavailable / waiting_for_data / paused) with links to evidence."""
+    from api.ml import operations
+    _user(request)
+    return await asyncio.to_thread(operations.status)
+
+
+@router.get('/api/v1/ml/ops/schedules')
+async def ml_ops_schedules(request: Request):
+    from api.ml import operations
+    _user(request)
+    return {'schedules': await asyncio.to_thread(operations.schedule_status), 'timezone': 'UTC',
+            'policy': 'Only the latest slot of each schedule is considered: inside its catch-up window it is submitted once; outside it is recorded as missed and never re-run on current data.'}
+
+
+@router.get('/api/v1/ml/ops/incidents')
+async def ml_ops_incidents(request: Request, include_resolved: bool = True):
+    from api.ml import operations
+    _user(request)
+    return {'incidents': await asyncio.to_thread(operations.evaluate_incidents) if include_resolved
+            else await asyncio.to_thread(operations.incidents, False)}
+
+
+@router.post('/api/v1/ml/ops/incidents/{key}/{action}')
+async def ml_ops_incident_action(key: str, action: str, request: Request, body: Optional[IncidentIn] = None):
+    from api.ml import operations
+    u = _user(request, ('pm', 'risk'))
+    if action not in ('acknowledge', 'resolve') or len(key) > 200:
+        raise HTTPException(404, 'Unknown action')
+    try:
+        return await asyncio.to_thread(operations.act_incident, key, action, u['username'], (body.note if body else ''))
+    except LookupError:
+        raise HTTPException(404, 'Unknown incident')
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+
+
+@router.get('/api/v1/ml/ops/reliability')
+async def ml_ops_reliability(request: Request):
+    from api.ml import operations
+    _user(request)
+    return await asyncio.to_thread(operations.reliability)
+
+
+@router.get('/api/v1/ml/data/readiness')
+async def ml_data_readiness(request: Request):
+    """Per task: whether current data supports development, shadow forecasting or production, and what blocks it."""
+    from api.ml import data_contracts
+    _user(request)
+    return await asyncio.to_thread(data_contracts.task_readiness)
+
+
+_backup_verified = {}  # (path, manifest mtime) → verify result; a finished backup does not change
+
+
+@router.get('/api/v1/ml/backups')
+async def ml_backups(request: Request):
+    from api.ml import backup, research_ledger as L
+    _user(request)
+
+    def verified(d):
+        key = (str(d), (d / 'manifest.json').stat().st_mtime)
+        if key not in _backup_verified:
+            _backup_verified[key] = backup.verify(d)['ok']
+        return _backup_verified[key]
+
+    def work():
+        found = sorted(backup.DEFAULT_DEST.glob('*/manifest.json'), reverse=True)[:20] if backup.DEFAULT_DEST.exists() else []
+        return {'backups': [{'name': p.parent.name, 'verified': verified(p.parent) if i < 3 else None,
+                             'files': len(__import__('json').loads(p.read_text())['files'])} for i, p in enumerate(found)],
+                'recorded': L.events('backup', 20), 'restore': 'python -m api.ml.backup restore <backup> <new empty dir> [--dry-run]'}
+    return await asyncio.to_thread(work)

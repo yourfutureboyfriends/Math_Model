@@ -220,7 +220,8 @@ def job_backup(config, progress, job):
     check = verify(out['path'])
     if not check['ok']:
         raise ValueError('New backup failed verification: ' + '; '.join(check['problems'][:3]))
-    pruned = prune(keep=int(config.get('keep', 7)), dry_run=False)
+    from api.ml.operations import ops_config
+    pruned = prune(keep=int(config.get('keep', ops_config().get('backup_keep', 7))), dry_run=False)
     from api.ml import research_ledger as L
     L.append('backup', out['path'], {'path': out['path'], 'files': out['files'], 'verified': True, 'pruned': pruned.get('removed', [])})
     return {'path': out['path'], 'files': out['files'], 'verified': True, 'pruned': pruned.get('removed', [])}

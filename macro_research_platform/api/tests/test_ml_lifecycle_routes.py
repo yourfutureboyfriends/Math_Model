@@ -172,3 +172,32 @@ def test_round3_campaign_controls_enforce_roles_and_report_holds(client):
     assert stale.status_code == 409 and stale.json()['detail'].startswith('Stale:')
     detail = client.get(f'/api/v1/ml/campaigns/{cid}', headers=analyst).json()
     assert detail['state'] == 'open' and 'results' not in detail and detail['policy_version'] == 'factor-promotion-v2'
+
+
+def test_operations_routes_need_sign_in_and_incident_actions_need_pm_or_risk(client):
+    from api.ml import operations
+    for path in ('/api/v1/ml/ops/status', '/api/v1/ml/ops/schedules', '/api/v1/ml/ops/incidents', '/api/v1/ml/ops/reliability',
+                 '/api/v1/ml/data/readiness', '/api/v1/ml/backups'):
+        assert client.get(path).status_code == 401, path
+        assert client.get(path, headers=headers(client, 'analyst')).status_code == 200, path
+    keys = [i['key'] for i in operations.evaluate_incidents()]
+    assert 'backup_overdue' in keys  # the scratch root has never been backed up
+    url = '/api/v1/ml/ops/incidents/backup_overdue/'
+    assert client.post(url + 'acknowledge', json={}).status_code == 401
+    assert client.post(url + 'acknowledge', json={}, headers=headers(client, 'analyst')).status_code == 403
+    assert client.post(url + 'acknowledge', json={}, headers=headers(client, 'pm')).json()['state'] == 'acknowledged'
+    assert client.post(url + 'resolve', json={'note': 'drill'}, headers=headers(client, 'risk')).json()['state'] == 'resolved'
+    assert client.post(url + 'resolve', json={'note': 'again'}, headers=headers(client, 'risk')).status_code == 409
+    assert client.post('/api/v1/ml/ops/incidents/unknown/resolve', json={}, headers=headers(client, 'pm')).status_code == 404
+    assert client.post(url + 'delete', json={}, headers=headers(client, 'pm')).status_code in (400, 404, 405, 422)
+
+
+def test_polled_discovery_status_carries_only_display_columns(client):
+    from api.ml import research_ledger as L
+    L.append('factor_run', 'run-trim', {'run_at': '2026-11-13T00:00:00+00:00', 'results': [
+        {'factor': 'f', 'task': 't', 'p_value': .5, 'adjusted_p': .9, 'status': 'rejected', 'evaluation_detail': ['x'] * 500}]})
+    body = client.get('/api/v1/ml/factor-discovery', headers=headers(client, 'analyst')).json()
+    for r in body.get('results', []):
+        assert 'evaluation_detail' not in r
+    for run in (body.get('ledger') or {}).get('recent_runs', []):
+        assert 'results' not in run

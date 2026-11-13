@@ -59,6 +59,12 @@ KINDS = {
     'experiment_replay': {'handler': 'api.ml.artifacts:job_replay', 'timeout': 900, 'cpu_seconds': 1200,
                           'memory_mb': 3072, 'max_attempts': 1, 'group': 'replay', 'roles': ('pm', 'quant', 'risk'),
                           'config': {'run_id': str}, 'label': 'Experiment replay'},
+    'data_receipts': {'handler': 'api.ml.operations:job_receipts', 'timeout': 900, 'cpu_seconds': 900,
+                      'memory_mb': 2048, 'max_attempts': 2, 'group': 'data', 'roles': ('pm', 'quant'),
+                      'config': {}, 'label': 'Receipt and vintage collection'},
+    'ml_backup': {'handler': 'api.ml.backup:job_backup', 'timeout': 1200, 'cpu_seconds': 900,
+                  'memory_mb': 1024, 'max_attempts': 2, 'group': 'storage', 'roles': ('pm', 'risk'),
+                  'config': {'keep': int}, 'label': 'ML backup (consistent snapshot + verification)'},
     'campaign_evaluation': {'handler': 'api.ml.campaigns:job_evaluate', 'timeout': 1800, 'cpu_seconds': 2400,
                             'memory_mb': 3072, 'max_attempts': 2, 'group': 'campaign', 'roles': ('pm', 'risk'),
                             'config': {'campaign_id': str, 'op_key': str}, 'label': 'Campaign final evaluation'},
@@ -442,7 +448,10 @@ def _limits(budget):
 class Supervisor:
     """Claims queued jobs, starts each in its own session, renews leases, and enforces cancel/timeout/memory."""
 
-    def __init__(self, max_running=MAX_RUNNING, poll=POLL_SECONDS):
+    def __init__(self, max_running=MAX_RUNNING, poll=POLL_SECONDS, schedules=False):
+        # Only the application's supervisor (start_supervisor) reconciles schedules and incidents; a supervisor built
+        # for a test, drill or one-off execution never submits scheduled work into whatever root it runs against.
+        self.schedules = schedules
         self.worker = f'{os.uname().nodename}:{os.getpid()}:{uuid.uuid4().hex[:8]}'
         self.max_running = max_running
         self.poll = poll
@@ -471,6 +480,16 @@ class Supervisor:
         self.last_tick = now()
         _write_heartbeat(self)
         recover()
+        # Schedules and incidents ride on the same supervisor, about once a minute.
+        if self.schedules and now() - getattr(self, '_ops_at', 0) >= 60:
+            self._ops_at = now()
+            try:
+                from api.ml import operations
+                operations.tick()
+                operations.evaluate_incidents()
+            except Exception as exc:  # noqa: BLE001 — operations must not stop job execution
+                import logging
+                logging.getLogger(__name__).warning('[ml-jobs] operations tick failed: %s', exc)
         for job_id, child in list(self.children.items()):
             self._watch(job_id, child)
         while len(self.children) < self.max_running:
@@ -554,7 +573,9 @@ def _write_heartbeat(sup):
 def start_supervisor():
     global _supervisor
     if _supervisor is None:
-        _supervisor = Supervisor().start()
+        # MACRO_NO_BACKGROUND=1 (tests, the isolated drill) keeps scheduled work off unless ML_SCHEDULES=1 asks for it.
+        quiet = os.getenv('MACRO_NO_BACKGROUND') == '1' or bool(os.getenv('PYTEST_CURRENT_TEST'))
+        _supervisor = Supervisor(schedules=os.getenv('ML_SCHEDULES', '0' if quiet else '1') == '1').start()
     return _supervisor
 
 
