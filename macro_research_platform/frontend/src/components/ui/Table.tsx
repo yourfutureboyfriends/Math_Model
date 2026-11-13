@@ -29,11 +29,12 @@ export function Table<T>({ data, columns, keyExtractor, className,emptyMessage='
 
   return (
     <div className={cn('workspace-table-scroll overflow-x-auto', className)} tabIndex={0} role="group" aria-label="Scrollable data table">
-      <table className="w-full text-xs">
+      <table className="workspace-data-table w-full text-xs">
         <thead>
           <tr className="border-b border-border-subtle bg-surface-2">
             {columns.map((column, index) => (
               <th
+                scope="col"
                 key={index}
                 className={cn(
                   'text-left px-3 py-2 text-2xs font-medium text-text-tertiary',
@@ -59,7 +60,7 @@ export function Table<T>({ data, columns, keyExtractor, className,emptyMessage='
                   className={cn(
                     'px-3 py-2 text-text-primary',
                     column.align === 'center' && 'text-center',
-                    column.align === 'right' && 'text-right'
+                    column.align === 'right' && 'workspace-numeric text-right'
                   )}
                 >
                   {getCellValue(item, column)}

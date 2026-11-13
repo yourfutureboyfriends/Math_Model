@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from api.marketdata.core import NotFound, Upstream, _cached
-from api.marketdata.tracker_quality import position, recent
+from api.marketdata.tracker_quality import position, recent, finite
 
 logger = logging.getLogger(__name__)
 UA = {"User-Agent": "Mozilla/5.0 (macro research terminal)"}
@@ -393,7 +393,8 @@ def _adsbfi(path: str) -> Dict[str, Any]:
         if wait > 0:
             time.sleep(wait)
         _adsbfi_last[0] = time.time()
-    r = requests.get(f"https://opendata.adsb.fi/api/v2/{path}", headers=UA, timeout=20)
+    version = "v3" if path.startswith("lat/") else "v2"
+    r = requests.get(f"https://opendata.adsb.fi/api/{version}/{path}", headers=UA, timeout=20)
     r.raise_for_status()
     return r.json()
 
@@ -409,7 +410,17 @@ def _ac(a: Dict[str, Any]) -> Dict[str, Any]:
             "vrate": a.get("baro_rate") if a.get("baro_rate") is not None else a.get("geom_rate"),
             "squawk": a.get("squawk"), "emergency": em, "category": a.get("category"),
             "wind_dir": a.get("wd"), "wind_kt": a.get("ws"), "oat_c": a.get("oat"), "sel_alt": a.get("nav_altitude_mcp") or a.get("nav_altitude_fms"),
-            "military": bool((a.get("dbFlags") or 0) & 1), "seen_s": a.get("seen_pos", a.get("seen")), "mlat": bool(a.get("mlat"))}
+            "military": bool((a.get("dbFlags") or 0) & 1), "seen_s": a.get("seen_pos"), "mlat": bool(a.get("mlat"))}
+
+
+def _position_fix(row, snapshot, received):
+    """Position age belongs to the provider snapshot, never to last message contact."""
+    stamp = snapshot if finite(snapshot) else received
+    if stamp > 1e12:
+        stamp /= 1000
+    age = row.get("seen_s")
+    fix = stamp - age if finite(age) and age >= 0 else None
+    return fix if recent(fix, received, 120) else None
 
 
 def area(lat: float, lon: float, radius_nm: int = 120) -> Dict[str, Any]:
@@ -428,11 +439,13 @@ def area(lat: float, lon: float, radius_nm: int = 120) -> Dict[str, Any]:
             r = requests.get(f"https://api.adsb.lol/v2/point/{key_lat}/{key_lon}/{radius_nm}", headers=UA, timeout=20)
             if r.status_code != 200:
                 raise Upstream(f"adsb.fi and adsb.lol unavailable ({r.status_code})")
-            raw, src = r.json().get("ac", []), "adsb.lol"
+            j = r.json()
+            raw, src = j.get("ac", []), "adsb.lol"
         now = time.time()
         ac = [_ac(a) for a in raw if position(a.get("lat"), a.get("lon"))]
-        ac = [a for a in ac if isinstance(a.get("seen_s"), (int, float)) and 0 <= a['seen_s'] <= 120]
-        for a in ac:a['position_time'] = now - a['seen_s']
+        for a in ac:
+            a["position_time"] = _position_fix(a, j.get("now"), now)
+        ac = [a for a in ac if a["position_time"] is not None]
         air = [x for x in ac if not x["on_ground"]]
         return {"center": [key_lat, key_lon], "radius_nm": radius_nm, "aircraft": ac, "airborne": len(air), "on_ground": len(ac) - len(air),
                 "emergencies": [x for x in ac if x["emergency"]], "time": int(time.time()),
@@ -469,7 +482,9 @@ def _adsblol_point(lat: float, lon: float) -> List[Dict[str, Any]]:
         _lol_last[0] = time.time()
     r = requests.get(f"https://api.adsb.lol/v2/point/{lat}/{lon}/250", headers=UA, timeout=20)
     r.raise_for_status()
-    return r.json().get("ac") or []
+    payload=r.json()
+    received=time.time()
+    return [{**a,"_position_time":_position_fix(_ac(a),payload.get("now"),received)} for a in (payload.get("ac") or [])]
 
 
 _sweep_n = [0]
@@ -484,7 +499,8 @@ def _sweep_once() -> int:
         lat,lon=coords;n=0
         def regional():
             j=_adsbfi(f"lat/{lat}/lon/{lon}/dist/250")
-            return j.get("aircraft") or j.get("ac") or []
+            received=time.time()
+            return [{**a,"_position_time":_position_fix(_ac(a),j.get("now"),received)} for a in (j.get("aircraft") or j.get("ac") or [])]
         sources=[("adsb.fi",regional)]
         if use_lol:sources.append(("adsb.lol",lambda:_adsblol_point(lat,lon)))
         for provider,fetch in sources:
@@ -495,7 +511,9 @@ def _sweep_once() -> int:
                     for a in raw:
                         age=a.get("seen_pos")
                         if not position(a.get("lat"),a.get("lon")) or not a.get("hex") or not isinstance(age,(int,float)) or isinstance(age,bool) or not math.isfinite(age) or not 0<=age<=SWEEP_KEEP:continue
-                        fix=now-age;cur=_sweep.get(a["hex"]);accepted+=1
+                        fix=a.get("_position_time") if "_position_time" in a else now-age
+                        if not recent(fix,now,SWEEP_KEEP):continue
+                        cur=_sweep.get(a["hex"]);accepted+=1
                         if cur is None or cur["fix"]<fix:_sweep[a["hex"]]={**_ac(a),"fix":fix};n+=1
                     previous=_sweep_health.get(key,{})
                     _sweep_health[key]={"provider":provider,"lat":lat,"lon":lon,"last_attempt":now,"last_success":now,
@@ -574,7 +592,7 @@ def detail(hex_id: str, callsign: Optional[str] = None) -> Dict[str, Any]:
                              headers={**UA, **_opensky_auth()}, timeout=20)
             if r.status_code != 200:
                 return []
-            return [[p[2], p[1], round(p[3] * M_TO_FT) if p[3] is not None else None, p[0]] for p in (r.json().get("path") or []) if p[1] is not None]
+            return [[p[2], p[1], round(p[3] * M_TO_FT) if p[3] is not None else None, p[0]] for p in (r.json().get("path") or []) if len(p) >= 4 and position(p[1], p[2]) and recent(p[0], time.time(), 86400)]
         except Exception:
             return []
     path = _cached(f"fly:track:{h}", 120, track)
@@ -583,14 +601,20 @@ def detail(hex_id: str, callsign: Optional[str] = None) -> Dict[str, Any]:
         try:
             j = _adsbfi(f"hex/{h}")
             raw = j.get("ac") or j.get("aircraft") or []
-            return _ac(raw[0]) if raw else None
+            if not raw:
+                return None
+            value = _ac(raw[0])
+            value["position_time"] = _position_fix(value, j.get("now"), time.time())
+            return value if position(value["lat"], value["lon"]) and value["position_time"] is not None else None
         except Exception:
             return None
     live = _cached(f"fly:hex:{h}", 8, live_state)
+    if live and not recent(live.get("position_time"), time.time(), 120):
+        live = None
 
     org, dst = _airport(route.get("origin")), _airport(route.get("destination"))
     progress, on_route = None, None
-    pos = (live["lat"], live["lon"]) if live and live.get("lat") is not None else ((path[-1][1], path[-1][0]) if path else None)
+    pos = (live["lat"], live["lon"]) if live and live.get("lat") is not None else ((path[-1][1], path[-1][0]) if path and recent(path[-1][3], time.time(), 120) else None)
     if org and dst and org.get("lat") is not None and dst.get("lat") is not None and pos:
         total = _km(org["lat"], org["lon"], dst["lat"], dst["lon"])
         left = _km(pos[0], pos[1], dst["lat"], dst["lon"])
@@ -616,7 +640,7 @@ def detail(hex_id: str, callsign: Optional[str] = None) -> Dict[str, Any]:
                          "photo_thumb": airframe.get("url_photo_thumbnail")} if airframe else None,
             "route": {"airline": al.get("name"), "airline_country": al.get("country"), "iata": route.get("callsign_iata"),
                       "origin": org, "destination": dst, "matches_position": on_route} if route else None,
-            "progress": progress, "track": path,
+            "progress": progress, "track": path, "track_basis": "Observed fixes; gaps are not flown paths", "route_basis": "Usual callsign schedule; not a confirmed flight plan",
             "source": "Live state: adsb.fi; route & airframe: adsbdb.com (route by callsign — usual schedule, may not match a diverted flight); track: OpenSky"}
 
 

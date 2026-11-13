@@ -1,3 +1,4 @@
+import { useResearchContext } from '@/components/markets/ResearchContext.lib';
 // Interactive price chart on Apache ECharts: choose the bar interval (5m, 15m, 1H, 1D, 1W, 1M) and the period
 // (1D … Max); candles / line / area; a volume pane; 20/50/200-bar moving averages; log scale; plan levels
 // (entry / stop / target) and signal markers. Scroll to zoom around the cursor, drag to pan, the slider below
@@ -77,6 +78,7 @@ interface Props {
 }
 
 export function PriceChart({ symbol, refs = [], markers, height = 340, defaultInterval = '1d', defaultPeriod = '1y' }: Props) {
+  const linkedContext = useResearchContext();
   const [interval, setInterval_] = useState(defaultInterval);
   const [period, setPeriod] = useState(defaultPeriod);
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);   // custom dates override the preset
@@ -92,6 +94,7 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
   const [win, setWin] = useState<[number, number] | null>(null);       // visible [start, end] in bars, null = the chosen window
   const [base, setBase] = useState(0);                                  // first bar of the chosen window (earlier bars warm up the MAs)
   const [hover, setHover] = useState<number | null>(null);              // bar under the crosshair
+  useEffect(()=>{if(linkedContext)setRange(linkedContext.start&&linkedContext.end?{start:linkedContext.start,end:linkedContext.end}:null);},[linkedContext?.start,linkedContext?.end]);
   const chartRef = useRef<ECharts | null>(null);
   const t = useChartTheme();
 

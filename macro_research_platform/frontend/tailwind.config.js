@@ -91,12 +91,12 @@ export default {
       },
 
       fontFamily: {
-        mono: ['Geist Mono', 'JetBrains Mono', 'Fira Code', 'Consolas', 'Monaco', 'monospace'],
-        sans: ['Archivo', 'Inter', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'SFMono-Regular', 'Consolas', 'monospace'],
+        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
       },
 
       fontSize: {
-        // Sized for Archivo (smaller x-height than the old Inter): one step up keeps dense views readable.
+        // A compact, readable interface scale shared across workspaces.
         '2xs': ['11px', { lineHeight: '1.4' }],
         'xs': ['12px', { lineHeight: '1.45' }],
         'sm': ['13px', { lineHeight: '1.5' }],

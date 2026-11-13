@@ -397,6 +397,10 @@ Detailed runtime diagnostics.
 
 ***
 
+## ML research operations
+
+Durable jobs, data contracts, experiments, artifacts, shadow forecasts, serving and lifecycle transitions are documented in [docs/ML_OPERATIONS.md](docs/ML_OPERATIONS.md#api-summary). Lifecycle transitions take an `expected` object and return **409** when the reviewed state is stale.
+
 ## Error Responses
 
 All errors follow this format:

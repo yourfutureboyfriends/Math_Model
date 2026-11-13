@@ -641,7 +641,7 @@ async def lifespan(app: FastAPI):
         def _neural_learning():
             from api.ml.continual import cycle
             logger.info("[ml] automatic neural learning: %s", cycle().get('action'))
-        _scheduler.add_job(func=_neural_learning, trigger=CronTrigger(hour=8, minute=15),
+        _scheduler.add_job(func=_neural_learning, trigger="interval", hours=6,
                            id="neural_continual_learning", replace_existing=True, max_instances=1, coalesce=True)
         _scheduler.add_job(func=_neural_learning, trigger="date", run_date=_dt.now(_tz.utc) + _td(seconds=180),
                            id="neural_learning_startup", replace_existing=True, max_instances=1)
@@ -659,6 +659,11 @@ async def lifespan(app: FastAPI):
                 logger.info('[ml] autonomous daily pipeline: %s',result)
         _scheduler.add_job(func=_autonomous_daily,trigger='interval',minutes=10,
                            id='ml_autonomous_daily',replace_existing=True,max_instances=1,coalesce=True)
+        from api.ml.factor_discovery import request as _discover_factors
+        _scheduler.add_job(func=_discover_factors, trigger=CronTrigger(day=3,hour=7,minute=30),
+                           id='ml_factor_discovery',replace_existing=True,max_instances=1,coalesce=True)
+        _scheduler.add_job(func=_discover_factors,kwargs={'shadow_only':True},trigger=CronTrigger(hour=8,minute=30),
+                           id='ml_factor_shadow',replace_existing=True,max_instances=1,coalesce=True)
         def _knowledge_scan():
             from api.models_ml import knowledge_scanner as _ks
             r = _ks.screen()
@@ -764,6 +769,16 @@ async def lifespan(app: FastAPI):
 
     except Exception as e:
         logger.error(f"[STARTUP] Failed to initialize scheduler: {e}")
+
+    # The report archiver is a second, independent scheduler -- not the APScheduler
+    # above. It renders by calling back into this process over HTTP, so it needs the
+    # port we actually bound rather than its 8000 default.
+    try:
+        from api.report_scheduler import start_scheduler
+        start_scheduler(api_base_url=f"http://localhost:{port}")
+        logger.info("[STARTUP] Report scheduler started")
+    except Exception as e:
+        logger.error(f"[STARTUP] Failed to start report scheduler: {e}")
 
     # FIXED: Log FRED API key status at startup
     from api.config import FRED_API_KEY
@@ -919,7 +934,23 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"[STARTUP] Could not start snapshot loop: {e}")
 
+    # Durable ML job supervisor: claims queued research jobs (scheduled and manual), renews their leases,
+    # and recovers jobs a previous process abandoned. Off under tests and MACRO_NO_BACKGROUND=1.
+    if not (os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1" or os.getenv("ML_JOB_SUPERVISOR") == "0"):
+        try:
+            from api.ml import jobs as _ml_jobs
+            _ml_jobs.start_supervisor()
+            logger.info("[STARTUP] ML job supervisor started")
+        except Exception as e:
+            logger.warning(f"[STARTUP] ML job supervisor failed to start: {e}")
+
     yield
+
+    try:
+        from api.ml import jobs as _ml_jobs
+        _ml_jobs.stop_supervisor()
+    except Exception as e:
+        logger.warning(f"[SHUTDOWN] ML job supervisor stop error: {e}")
 
     # Stop the stream's sampling loops before the scheduler, so no frame is built against a
     # half-torn-down app.
@@ -934,6 +965,11 @@ async def lifespan(app: FastAPI):
         _scheduler.shutdown()
     except Exception as e:
         logger.warning(f"[SHUTDOWN] Scheduler shutdown error: {e}")
+    try:
+        from api.report_scheduler import stop_scheduler
+        stop_scheduler()
+    except Exception as e:
+        logger.warning(f"[SHUTDOWN] Report scheduler stop error: {e}")
     # Remove port file on shutdown
     try:
         port_path = _ROOT / ".api_port"
@@ -1047,15 +1083,21 @@ from api.routers.data_sources import router as data_sources_router  # SEC EDGAR,
 app.include_router(data_sources_router)
 from api.routers.marketdata import router as marketdata_router  # Markets mode: universal search/quotes/screener
 app.include_router(marketdata_router)
+from api.routers.china_intelligence import router as china_intelligence_router
+app.include_router(china_intelligence_router)
 from api.routers.ai import router as ai_router  # AI research assistant (local Ollama / Groq)
 app.include_router(ai_router)
 from fastapi import Request
 from api.routers.workflows import router as workflows_router
 from api.routers.macro_extras import router as macro_extras_router  # Fed watch, margin debt
 app.include_router(workflows_router)
+from api.routers.research_workbench import router as research_workbench_router
+app.include_router(research_workbench_router)
 from api.routers.macro_research import router as macro_research_router
 app.include_router(macro_research_router)
 app.include_router(macro_extras_router)
+from api.routers.ml_platform import router as ml_platform_router   # durable ML jobs, data contracts, experiments, serving
+app.include_router(ml_platform_router)
 
 @app.middleware("http")
 async def workflow_performance(request: Request, call_next):

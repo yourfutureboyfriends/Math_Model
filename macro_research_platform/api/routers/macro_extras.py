@@ -154,6 +154,62 @@ async def ml_demote(name: str, request: Request):
     return await web.run(engine.demote, name)
 
 
+@router.get('/api/v1/ml/lifecycle')
+async def ml_lifecycle(request: Request):
+    from api.core import web
+    from api.ml.lifecycle import status
+    web.user(request,None)
+    return await asyncio.to_thread(status)
+
+
+class LifecycleTransition(BaseModel):
+    identity: str = Field(min_length=3, max_length=400)
+    action: str = Field(pattern='^(promote|retire|rollback)$')
+    note: str = Field('', max_length=500)
+    # The state the caller reviewed (incumbent identity, pointer version, stage). A transition against a
+    # registry that changed meanwhile is rejected with 409 instead of acting on an unreviewed state.
+    expected: Dict[str, Any] | None = None
+
+
+@router.post('/api/v1/ml/lifecycle/transition')
+async def ml_lifecycle_transition(body: LifecycleTransition, request: Request):
+    """Move one artifact through its own owner's gate. A request the evidence cannot support is
+    recorded as a hold rather than being forced through."""
+    from api.core import web
+    from api.ml.lifecycle import transition
+    from api.ml.lifecycle import StaleTransition
+    u = web.user(request, ("pm", "risk"))
+    if body.expected is not None and len(str(body.expected)) > 1000:
+        raise HTTPException(400, 'expected is too large')
+    try:
+        return await asyncio.to_thread(transition, body.identity, body.action, u["username"],
+                                       u.get("roles") or [u.get("role")], body.note, body.expected)
+    except StaleTransition as e:
+        raise HTTPException(409, str(e))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get('/api/v1/ml/factor-discovery')
+async def ml_factor_discovery(request: Request):
+    from api.core import web
+    from api.ml.factor_discovery import status
+    web.user(request,None)
+    return await asyncio.to_thread(status)
+
+
+@router.post('/api/v1/ml/factor-discovery')
+async def ml_factor_discovery_run(request: Request):
+    from api.core import web
+    from api.ml.factor_discovery import request as run
+    u=web.user(request,('pm','quant'))
+    return await asyncio.to_thread(run,False,u['username'],'manual')
+
+
 @router.get("/api/v1/ml/knowledge")
 async def ml_knowledge(request: Request):
     """The knowledge scanner: the latest test of every candidate indicator and which a person approved."""

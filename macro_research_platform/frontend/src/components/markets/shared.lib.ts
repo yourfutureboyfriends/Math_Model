@@ -2,7 +2,7 @@
 
 import { SourceMeta, sourceMeta } from '@/components/markets/dataEvidence';
 
-import { fetchJSONWithDeadline } from '@/lib/fetchDeadline';
+import { sharedJSON } from '@/lib/sharedJSON';
 import { errorMessage, isAbort } from '@/lib/errors';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { fixedDp } from '@/lib/format';
@@ -44,7 +44,7 @@ export function useJSON<T = any>(url: string | null, refreshMs = 0) {
       const previous = snapshot.current.url === url ? snapshot.current.data : null;
       setState(s => s.url === url ? { ...s, loading: s.data == null, refreshing: s.data != null, error: null, refreshError: null } : { url, data: null, error: null, refreshError: null, loading: true, refreshing: false, updatedAt: null });
       try {
-        const { response, json, invalid } = await fetchJSONWithDeadline(url, controller.signal);
+        const { response, json, invalid } = await sharedJSON(url, controller.signal, revision > 0);
         if (!response.ok) throw Object.assign(new Error(apiError(json, response.status)), { status: response.status, transient: response.status >= 500 || response.status === 429 });
         if (invalid) throw new Error(`Invalid response (HTTP ${response.status}).`);
         if (live) setState({ url, data: json, error: null, refreshError: null, loading: false, refreshing: false, updatedAt: Date.now() });

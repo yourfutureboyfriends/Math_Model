@@ -1,10 +1,15 @@
+import { ResearchContextBar, ResearchContextBoundary } from '@/components/markets/ResearchContext';
+import { ResearchContextValue } from '@/components/markets/ResearchContext.lib';
+import '@/styles/markets-structure.css';
+import { MarketNavigation } from '@/components/markets/MarketNavigation';
+import { MARKET_AREAS, marketAreaFor, marketAreaFunctions } from '@/components/markets/MarketNavigation.lib';
 import { PageEvidence } from '@/components/markets/PageEvidence';
 import { ResearchDesk } from '@/components/markets/ResearchDesk';
 import { SavedLayouts } from '@/components/markets/SavedLayouts';
 // Markets mode — a universal, Bloomberg-style market workstation.
 // Routes live in the URL hash so every screen can be linked or bookmarked:
 //   #mkt/wei · #mkt/des/7203.T · #mkt/omon/SPY · #mkt/eqs · #mkt/imap …
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Bell, BookOpen, Briefcase, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
@@ -12,25 +17,74 @@ import { openLbo } from '@/components/pe/peShared.lib';
 import { ContextStrip } from '@/components/markets/ContextStrip';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { CommandLine } from '@/components/markets/CommandLine';
-import { FUNCTIONS, MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, findFunction, parseCommand } from '@/components/markets/functions';
+import { MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, findFunction, parseCommand } from '@/components/markets/functions';
 import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, WorkspaceTabs } from '@/components/markets/Chrome';
 import { useHelp } from '@/components/markets/Chrome.lib';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
-import { CorrView, FrdView, OsaView, RrgView, SeasView } from '@/components/markets/AnalyticsViews';
-import { EcoGlobalView, EcstView, SiView, SplcView } from '@/components/markets/DataViews';
+const CorrView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.CorrView })));
+const FrdView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.FrdView })));
+const OsaView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.OsaView })));
+const RrgView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.RrgView })));
+const SeasView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.SeasView })));
+const EcoGlobalView = lazy(() => import('@/components/markets/DataViews').then(m => ({ default: m.EcoGlobalView })));
+const EcstView = lazy(() => import('@/components/markets/DataViews').then(m => ({ default: m.EcstView })));
+const SiView = lazy(() => import('@/components/markets/DataViews').then(m => ({ default: m.SiView })));
+const SplcView = lazy(() => import('@/components/markets/DataViews').then(m => ({ default: m.SplcView })));
 import { FutuView } from '@/components/markets/FutuView';
 import { ActionsView } from '@/components/markets/ActionsView';
-import { FlyView, QuakeView, ShipView } from '@/components/markets/TrackingViews';
-import { FlowView } from '@/components/markets/FlowView';
-import { CotView, EdgeBoard, NowView } from '@/components/markets/EdgeViews';
+const FlyView = lazy(() => import('@/components/markets/TrackingViews').then(m => ({ default: m.FlyView })));
+const QuakeView = lazy(() => import('@/components/markets/TrackingViews').then(m => ({ default: m.QuakeView })));
+const ShipView = lazy(() => import('@/components/markets/TrackingViews').then(m => ({ default: m.ShipView })));
+const FlowView = lazy(() => import('@/components/markets/FlowView').then(m => ({ default: m.FlowView })));
+const CotView = lazy(() => import('@/components/markets/EdgeViews').then(m => ({ default: m.CotView })));
+const EdgeBoard = lazy(() => import('@/components/markets/EdgeViews').then(m => ({ default: m.EdgeBoard })));
+const NowView = lazy(() => import('@/components/markets/EdgeViews').then(m => ({ default: m.NowView })));
 import { PredView, RelatedOdds } from '@/components/markets/PredMarkets';
-import { ValuationHub } from '@/components/markets/ValuationHub';
-import { CfView, CredView, FacView, PortView } from '@/components/markets/ResearchViews';
-import { CbrtView, EcosView, EtfaView, SprdView, TechView } from '@/components/markets/ToolkitViews';
-import { AllWeatherPanel, DebtCyclesPanel, EnvironmentsPanel, HolyGrailPanel, WorldOrderPanel } from '@/components/markets/BridgewaterViews';
-import { CacsView, CdrView, ChartView, DataView, DdisView, DvdcView, FsrcView, FxcaView, IlbeView, MembView, MgmtView, MrgrView, OvdvView, PgeoView, YasView } from '@/components/markets/TerminalPlus';
-import { BreadthView, ImpmView, RiskView, UoaView, VolView } from '@/components/markets/InsightViews';
-import { AuctView, EiaView, InsdView, IpoView, ThirteenFView, WetrView, WirpView } from '@/components/markets/ExtrasViews';
+const ValuationHub = lazy(() => import('@/components/markets/ValuationHub').then(m => ({ default: m.ValuationHub })));
+const CfView = lazy(() => import('@/components/markets/ResearchViews').then(m => ({ default: m.CfView })));
+const CredView = lazy(() => import('@/components/markets/ResearchViews').then(m => ({ default: m.CredView })));
+const FacView = lazy(() => import('@/components/markets/ResearchViews').then(m => ({ default: m.FacView })));
+const PortView = lazy(() => import('@/components/markets/ResearchViews').then(m => ({ default: m.PortView })));
+const CbrtView = lazy(() => import('@/components/markets/ToolkitViews').then(m => ({ default: m.CbrtView })));
+const EcosView = lazy(() => import('@/components/markets/ToolkitViews').then(m => ({ default: m.EcosView })));
+const EtfaView = lazy(() => import('@/components/markets/ToolkitViews').then(m => ({ default: m.EtfaView })));
+const SprdView = lazy(() => import('@/components/markets/ToolkitViews').then(m => ({ default: m.SprdView })));
+const TechView = lazy(() => import('@/components/markets/ToolkitViews').then(m => ({ default: m.TechView })));
+const AllWeatherPanel = lazy(() => import('@/components/markets/BridgewaterViews').then(m => ({ default: m.AllWeatherPanel })));
+const DebtCyclesPanel = lazy(() => import('@/components/markets/BridgewaterViews').then(m => ({ default: m.DebtCyclesPanel })));
+const EnvironmentsPanel = lazy(() => import('@/components/markets/BridgewaterViews').then(m => ({ default: m.EnvironmentsPanel })));
+const HolyGrailPanel = lazy(() => import('@/components/markets/BridgewaterViews').then(m => ({ default: m.HolyGrailPanel })));
+const WorldOrderPanel = lazy(() => import('@/components/markets/BridgewaterViews').then(m => ({ default: m.WorldOrderPanel })));
+const CacsView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.CacsView })));
+const CdrView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.CdrView })));
+const ChartView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.ChartView })));
+const DataView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.DataView })));
+const DdisView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.DdisView })));
+const DvdcView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.DvdcView })));
+const ExecutionPlanner = lazy(() => import('@/components/markets/PlanningPages').then(m => ({ default: m.ExecutionPlanner })));
+const StressLab = lazy(() => import('@/components/markets/PlanningPages').then(m => ({ default: m.StressLab })));
+const FxCashPlanner = lazy(() => import('@/components/markets/PlanningPages').then(m => ({ default: m.FxCashPlanner })));
+const FsrcView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.FsrcView })));
+const FxcaView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.FxcaView })));
+const IlbeView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.IlbeView })));
+const MembView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.MembView })));
+const MgmtView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.MgmtView })));
+const MrgrView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.MrgrView })));
+const OvdvView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.OvdvView })));
+const PgeoView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.PgeoView })));
+const YasView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.YasView })));
+const BreadthView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.BreadthView })));
+const ImpmView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.ImpmView })));
+const RiskView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.RiskView })));
+const UoaView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.UoaView })));
+const VolView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.VolView })));
+const AuctView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.AuctView })));
+const EiaView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.EiaView })));
+const InsdView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.InsdView })));
+const IpoView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.IpoView })));
+const ThirteenFView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.ThirteenFView })));
+const WetrView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.WetrView })));
+const WirpView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.WirpView })));
 import { CountryView, RegionBar, RegionMonitor } from '@/components/markets/RegionViews';
 import { useRegion } from '@/lib/region';
 import { MonitorHome } from '@/components/markets/Monitor';
@@ -51,11 +105,33 @@ import { TYPE_COLOR } from '@/components/markets/shared.lib';
 import { fmtPrice } from '@/components/markets/shared.lib';
 import { WorldMap } from '@/components/markets/WorldMap';
 import { PageSections } from '@/components/markets/PageSections';
-import { DsView, GeView, ImovView, MrrView, OvmeView, TraView, VapView, WbView, WpeView } from '@/components/markets/StandardViews';
-import { EaView, EcfcView, EmView, FomcView, FwcvView } from '@/components/markets/StandardViews2';
-import { BorrowView, CrprView, DarkView, LeagView, ProbView } from '@/components/markets/GapViews';
-import { AlphaLabView, ProofView } from '@/components/markets/AlphaLabView';
-import { BondView, CdsaView, CdsxView, ExthView, SwapView, TranView } from '@/components/markets/FreeDataViews';
+const DsView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.DsView })));
+const GeView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.GeView })));
+const ImovView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.ImovView })));
+const MrrView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.MrrView })));
+const OvmeView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.OvmeView })));
+const TraView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.TraView })));
+const VapView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.VapView })));
+const WbView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.WbView })));
+const WpeView = lazy(() => import('@/components/markets/StandardViews').then(m => ({ default: m.WpeView })));
+const EaView = lazy(() => import('@/components/markets/StandardViews2').then(m => ({ default: m.EaView })));
+const EcfcView = lazy(() => import('@/components/markets/StandardViews2').then(m => ({ default: m.EcfcView })));
+const EmView = lazy(() => import('@/components/markets/StandardViews2').then(m => ({ default: m.EmView })));
+const FomcView = lazy(() => import('@/components/markets/StandardViews2').then(m => ({ default: m.FomcView })));
+const FwcvView = lazy(() => import('@/components/markets/StandardViews2').then(m => ({ default: m.FwcvView })));
+const BorrowView = lazy(() => import('@/components/markets/GapViews').then(m => ({ default: m.BorrowView })));
+const CrprView = lazy(() => import('@/components/markets/GapViews').then(m => ({ default: m.CrprView })));
+const DarkView = lazy(() => import('@/components/markets/GapViews').then(m => ({ default: m.DarkView })));
+const LeagView = lazy(() => import('@/components/markets/GapViews').then(m => ({ default: m.LeagView })));
+const ProbView = lazy(() => import('@/components/markets/GapViews').then(m => ({ default: m.ProbView })));
+const AlphaLabView = lazy(() => import('@/components/markets/AlphaLabView').then(m => ({ default: m.AlphaLabView })));
+const ProofView = lazy(() => import('@/components/markets/AlphaLabView').then(m => ({ default: m.ProofView })));
+const BondView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.BondView })));
+const CdsaView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.CdsaView })));
+const CdsxView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.CdsxView })));
+const ExthView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.ExthView })));
+const SwapView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.SwapView })));
+const TranView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.TranView })));
 import { ViewTools } from '@/components/markets/ViewTools';
 import { useMarketDisplay } from '@/components/markets/ViewTools.lib';
 import { tableCSV } from '@/lib/tableData';
@@ -75,7 +151,6 @@ function countryTerms(iso?: string): string[] {
   return [...new Set([name.replace(/^United States$/, 'United States'), ...(extra[code] ?? [])].filter(Boolean))];
 }
 
-const GROUP_ORDER: MktFunction['group'][] = ['Markets', 'Rates & FX', 'Economy & policy', 'Alternative data', 'Research', 'My tools'];
 
 /** The Markets page header: the same card, eyebrow, title and intro as the other areas' WorkspaceHeader. On an
  * instrument page the quote header below names the security, so this shows the function only. */
@@ -85,15 +160,15 @@ function MarketsHeader({ f, symbol, security, children }: { f: MktFunction; symb
       <div className="workspace-hero-intro">
         <span className="workspace-emblem mkt-hero-code" title="Function code">{f.code}</span>
         <div className="min-w-0">
-          <div className="workspace-eyebrow">Markets / {security && symbol ? symbol : f.group === 'Markets' ? 'Market-wide' : f.group}</div>
+          <div className="workspace-eyebrow">Markets / {security && symbol ? symbol : MARKET_AREAS.find(area => area.id === marketAreaFor(f))?.label ?? f.group}</div>
           <h1>{f.name}{security && symbol ? <span className="text-text-tertiary font-normal"> · {symbol}</span> : null}</h1>
           <p title={f.desc}>{f.desc}</p>
         </div>
-        <div className="mkt-hero-actions">
+        <details className="mkt-hero-actions market-page-actions"><summary>Actions</summary><div className="market-page-actions-panel">
           <SoftKeys fn={f.code} symbol={symbol} />
           <span className="flex items-center gap-3"><UpDownToggle />
             <button onClick={() => setMarketsSkin('classic')} className="hover:text-bloomberg">Classic terminal look</button></span>
-        </div>
+        </div></details>
       </div>
       <div className="workspace-hero-tools mkt-hero-tools">{children}</div>
     </header>
@@ -106,10 +181,10 @@ function Launchpad({ onGo }: { onGo: (fn: string, s?: string) => void }) {
       <div className="mkt-quick-functions">{['MOST','EQS','MAP','ECO','N','W'].map(code=>{const f=findFunction(code)!;return <button key={code} onClick={()=>onGo(code)} title={f.desc}><span>{code}</span><strong>{f.name}</strong><b aria-hidden>↗</b></button>;})}</div>
       <details className="mkt-function-directory"><summary>Browse all market functions <span>{MARKET_FUNCTIONS.length} tools · or search the navigation</span></summary>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {GROUP_ORDER.map((g) => (
-          <div key={g} className="bg-surface-1 border border-border">
-            <div className="px-3 py-1.5 border-b border-border-subtle text-[10px] uppercase tracking-wider text-text-tertiary">{g}</div>
-            <ul>{FUNCTIONS.filter((f) => f.group === g).map((f) => (
+        {MARKET_AREAS.map((g) => (
+          <div key={g.id} className="bg-surface-1 border border-border">
+            <div className="px-3 py-1.5 border-b border-border-subtle text-[10px] uppercase tracking-wider text-text-tertiary">{g.label}</div>
+            <ul>{marketAreaFunctions(g.id).map((f) => (
               <li key={f.code}><button onClick={() => onGo(f.code)} className="w-full text-left px-3 py-2 hover:bg-surface-3 flex gap-2 items-start group">
                 <span className="w-12 shrink-0 text-[11px] font-mono font-semibold text-bloomberg">{f.code}</span>
                 <span className="min-w-0"><span className="block text-xs text-text-primary group-hover:text-bloomberg">{f.name}</span>
@@ -152,7 +227,7 @@ const TYPE_LABEL: Record<string, string> = { Stock: 'EQUITY', ETF: 'ETF', Index:
 
 export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { code: string; symbol: string; d: any; isFund: boolean; onGo: (fn: string, s?: string) => void;compact?:boolean }) {
   return (
-    <div className="mkt-page-canvas" data-market-page={code}><PageSections page={code} compact={compact}/>
+    <Suspense fallback={<Loading label="Loading instrument analysis…"/>}><div className="mkt-page-canvas" data-market-page={code}><PageSections page={code} compact={compact}/>
         {code === 'DES' && <QuoteWorkstation q={d} onOpen={(s) => onGo('DES', s)} onGo={onGo} />}
         {code === 'DES' && <div className="mt-3"><TeamNotes target={symbol} /></div>}
         {code === 'GP' && <Chart symbol={symbol} height={560} />}
@@ -191,7 +266,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
         {code === 'SI' && <SiView symbol={symbol} />}
         {code === 'INSD' && <InsdView symbol={symbol} />}
         {code === 'SPLC' && <SplcView symbol={symbol} onOpen={(s) => onGo('DES', s)} />}
-    </div>
+    </div></Suspense>
   );
 }
 
@@ -328,7 +403,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
   open: (s: string) => void; classic: boolean; compact?: boolean }) {
   const region = useRegion();
   return (
-    <SourceScope><div className="mkt-page-canvas" data-market-page={code}>
+    <Suspense fallback={<Loading label="Loading analysis…"/>}><SourceScope><div className="mkt-page-canvas" data-market-page={code}>
     <SourcesBar className="mb-2" extra={<PageEvidence code={code} compact={compact} inline/>} /><PageSections page={code} compact={compact}/>
     {code === 'RMON' && <RegionMonitor onOpen={open} onGo={onGo} />}
     {code === 'CTRY' && <><CountryView iso={seed} onOpen={open} onGo={onGo} /><RelatedOdds terms={countryTerms(seed)} title="Odds on this country" limit={6} className="mt-3" /></>}
@@ -414,10 +489,13 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'N' && <NewsView />}
     {code === 'W' && <WatchlistsView onOpen={open} />}
     {code === 'ALRT' && <AlertsView seed={seed} />}
+    {code === 'EXEC' && <ExecutionPlanner />}
+    {code === 'STRESS' && <StressLab />}
+    {code === 'FXH' && <FxCashPlanner />}
     {code === 'RDESK' && <ResearchDesk />}
     {code === 'JRNL' && <JournalView seed={seed} onOpen={open} />}
     {code === 'AI' && <div className="bg-surface-1 border border-border rounded-md h-[calc(100vh-220px)] min-h-[480px]"><AiChat context={seed} /></div>}
-    </div></SourceScope>
+    </div></SourceScope></Suspense>
   );
 }
 
@@ -467,11 +545,11 @@ function LpPane({ pane, index, classic, onChange, onClose, onMax, onPick }: { pa
         <button onClick={onClose} title="Reset this window" className="text-text-tertiary hover:text-red px-0.5">×</button>
       </header>
       <div className="flex-1 min-h-0 overflow-auto p-1.5 text-[12px]">
-        <ErrorBoundary sectionName={`Window ${index + 1}`} key={`${pane.fn}:${pane.symbol ?? ''}`}>
+        <ResearchContextBoundary symbol={pane.symbol}><Suspense fallback={<Loading label="Loading research pane…"/>}><ErrorBoundary sectionName={`Window ${index + 1}`} key={`${pane.fn}:${pane.symbol ?? ''}`}>
           {f.security && pane.symbol ? <SecurityView fn={f.code} symbol={pane.symbol} onGo={(fn, sym) => (sym && sym !== pane.symbol && fn === 'DES' && onPick(sym) ? undefined : go(fn, sym))} compact />
             : f.security ? <p className="text-xs text-text-tertiary p-2">{f.code} needs a security — type one above, e.g. “AAPL US Equity {f.code}”.</p>
             : <MarketBody code={f.code} seed={pane.symbol} onGo={go} open={openSym} classic={classic} compact />}
-        </ErrorBoundary>
+        </ErrorBoundary></Suspense></ResearchContextBoundary>
       </div>
     </section>
   );
@@ -509,19 +587,22 @@ function LaunchpadGrid({ classic }: { classic: boolean }) {
         <span className="text-text-tertiary mr-1">Layout</span>
         {Object.keys(LAYOUTS).map((k) => <button key={k} onClick={() => setSt((s) => ({ ...s, layout: k }))}
           className={cn('px-2 py-0.5 border font-mono', st.layout === k ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>{k}</button>)}
-        <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => { const symbol = panes.find(p => p.symbol)?.symbol ?? 'AAPL'; restoreLayout({layout:'2x2',panes:['GP','ERN','CF','VAL'].map(fn => ({fn,symbol,link:'blue' as Link}))}); }}>Linked company research</button>
-        <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => { const symbol = panes.find(p => p.symbol)?.symbol ?? 'AAPL'; restoreLayout({layout:'2x2',panes:['ERN','ANR','CN','FA'].map(fn => ({fn,symbol,link:'green' as Link}))}); }}>Earnings workspace</button>
+        <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => { const symbol = panes.find(p => p.symbol)?.symbol ?? 'AAPL'; restoreLayout({context:st.context,layout:'2x2',panes:['GP','ERN','CF','VAL'].map(fn => ({fn,symbol,link:'blue' as Link}))}); }}>Linked company research</button>
+        <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => { const symbol = panes.find(p => p.symbol)?.symbol ?? 'AAPL'; restoreLayout({context:st.context,layout:'2x2',panes:['ERN','ANR','CN','FA'].map(fn => ({fn,symbol,link:'green' as Link}))}); }}>Earnings workspace</button>
+        <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => restoreLayout({context:st.context,layout:'2x2',panes:['WEI','ECO','GC','CRED'].map(fn=>({fn}))})}>Macro monitoring</button>
+        <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => restoreLayout({context:st.context,layout:'2x2',panes:['RDESK','RMON','W','ECO'].map(fn=>({fn}))})}>Portfolio review</button>
         <button onClick={() => restoreLayout(DEFAULT_LP)} className="ml-2 px-2 py-0.5 border border-border text-text-tertiary hover:text-text-primary">Reset</button>
         <span className="ml-auto text-text-tertiary">Each window takes its own command (“VOD LN Equity GP”, “WIRP”, “toyota”). The coloured square links windows: same colour = same security, as in IBKR’s Mosaic.</span>
       </div>
       <SavedLayouts value={st} onRestore={restoreLayout}/>
+      <ResearchContextBar value={st.context} onChange={context=>setSt(s=>({...s,context}))}/>
       {undoLayout&&<button className="text-xs text-bloomberg" onClick={()=>{setSt(undoLayout);setUndoLayout(null);}}>Undo layout replacement</button>}
       <div className={cn('grid gap-1.5', L.cls)}>
         {panes.map((p, i) => (
           <div key={i} className={cn('min-w-0', L.h, 'min-h-[320px] flex')}>
             <div className="flex-1 min-w-0 flex">
-              <LpPane pane={p} index={i} classic={classic} onChange={(np) => set(i, np)} onClose={() => set(i, DEFAULT_LP.panes[i])} onPick={(sym) => pick(i, sym)}
-                onMax={() => goMarkets(p.fn, p.symbol)} />
+              <ResearchContextValue.Provider value={st.context??null}><LpPane pane={p} index={i} classic={classic} onChange={(np) => set(i, np)} onClose={() => set(i, DEFAULT_LP.panes[i])} onPick={(sym) => pick(i, sym)}
+                onMax={() => goMarkets(p.fn, p.symbol)} /></ResearchContextValue.Provider>
             </div>
           </div>))}
       </div>
@@ -572,6 +653,7 @@ export function MarketsPage() {
         <ViewTools code={f.code} density={display.density} onDensity={display.setDensity} focused={display.focused} onFocus={()=>display.setFocused(v=>!v)} onHelp={help.toggle}/>
       </> : <>
         <WorkspaceTabs />
+        {!f.security && <MarketNavigation current={f} onGo={onGo} />}
         {/* the same page header as every other area: where you are, what this page is, its actions, then the command line */}
         <MarketsHeader f={f} symbol={route.symbol} security={!!(f.security && route.symbol)}>
           <CommandLine current={f.security ? route.symbol : undefined} onGo={onGo} />
@@ -580,7 +662,7 @@ export function MarketsPage() {
             filter but silently jumped to the regional monitor; regions stay in the sidebar), view controls on the right */}
         <div className="mkt-toolbar-row">
           {REGION_AWARE.has(f.code) ? <RegionBar onPick={() => {}} /> : <span />}
-          <ViewTools code={f.code} density={display.density} onDensity={display.setDensity} focused={display.focused} onFocus={()=>display.setFocused(v=>!v)} onHelp={help.toggle}/>
+          <details className="market-display-options"><summary>View & display</summary><ViewTools code={f.code} density={display.density} onDensity={display.setDensity} focused={display.focused} onFocus={()=>display.setFocused(v=>!v)} onHelp={help.toggle}/></details>
         </div>
       </>}
       {help.open && <HelpPanel onClose={help.close} />}

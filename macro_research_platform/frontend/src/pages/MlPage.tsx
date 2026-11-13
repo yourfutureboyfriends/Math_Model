@@ -1,3 +1,8 @@
+import { DataContracts, ExperimentsForecasts, JobsHealth } from '@/components/ml/Operations';
+import {FactorDiscovery} from '@/components/ml/FactorDiscovery';
+import {UnifiedRegistry} from '@/components/ml/UnifiedRegistry';
+import '@/styles/ml-workbench.css';
+import { ArchitectureOperations, DecisionThresholds, InputAudit } from '@/components/ml/AuditPages';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
  * Apache ECharts (zoomable, linked charts with export), TanStack Table (sortable, filterable grids), TanStack Query
@@ -68,7 +73,7 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
   const [busy, setBusy] = useState(false);
   // tasks nobody is fitting: a warm-up in progress marks its tasks training or queued
   const notReady = (tasks ?? []).filter((x) => !x.ready && !x.training && !x.queued);
-  const perTask = !['overview', 'registry', 'knowledge', 'method'].includes(tab);
+  const perTask = !['overview', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
   return (
     <div className="ml-toolbar">
       <div className="ml-toolbar-title"><h1>Machine learning</h1><span>{t.desc}</span></div>
@@ -532,6 +537,9 @@ function Registry() {
       <Panel title="Model registry" sub="Production serves the signal; shadow models are trained, logged and scored monthly without serving. Promotion needs the gate and a PM or risk approval; demotion is the kill switch.">
         <DataGrid data={rows} columns={stageCols} filterPlaceholder="Filter tasks…" />
       </Panel>
+      <Panel title="Unified lifecycle" sub="Every artifact across the three serving owners — native tasks, the autonomous institutional stack and discovered factor candidates — under one identity contract, with the evidence each stands on and the transitions its owner will actually accept.">
+        <UnifiedRegistry />
+      </Panel>
       <div className="ml-grid-12">
         <div style={span(4)} className="ml-span-4"><Panel title="Approvals">{reg.data.promotions.length ? reg.data.promotions.map((p: any) => <div key={p.task} className="text-xs py-0.5">{p.task}: <b>{SHORT[p.model] ?? p.model}</b> — {p.approved_by}, {p.approved_at?.slice(0, 10)}</div>) : <div className="text-xs text-text-tertiary">No promotions — every task is served by its champion.</div>}</Panel></div>
         <div style={span(8)} className="ml-span-8"><Panel title="Forecast audit log" sub="One forecast per model per task per month, written once and never rewritten — scored when the answer is known.">
@@ -562,6 +570,7 @@ function Knowledge() {
   ];
   return (
     <div className="space-y-2.5">
+      <FactorDiscovery />
       {msg && <div className="ml-panel"><div className="ml-panel-body text-xs">{msg}</div></div>}
       <div className="ml-grid-12">
         <div style={span(6)} className="ml-span-6"><Panel title="Candidate indicators — walk-forward Brier gain when added" sub={`Proposed only if the gain is significant after allowing for every candidate (bar ${k.data.scan ? pct(k.data.scan.bar) : '—'}). Last scan ${k.data.scan?.run_at?.slice(0, 10) ?? '—'}.`}>
@@ -734,7 +743,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const tab = useMlTab();
   const tasksQ = useTasksQ();
   const sel = useMlTask();
-  const taskQ = useTaskQ(sel);
+  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','data','experiments'].includes(tab));
   const [period, setPeriod] = useState<'all' | '2000' | '2013'>('all');
   const { picked, toggle } = usePicked();
   const models = taskQ.data?.available ? MODEL_ORDER.filter((m) => taskQ.data.models?.[m]) : [];
@@ -753,6 +762,9 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {['lab', 'sections', 'visualizer', 'explain', 'monitoring'].includes(tab) && <TaskHero tasks={tasksQ.data} />}
       {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. Retrying…</div></div>}
       {tab === 'overview' && <Overview tasks={tasksQ.data} />}
+      {tab === 'jobs' && <JobsHealth />}
+      {tab === 'data' && <DataContracts />}
+      {tab === 'experiments' && <ExperimentsForecasts />}
       {tab === 'lab' && <ModelLab period={period} picked={picked} />}
       {tab === 'sections' && <Sections />}
       {tab === 'visualizer' && <Visualizer />}
@@ -760,6 +772,9 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {tab === 'monitoring' && <Monitoring />}
       {tab === 'registry' && <Registry />}
       {tab === 'knowledge' && <Knowledge />}
+      {tab === 'inputaudit' && <InputAudit />}
+      {tab === 'thresholds' && <DecisionThresholds key={sel} />}
+      {tab === 'architecture' && <ArchitectureOperations />}
       {tab === 'method' && <Method />}
     </div>
   );

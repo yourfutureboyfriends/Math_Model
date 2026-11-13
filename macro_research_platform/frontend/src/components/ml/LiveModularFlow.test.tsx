@@ -56,3 +56,12 @@ it('takes over the refresh itself when the socket drops',async()=>{
  expect(state.live).toBe(false);
  expect(state.refresh).toHaveBeenCalledTimes(1);
 });
+
+it('steps measured months and compares only the same checkpoint and seed',async()=>{
+ state.data=structuredClone(measured);await act(async()=>root.render(<LiveModularFlow/>));
+ const button=(name:string)=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===name)!;
+ act(()=>button('Previous month').click());expect(host.textContent).toContain('2026-10 · prefix replay');
+ act(()=>button('Pin comparison month').click());act(()=>button('Next month').click());expect(host.textContent).toContain('Δ 10.0 pp');
+ state.data={...structuredClone(measured),trace:{...structuredClone(measured.trace),input_digest:'v2'}};
+ await act(async()=>root.render(<LiveModularFlow/>));expect(host.textContent).toContain('Comparison withheld');
+});

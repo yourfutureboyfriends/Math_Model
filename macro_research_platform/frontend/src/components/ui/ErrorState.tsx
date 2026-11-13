@@ -15,7 +15,7 @@ function getUserMessage(message?: string): string {
   if (!message) return 'Something went wrong'
 
   if (message.includes('Failed to fetch')) {
-    return 'Data source unavailable — retrying'
+    return 'Data source unavailable. Please try again.'
   }
   if (message.includes('401') || message.includes('Unauthorized')) {
     return 'Session expired — please log in'
@@ -36,9 +36,9 @@ export function ErrorState({ message, retry }: ErrorStateProps) {
   const userMessage = getUserMessage(message)
 
   return (
-    <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-      <div className="p-3 bg-red-dim rounded-lg mb-4">
-        <AlertTriangle className="w-8 h-8 text-red" />
+    <div className="workspace-state workspace-error flex flex-col items-center justify-center py-12 px-4 text-center" role="status">
+      <div className="workspace-state-icon p-3 bg-red-dim rounded-lg mb-4">
+        <AlertTriangle className="w-6 h-6 text-red" aria-hidden="true" />
       </div>
       <h3 className="text-sm font-semibold text-text-primary mb-1">
         Error loading data

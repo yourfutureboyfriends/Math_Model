@@ -93,3 +93,21 @@ def test_learning_digest_ignores_unmatured_targets_but_detects_new_inputs():
     assert C.signature(changed,'2019-12')==a
     changed['C'][-1,0]+=1
     assert C.signature(changed,'2019-12')!=a
+
+
+def test_learning_history_and_next_check_survive_restart(learning):
+    now=2_000_000_000
+    C.cycle(now=now,observer=lambda:learning,requester=lambda:{'queued':True})
+    status=C.status()
+    assert status['next_check_eligible_at']==now+6*3600
+    assert status['events'][-1]['action']=='queued'
+    C.completed(False)
+    assert C.status()['events'][-1]['action']=='training_failed'
+    assert C.status()['next_check_eligible_at']==now+24*3600
+
+
+def test_learning_event_history_is_bounded():
+    state={}
+    for i in range(120):C._record(state,'unchanged',i)
+    assert len(state['events'])==100
+    assert state['events'][0]['at']==20

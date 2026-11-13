@@ -86,3 +86,5 @@ nest_asyncio==1.6.0
 
 # ML engine: deep sequence model (api/ml/deep.py)
 torch>=2.2
+
+pdfplumber>=0.11.0

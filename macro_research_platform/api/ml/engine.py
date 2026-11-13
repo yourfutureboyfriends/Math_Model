@@ -744,7 +744,10 @@ def compute(task: Task) -> Dict[str, Any]:
 
 def _autonomous_result(data):
     from api.ml.autonomous import decorate
-    return decorate(data)
+    from api.ml.factor_serving import overlay
+    # A discovered-factor champion (if one was promoted through api.ml.factor_serving) serves last, so
+    # every caller of the engine — the ML page, the desk, the assistant — receives the same served signal.
+    return overlay(decorate(data))
 
 
 def run(name: str, force: bool = False) -> Dict[str, Any]:

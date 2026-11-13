@@ -1,3 +1,4 @@
+import { DataInspector } from './DataInspector';
 import { type SourceMeta } from './dataEvidence';
 // Shared bits for the Markets mode: data hook, number formats that respect the instrument
 // (FX/crypto precision, currency), change colouring, compact market caps.
@@ -59,6 +60,7 @@ export function SourcesBar({ className, extra }: { className?: string; extra?: R
         <p className="mt-2">Retrieval time is when this app received a response, not when the underlying figures changed. Missing dates or delay information do not imply live data. Currency and units follow individual field labels.</p>
         <div className="mt-2 flex flex-wrap gap-2">{[...new Map(requests.map(r => [r.url, r] as const)).values()].map(r => <a key={r.url} href={r.url} target="_blank" rel="noopener noreferrer" className="text-bloomberg underline">Inspect response: {r.url.split('?')[0]}</a>)}</div>
       </details>
+      <DataInspector datasets={evidence}/>
       {extra}
       {items.map((m) => (
         <span key={m.source} className="inline-flex items-center gap-1 px-2 py-0.5 border border-border-subtle rounded-full bg-surface-1/60" title={m.source}>

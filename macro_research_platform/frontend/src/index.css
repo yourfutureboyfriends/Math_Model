@@ -2676,32 +2676,26 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 .pe-glance-empty button { padding: 5px 11px; font-size: 11px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-primary); }
 .pe-glance-empty button:hover { border-color: var(--border-strong); }
 
-/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════
-   REDESIGN 2026-11 — "Slate and brass"
-   A macro desk at night: a slate canvas, brass for selection and primary actions only, and one typeface
-   (Archivo) whose width axis carries the hierarchy — semi-condensed for dense figures and tables, normal
-   for prose, expanded for page titles and headline numbers. Headings are sentence case; panels separate
-   by tone and a hairline instead of boxes in boxes. The Markets terminal skin keeps its own identity.
-   Last in the file on purpose: it settles the earlier stacked layers without rewriting them.
-   ═══════════════════════════════════════════════════════════════════════════════════════════════════════ */
+/* Research workspace — navy surfaces, restrained brass accents, natural-width interface
+   type and true monospace figures. This layer also supports light mode and fund branding. */
 
 /* Palette, dark (the default). The :not(#rd) in every selector of this layer lifts it above the older stacked rules without !important. */
 :root:not([data-skin="terminal"]):not(#rd):not([data-theme="light"]):not([data-redesign-off]) {
-  --c-bg: 23 30 35;              /* slate */
-  --c-surface-1: 31 39 45;       /* panel */
-  --c-surface-2: 37 46 53;
-  --c-surface-3: 45 56 64;       /* raised / hover */
-  --c-surface-4: 54 66 75;
-  --c-border: 52 64 74;          /* line */
-  --c-border-subtle: 41 51 59;
-  --c-border-strong: 76 90 101;
-  --c-text-primary: 236 237 231; /* ink */
-  --c-text-secondary: 174 182 180;
-  --c-text-tertiary: 140 151 152; /* ≥ 4.5:1 on the panel */
-  --c-text-inverse: 23 30 35;
+  --c-bg: 10 16 26;              /* navy canvas */
+  --c-surface-1: 17 25 39;       /* panel */
+  --c-surface-2: 22 33 49;
+  --c-surface-3: 29 43 62;       /* raised / hover */
+  --c-surface-4: 39 55 75;
+  --c-border: 42 56 75;          /* line */
+  --c-border-subtle: 31 44 62;
+  --c-border-strong: 76 95 119;
+  --c-text-primary: 233 239 248; /* primary text */
+  --c-text-secondary: 170 185 204;
+  --c-text-tertiary: 143 161 184; /* ≥ 4.5:1 on the panel */
+  --c-text-inverse: 10 16 26;
   --c-on-accent: 30 24 10;
-  --c-bloomberg: 212 166 74;     /* brass: selection, primary actions */
-  --c-nav: 212 166 74;
+  --c-bloomberg: 211 177 111;     /* brass: selection, primary actions */
+  --c-nav: 211 177 111;
   --c-green: 107 199 155;
   --c-red: 229 112 95;
   --c-amber: 232 137 74;         /* caution — kept apart from brass */
@@ -2720,11 +2714,11 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 
 /* Palette, light: cool paper and white panels, darker brass for contrast. */
 :root[data-theme="light"]:not([data-skin="terminal"]):not(#rd):not([data-redesign-off]) {
-  --c-bg: 232 236 234;
+  --c-bg: 240 243 248;
   --c-surface-1: 255 255 255;
-  --c-surface-2: 245 247 246;
-  --c-surface-3: 234 238 236;
-  --c-surface-4: 223 229 227;
+  --c-surface-2: 247 249 252;
+  --c-surface-3: 234 239 246;
+  --c-surface-4: 222 230 240;
   --c-border: 211 218 215;
   --c-border-subtle: 227 232 230;
   --c-border-strong: 176 188 184;
@@ -2748,20 +2742,20 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
   --c-bloomberg: var(--brand-accent-light); --c-nav: var(--brand-accent-light);
 }
 
-/* Type: one family; width does the work. */
+/* Interface copy uses Inter; financial figures and code use JetBrains Mono. */
 :root:not([data-skin="terminal"]):not(#rd) {
-  --font-ui: 'Archivo', system-ui, -apple-system, sans-serif;
-  --font-body: 'Archivo', system-ui, -apple-system, sans-serif;
-  --font-display: 'Archivo', system-ui, -apple-system, sans-serif;
-  --font-data: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-data: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
 }
 :root:not([data-skin="terminal"]):not(#rd) body {
-  font-family: var(--font-ui); font-stretch: 100%; background: rgb(var(--c-bg));
+  font-family: var(--font-ui); font-stretch: normal; background: rgb(var(--c-bg));
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
-/* Figures: semi-condensed, fixed-width digits so columns line up. */
-:root:not([data-skin="terminal"]):not(#rd) :is(.font-mono, td, .tabular-nums, .ticker-val, .ticker-sym, .stat-value, .status-bar) {
-  font-family: var(--font-data); font-stretch: 93%; font-variant-numeric: tabular-nums; letter-spacing: 0;
+/* Preserve the monospace utility contract; prose cells keep the interface face. */
+:root:not([data-skin="terminal"]):not(#rd) :is(.font-mono, .tabular-nums, .ticker-val, .ticker-sym, .stat-value) {
+  font-family: var(--font-data); font-stretch: normal; font-variant-numeric: tabular-nums; letter-spacing: 0;
 }
 /* Code stays monospaced. */
 :root:not([data-skin="terminal"]):not(#rd) :is(textarea, pre, code, kbd, pre.font-mono, code.font-mono, textarea.font-mono) {
@@ -2773,42 +2767,56 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
   .terminal-card-label, .terminal-label, th) { text-transform: none; letter-spacing: 0; }
 /* The sidebar's group titles are typed in capitals: show them as words. */
 :root:not([data-skin="terminal"]):not(#rd) .app-sidebar button.uppercase { text-transform: lowercase; font-size: 11.5px; font-weight: 600;
-  font-stretch: 100%; color: rgb(var(--c-text-tertiary)); padding-top: 14px; }
+  font-stretch: normal; color: rgb(var(--c-text-tertiary)); padding-top: 14px; }
 :root:not([data-skin="terminal"]):not(#rd) .app-sidebar button.uppercase::first-letter { text-transform: uppercase; }
 :root:not([data-skin="terminal"]):not(#rd) .app-sidebar button.uppercase.text-bloomberg { color: rgb(var(--c-text-secondary)); }
 
 /* Shell: flat chrome in the panel tone, a hairline below. */
 :root:not([data-skin="terminal"]):not(#rd) .app-header { background: rgb(var(--c-surface-1)); border-bottom-color: rgb(var(--c-border-subtle)); }
-:root:not([data-skin="terminal"]):not(#rd) .app-sidebar { background: rgb(var(--c-bg)); border-right-color: rgb(var(--c-border-subtle)); }
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar { background: rgb(var(--c-surface-1)); border-right-color: rgb(var(--c-border-subtle)); }
 :root:not([data-skin="terminal"]):not(#rd) .app-sidebar button:not(.uppercase) .text-xs { font-size: 13px; }
-:root:not([data-skin="terminal"]):not(#rd) .app-sidebar [aria-current="page"] { background: rgb(var(--c-surface-1)); box-shadow: inset 2px 0 0 rgb(var(--c-bloomberg)); }
 :root:not([data-skin="terminal"]):not(#rd) .status-bar { background: rgb(var(--c-surface-1)); border-top: 1px solid rgb(var(--c-border-subtle)); }
+
+/* Shared chrome keeps the fixed shell geometry intact. */
+:root:not([data-skin="terminal"]):not(#rd) .workspace-tools { background: rgb(var(--c-bg)); gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+:root:not([data-skin="terminal"]):not(#rd) .app-sidebar [aria-current="page"] { background: rgb(var(--c-bloomberg) / .09); color: rgb(var(--c-text-primary)); box-shadow: inset 3px 0 0 rgb(var(--c-bloomberg)); border-radius: 0 6px 6px 0; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-group-bar { box-shadow: none; background: rgb(var(--c-surface-1)); border-color: rgb(var(--c-border-subtle)); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-search { min-height: 36px; background: rgb(var(--c-surface-1)); border-radius: 7px; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-search input { font-family: var(--font-ui); font-size: 12px; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-search:focus-within { border-color: rgb(var(--c-bloomberg)); box-shadow: 0 0 0 3px rgb(var(--c-bloomberg) / .1); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-search input:focus-visible { outline: none; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-density { background: rgb(var(--c-surface-1)); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-density button { min-height: 28px; padding: 4px 10px; font-size: 11px; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-view-count { border-radius: 5px; color: rgb(var(--c-text-secondary)); background: rgb(var(--c-surface-2)); }
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section td { padding-top: 8px; padding-bottom: 8px; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero-intro > div { min-width: 0; }
+:root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) .terminal-section td { padding-top: 4px; padding-bottom: 4px; }
 
 /* Segmented controls (area switcher, density): the selected item is raised, marked by a brass rule. */
 :root:not([data-skin="terminal"]):not(#rd) .seg-item { font-size: 12px; font-weight: 500; border-radius: 5px; }
 :root:not([data-skin="terminal"]):not(#rd) .seg-item[aria-selected=true] { background: rgb(var(--c-surface-3)); box-shadow: inset 0 -2px 0 rgb(var(--c-bloomberg)); }
 :root:not([data-skin="terminal"]):not(#rd) .seg-item[aria-selected=true]::before { display: none; }
 
-/* Page header: the title is set wide — the area's name as a mark — with no wash behind it. */
+/* Page headings are quiet, clearly separated from the tools below. */
 :root:not([data-skin="terminal"]):not(#rd) .workspace-hero { background: transparent; border: 0 !important; border-bottom: 1px solid rgb(var(--c-border-subtle)) !important;
   border-radius: 0 !important; box-shadow: none !important; margin: 4px 16px 14px; padding: 14px 4px 12px; }
-:root:not([data-skin="terminal"]):not(#rd) .workspace-hero h1 { font-family: var(--font-display); font-stretch: 118%; font-weight: 640;
-  font-size: 28px; line-height: 1.1; letter-spacing: -0.015em; color: rgb(var(--c-text-primary)); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero h1 { font-family: var(--font-display); font-stretch: normal; font-weight: 600;
+  font-size: clamp(24px, 2vw, 30px); line-height: 1.2; letter-spacing: -0.015em; color: rgb(var(--c-text-primary)); }
 :root:not([data-skin="terminal"]):not(#rd) .workspace-hero p { font-size: 13px; color: rgb(var(--c-text-secondary)); max-width: 72ch; }
 :root:not([data-skin="terminal"]):not(#rd) .workspace-eyebrow { font-size: 12px; color: rgb(var(--c-text-tertiary)); }
 :root:not([data-skin="terminal"]):not(#rd) .workspace-emblem { background: transparent; border: 1px solid rgb(var(--c-border)); color: rgb(var(--c-bloomberg)); box-shadow: none; }
 :root:not([data-skin="terminal"]):not(#rd) .workspace-hero-tools { border-top: 0; }
 :root:not([data-skin="terminal"]):not(#rd) .workspace-workflow { color: rgb(var(--c-text-tertiary)); }
-:root[data-content-density="compact"]:not([data-skin="terminal"]) .workspace-hero h1 { font-size: 17px; font-stretch: 112%; }
+:root[data-content-density="compact"]:not([data-skin="terminal"]) .workspace-hero h1 { font-size: 19px; font-stretch: normal; }
 
-/* Panels: tone on the canvas and a top hairline; larger radius than the controls inside them. */
-:root:not([data-skin="terminal"]):not(#rd) .terminal-section { background: rgb(var(--c-surface-1)); border: 0; border-radius: 10px;
-  box-shadow: inset 0 1px 0 rgb(var(--c-border)); margin-bottom: 14px; }
+/* Panels have a quiet border and a larger radius than their controls. */
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section { background: rgb(var(--c-surface-1)); border: 1px solid rgb(var(--c-border-subtle)); border-radius: 10px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .06); margin-bottom: 16px; }
 :root:not([data-skin="terminal"]):not(#rd) .section-header { background: rgb(var(--c-surface-1)); -webkit-backdrop-filter: none; backdrop-filter: none;
   border-top-left-radius: 10px; border-top-right-radius: 10px;
   border-left: 0; border-bottom: 1px solid rgb(var(--c-border-subtle)); padding: 11px 16px; min-height: 44px; }
 :root:not([data-skin="terminal"]):not(#rd) .terminal-section:hover .section-header { background: rgb(var(--c-surface-1)); border-left-color: transparent; }
-:root:not([data-skin="terminal"]):not(#rd) .section-title { font-size: 14.5px; font-weight: 620; font-stretch: 104%; letter-spacing: -0.005em;
+:root:not([data-skin="terminal"]):not(#rd) .section-title { font-size: 14.5px; font-weight: 600; font-stretch: normal; letter-spacing: -0.005em;
   color: rgb(var(--c-text-primary)); }
 :root:not([data-skin="terminal"]):not(#rd) .section-tag { background: transparent; box-shadow: none; color: rgb(var(--c-text-tertiary)); padding: 0; }
 :root:not([data-skin="terminal"]):not(#rd) .section-tag:empty { width: 6px; height: 6px; background: rgb(var(--c-bloomberg)); }
@@ -2817,7 +2825,7 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 :root:not([data-skin="terminal"]):not(#rd) .terminal-card::before { display: none; }
 
 /* Tables: quiet headers, generous rows, hover in the raised tone. */
-:root:not([data-skin="terminal"]):not(#rd) .terminal-section th { font-size: 11.5px; font-weight: 500; color: rgb(var(--c-text-tertiary)); font-stretch: 92%; }
+:root:not([data-skin="terminal"]):not(#rd) .terminal-section th { font-size: 11.5px; font-weight: 500; color: rgb(var(--c-text-tertiary)); font-stretch: normal; }
 :root:not([data-skin="terminal"]):not(#rd) .terminal-section table tbody tr:hover { background-color: rgb(var(--c-surface-3) / .55); }
 
 /* Controls: smaller radius than panels; brass focus ring. */
@@ -2825,13 +2833,11 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 :root:not([data-skin="terminal"]):not(#rd) button.border, :root:not([data-skin="terminal"]):not(#rd) a.border { border-radius: 5px; }
 :root:not([data-skin="terminal"]):not(#rd) :focus-visible { outline: 2px solid rgb(var(--c-bloomberg) / .8); outline-offset: 1px; }
 
-/* At a glance: the headline numbers are the one bold element — set wide. Tone is a dot by the label, not a stripe. */
+/* Headline figures use tabular digits and a dedicated tile per measure. */
 :root:not([data-skin="terminal"]):not(#rd) .glance { padding: 14px 16px 16px; }
-:root:not([data-skin="terminal"]):not(#rd) .glance-title { font-size: 14.5px; font-weight: 620; font-stretch: 104%; color: rgb(var(--c-text-primary)); }
-:root:not([data-skin="terminal"]):not(#rd) .glance-grid { gap: 0; border-top: 1px solid rgb(var(--c-border-subtle)); padding-top: 4px; }
-:root:not([data-skin="terminal"]):not(#rd) .glance-tile { border: 0; border-radius: 6px; background: transparent; padding: 10px 14px 8px;
-  border-left: 1px solid rgb(var(--c-border-subtle)); border-top-left-radius: 0; border-bottom-left-radius: 0; }
-:root:not([data-skin="terminal"]):not(#rd) .glance-tile:first-child { border-left: 0; padding-left: 2px; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-title { font-size: 14.5px; font-weight: 600; font-stretch: normal; color: rgb(var(--c-text-primary)); }
+:root:not([data-skin="terminal"]):not(#rd) .glance-grid { gap: 10px; border-top: 0; padding-top: 4px; }
+:root:not([data-skin="terminal"]):not(#rd) .glance-tile { border: 1px solid rgb(var(--c-border-subtle)); border-radius: 8px; background: rgb(var(--c-surface-2)); padding: 14px; min-height: 112px; }
 :root:not([data-skin="terminal"]):not(#rd) .glance-tile:hover { background: rgb(var(--c-surface-3) / .45); }
 :root:not([data-skin="terminal"]):not(#rd) .glance-tile[data-tone] { border-left-color: rgb(var(--c-border-subtle)); }
 :root:not([data-skin="terminal"]):not(#rd) .glance-label { justify-content: flex-start; font-size: 12px; font-weight: 500; color: rgb(var(--c-text-secondary)); }
@@ -2840,31 +2846,26 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 :root:not([data-skin="terminal"]):not(#rd) .glance-tile[data-tone="bad"] .glance-label::before { background: rgb(var(--c-red)); }
 :root:not([data-skin="terminal"]):not(#rd) .glance-tile[data-tone="warn"] .glance-label::before { background: rgb(var(--c-amber)); }
 :root:not([data-skin="terminal"]):not(#rd) .glance-label svg { margin-left: auto; }
-:root:not([data-skin="terminal"]):not(#rd) .glance-value { font-family: var(--font-display); font-stretch: 120%; font-weight: 620; font-size: 26px;
+:root:not([data-skin="terminal"]):not(#rd) .glance-value { font-family: var(--font-data); font-stretch: normal; font-weight: 600; font-size: 25px;
   letter-spacing: -0.02em; margin-top: 2px; font-variant-numeric: tabular-nums lining-nums; }
 :root:not([data-skin="terminal"]):not(#rd) .glance-sub { font-size: 12px; color: rgb(var(--c-text-tertiary)); }
 :root:not([data-skin="terminal"]):not(#rd) .glance-note { color: rgb(var(--c-amber)); font-size: 12px; }
-@media (max-width: 1280px) { :root:not([data-skin="terminal"]):not(#rd) .glance-tile:nth-child(3n+1) { border-left: 0; padding-left: 2px; } }
-@media (max-width: 640px) { :root:not([data-skin="terminal"]):not(#rd) .glance-tile:nth-child(odd) { border-left: 0; padding-left: 2px; }
-  :root:not([data-skin="terminal"]):not(#rd) .glance-tile:nth-child(even) { border-left: 1px solid rgb(var(--c-border-subtle)); padding-left: 14px; } }
-
 /* Placeholders and empty states follow the panel language. */
 :root:not([data-skin="terminal"]):not(#rd) .when-near-placeholder { border: 0; box-shadow: inset 0 1px 0 rgb(var(--c-border)); border-radius: 10px; }
 :root:not([data-skin="terminal"]):not(#rd) .when-near-title { font-size: 14px; font-weight: 600; color: rgb(var(--c-text-secondary)); }
 :root:not([data-skin="terminal"]):not(#rd) .empty-book { border-style: solid; border-color: rgb(var(--c-border-subtle)); background: rgb(var(--c-surface-2)); }
 
-/* ML workbench in the same language: sentence-case labels, wide headline figures, no lift-on-hover cards. */
+/* The ML workbench shares the workspace hierarchy and numeric typography. */
 :root:not([data-skin="terminal"]):not(#rd) :is(.ml-stat-label, .ml-hero-fig span) { text-transform: none; letter-spacing: 0; font-size: 12px; color: rgb(var(--c-text-tertiary)); }
-:root:not([data-skin="terminal"]):not(#rd) :is(.ml-stat-value, .ml-card-value, .ml-hero-fig b) { font-family: var(--font-display); font-stretch: 118%;
-  font-weight: 620; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
+:root:not([data-skin="terminal"]):not(#rd) :is(.ml-stat-value, .ml-card-value, .ml-hero-fig b) { font-family: var(--font-data); font-stretch: normal;
+  font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; }
 :root:not([data-skin="terminal"]):not(#rd) .ml-stat { border-color: rgb(var(--c-border-subtle)); background: rgb(var(--c-surface-1)); border-radius: 8px; }
 :root:not([data-skin="terminal"]):not(#rd) .ml-card { border-color: rgb(var(--c-border-subtle)); }
 :root:not([data-skin="terminal"]):not(#rd) :is(.ml-card:hover, .ml-card:focus-visible) { transform: none; box-shadow: none; border-color: rgb(var(--c-border-strong)); }
 :root:not([data-skin="terminal"]):not(#rd) .ml-card[data-selected="true"] { border-color: rgb(var(--c-bloomberg) / .8); box-shadow: inset 0 0 0 1px rgb(var(--c-bloomberg) / .3); }
 :root:not([data-skin="terminal"]):not(#rd) .ml-card-title { font-size: 13px; }
 
-/* Type scale for Archivo: hard-coded small sizes move up with the Tailwind scale (10px → 11px …), and the fixed-size
-   chrome (ticker, status bar, panel meta) follows, so nothing in the redesign renders below 10.5px. */
+/* Raise legacy microcopy to readable sizes in the modern workspace. */
 :root:not([data-skin="terminal"]):not(#rd) .text-\[7\.5px\] { font-size: 9px; }
 :root:not([data-skin="terminal"]):not(#rd) :is(.text-\[9px\], .text-\[9\.5px\]) { font-size: 10.5px; }
 :root:not([data-skin="terminal"]):not(#rd) .text-\[10px\] { font-size: 11px; }
@@ -2879,7 +2880,18 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 :root:not([data-skin="terminal"]):not(#rd) .workspace-group-bar [role=tablist] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
 /* Markets' header is a single compact row (breadcrumb, title, actions): a smaller wide title so it never overruns them. */
-:root:not([data-skin="terminal"]):not(#rd) .workspace-hero.mkt-hero h1 { font-size: 18px; font-stretch: 110%; line-height: 1.2; white-space: nowrap; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-hero.mkt-hero h1 { font-size: 18px; font-stretch: normal; line-height: 1.2; white-space: nowrap; }
 :root:not([data-skin="terminal"]):not(#rd) .workspace-hero.mkt-hero { margin: 0; padding: 8px 4px 10px; }
 /* Markets sidebar function codes (WEI, BORROW …): a slightly wider slot for the six-letter codes at the new size. */
 :root:not([data-skin="terminal"]):not(#rd) .mkt-root .w-12.shrink-0.font-mono { width: 3.5rem; }
+
+@media (max-width: 767px) {
+  :root:not([data-skin="terminal"]):not(#rd) .workspace-hero { margin: 0 10px 12px; padding: 16px 0 12px; }
+  :root:not([data-skin="terminal"]):not(#rd) .workspace-hero h1 { font-size: 23px; }
+  :root:not([data-skin="terminal"]):not(#rd) .workspace-hero.mkt-hero h1 { white-space: normal; }
+  :root:not([data-skin="terminal"]):not(#rd) .workspace-view-count { margin-left: 0; }
+  :root:not([data-skin="terminal"]):not(#rd) .glance-tile { padding: 11px; min-height: 102px; }
+  :root:not([data-skin="terminal"]):not(#rd) .glance-value { font-size: 21px; }
+}
+
+:root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) .section-header { min-height: 36px; padding: 7px 12px; }

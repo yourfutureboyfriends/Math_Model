@@ -1,3 +1,6 @@
+import { TrackerWorkspace } from './TrackerWorkspace';
+import { ChinaTransport, type ChinaSample } from './ChinaTransport';
+import { exportObservations, flightTrack, insideView } from './trackerAnalysis';
 import { TrackingCoverage } from './TrackingCoverage';
 import { recentFix, validPosition } from './trackerQuality';
 import { TrackerOverview } from './TrackerOverview';
@@ -51,13 +54,14 @@ const ftagColor = (t: string) => FTAGS.find(([k]) => t.includes(k))?.[2];
 
 type Ac = { tag?: string; hex: string; callsign: string; country?: string | null; lon: number; lat: number; alt: number | null; ground: boolean; speed: number | null;
   track: number | null; vrate: number | null; squawk: string | null; fix: number; mil: boolean; type?: string | null; reg?: string | null; model?: string | null;
-  operator?: string | null; source?:string; collectionType?:string; live?: boolean; emergency?: string | null };
+  operator?: string | null; source?:string; collectionType?:string; live?: boolean; estimated?:boolean; reportedLon?:number; reportedLat?:number; emergency?: string | null };
 
 const EMERG: Record<string, string> = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'Emergency' };
 
 export function FlightTracker() {
   const world = useJSON<any>('/api/v1/mkt/fly/world', 60_000);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
+  const [chinaSample,setChinaSample]=useState<ChinaSample|null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [projectOn, setProjectOn] = useStickyState('fly.project.v2', false);
   const [showGround, setShowGround] = useStickyState('fly.ground', false);
@@ -68,6 +72,9 @@ export function FlightTracker() {
   const follow = useFollow('plane');
   const notable = useJSON<any>('/api/v1/mkt/fly/notable', 60_000);
   const [find, setFind] = useState('');
+  const [findMessage,setFindMessage]=useState('');
+  const [maxAge,setMaxAge]=useStickyState('fly.maxAge.v1',300);
+  const [altitude,setAltitude]=useState('all');
   const [now, setNow] = useState(() => Date.now() / 1000);
   const map = useRef<LiveMapHandle>(null);
   useEffect(() => { const t = setInterval(() => document.visibilityState === 'visible' && setNow(Date.now() / 1000), projectOn ? 5000 : 30000); return () => clearInterval(t); }, [projectOn]);
@@ -89,18 +96,19 @@ export function FlightTracker() {
     const ix = Object.fromEntries(cols.map((c, i) => [c, i]));
     for (const r of world.data?.rows ?? []) {
       let lon = r[ix.lon], lat = r[ix.lat];
-      if (!validPosition(lon, lat) || !recentFix(r[ix.fix], now, 1200)) continue;
+      if (!validPosition(lon, lat) || !recentFix(r[ix.fix], now, maxAge)) continue;
       const ground = !!r[ix.ground], speed = r[ix.speed], track = r[ix.track];
       const age = now - (r[ix.fix] ?? now);
-      if (projectOn && !ground && speed > 60 && track != null && age > 0 && age <= 120) [lon, lat] = project(lon, lat, track, speed, age);
-      out.set(r[ix.hex], { hex: r[ix.hex], callsign: r[ix.callsign] || '', country: r[ix.country], lon, lat, alt: r[ix.alt], ground, speed, track,
+      const estimated=projectOn&&!ground&&Number.isFinite(speed)&&speed>60&&Number.isFinite(track)&&track>=0&&track<360&&age>0&&age<=120;
+      if(estimated) [lon,lat]=project(lon,lat,track,speed,age);
+      out.set(r[ix.hex], { estimated, reportedLon:r[ix.lon],reportedLat:r[ix.lat], hex: r[ix.hex], callsign: r[ix.callsign] || '', country: r[ix.country], lon, lat, alt: r[ix.alt], ground, speed, track,
         vrate: r[ix.vrate], squawk: r[ix.squawk], fix: r[ix.fix], mil: !!r[ix.mil], type: r[ix.type], emergency: EMERG[String(r[ix.squawk] ?? '')] ?? null, tag: r[ix.tag] ?? '',source:r[ix.source]??'community / OpenSky',collectionType:r[ix.collection_type]??'receiver observation' });
     }
     if (area.data && liveArea) {
       const t = area.data.time ?? now;
       for (const a of area.data.aircraft ?? []) {
         const fix=a.position_time ?? (typeof a.seen_s==='number' ? t-a.seen_s : null);
-        if (!validPosition(a.lon,a.lat) || !recentFix(fix,now,120)) continue;
+        if (!validPosition(a.lon,a.lat) || !recentFix(fix,now,Math.min(120,maxAge))) continue;
         const prev = out.get(a.hex);
         if(prev&&prev.fix>fix)continue;
         out.set(a.hex, { hex: a.hex, callsign: a.flight || prev?.callsign || '', country: prev?.country, lon: a.lon, lat: a.lat, alt: a.alt, ground: a.on_ground,
@@ -108,10 +116,16 @@ export function FlightTracker() {
           reg: a.reg, model: a.model, operator: a.operator, live: now - fix <= 30, emergency: a.emergency, tag: prev?.tag ?? (a.emergency ? 'e' : a.military ? 'm' : '') });
       }
     }
+    for(const a of chinaSample?.aircraft??[]){
+      if(!validPosition(a.lon,a.lat)||!recentFix(a.position_time,now,Math.min(maxAge,120)))continue;
+      const prev=out.get(a.hex);if(prev&&prev.fix>a.position_time)continue;
+      out.set(a.hex,{hex:a.hex,callsign:a.flight??'',lon:a.lon,lat:a.lat,alt:a.alt,ground:a.on_ground,speed:a.speed,track:a.track,vrate:a.vrate,squawk:a.squawk,fix:a.position_time,mil:!!a.military||!!prev?.mil,tag:prev?.tag,country:prev?.country,type:a.type,reg:a.reg,operator:a.operator,source:chinaSample?.source,collectionType:'receiver observation',live:now-a.position_time<=30,emergency:a.emergency});
+    }
     return [...out.values()];
-  }, [world.data, area.data, projectOn, now, !!liveArea]);                 // eslint-disable-line react-hooks/exhaustive-deps
+  }, [world.data, area.data, chinaSample, projectOn, now, maxAge, !!liveArea]);                 // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = aircraft.filter((a) => ((showGround || !a.ground)
+    && (altitude==='all'||altitude==='unknown'&&a.alt==null&&!a.ground||altitude==='low'&&a.alt!=null&&a.alt<10000&&!a.ground||altitude==='high'&&a.alt!=null&&a.alt>=25000&&!a.ground)
     && (only === 'all' || (only === 'mil' ? a.mil : only === 'notable' ? !!a.tag : !!a.emergency)) && (!airline || airlineOf(a.callsign) === airline)));
   const points: MapPoint[] = useMemo(() => shown.map((a) => ({
     id: a.hex, lon: a.lon, lat: a.lat, color: a.emergency ? 'rgb(var(--c-red))' : altColor(a.alt, a.ground), heading: a.track, moving: !a.ground,
@@ -120,33 +134,33 @@ export function FlightTracker() {
   const byHex = useMemo(() => new Map(aircraft.map((a) => [a.hex, a])), [aircraft]);
   const selAc = sel ? byHex.get(sel) : undefined;
   const detail = useJSON<any>(sel ? `/api/v1/mkt/fly/flight/${sel}${selAc?.callsign ? `?callsign=${encodeURIComponent(selAc.callsign)}` : ''}` : null, 20_000);
-  const det = detail.current ? detail.data : null;
+  const rawDetail=detail.current?detail.data:null;
+  const det=useMemo(()=>rawDetail?{...rawDetail,live:recentFix(rawDetail.live?.position_time,now,120)?rawDetail.live:null,progress:recentFix(rawDetail.live?.position_time,now,120)?rawDetail.progress:null}:null,[rawDetail,now]);
 
   const lines: MapLine[] = useMemo(() => {
     if (!det || !selAc) return [];
     const out: MapLine[] = [];
-    if (det.track?.length > 1) out.push({ coords: [...det.track.map((p: any) => [p[0], p[1]] as [number, number]), [selAc.lon, selAc.lat]], color: 'rgb(var(--c-bloomberg))', width: 2 });
+    for(const segment of flightTrack(det.track,now).segments)out.push({coords:segment.map(p=>[p[0],p[1]] as [number,number]),color:'rgb(var(--c-bloomberg))',width:2});
     const dst = det.route?.destination, org = det.route?.origin;
-    if (det.route?.matches_position !== false && dst?.lat != null) out.push({ coords: greatCircle([selAc.lon, selAc.lat], [dst.lon, dst.lat]), color: 'rgb(var(--c-text-secondary))', width: 1.2, dash: [5, 4] });
-    if (det.route?.matches_position !== false && org?.lat != null && !(det.track?.length > 1)) out.push({ coords: greatCircle([org.lon, org.lat], [selAc.lon, selAc.lat]), color: 'rgb(var(--c-bloomberg) / 0.6)', width: 1.2 });
+    if (det.route?.matches_position === true && dst?.lat != null) out.push({ coords: greatCircle([selAc.lon, selAc.lat], [dst.lon, dst.lat]), color: 'rgb(var(--c-text-secondary))', width: 1.2, dash: [5, 4] });
+    if (det.route?.matches_position === true && org?.lat != null && !(det.track?.length > 1)) out.push({ coords: greatCircle([org.lon, org.lat], [selAc.lon, selAc.lat]), color: 'rgb(var(--c-text-secondary))', width: 1.2, dash:[5,4] });
     return out;
-  }, [det, selAc?.lon, selAc?.lat]);                          // eslint-disable-line react-hooks/exhaustive-deps
+  }, [det, selAc?.lon, selAc?.lat,now]);                          // eslint-disable-line react-hooks/exhaustive-deps
   const markers: MapMarker[] = useMemo(() => {
     const out: MapMarker[] = [];
     const r = det?.route;
-    if (r && r.matches_position !== false) for (const a of [r.origin, r.destination]) if (a?.lat != null) out.push({ lon: a.lon, lat: a.lat, label: a.iata ?? a.icao, color: 'rgb(var(--c-bloomberg))', r: 5, fill: true });
+    if (r && r.matches_position === true) for (const a of [r.origin, r.destination]) if (a?.lat != null) out.push({ lon: a.lon, lat: a.lat, label: a.iata ?? a.icao, color: 'rgb(var(--c-bloomberg))', r: 5, fill: true });
     const onRoute = new Set(out.map((m) => m.label));
     for (const [code, , lat, lon] of AIRPORTS) if (!onRoute.has(code)) out.push({ lon, lat, label: code, color: 'rgb(var(--c-text-secondary))', r: 3.5, id: code });
     return out;
   }, [det]);
 
-  const inView = useMemo(() => (bounds ? shown.filter((a) => a.lat >= bounds.south && a.lat <= bounds.north
-    && (bounds.east - bounds.west >= 360 || ((a.lon - bounds.west + 360) % 360) <= ((bounds.east - bounds.west + 360) % 360))) : shown), [shown, bounds]);
+  const inView=useMemo(()=>bounds?shown.filter(a=>insideView(a.lon,a.lat,bounds)):shown,[shown,bounds]);
   const stats = useMemo(() => {
-    const bands = ALT_BANDS.map(([l, , c]) => ({ l, c, n: 0 }));
+    const bands = [...ALT_BANDS.map(([l, , c]) => ({ l, c, n: 0 })),{l:'Altitude unknown',c:'rgb(var(--c-text-secondary))',n:0}];
     const lines: Record<string, number> = {};
     for (const a of inView) {
-      const b = a.ground ? 0 : a.alt == null ? 2 : ALT_BANDS.findIndex(([, max], i) => i > 0 && a.alt! < max);
+      const b = a.ground ? 0 : a.alt == null ? 5 : ALT_BANDS.findIndex(([, max], i) => i > 0 && a.alt! < max);
       bands[b < 0 ? 4 : b].n++;
       const al = airlineOf(a.callsign);
       if (al) lines[al] = (lines[al] ?? 0) + 1;
@@ -158,9 +172,11 @@ export function FlightTracker() {
     e.preventDefault();
     const q = find.trim().toUpperCase().replace(/\s/g, '');
     if (!q) return;
+    setFindMessage('');
     const hit = aircraft.find((a) => a.callsign.toUpperCase() === q || a.hex.toUpperCase() === q || (a.reg ?? '').toUpperCase().replace('-', '') === q.replace('-', ''))
       ?? aircraft.find((a) => a.callsign.toUpperCase().startsWith(q));
     if (hit) { setSel(hit.hex); map.current?.flyTo({ lon: hit.lon, lat: hit.lat, zoom: Math.max(bounds?.zoom ?? 0, 6.5) }); }
+    else setFindMessage('No matching aircraft in the current observation window. Try another callsign, a longer age window or a regional view.');
   };
 
   const hoverText = (id: string) => {
@@ -169,16 +185,18 @@ export function FlightTracker() {
     const al = airlineOf(a.callsign);
     return `${a.callsign || a.hex}${al && AIRLINES[al] ? ` · ${AIRLINES[al]}` : ''}${a.mil ? ' · MILITARY' : ''}\n`
       + `${a.source??'source unavailable'} · ${a.collectionType??'source type unknown'} · ${a.ground ? 'on ground' : `${a.alt?.toLocaleString() ?? '?'} ft · ${a.speed ?? '?'} kt · ${a.track ?? '?'}°`}${a.type ? ` · ${a.type}` : ''}`
-      + `${a.emergency ? `\n⚠ squawk ${a.squawk} — ${a.emergency}` : ''}\n${a.live ? 'live' : 'reported'} ${ageText(now - a.fix)} ago${!a.live && projectOn && !a.ground ? ' · projected to now' : ''}`;
+      + `${a.emergency ? `\n⚠ squawk ${a.squawk} — ${a.emergency}` : ''}\n${a.live ? 'live' : 'reported'} ${ageText(now - a.fix)} ago${a.estimated ? ' · estimated from reported fix' : ''}`;
   };
 
-  if (world.loading && !world.data) return <Loading label="Loading every aircraft in the world…" />;
+  if (world.loading && !world.data) return <Loading label="Loading available aircraft observations…" />;
   if (world.error && !world.data) return <ErrorBox msg={world.error} />;
   const w = world.data;
   const fixAge = w?.time ? Math.round((now - w.time) / 60) : null;
   return (
     <div className="space-y-3">
       <TrackerOverview kind="Aircraft" count={aircraft.length} shown={inView.length} time={w?.time} now={now} warning={world.refreshError || (w?.stale ? 'Saved snapshot · old fixes hidden' : null)} coverage="Receiver observations, not a worldwide census. Reported positions are the default; optional projection is limited to two minutes and is an estimate. Routes are callsign schedules, capacity is not actual passengers or cargo carried."/>
+      <TrackerWorkspace kind="flight" bounds={bounds} filters={{projectOn,showGround,only,airline,maxAge,altitude}} ids={inView.map(a=>a.hex)} source={String(w?.source??'unavailable')+':'+String(area.data?.source??'no local source')} available={world.current&&!!world.data} onRestore={(v,f)=>{if(typeof f.projectOn==='boolean')setProjectOn(f.projectOn);if(typeof f.showGround==='boolean')setShowGround(f.showGround);if(['all','mil','emerg','notable'].includes(String(f.only)))setOnly(f.only as 'all'|'mil'|'emerg'|'notable');if(f.airline===null||typeof f.airline==='string')setAirline(f.airline);if(typeof f.maxAge==='number'&&[120,300,1200].includes(f.maxAge))setMaxAge(f.maxAge);if(typeof f.altitude==='string'&&['all','low','high','unknown'].includes(f.altitude))setAltitude(f.altitude);map.current?.flyTo(v);}}/>
+      <ChinaTransport kind="flight" onSample={sample=>{setChinaSample(sample);map.current?.flyTo({lon:sample.hub.lon,lat:sample.hub.lat,zoom:5.8});}}/>
       <TrackingCoverage kind="flight"/>
       {area.refreshError && <p role="status" className="text-xs text-amber">Area feed unavailable: {area.refreshError}. Old area fixes expire after two minutes.</p>}
       {detail.error && sel && <ErrorBox msg={detail.error} onRetry={detail.retry}/>}
@@ -199,6 +217,14 @@ export function FlightTracker() {
         <span className="ml-auto text-text-tertiary">{liveArea && area.data && !area.refreshError && now-area.data.time <= 120 ? <span className="text-green">● area receiver sample ({area.data.aircraft.length} aircraft, 10 s refresh)</span>
           : `world snapshot ${fixAge != null ? `${fixAge} min old` : ''}${w?.stale ? ' (OpenSky limit reached — last snapshot)' : ''}${w?.stale_dropped ? ` · ${w.stale_dropped.toLocaleString()} stale positions hidden` : ''} · zoom in for live`}</span>
       </div>
+      <div className="maritime-filter-bar flex flex-wrap gap-3 text-xs">
+        <label>Maximum position age <select aria-label="Maximum aircraft position age" value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}><option value={120}>2 minutes</option><option value={300}>5 minutes</option><option value={1200}>20 minutes</option></select></label>
+        <label>Altitude <select aria-label="Aircraft altitude filter" value={altitude} onChange={e=>setAltitude(e.target.value)}><option value="all">All altitudes</option><option value="low">Below 10,000 ft</option><option value="high">At least 25,000 ft</option><option value="unknown">Unknown airborne altitude</option></select></label>
+        <button onClick={()=>{world.retry();area.retry();}}>Refresh observations</button>
+        <button disabled={!inView.length} onClick={()=>exportObservations('aircraft',inView,{bounds,maxAge,altitude,projected:projectOn,source:w?.source})}>Export visible observations</button>
+        <span>{aircraft.filter(a=>a.estimated).length} estimated positions · solid lines: observed segments · dashed: usual-route reference</span>
+      </div>
+      {findMessage&&<p role="status" className="text-xs text-amber">{findMessage}</p>}
       <div className="mkt-controls flex flex-wrap items-center gap-1 text-[11px]">
         <form onSubmit={doFind} className="flex">
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Callsign, hex or registration" aria-label="Find an aircraft"
@@ -235,7 +261,7 @@ export function FlightTracker() {
         </div>
       </div>
       <div className="text-[10px] text-text-tertiary">{w?.source}. {w?.note} Live areas: adsb.fi. Routes and airframes: adsbdb.com. Coverage depends on volunteer receivers
-        (thin over oceans and Africa; mainland China restricts private receivers, so its domestic traffic is only partly visible on any free network); military flights often switch transponders off.{projectOn ? ' Recent snapshot positions may be estimated along the reported track for at most two minutes.' : ''}</div>
+        and source availability, especially over oceans and sparsely covered regions. Missing observations do not establish absent traffic or explain a transmission gap.{projectOn ? ' Recent snapshot positions may be estimated along the reported track for at most two minutes.' : ''}</div>
     </div>
   );
 }
@@ -428,7 +454,7 @@ function FlightCard({ hex, ac, det, loading, onClose, follow }: { hex: string; a
             <div className="h-1.5 bg-surface-3 mt-2"><div className="h-full bg-bloomberg" style={{ width: `${pg.pct ?? 0}%` }} /></div>
             <div className="flex justify-between text-[10px] text-text-tertiary mt-1"><span>{pg.flown_km.toLocaleString()} km from origin (direct)</span>
               <span>{pg.remaining_km.toLocaleString()} km to go{pg.eta_min != null ? ` · ~${pg.eta_min < 60 ? `${pg.eta_min} min` : `${Math.floor(pg.eta_min / 60)}h ${String(pg.eta_min % 60).padStart(2, '0')}m`}` : ''}</span></div></>}
-          {rt.matches_position === false && <div className="text-[10px] text-amber mt-1">This callsign’s usual route — the aircraft is elsewhere, so it is flying a different route today.</div>}
+          {rt.matches_position === false && <div className="text-[10px] text-amber mt-1">This callsign’s usual route — the aircraft is elsewhere, so the usual schedule cannot be confirmed for this observation.</div>}
         </div>)}
       <Photos kind="aircraft" hex={hex} registration={fr?.registration ?? live?.reg ?? ac?.reg} />
       <div className="grid grid-cols-3 gap-1.5 text-[11px]">
@@ -444,7 +470,7 @@ function FlightCard({ hex, ac, det, loading, onClose, follow }: { hex: string; a
           <div key={k as string}><div className="text-text-tertiary">{k}</div><div className="text-text-primary truncate" title={String(x ?? '')}>{x ?? '—'}</div></div>))}
       </div>
       {loading && <Loading label="Looking up route, airframe and track…" />}
-      {det?.track?.length > 1 && <div className="text-[10px] text-text-tertiary">Orange line: track flown this flight ({det.track.length} points, OpenSky). Dashed: great-circle path to the destination.</div>}
+      {det?.track?.length > 1 && <div className="text-[10px] text-text-tertiary">Solid line: reported track segments ({det.track.length} points, OpenSky); gaps and implausible jumps are not joined. Dashed: usual schedule reference, not a confirmed flight plan.</div>}
       <div className="text-[10px] text-text-tertiary">{det?.source}</div>
     </div>
   );

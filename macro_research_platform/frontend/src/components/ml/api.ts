@@ -6,7 +6,7 @@ export const mlQueryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 4, retryDelay: (n) => Math.min(8000, 1000 * 2 ** n), refetchOnWindowFocus: false } },
 });
 
-async function get(url: string) {
+export async function get(url: string) {
   const r = await fetch(url);
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error(j?.detail ? String(j.detail) : r.status === 404 ? 'The server does not have this endpoint yet — restart the backend' : `HTTP ${r.status}`);
@@ -20,9 +20,9 @@ export function useTasksQ() {
   });
 }
 
-export function useTaskQ(name: string) {
+export function useTaskQ(name: string, enabled = true) {
   return useQuery({
-    queryKey: ['ml', 'task', name], queryFn: () => get(`/api/v1/ml/tasks/${name}`),
+    enabled, queryKey: ['ml', 'task', name], queryFn: () => get(`/api/v1/ml/tasks/${name}`),
     refetchInterval: (q) => ((q.state.data as any)?.training ? 4_000 : false),
   });
 }
@@ -40,8 +40,10 @@ export const useRegistryQ = () => useQuery({ queryKey: ['ml', 'registry'], query
 export const useFeaturesQ = () => useQuery({ queryKey: ['ml', 'features'], queryFn: () => get('/api/v1/ml/features'), staleTime: 10 * 60_000 });
 export const useKnowledgeQ = () => useQuery({ queryKey: ['ml', 'knowledge'], queryFn: () => get('/api/v1/ml/knowledge') });
 
-export async function send(url: string, method: 'POST' | 'DELETE') {
-  const r = await fetch(url, { method });
+export async function send(url: string, method: 'POST' | 'DELETE', body?: unknown) {
+  const r = await fetch(url, body === undefined ? { method } : {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j?.detail ?? `HTTP ${r.status}`);
   await mlQueryClient.invalidateQueries({ queryKey: ['ml'] });
@@ -70,3 +72,24 @@ export const useResearchGraphQ=(live=false)=>useQuery({queryKey:['ml','research-
 
 /** `live` stops the poll while the pushed stream is delivering this panel's frames. */
 export const useAutonomousStatusQ=(live=false)=>useQuery({queryKey:['ml','autonomous-status'],queryFn:()=>get('/api/v1/ml/autonomous/status'),refetchInterval:live?false:5000});
+
+export const useFactorDiscoveryQ=()=>useQuery({queryKey:['ml','factor-discovery'],queryFn:()=>get('/api/v1/ml/factor-discovery'),refetchInterval:15000});
+
+export const useLifecycleQ=()=>useQuery({queryKey:['ml','lifecycle'],queryFn:()=>get('/api/v1/ml/lifecycle'),refetchInterval:30000});
+
+// ── Durable jobs, data contracts, experiments, forecasts and serving (api/routers/ml_platform.py) ──
+/** Polls fast only while a job is queued or running, so an idle page does not hammer the API. */
+export const useJobsQ=()=>useQuery({queryKey:['ml','jobs'],queryFn:()=>get('/api/v1/ml/jobs?limit=60'),
+ refetchInterval:q=>((q.state.data as any)?.jobs?.some((j:any)=>j.state==='queued'||j.state==='running')?2000:15000)});
+export const useJobQ=(id:string|null)=>useQuery({enabled:!!id,queryKey:['ml','job',id],queryFn:()=>get(`/api/v1/ml/jobs/${id}`),
+ refetchInterval:q=>(['queued','running'].includes((q.state.data as any)?.state)?2000:false)});
+export const useJobLogQ=(id:string|null)=>useQuery({enabled:!!id,queryKey:['ml','job-log',id],queryFn:()=>get(`/api/v1/ml/jobs/${id}/log?lines=120`),refetchInterval:5000});
+export const useOpsHealthQ=()=>useQuery({queryKey:['ml','ops-health'],queryFn:()=>get('/api/v1/ml/ops/health'),refetchInterval:15000});
+export const useCatalogueQ=()=>useQuery({queryKey:['ml','catalogue'],queryFn:()=>get('/api/v1/ml/data/catalogue'),staleTime:60_000});
+export const useTargetsQ=()=>useQuery({queryKey:['ml','targets'],queryFn:()=>get('/api/v1/ml/data/targets'),staleTime:10*60_000});
+export const useExperimentsQ=()=>useQuery({queryKey:['ml','experiments'],queryFn:()=>get('/api/v1/ml/experiments?limit=30'),refetchInterval:30000});
+export const useExperimentQ=(id:string|null)=>useQuery({enabled:!!id,queryKey:['ml','experiment',id],queryFn:()=>get(`/api/v1/ml/experiments/${id}`)});
+export const useForecastsQ=()=>useQuery({queryKey:['ml','forecasts'],queryFn:()=>get('/api/v1/ml/forecasts'),refetchInterval:60000});
+export const useHypothesesQ=()=>useQuery({queryKey:['ml','hypotheses'],queryFn:()=>get('/api/v1/ml/research/hypotheses'),staleTime:60_000});
+export const useServingQ=()=>useQuery({queryKey:['ml','serving'],queryFn:()=>get('/api/v1/ml/serving'),refetchInterval:30000});
+export const useStorageQ=()=>useQuery({queryKey:['ml','storage'],queryFn:()=>get('/api/v1/ml/artifacts/storage'),staleTime:60_000});

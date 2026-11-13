@@ -3,9 +3,12 @@
 import { useEffect, useState } from 'react';
 import { fixedDp } from '@/lib/format';
 
-export type MlTab = 'overview' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method';
+export type MlTab = 'overview' | 'jobs' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture';
 export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'overview', label: 'Overview', desc: 'Every task × every model, the served signals and the platform’s health' },
+  { id: 'jobs', label: 'Jobs & health', desc: 'Durable research jobs: queue, progress, cancellation, budgets, worker and data health' },
+  { id: 'data', label: 'Data contracts', desc: 'Every research input: provider, units, lag, availability class, version, quality and receipts; label definitions' },
+  { id: 'experiments', label: 'Experiments & forecasts', desc: 'Discovery runs, candidate evaluations, calibration, model comparisons, replays, shadow forecasts and outcomes' },
   { id: 'lab', label: 'Model lab', desc: 'Leaderboard and head-to-head comparison: forecasts over time, ROC, calibration, skill by era' },
   { id: 'sections', label: 'Sections & situations', desc: 'One expert per economic section, weighted by the current situation — what each section says and how much it is trusted' },
   { id: 'visualizer', label: 'Network visualizer', desc: 'The neural networks drawn and run in your browser; the deep sequence and regime models' },
@@ -13,6 +16,9 @@ export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'monitoring', label: 'Monitoring', desc: 'Input drift and range checks, retraining log, feature store and panel coverage' },
   { id: 'registry', label: 'Registry', desc: 'Stages (production / shadow), promotions with approvals, the forecast audit log' },
   { id: 'knowledge', label: 'Knowledge scanner', desc: 'New indicators the models test each month; a person approves additions' },
+  { id: 'inputaudit', label: 'Input audit', desc: 'Core input coverage, finite-value checks and export of the actual cached history' },
+  { id: 'thresholds', label: 'Decision thresholds', desc: 'Explore classification costs on the existing research record without changing production' },
+  { id: 'architecture', label: 'Architecture & operations', desc: 'Repository architecture, runtime boundaries and read-only operational status' },
   { id: 'method', label: 'Method & research', desc: 'How it works and the research it follows' },
 ];
 const TAB_KEY = 'ml_tab', TASK_KEY = 'ml_task', TAB_EVT = 'ml-tab', TASK_EVT = 'ml-task';

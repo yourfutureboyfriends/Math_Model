@@ -36,6 +36,13 @@ export default defineConfig(({ mode }) => {
     server: {
       port: parseInt(process.env.VITE_PORT ?? "5173", 10),
       proxy: {
+        // Optional local connector instance when the main API cannot be restarted.
+        ...(env.VITE_CHINA_API_PORT ? {
+          "/api/v1/mkt/tracking/china": {
+            target: `http://127.0.0.1:${parseInt(env.VITE_CHINA_API_PORT, 10)}`,
+            changeOrigin: true,
+          },
+        } : {}),
         "/api": {
           target: `http://${apiHost}:${apiPort}`,
           changeOrigin: true,

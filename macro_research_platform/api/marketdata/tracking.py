@@ -455,7 +455,7 @@ def vessels(lat_min: float, lon_min: float, lat_max: float, lon_max: float, seco
                 "coverage": "global where volunteer receivers exist — dense in NW Europe, thinner in parts of Asia and the Middle East"
                             + (f"; still building the picture ({int(age)}s since start — anchored ships report every few minutes)" if age < 300 else ""),
                 "listening_since": int(age)}
-    return _cached("digitraffic", 120, lambda: _digitraffic(box))
+    return _cached(f"digitraffic:{box}", 120, lambda: _digitraffic(box))
 
 
 # Maritime identification digits (first 3 of an MMSI) → flag state, for the common registries
@@ -874,11 +874,18 @@ def _digitraffic(box) -> Dict[str, Any]:
     for f in loc.json().get("features", []):
         lon, lat = f["geometry"]["coordinates"][:2]
         p = f["properties"]
+        from api.marketdata.tracker_quality import position, recent, finite
+        stamp = p.get("timestampExternal")
+        stamp = stamp / 1000 if finite(stamp) else None
+        if not position(lat, lon) or not recent(stamp, time_now(), 3600):
+            continue
+        if not (box[0] <= lat <= box[2] and box[1] <= lon <= box[3]):
+            continue
         m = meta.get(p["mmsi"], {})
         sp, co, hd = _ais_clean(p.get("sog"), p.get("cog"), p.get("heading"))
         out.append({"mmsi": p["mmsi"], "lat": lat, "lon": lon, "speed": sp, "course": co, "heading": hd,
                     "status": p.get("navStat"), "name": (m.get("name") or "").strip(), "type": _ship_type(m.get("shipType")),
-                    "destination": (m.get("destination") or "").strip()})
+                    "destination": (m.get("destination") or "").strip(), "position_time": stamp, "time_basis": "provider_report"})
     return {"source": "Fintraffic Digitraffic (open AIS data)", "coverage": "Baltic Sea / Finland only — add a free aisstream.io key "
             "(AISSTREAM_API_KEY) for global live ships", "box": [53.5, 9.0, 66.0, 31.0], "vessels": out}
 

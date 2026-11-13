@@ -1,0 +1,223 @@
+{
+  "aviation": {
+    "source": "CAAC official monthly KPIs",
+    "source_url": "https://www.caac.gov.cn/English/Research/Data/KPIS/",
+    "status": "available",
+    "captured_at": "2026-11-11T23:35:06.135930+00:00",
+    "reports": [
+      {
+        "period_end": "2026-09-30",
+        "title": "CAAC September 2026 KPIs",
+        "url": "https://www.caac.gov.cn/English/Research/Data/KPIS/2026year/202610/t20261020_231897.html",
+        "published_at": "2026-10-20",
+        "status": "available",
+        "attachment": "https://www.caac.gov.cn/English/Research/Data/KPIS/2026year/202610/P020261020411357614498.pdf",
+        "sha256": "dcd90fd3bfc9c8c34e6ab73cb25012c675988ab3ea9faacf1b9b4ad9ee69db3a",
+        "values": [
+          {
+            "id": "passengers",
+            "label": "Passengers carried",
+            "unit": "passengers",
+            "monthly": 64300000.0,
+            "monthly_yoy_pct": 2.6,
+            "ytd": 593186000.0,
+            "ytd_yoy_pct": 2.0,
+            "source_unit": "10,000 passengers",
+            "conversion_multiplier": 10000
+          },
+          {
+            "id": "air_cargo",
+            "label": "Cargo and mail carried",
+            "unit": "tonnes",
+            "monthly": 926000.0,
+            "monthly_yoy_pct": 5.3,
+            "ytd": 7721000.0,
+            "ytd_yoy_pct": 4.4,
+            "source_unit": "10,000 tonnes",
+            "conversion_multiplier": 10000
+          },
+          {
+            "id": "airport_cargo",
+            "label": "Airport cargo and mail throughput",
+            "unit": "tonnes",
+            "monthly": 1979000.0,
+            "monthly_yoy_pct": 4.0,
+            "ytd": 16451000.0,
+            "ytd_yoy_pct": 3.4,
+            "source_unit": "10,000 tonnes",
+            "conversion_multiplier": 10000
+          },
+          {
+            "id": "movements",
+            "label": "Airport aircraft movements",
+            "unit": "movements",
+            "monthly": 1015000.0,
+            "monthly_yoy_pct": 0.3,
+            "ytd": 9051000.0,
+            "ytd_yoy_pct": -3.5,
+            "source_unit": "10,000 movements",
+            "conversion_multiplier": 10000
+          }
+        ]
+      }
+    ],
+    "note": "Carrier cargo/mail volume differs from airport throughput; do not add them. Movements count take-offs and landings, not unique flights. Monthly and year-to-date periods remain separate. Hong Kong CAD statistics are separate."
+  },
+  "maritime": {
+    "source": "China Ministry of Transport",
+    "source_url": "https://www.mot.gov.cn/shuju/tongjishuju/gangkoutuntuliang/",
+    "status": "available",
+    "captured_at": "2026-11-11T23:35:06.135930+00:00",
+    "period_end": "2026-09-30",
+    "published_at": "2026-10-26",
+    "url": "https://xxgk.mot.gov.cn/jigou/zhghs/202610/t20261026_4226689.html",
+    "attachment": "https://xxgk.mot.gov.cn/jigou/zhghs/202610/P020261026334842796899.xlsx",
+    "sha256": "df5e82bd8bf334eb068d696d34b5b825383f395a11baaa507357b323615894de",
+    "ports": [
+      {
+        "id": "全国总计",
+        "name": "China total",
+        "scope": "national",
+        "cargo_tonnes_ytd": 13638700000.0,
+        "cargo_yoy_pct": 0.7,
+        "foreign_trade_tonnes_ytd": 4295940000.0,
+        "foreign_trade_yoy_pct": 2.9,
+        "containers_teu_ytd": 275020000.0,
+        "containers_yoy_pct": 4.5
+      },
+      {
+        "id": "coastal:大连",
+        "name": "Dalian (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 221120000.0,
+        "cargo_yoy_pct": -1.8,
+        "foreign_trade_tonnes_ytd": 88250000.0,
+        "foreign_trade_yoy_pct": -5.5,
+        "containers_teu_ytd": 4210000.0,
+        "containers_yoy_pct": 4.9
+      },
+      {
+        "id": "coastal:营口",
+        "name": "Yingkou (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 166450000.0,
+        "cargo_yoy_pct": 2.6,
+        "foreign_trade_tonnes_ytd": 66920000.0,
+        "foreign_trade_yoy_pct": 10.6,
+        "containers_teu_ytd": 4600000.0,
+        "containers_yoy_pct": 5.5
+      },
+      {
+        "id": "coastal:唐山",
+        "name": "Tangshan (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 665900000.0,
+        "cargo_yoy_pct": 2.0,
+        "foreign_trade_tonnes_ytd": 292230000.0,
+        "foreign_trade_yoy_pct": 6.0,
+        "containers_teu_ytd": 2390000.0,
+        "containers_yoy_pct": -0.5
+      },
+      {
+        "id": "coastal:天津",
+        "name": "Tianjin (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 459070000.0,
+        "cargo_yoy_pct": 1.1,
+        "foreign_trade_tonnes_ytd": 279870000.0,
+        "foreign_trade_yoy_pct": 1.0,
+        "containers_teu_ytd": 19620000.0,
+        "containers_yoy_pct": 3.6
+      },
+      {
+        "id": "coastal:青岛",
+        "name": "Qingdao (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 578020000.0,
+        "cargo_yoy_pct": 3.0,
+        "foreign_trade_tonnes_ytd": 433620000.0,
+        "foreign_trade_yoy_pct": 7.7,
+        "containers_teu_ytd": 26540000.0,
+        "containers_yoy_pct": 6.8
+      },
+      {
+        "id": "coastal:日照",
+        "name": "Rizhao (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 494230000.0,
+        "cargo_yoy_pct": 1.8,
+        "foreign_trade_tonnes_ytd": 279430000.0,
+        "foreign_trade_yoy_pct": -4.2,
+        "containers_teu_ytd": 5920000.0,
+        "containers_yoy_pct": 7.8
+      },
+      {
+        "id": "coastal:上海",
+        "name": "Shanghai (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 616400000.0,
+        "cargo_yoy_pct": 1.4,
+        "foreign_trade_tonnes_ytd": 365620000.0,
+        "foreign_trade_yoy_pct": 1.4,
+        "containers_teu_ytd": 42830000.0,
+        "containers_yoy_pct": 3.1
+      },
+      {
+        "id": "coastal:宁波舟山",
+        "name": "Ningbo-Zhoushan (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 1070100000.0,
+        "cargo_yoy_pct": -0.8,
+        "foreign_trade_tonnes_ytd": 483170000.0,
+        "foreign_trade_yoy_pct": -1.4,
+        "containers_teu_ytd": 34660000.0,
+        "containers_yoy_pct": 6.7
+      },
+      {
+        "id": "coastal:厦门",
+        "name": "Xiamen (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 156540000.0,
+        "cargo_yoy_pct": 1.3,
+        "foreign_trade_tonnes_ytd": 88990000.0,
+        "foreign_trade_yoy_pct": 5.0,
+        "containers_teu_ytd": 9540000.0,
+        "containers_yoy_pct": 4.5
+      },
+      {
+        "id": "coastal:深圳",
+        "name": "Shenzhen (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 261350000.0,
+        "cargo_yoy_pct": 6.8,
+        "foreign_trade_tonnes_ytd": 211620000.0,
+        "foreign_trade_yoy_pct": 7.6,
+        "containers_teu_ytd": 28290000.0,
+        "containers_yoy_pct": 7.9
+      },
+      {
+        "id": "coastal:广州",
+        "name": "Guangzhou (coastal)",
+        "scope": "coastal",
+        "cargo_tonnes_ytd": 506470000.0,
+        "cargo_yoy_pct": 2.1,
+        "foreign_trade_tonnes_ytd": 157170000.0,
+        "foreign_trade_yoy_pct": 8.8,
+        "containers_teu_ytd": 21300000.0,
+        "containers_yoy_pct": 4.1
+      },
+      {
+        "id": "inland:上海",
+        "name": "Shanghai (inland)",
+        "scope": "inland",
+        "cargo_tonnes_ytd": 56960000.0,
+        "cargo_yoy_pct": -15.1,
+        "foreign_trade_tonnes_ytd": null,
+        "foreign_trade_yoy_pct": null,
+        "containers_teu_ytd": null,
+        "containers_yoy_pct": null
+      }
+    ],
+    "note": "January through September cumulative throughput. Converted from 10,000 tonnes and 10,000 TEU. Selected ports are a subset; do not add regional subtotals to ports or the national total. TEU is container capacity, not tonnes or export value."
+  }
+}

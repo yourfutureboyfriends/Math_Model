@@ -1,3 +1,6 @@
+import { TrackerWorkspace } from './TrackerWorkspace';
+import { ChinaTransport } from './ChinaTransport';
+import { exportObservations, insideView } from './trackerAnalysis';
 import { TrackingCoverage } from './TrackingCoverage';
 import { VesselEvents } from './VesselEvents';
 import { recentFix } from './trackerQuality';
@@ -98,8 +101,7 @@ export function ShipTracker() {
     return out;
   }, [ports.data, showPorts, det,now]);
 
-  const inView = useMemo(() => (bounds ? shown.filter((s) => s.lat >= bounds.south && s.lat <= bounds.north
-    && (bounds.east - bounds.west >= 360 || ((s.lon - bounds.west + 360) % 360) <= ((bounds.east - bounds.west + 360) % 360))) : shown), [shown, bounds]);
+  const inView=useMemo(()=>bounds?shown.filter(s=>insideView(s.lon,s.lat,bounds)):shown,[shown,bounds]);
   const viewStats = useMemo(() => {
     const t: Record<string, number> = {}, ph = { underway: 0, anchored: 0, moored: 0, unknown: 0 };
     for (const s of inView) { t[s.type] = (t[s.type] ?? 0) + 1; ph[s.phase]++; }
@@ -138,9 +140,11 @@ export function ShipTracker() {
           <div><span>Filtered vessels in map view</span><strong>{inView.length.toLocaleString()}</strong><small>{shown.length.toLocaleString()} match active filters · no forced watchlist inclusions</small></div>
           <div><span>{showSat?'Historical coverage':'Report freshness'}</span><strong>{showSat?(satInfo?.status??'Unavailable'):`${ships.filter(s=>recentFix(s.t,now,300)).length.toLocaleString()} ≤5m`}</strong><small>{showSat?`${satInfo?.boxes_done??'—'}/${satInfo?.boxes??'—'} areas attempted · ${satInfo?.boxes_failed??'unknown'} failed`:ships.some(s=>s.timeBasis==='receiver_receipt')?'Some ages use receipt time; provider report time unavailable':'Provider report timestamps where supplied'}</small></div>
         </div>
-        <div className="maritime-layer-controls"><div role="group" aria-label="Vessel observation layer"><button aria-pressed={!showSat} onClick={()=>{setShowSat(false);setSel(null);}}>Recent receiver reports</button><button aria-pressed={showSat} onClick={()=>{setShowSat(true);setSel(null);}}>Historical AIS cells</button></div>{!showSat&&<label>Maximum report age <select aria-label="Maximum vessel report age" value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>60 minutes</option></select></label>}</div>
-        <p className="maritime-evidence-note">{showSat?'Historical presence is typically several days behind. Squares represent reported grid-cell centres, without artificial displacement; overlapping cells can contain multiple vessels. Speed, heading and current status are unavailable. Cells older than seven days or without a valid timestamp are excluded.':'AIS coverage depends on receivers and transmissions. No report does not establish no vessel, signal suppression, or a closed port. An active connection does not guarantee fresh positions.'} {showSat?'':`Feed: ${world.refreshError?'refresh failed; retained reports expire':w?.status??'loading'}.`}</p>
+        <div className="maritime-layer-controls"><button onClick={()=>showSat?satW.retry():world.retry()}>Refresh selected layer</button><button disabled={!inView.length} onClick={()=>exportObservations('vessels',inView,{bounds,layer:showSat?'historical cells':'receiver reports',maxAge,phase,source:showSat?satW.data?.source:world.data?.source})}>Export visible observations</button><div role="group" aria-label="Vessel observation layer"><button aria-pressed={!showSat} onClick={()=>{setShowSat(false);setSel(null);}}>Recent receiver reports</button><button aria-pressed={showSat} onClick={()=>{setShowSat(true);setSel(null);}}>Historical AIS cells</button></div>{!showSat&&<label>Maximum report age <select aria-label="Maximum vessel report age" value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}><option value={300}>5 minutes</option><option value={900}>15 minutes</option><option value={3600}>60 minutes</option></select></label>}</div>
+        <p className="maritime-evidence-note">{showSat?'Historical presence is typically several days behind. Squares represent reported grid-cell centres, without artificial displacement; overlapping cells can contain multiple vessels. Speed, heading and current status are unavailable. Cells older than seven days or without a valid timestamp are excluded.':'AIS coverage depends on receivers and transmissions. No report does not establish no vessel, signal suppression, or a closed port. An active connection does not guarantee fresh positions.'} {showSat?'':`Feed: ${world.error?'unavailable; retry the feed':world.refreshError?'refresh failed; retained reports expire':w?.status??'loading'}.`}</p>
       </section>
+      <TrackerWorkspace kind="ship" bounds={bounds} filters={{phase,showPorts,showSat,maxAge,hiddenList,notableOnly}} ids={inView.map(s=>String(s.mmsi))} source={String(showSat?satW.data?.source??'historical':w?.source??'unavailable')} available={!!(showSat?satW.current&&satW.data:world.current&&world.data)} onRestore={(v,f)=>{if(typeof f.phase==='string'&&PHASES.some(([p])=>p===f.phase))setPhase(f.phase as Phase);if(typeof f.showPorts==='boolean')setShowPorts(f.showPorts);if(typeof f.showSat==='boolean')setShowSat(f.showSat);if(typeof f.maxAge==='number'&&[300,900,3600].includes(f.maxAge))setMaxAge(f.maxAge);if(Array.isArray(f.hiddenList))setHiddenList(f.hiddenList.filter(x=>typeof x==='string'));if(typeof f.notableOnly==='boolean')setNotableOnly(f.notableOnly);map.current?.flyTo(v);}}/>
+      <ChinaTransport kind="ship"/>
       <TrackingCoverage kind="ship" onRegion={r=>map.current?.flyTo({lon:r.lon,lat:r.lat,zoom:9})}/>
       {!showSat&&world.loading&&!world.data&&<Loading label="Loading recent receiver observations…"/>}
       {!showSat&&world.error&&!world.data&&<ErrorBox msg={world.error} onRetry={world.retry}/>}
@@ -169,7 +173,7 @@ export function ShipTracker() {
 
             </div>
           </div>
-      {ships.length>0||sel!=null||registry?<div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_360px] gap-3">
+      <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_360px] gap-3">
         <LiveMap ref={map} glyph="ship" points={points} lines={lines} markers={markers} selected={sel != null ? String(sel) : null}
           onSelect={(id) => { setSel(id ? Number(id) : null); setRegistry(null); }} onMarker={(port) => { const p = ports.data?.ports.find((x: any) => x.port === port); if (p) map.current?.flyTo({ lon: p.lon, lat: p.lat, zoom: 10 }); }}
           onView={setBounds} hoverText={hoverText} height={520} initial={{ lon: 60, lat: 25, zoom: 2.2 }} density={DENSITY_ZOOM}>
@@ -192,7 +196,7 @@ export function ShipTracker() {
           {registry && <VesselCard query={registry} live={undefined} onClose={() => setRegistry(null)} />}
         </div>
       </div>
-      :<div className="mkt-empty-state"><h3>No usable observations in this layer</h3><p>{showSat?'No dated historical cells within the seven-day limit. Check snapshot coverage or switch to receiver reports.':'No positions meet the report-age limit. Try a wider age window or check receiver availability; this does not mean the sea is empty.'}</p></div>}
+      {ships.length===0&&<div className="mkt-empty-state" role="status"><h3>No usable observations in this layer</h3><p>{showSat?'No dated historical cells within the seven-day limit. Check snapshot coverage or switch to receiver reports.':'No positions meet the report-age limit. Try a wider age window or check receiver availability; this does not mean the sea is empty.'}</p></div>}
       <div className="text-[10px] text-text-tertiary">{showSat?satInfo?.source:w?.source}. {showSat?'Historical provider cell centres, not current vessel fixes.':w?.coverage}</div>
       <PortCongestion data={ports.data} loading={ports.loading} error={ports.error} now={now} onPick={(p) => map.current?.flyTo({ lon: p.lon, lat: p.lat, zoom: 10 })} />
     </div>

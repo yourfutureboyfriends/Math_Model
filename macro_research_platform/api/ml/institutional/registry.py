@@ -202,6 +202,18 @@ class ModelRegistry:
             row = c.execute('SELECT id FROM champion WHERE singleton=1').fetchone()
         return row[0] if row else None
 
+    def retire(self, artifact: str) -> str:
+        """Withdraw a non-serving challenger. The champion pointer is never touched here."""
+        with sqlite3.connect(self.path, timeout=30) as c:
+            c.execute('BEGIN IMMEDIATE')
+            row = c.execute('SELECT stage FROM artifacts WHERE id=?', (artifact,)).fetchone()
+            if row is None:
+                raise ValueError('Artifact not registered')
+            if row[0] == 'champion':
+                raise ValueError('A serving champion cannot be retired; swap it through decide() first')
+            c.execute("UPDATE artifacts SET stage='retired' WHERE id=?", (artifact,))
+            return row[0]
+
     def decision(self, run_id: str) -> dict[str,Any] | None:
         with sqlite3.connect(self.path) as c:
             row = c.execute('SELECT payload FROM decisions WHERE id=?',(run_id,)).fetchone()

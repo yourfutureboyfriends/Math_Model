@@ -1747,3 +1747,17 @@ async def mkt_fcf_scenarios(body: Dict[str, Any] = Body(...)):
 async def mkt_dcf_developed_markets():
     from api.marketdata.developed_markets import catalogue
     return catalogue()
+
+
+@router.get("/api/v1/mkt/tracking/china")
+async def china_transport_context():
+    """Free official CAAC and MOT statistics; no position reconstruction."""
+    from api.marketdata.china_transport import dashboard
+    return await _run(dashboard,timeout=120)
+
+
+@router.get("/api/v1/mkt/tracking/china/aircraft")
+async def china_receiver_sample(hub: str = Query(...,pattern="^(PVG|CGO|EHU|CAN|SZX|PEK|HKG)$")):
+    """Explicitly requested, cached adsb.lol hub sample. No paid feeds."""
+    from api.marketdata.china_transport import aircraft
+    return await _run(aircraft,hub,timeout=35)

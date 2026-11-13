@@ -451,7 +451,7 @@ def test_flight_route_mismatch_drops_progress(monkeypatch):
     monkeypatch.setattr(airtraffic, "_adsbdb", lambda path: {"flightroute": {"origin": {"latitude": 31.99, "longitude": 116.98, "iata_code": "HFE"},
                                                                               "destination": {"latitude": 37.75, "longitude": 112.63, "iata_code": "TYN"}}}
                         if path.startswith("callsign") else {"aircraft": {}})
-    monkeypatch.setattr(airtraffic, "_adsbfi", lambda path: {"ac": [{"hex": "78185d", "lat": 21.67, "lon": 112.07, "alt_baro": 25000, "gs": 450}]})
+    monkeypatch.setattr(airtraffic, "_adsbfi", lambda path: {"ac": [{"hex": "78185d", "lat": 21.67, "lon": 112.07, "alt_baro": 25000, "gs": 450, "seen_pos": 0}]})
     import requests
     monkeypatch.setattr(requests, "get", lambda *a, **k: type("R", (), {"status_code": 500})())
     d = airtraffic.detail("78185d", "CES6399")

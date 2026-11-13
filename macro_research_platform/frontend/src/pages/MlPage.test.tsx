@@ -41,6 +41,10 @@ const seed=(full:boolean)=>{
  routes['/api/v1/ml/tasks/recession_12m']=detail(full);
  routes['/api/v1/ml/tasks/recession_12m/history']={months:['2026-09','2026-10'],outcome:[0,0],models:{champion:[0.2,0.18]}};
  routes['/api/v1/ml/registry']={promotions:[],recent_forecasts:[],retrains:[],stages:[]};
+ routes['/api/v1/ml/lifecycle']={records:[{id:'native:recession_12m:champion:v1',family:'native',task:'recession_12m',
+  name:'Logistic champion',stage:'production',observed_origins:1,policy:'Existing native evidence gate',
+  promotion_eligible:false,promotion_blockers:[],actions:[],note:'Serves as the default reference model'}],
+  transitions:[],holds:[],identity_contract:'family:immutable artifact identity',policy:'One registry view'};
  routes['/api/v1/ml/autonomous/status']={enabled:false,job:{running:false},state:{},schedule:'Daily',learning_policy:'Observed data only',promotion_policy:'Prospective gates'};
  routes['/api/v1/ml/online/status']={enabled:false,running:false,policy:'Supervision policy',sources:[],learning:'Learning note'};
 };
@@ -123,6 +127,15 @@ it('counts promotions once the registry has actually answered',async()=>{
  expect(stat('Promotions')).toBe('1');
 });
 
+it('shows the unified lifecycle beside the native registry',async()=>{
+ seed(true);localStorage.setItem('ml_tab','registry');await mount();
+ expect(host.textContent).toContain('Unified lifecycle');
+ expect(host.textContent).toContain('native:recession_12m:champion:v1');
+ // The default champion has no promotion behind it, so it must not offer one it cannot honour.
+ expect(host.textContent).toContain('Serves as the default reference model');
+ expect([...host.querySelectorAll('button')].map(b=>b.textContent)).not.toContain('retire');
+});
+
 it('plots an unrecorded skill as no bar rather than as skill of zero',async()=>{
  // A bar sitting exactly on the zero line reads as the specific finding "no better than the base
  // rate", which is not the same as "not measured".
@@ -146,4 +159,15 @@ it('names the components that are tested but not wired, and keeps the graph deci
  expect(text).toContain('concatenation layer, not this');
  // Swapping the causal DAG for the live graph is the owner's call, not a gap to paper over.
  expect(text).toContain('decision rather than a gap to close');
+});
+
+it('opens new audit pages without requesting model training details',async()=>{
+ seed(true);localStorage.setItem('ml_tab','inputaudit');
+ routes['/api/v1/ml/tasks/recession_12m/inputs']={months:['2026-10'],features:['spread'],values:[[0]]};
+ await mount();expect(host.textContent).toContain('Core input audit');expect(host.textContent).toContain('spread');
+ expect((fetch as ReturnType<typeof vi.fn>).mock.calls.some(c=>c[0]==='/api/v1/ml/tasks/recession_12m')).toBe(false);
+ const tab=(label:string)=>Array.from(host.querySelectorAll('[role="tab"]')).find(b=>b.textContent===label) as HTMLButtonElement;
+ act(()=>tab('Decision thresholds').click());await settle();expect(host.textContent).toContain('Eligible months');expect(host.textContent).toContain('exploratory tuning');
+ act(()=>tab('Architecture & operations').click());await settle();expect(host.textContent).toContain('Inspection boundaries');
+ expect((fetch as ReturnType<typeof vi.fn>).mock.calls.some(c=>c[0]==='/api/v1/ml/tasks/recession_12m')).toBe(false);
 });

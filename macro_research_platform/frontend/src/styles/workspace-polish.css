@@ -1,0 +1,188 @@
+/* Shared finish for Macro, Trading, Quant, Markets, ML and Private Equity.
+   Keep theme channels and compact density; do not override data or chart colours. */
+:root {
+  --ui-control-height: 34px;
+  --ui-panel-radius: 10px;
+  --ui-popover-shadow: 0 12px 36px rgb(0 0 0 / .22);
+}
+:root[data-content-density="compact"] { --ui-control-height: 28px; }
+
+.terminal-workspace :where(button, a, input, select, textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+.terminal-workspace :where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid rgb(var(--c-bloomberg));
+  outline-offset: 3px;
+}
+.terminal-workspace :where(button:disabled, input:disabled, select:disabled, textarea:disabled) {
+  cursor: not-allowed;
+  opacity: .5;
+}
+.terminal-workspace :where(input, textarea)::placeholder {
+  color: rgb(var(--c-text-tertiary)); opacity: .85;
+}
+.terminal-workspace :where(input, select, textarea) { max-width: 100%; }
+.terminal-workspace :where(input[type="checkbox"], input[type="radio"]) { flex-shrink: 0; }
+.terminal-workspace :where(summary) { cursor: pointer; }
+
+/* The high-specificity root matches the existing modern theme layer. */
+:root:not([data-skin="terminal"]):not(#rd) :is(.workspace-surface, .workspace-card, .ml-panel, .mkt-panel) {
+  border-radius: var(--ui-panel-radius);
+  border-color: rgb(var(--c-border-subtle));
+  box-shadow: 0 1px 3px rgb(0 0 0 / .06);
+  min-width: 0;
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-card-header {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 42px; padding: 10px 14px;
+  background: rgb(var(--c-surface-2) / .5);
+  border-bottom: 1px solid rgb(var(--c-border-subtle));
+  border-radius: var(--ui-panel-radius) var(--ui-panel-radius) 0 0;
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-card-title {
+  color: rgb(var(--c-text-primary)); font-size: 13px;
+  font-weight: 600; line-height: 1.45; text-transform: none; letter-spacing: -.01em;
+}
+:root:not([data-skin="terminal"]):not(#rd) :is(.workspace-card, .ml-panel) :is(h2, h3) { overflow-wrap: anywhere; }
+:root:not([data-skin="terminal"]):not(#rd) .ml-panel-head { padding: 12px 14px; gap: 12px; }
+:root:not([data-skin="terminal"]):not(#rd) .ml-panel-head h3 { font-size: 13px; }
+:root:not([data-skin="terminal"]):not(#rd) .ml-panel-head p { font-size: 12px; line-height: 1.6; }
+:root:not([data-skin="terminal"]):not(#rd) .ml-panel-body { padding: 14px; }
+:root:not([data-skin="terminal"]):not(#rd) :is(.workspace-stat, .ml-stat, .ml-kpi) {
+  padding: 14px; border-color: rgb(var(--c-border-subtle));
+  background: rgb(var(--c-surface-1));
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-stat > div:first-child {
+  font-size: 12px; color: rgb(var(--c-text-secondary)); letter-spacing: 0; text-transform: none;
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-stat > div:nth-child(2) {
+  font-size: 23px; font-weight: 600; line-height: 1.35; margin-top: 6px;
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-stat > div:nth-child(3) { font-size: 11px; line-height: 1.6; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-metric { overflow: hidden; gap: 3px; }
+
+/* Consistent tools without changing the intentionally dense top and bottom bars. */
+:root:not([data-skin="terminal"]):not(#rd) :is(.terminal-btn, .terminal-btn-primary, .ml-btn, .empty-book-actions button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--ui-control-height); border-radius: 6px;
+  font-family: var(--font-ui); font-size: 12px; font-weight: 500;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+:root:not([data-skin="terminal"]):not(#rd) .ml-btn[data-variant="primary"] {
+  color: rgb(var(--c-on-accent, var(--c-text-inverse)));
+}
+:root:not([data-skin="terminal"]):not(#rd) :is(.workspace-controls, .ml-toolbar, .mkt-view-tools) {
+  gap: 8px; padding: 10px 12px; border-color: rgb(var(--c-border-subtle));
+  background: rgb(var(--c-surface-1)); border-radius: 8px;
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-controls :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select),
+:root:not([data-skin="terminal"]):not(#rd) .ml-input {
+  min-height: var(--ui-control-height); font-size: 12px;
+  border-color: rgb(var(--c-border)); border-radius: 6px;
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-field > span:first-child { font-size: 12px; line-height: 1.5; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-field > span:nth-child(2):focus-within {
+  box-shadow: 0 0 0 3px rgb(var(--c-bloomberg) / .12);
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-field input { min-height: var(--ui-control-height); }
+:root:not([data-skin="terminal"]):not(#rd) .ml-grid-search { min-height: var(--ui-control-height); }
+
+/* Keep long lists of tools reachable at every viewport width. */
+:root:not([data-skin="terminal"]):not(#rd) :is(.pe-tool-navigation, .ml-tabs) {
+  scrollbar-width: thin; overscroll-behavior-x: contain;
+}
+:root:not([data-skin="terminal"]):not(#rd) .pe-tool-navigation { padding: 5px; border-color: rgb(var(--c-border-subtle)); }
+:root:not([data-skin="terminal"]):not(#rd) .pe-tool-navigation .seg { background: transparent; border: 0; box-shadow: none; }
+:root:not([data-skin="terminal"]):not(#rd) :is(.pe-tool-navigation .seg-item, .ml-tabs button) {
+  min-height: 34px; font-size: 12px; padding: 8px 12px;
+}
+:root:not([data-skin="terminal"]):not(#rd) .ml-tabs button[aria-selected="true"] { background: rgb(var(--c-bloomberg) / .06); }
+:root:not([data-skin="terminal"]):not(#rd) .mkt-page-sections {
+  gap: 6px; padding: 8px 0; scrollbar-width: thin;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-page-sections button { padding: 5px 8px; border-radius: 5px; }
+
+/* Shared tables: aligned figures, readable headings and a clear keyboard location. */
+.workspace-data-table { border-collapse: separate; border-spacing: 0; }
+.workspace-data-table th { white-space: nowrap; }
+.workspace-data-table td { vertical-align: middle; }
+.workspace-data-table .workspace-numeric { font-family: var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-data-table th {
+  padding: 10px 12px; color: rgb(var(--c-text-secondary)); font-size: 11px;
+  font-weight: 600; text-transform: none; letter-spacing: .01em;
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-data-table tbody tr:nth-child(even) { background: rgb(var(--c-surface-2) / .35); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-data-table tbody tr:focus-within,
+:root:not([data-skin="terminal"]):not(#rd) .workspace-data-table tbody tr:hover { background: rgb(var(--c-bloomberg) / .06); }
+:root:not([data-skin="terminal"]):not(#rd) .workspace-table-scroll { border-radius: 7px; }
+
+/* State screens share spacing and remain useful without market data. */
+.workspace-state { min-height: 180px; gap: 0; }
+.workspace-state-icon { display: grid; place-items: center; width: 48px; height: 48px; flex-shrink: 0; }
+.workspace-state p { line-height: 1.7; overflow-wrap: anywhere; }
+:root:not([data-skin="terminal"]):not(#rd) :is(.workspace-empty, .workspace-error, .workspace-loading) {
+  border: 1px solid rgb(var(--c-border-subtle)); background: rgb(var(--c-surface-2) / .4);
+  border-radius: var(--ui-panel-radius);
+}
+:root:not([data-skin="terminal"]):not(#rd) .workspace-error { border-color: rgb(var(--c-red) / .2); }
+.workspace-loading-text { font-family: var(--font-ui); font-size: 13px; }
+.workspace-search-clear {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 24px; height: 24px; flex-shrink: 0; border-radius: 4px;
+  color: rgb(var(--c-text-tertiary));
+}
+.workspace-search-clear:hover { background: rgb(var(--c-surface-3)); color: rgb(var(--c-text-primary)); }
+.workspace-search-results { max-height: min(360px, 50vh); overflow-y: auto; }
+
+/* Dialogs remain usable with zoom, long descriptions and the on-screen keyboard. */
+.workspace-dialog-backdrop { padding: 20px; backdrop-filter: blur(5px); }
+.workspace-dialog {
+  border-radius: 12px; box-shadow: var(--ui-popover-shadow);
+  max-height: calc(100dvh - 40px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 22px;
+}
+.workspace-dialog-title { line-height: 1.5; overflow-wrap: anywhere; }
+.workspace-dialog-actions { border-top: 1px solid rgb(var(--c-border-subtle)); padding-top: 16px; flex-wrap: wrap; }
+.workspace-dialog-actions button { min-height: 36px; border-radius: 6px; padding: 7px 14px; font-size: 12px; }
+.workspace-dialog input { min-height: 36px; border-radius: 6px; }
+.workspace-dialog :focus-visible { outline: 2px solid rgb(var(--c-bloomberg)); outline-offset: 3px; }
+
+/* Density is a deliberate choice, including in PE and ML. */
+:root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) :is(.workspace-card-header, .ml-panel-head) { padding: 8px 12px; min-height: 34px; }
+:root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) :is(.workspace-stat, .ml-stat, .ml-kpi, .ml-panel-body) { padding: 10px 12px; }
+:root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) .workspace-data-table :is(th, td) { padding-top: 5px; padding-bottom: 5px; }
+
+@media (max-width: 767px) {
+  .terminal-workspace :is(.workspace-hero-tools, .ml-panel-head, .ml-toolbar-title) { flex-wrap: wrap; }
+  .terminal-workspace :is(.workspace-page, .ml-shell, .pe-tool-body, .workspace-card) { min-width: 0; }
+  .terminal-workspace .workspace-tools select { max-width: min(190px, 100%); }
+  .terminal-workspace .workspace-search-results { min-width: 0; }
+  .terminal-workspace .workspace-state { padding: 24px 14px; min-height: 160px; }
+  .workspace-dialog-backdrop { padding: 12px; }
+  .workspace-dialog { padding: 18px; max-height: calc(100dvh - 24px); }
+  :root:not([data-skin="terminal"]):not(#rd) .ml-panel-actions { flex-wrap: wrap; }
+}
+@media (pointer: coarse) {
+  .terminal-workspace :is(.terminal-btn, .terminal-btn-primary, .ml-btn, .workspace-search-clear, .workspace-density button),
+  .workspace-dialog-actions button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal-workspace *, .terminal-workspace *::before, .terminal-workspace *::after,
+  .workspace-dialog-backdrop, .workspace-dialog {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+}
+:root.terminal-reduce-motion .terminal-workspace *,
+:root.terminal-reduce-motion .terminal-workspace *::before,
+:root.terminal-reduce-motion .terminal-workspace *::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important; scroll-behavior: auto !important;
+}
+
+:root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) .workspace-hero h1 {
+  font-size: 19px; line-height: 1.3;
+}
+:root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) .glance-tile {
+  min-height: 90px; padding: 10px 12px;
+}

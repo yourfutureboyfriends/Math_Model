@@ -92,6 +92,9 @@ class Job:
     def progress(self, message: str) -> None:
         """Update the job's progress message."""
         self.message = message
+        if time.time() - getattr(self, "_last_progress_save", 0) >= 1:
+            self._last_progress_save = time.time()
+            _save(self)
 
     def view(self, with_result: bool = True) -> Dict[str, Any]:
         """The job as JSON, with its result when done."""
@@ -118,6 +121,7 @@ def submit(owner: str, kind: str, fn: Callable[["Job"], Any]) -> Job:
     def run():
         if job.cancelled:
             job.state, job.finished = "cancelled", time.time()
+            _save(job)
             return
         job.state, job.started = "running", time.time()
         _save(job)

@@ -15,6 +15,7 @@ interface CardProps {
 export function Card({ title, headerRight, children, className, loading }: CardProps) {
   return (
     <div
+      aria-busy={loading || undefined}
       className={cn(
         'workspace-surface bg-surface-1 border border-border',
         className
@@ -22,7 +23,7 @@ export function Card({ title, headerRight, children, className, loading }: CardP
     >
       {(title || headerRight) && (
         <div data-panel-header="" className="workspace-card-header px-3 py-1.5 bg-surface-2 border-b border-border-subtle flex items-center justify-between gap-2">
-          <h3 className="text-2xs font-medium text-text-tertiary uppercase tracking-wider">
+          <h3 className="workspace-card-title text-2xs font-medium text-text-tertiary uppercase tracking-wider">
             {title}
           </h3>
           {headerRight}
@@ -30,10 +31,10 @@ export function Card({ title, headerRight, children, className, loading }: CardP
       )}
       <div className="p-3">
         {loading ? (
-          <div className="space-y-2">
-            <div className="h-3 bg-surface-3 animate-pulse" />
-            <div className="h-6 bg-surface-3 animate-pulse" />
-            <div className="h-3 bg-surface-3 animate-pulse w-2/3" />
+          <div className="space-y-2" role="status" aria-label={title ? `Loading ${title}` : 'Loading panel'}>
+            <div className="h-3 bg-surface-3 animate-pulse rounded" aria-hidden="true" />
+            <div className="h-6 bg-surface-3 animate-pulse rounded" aria-hidden="true" />
+            <div className="h-3 bg-surface-3 animate-pulse rounded w-2/3" aria-hidden="true" />
           </div>
         ) : (
           children
@@ -54,7 +55,7 @@ export function CardHeader({ children, className }: { children: React.ReactNode;
 
 export function CardTitle({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <h3 className={cn('text-2xs font-medium text-text-tertiary uppercase tracking-wider', className)}>
+    <h3 className={cn('workspace-card-title text-2xs font-medium text-text-tertiary uppercase tracking-wider', className)}>
       {children}
     </h3>
   );

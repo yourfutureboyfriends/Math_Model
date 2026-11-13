@@ -32,12 +32,24 @@ def _write(value):
     os.replace(tmp,STATE)
 
 
+def _record(state, action, now):
+    events=state.get('events',[])
+    events.append({'at':now,'action':action,'as_of':state.get('observation',{}).get('as_of'),
+                   'new_matured_labels':state.get('new_matured_labels',False)})
+    state['events']=events[-100:]
+
+
 def status():
+    state=_read()
+    retry=24*3600 if state.get('action') in ('blocked','training_failed') else 6*3600
     return {'enabled':os.getenv('ML_AUTO_LEARN','1').lower() not in ('0','false','off'),
             'schedule':'Every six hours and at startup while the backend is running.',
             'minimum_refit_days':7,'new_label_refit_days':1,'failure_retry_hours':24,
             'policy':'Changed validated inputs or matured labels may trigger a research refit. Production promotion still requires the existing evidence and approval gates.',
-            **_read()}
+            **state,
+            'next_check_eligible_at':state.get('last_attempt',0)+retry if state.get('last_attempt') else None,
+            'running':_lock.locked(),
+            'improvement_claim':'A completed refit is not proof of improved accuracy. Only later unseen outcomes can establish that.'}
 
 
 def observe():
@@ -88,6 +100,7 @@ def cycle(*,now=None,observer=None,requester=None):
         except Exception as exc:
             log.exception('Automatic neural learning check failed')
             old.update(action='blocked',error=f'Learning check failed ({type(exc).__name__}); existing forecasts remain available.',last_checked=now)
+        _record(old,old['action'],now)
         _write(old)
         return status()
     finally:_lock.release()
@@ -103,6 +116,7 @@ def completed(success,digest=None):
         else:
             old.update(action='research_updated',error=None,last_queued=time.time())
             if digest:old['accepted_digest']=digest
+        _record(old,old['action'],old['last_completed'])
         _write(old)
 
 

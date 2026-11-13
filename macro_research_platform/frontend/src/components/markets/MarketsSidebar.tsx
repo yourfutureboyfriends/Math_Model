@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, Globe2, History, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { FUNCTIONS, type MktFunction, findFunction } from './functions';
+import { FUNCTIONS, findFunction } from './functions';
 import { goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
 import { REGIONS, setRegion, useRegion } from '@/lib/region';
 
 const RECENT_KEY = 'mkt_recent';
-const GROUPS: MktFunction['group'][] = ['Markets', 'Rates & FX', 'Economy & policy', 'Alternative data', 'Research', 'My tools'];
+import { MARKET_AREAS, marketAreaFor, marketAreaFunctions } from './MarketNavigation.lib';
+const GROUPS = MARKET_AREAS.map(area => area.label);
 // Major economies per region for the sidebar's country shortcuts
 const REGION_COUNTRIES: Record<string, [string, string][]> = {
   americas: [['US', 'United States'], ['CA', 'Canada'], ['BR', 'Brazil'], ['MX', 'Mexico'], ['AR', 'Argentina'], ['CL', 'Chile']],
@@ -31,7 +32,9 @@ export function MarketsSidebar({ collapsed }: { collapsed?: boolean }) {
     });
   }, [sym]);
   const [query,setQuery]=useState('');
-  const [closed,setClosed]=useState<string[]>(['Countries']);
+  const activeArea = cur && !cur.security ? MARKET_AREAS.find(area => area.id === marketAreaFor(cur)) : undefined;
+  const [closed,setClosed]=useState<string[]>(() => ['Countries', 'Regions', ...GROUPS.filter(label => label !== activeArea?.label)]);
+  useEffect(() => { if (activeArea) setClosed(previous => [...previous.filter(label => !MARKET_AREAS.some(area => area.label === label)), ...GROUPS.filter(label => label !== activeArea.label)]); }, [activeArea]);
   const needle=collapsed?'':query.trim().toLowerCase();
   const matches=(...text:string[])=>!needle||text.join(' ').toLowerCase().includes(needle);
   const toggle=(label:string)=>setClosed(s=>s.includes(label)?s.filter(x=>x!==label):[...s,label]);
@@ -63,15 +66,15 @@ export function MarketsSidebar({ collapsed }: { collapsed?: boolean }) {
             className={cn('min-w-[30px] px-1.5 py-0.5 rounded-md text-[10px] font-medium tabular-nums transition-colors', cur?.code === 'CTRY' && route.symbol === iso ? 'bg-bloomberg/15 text-bloomberg ring-1 ring-bloomberg/40' : 'bg-text-primary/[0.04] text-text-secondary hover:bg-text-primary/[0.08] hover:text-text-primary')}>{iso}</button>))}</div>
         </>}
       </>}
-      {GROUPS.filter(g=>FUNCTIONS.some(f=>f.group===g&&matches(f.code,f.name,f.desc))).map((g) => (
+      {MARKET_AREAS.filter(area=>marketAreaFunctions(area.id).some(f=>matches(f.code,f.name,f.desc))).map((area) => { const g=area.label; return (
         <div key={g}>
-          {head(g,FUNCTIONS.filter(f=>f.group===g&&matches(f.code,f.name,f.desc)).length)}
-          {(collapsed||needle||!closed.includes(g))&&FUNCTIONS.filter((f) => f.group === g&&matches(f.code,f.name,f.desc)).map((f) => (
+          {head(g,marketAreaFunctions(area.id).filter(f=>matches(f.code,f.name,f.desc)).length)}
+          {(collapsed||needle||!closed.includes(g))&&marketAreaFunctions(area.id).filter((f) => matches(f.code,f.name,f.desc)).map((f) => (
             <button key={f.code} onClick={() => goMarkets(f.code)} aria-current={cur?.code===f.code?'page':undefined} className={item(cur?.code === f.code)} title={`${f.code} — ${f.desc}`}>
               <span className="w-10 shrink-0 font-mono text-[10px] font-semibold text-bloomberg/90 text-left">{f.code}</span>
               {!collapsed && <span className="truncate">{f.name}</span>}
             </button>))}
-        </div>))}
+        </div>);})}
       {!collapsed&&needle&&!FUNCTIONS.some(f=>matches(f.code,f.name,f.desc))&&!shown.flatMap(r=>REGION_COUNTRIES[r]).some(([iso,name])=>matches(iso,name))&&!REGIONS.some(r=>matches(r.id,r.label))&&!matches('global','world','atlas')&&<p className="markets-nav-empty">No matching function or country.</p>}
       {!collapsed && !needle && recent.length > 0 && (
         <div>

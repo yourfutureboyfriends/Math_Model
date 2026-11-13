@@ -6,17 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Macro Terminal</title>
 
-    <!-- Geist Fonts from Vercel -->
-    <link rel="preconnect" href="https://vercel.com">
-    <link rel="preconnect" href="https://assets.vercel.com">
-
-    <!-- Google Fonts fallback -->
+    <!-- Shared interface and numeric fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Archivo (variable width + weight) is the interface face; Inter stays for the Markets terminal skin, JetBrains Mono for code -->
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&family=Inter:ital,opsz,wght@0,14..32,300..700;1,14..32,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 
-    <!-- Inline Geist font faces (primary) -->
+    <!-- Font stacks remain readable if web fonts are unavailable. -->
     <style>
       /* Font fallbacks */
       :root {
@@ -76,7 +71,7 @@
         display: inline-block;
         padding: 0.5rem 1rem;
         margin: 1rem 0;
-        font-family: 'Geist Mono', monospace;
+        font-family: var(--font-mono);
         font-size: 1.25rem;
         font-weight: bold;
       }

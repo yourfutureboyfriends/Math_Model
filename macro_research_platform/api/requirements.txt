@@ -103,3 +103,5 @@ ipython>=8.20.0
 
 # Integrated autonomous session calendar
 exchange-calendars==4.13.2
+
+pdfplumber>=0.11.0

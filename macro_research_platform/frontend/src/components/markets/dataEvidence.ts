@@ -1,5 +1,6 @@
+import { type DatasetInspection, inspectDataset } from './researchTrust';
 /** Provider timestamps are evidence; browser receipt times never establish observation freshness. */
-export type SourceMeta = { source: string; supplied: boolean; delay?: number | null; stale?: boolean; asOf?: string | null; dateBasis?: string; fetchedAt?: number; coverage?: string; note?: string };
+export type SourceMeta = { inspection?: DatasetInspection; source: string; supplied: boolean; delay?: number | null; stale?: boolean; asOf?: string | null; dateBasis?: string; fetchedAt?: number; coverage?: string; note?: string };
 function dateLabel(value: unknown): string | null {
   if (typeof value === 'number' && Number.isFinite(value) && value > 946684800) {
     const d = new Date(value < 1e12 ? value * 1000 : value);
@@ -17,7 +18,7 @@ export function sourceMeta(j: unknown): SourceMeta | null {
   const source = typeof p.source === 'string' && p.source.trim() ? p.source : sources.join(' · ') || 'Provider not identified';
   const dateField=['as_of','price_date','observed_at','time','computed_at','last_updated','date'].find(k=>dateLabel(p[k])!=null);
   const asOf=dateField ? dateLabel(p[dateField]) : null;
-  return {source, supplied, asOf, dateBasis:dateField, stale: !!p.stale,
+  return {inspection: inspectDataset(p), source, supplied, asOf, dateBasis:dateField, stale: !!p.stale,
     delay: typeof p.delay_minutes === 'number' && Number.isFinite(p.delay_minutes) && p.delay_minutes >= 0 ? p.delay_minutes : null,
     coverage: typeof p.coverage === 'string' ? p.coverage : undefined,
     note: typeof p.note === 'string' ? p.note : typeof p.method === 'string' ? p.method : undefined};
