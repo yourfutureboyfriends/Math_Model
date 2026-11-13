@@ -252,7 +252,8 @@ export function HdsView({ symbol }: { symbol: string }) {
       {data.note && <div className="text-2xs text-amber border border-amber/40 bg-amber/5 px-2 py-1">{data.note}</div>}
       <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-3">
         <Panel title="Who owns it">
-          {inst != null ? <Donut data={[{ label: 'Institutions', value: inst }, { label: 'Insiders', value: ins ?? 0 }, { label: 'Retail & other', value: other ?? 0 }]}
+          {inst != null ? <Donut data={ins != null ? [{ label: 'Institutions', value: inst }, { label: 'Insiders', value: ins }, { label: 'Retail & other', value: other ?? 0 }]
+              : [{ label: 'Institutions', value: inst }, { label: 'Not split (insider share not reported)', value: Math.max(0, 1 - inst) }]}
             fmt={(v) => `${fixedDp((v * 100), 1)}%`} centerValue={b.institutionsCount ? Math.round(b.institutionsCount).toLocaleString() : undefined} centerLabel="institutions" />
             : <div className="text-2xs text-text-tertiary">No ownership split available.</div>}
         </Panel>

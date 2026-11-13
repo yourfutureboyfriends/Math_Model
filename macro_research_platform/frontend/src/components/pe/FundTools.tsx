@@ -75,7 +75,7 @@ export function Waterfall() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             <Kpi label="GP carry" value={res.gp_carry.toLocaleString(undefined, { maximumFractionDigits: 1 })} sub={`${pct(res.gp_share_of_profit)} of the profit`} />
             <Kpi label="LP net multiple" value={xx(res.lp_net_multiple)} sub={`${res.lp_total.toLocaleString(undefined, { maximumFractionDigits: 1 })} back on ${res.contributed.toLocaleString()}`} />
-            <Kpi label="LP net IRR" value={pct(res.lp_net_irr)} sub={`gross ${pct(res.gross_irr)} · carry costs ${spct((res.lp_net_irr ?? 0) - (res.gross_irr ?? 0))}`} />
+            <Kpi label="LP net IRR" value={pct(res.lp_net_irr)} sub={`gross ${pct(res.gross_irr)} · carry costs ${res.lp_net_irr != null && res.gross_irr != null ? spct(res.lp_net_irr - res.gross_irr) : '—'}`} />
             <Kpi label="Still owed to LPs" value={(res.unreturned_capital + res.pref_outstanding).toLocaleString(undefined, { maximumFractionDigits: 1 })} sub="capital + preferred return outstanding" />
           </div>
           <Card title="Tiers">

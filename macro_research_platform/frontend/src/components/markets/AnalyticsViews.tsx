@@ -133,7 +133,7 @@ function PayoffChart({ grid, pay, now, spot, breakevens, money }: { grid: number
       legend: { top: 0, left: 0, data: ['At expiry', 'Today'] }, toolbox: { show: false },
       grid: { left: 8, right: 16, top: 30, bottom: 4, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'cross', label: { formatter: (p: any) => (p.axisDimension === 'x' ? fmtPrice(p.value) : money(p.value)) } },
-        formatter: (ps: any[]) => `<b>${fmtPrice(ps[0].value[0])}</b>${ps.map((p) => `<br/>${p.marker}${p.seriesName} ${money(p.value[1])}`).join('')}` },
+        formatter: (ps: any[]) => `<b>${fmtPrice(ps[0].value[0])}</b>${ps.filter((p) => typeof p.value[1] === 'number').map((p) => `<br/>${p.marker}${p.seriesName} ${money(p.value[1])}`).join('')}` },
       xAxis: { type: 'value', min: grid[0], max: grid[grid.length - 1], ...ax, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmtPrice(v) } },
       yAxis: { type: 'value', ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => money(v) } },
       visualMap: { show: false, seriesIndex: 0, dimension: 1, pieces: [{ lt: 0, color: t.red }, { gte: 0, color: t.green }] },
@@ -146,7 +146,7 @@ function PayoffChart({ grid, pay, now, spot, breakevens, money }: { grid: number
           markPoint: { symbol: 'circle', symbolSize: 7, silent: true, itemStyle: { color: t.textStrong, borderColor: t.surface1, borderWidth: 2 },
             label: { show: true, position: 'top', formatter: (q: any) => `BE ${fmtPrice(q.data.coord[0])}`, color: t.textStrong, fontSize: 9 },
             data: breakevens.map((b) => ({ coord: [b, 0] })) } },
-        { name: 'Today', type: 'line', data: grid.map((x, i) => [x, now[i]]), showSymbol: false, lineStyle: { width: 1.5, type: [4, 3], color: blue }, itemStyle: { color: blue } },
+        { name: 'Today', type: 'line', data: grid.map((x, i) => [x, Number.isFinite(now[i]) ? now[i] : '-']), /* '-': not computable (no implied vol) */ showSymbol: false, lineStyle: { width: 1.5, type: [4, 3], color: blue }, itemStyle: { color: blue } },
       ],
     };
   }, [grid, pay, now, spot, breakevens, money, t]);
@@ -287,7 +287,7 @@ export function FrdView() {
 }
 
 // ── OSA: option strategy builder ────────────────────────────────────────────
-type Leg = { kind: 'call' | 'put' | 'stock'; side: 1 | -1; strike: number; qty: number; premium: number; iv: number | null; greeks?: any };
+type Leg = { kind: 'call' | 'put' | 'stock'; side: 1 | -1; strike: number; qty: number; premium: number; iv: number | null; greeks?: any; quoted?: boolean };
 
 function normCdf(x: number) {
   const t = 1 / (1 + 0.2316419 * Math.abs(x));
@@ -324,10 +324,11 @@ export function OsaView({ symbol }: { symbol: string }) {
   const T: number = data ? (data.sessions ?? data.days) / 252 : 0;
   const chainRow = (kind: 'call' | 'put', K: number) => (kind === 'call' ? data?.calls : data?.puts)?.find((r: any) => r.strike === K);
   const quoteLeg = (l: Omit<Leg, 'premium' | 'iv' | 'greeks'>): Leg => {
-    if (l.kind === 'stock') return { ...l, premium: S, iv: null };
+    if (l.kind === 'stock') return { ...l, premium: S, iv: null, quoted: S > 0 };
     const r = chainRow(l.kind, l.strike);
-    const mid = r && r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r?.last ?? 0;
-    return { ...l, premium: mid, iv: r?.iv ?? data?.atm_iv ?? null, greeks: r };
+    // a leg with neither a two-sided quote nor a last trade has no price: it is flagged, never priced at zero
+    const mid = r && r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r?.last > 0 ? r.last : null;
+    return { ...l, premium: mid ?? 0, quoted: mid != null, iv: r?.iv ?? data?.atm_iv ?? null, greeks: r };
   };
   const strikes: number[] = useMemo(() => [...new Set<number>([...(data?.calls ?? []), ...(data?.puts ?? [])].map((r: any) => r.strike))].sort((a, b) => a - b), [data]);
   // strike nearest to S·m, kept at least one listed strike away per 5% from the at-the-money one so
@@ -343,7 +344,7 @@ export function OsaView({ symbol }: { symbol: string }) {
   // build legs once the chain arrives (and whenever the expiry changes)
   const legsNow: Leg[] = useMemo(() => {
     if (!data || !strikes.length) return [];
-    if (legs && legs.every((l) => l.kind === 'stock' || chainRow(l.kind, l.strike))) return legs.map((l) => ({ ...quoteLeg(l), premium: l.premium }));
+    if (legs && legs.every((l) => l.kind === 'stock' || chainRow(l.kind, l.strike))) return legs.map((l) => ({ ...quoteLeg(l), premium: l.premium, quoted: l.quoted }));
     return TEMPLATES.find((x) => x[0] === tpl)![1](nearest).map(quoteLeg);
   }, [data, legs, tpl, strikes]); // eslint-disable-line react-hooks/exhaustive-deps -- chainRow / nearest / quoteLeg read only data and strikes
 
@@ -352,18 +353,21 @@ export function OsaView({ symbol }: { symbol: string }) {
   if (!data || !legsNow.length) return null;
 
   const mult = 100;
+  const unquoted = legsNow.filter((l) => !l.quoted);
+  const sigmaKnown = data.atm_iv != null;                 // no implied vol → no "today" curve and no chance of profit
+  const rate: number | null = data.rate ?? null;
   const payoff = (P: number) => legsNow.reduce((s, l) => s + l.side * l.qty * mult * (l.kind === 'stock' ? P - l.premium
     : Math.max(0, l.kind === 'call' ? P - l.strike : l.strike - P) - l.premium), 0);
   const valueNow = (P: number) => legsNow.reduce((s, l) => s + l.side * l.qty * mult * (l.kind === 'stock' ? P - l.premium
-    : bsPrice(P, l.strike, T, data.rate ?? 0.04, data.dividend_yield ?? 0, l.iv ?? data.atm_iv ?? 0.3, l.kind === 'call') - l.premium), 0);
+    : bsPrice(P, l.strike, T, rate ?? 0, data.dividend_yield ?? 0, (l.iv ?? data.atm_iv) as number, l.kind === 'call') - l.premium), 0);
   // chart range from the implied move: ±3.5 standard deviations (at least ±5%), widened to show every strike
-  const sdMove = (data.atm_iv ?? 0.3) * Math.sqrt(Math.max(T, 1 / 252));
+  const sdMove = (data.atm_iv ?? 0.3) * Math.sqrt(Math.max(T, 1 / 252));   // chart range only (±3.5 sd, 30% if no IV)
   const ks = legsNow.filter((l) => l.kind !== 'stock').map((l) => l.strike);
   const lo = Math.min(S * Math.exp(-Math.max(3.5 * sdMove, 0.05)), ...ks.map((k) => k * 0.97));
   const hi = Math.max(S * Math.exp(Math.max(3.5 * sdMove, 0.05)), ...ks.map((k) => k * 1.03));
   const N = 240;
   const grid = Array.from({ length: N + 1 }, (_, i) => lo + ((hi - lo) * i) / N);
-  const pay = grid.map(payoff), now = grid.map(valueNow);
+  const pay = grid.map(payoff), now = sigmaKnown && rate != null ? grid.map(valueNow) : grid.map(() => NaN);
   const netCost = legsNow.reduce((s, l) => s + l.side * l.qty * mult * l.premium, 0);
   // unbounded if the payoff still slopes at the edges (calls/stock to the upside, puts to zero)
   const slopeHi = payoff(S * 10) - payoff(S * 9), slopeLo = payoff(0) - payoff(S * 0.01);
@@ -373,7 +377,7 @@ export function OsaView({ symbol }: { symbol: string }) {
   const breakevens: number[] = [];
   for (let i = 1; i < grid.length; i++) if ((pay[i - 1] < 0) !== (pay[i] < 0)) breakevens.push(grid[i - 1] + (grid[i] - grid[i - 1]) * (-pay[i - 1] / (pay[i] - pay[i - 1])));
   // probability of profit at expiry: lognormal with the ATM implied vol
-  const sig = data.atm_iv ?? 0.3, mu = Math.log(S) + ((data.rate ?? 0.04) - sig * sig / 2) * T, sd = sig * Math.sqrt(Math.max(T, 1e-6));
+  const sig = data.atm_iv ?? NaN, mu = Math.log(S) + ((rate ?? 0) - sig * sig / 2) * T, sd = sig * Math.sqrt(Math.max(T, 1e-6));
   let pop = 0;
   for (let i = 1; i < grid.length; i++) if (pay[i] > 0) pop += normCdf((Math.log(grid[i]) - mu) / sd) - normCdf((Math.log(grid[i - 1]) - mu) / sd);
   if (payoff(hi * 2) > 0) pop += 1 - normCdf((Math.log(hi) - mu) / sd);
@@ -389,15 +393,16 @@ export function OsaView({ symbol }: { symbol: string }) {
         <select value={data.expiry} onChange={(e) => { setExpiry(e.target.value); setLegs(null); }} className="ml-auto bg-surface-1 border border-border px-2 py-0.5 font-mono" aria-label="Expiry">
           {data.expirations.map((e: string) => <option key={e}>{e}</option>)}</select>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
+      {unquoted.length > 0 && <p role="alert" className="text-xs text-amber">No price for {unquoted.map((l) => `${l.kind} ${l.strike}`).join(', ')} (no bid/ask and no last trade): cost, profit, loss and breakevens are not computed. Choose another strike or expiry.</p>}
+      {unquoted.length === 0 && <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
         {[['Net ' + (netCost >= 0 ? 'debit' : 'credit'), money(Math.abs(netCost))], ['Max profit', money(maxP)], ['Max loss', money(maxL)],
-          ['Breakeven', breakevens.length ? breakevens.map((b) => fmtPrice(b)).join(' / ') : '—'], ['Chance of profit', `${Math.round(pop * 100)}%`],
+          ['Breakeven', breakevens.length ? breakevens.map((b) => fmtPrice(b)).join(' / ') : '—'], ['Chance of profit', sigmaKnown && rate != null ? `${Math.round(pop * 100)}%` : '— (no implied vol)'],
           ['Days / sessions', `${data.days} / ${data.sessions ?? '—'}`]].map(([k, v]) => (
           <div key={k} className="border border-border bg-surface-1 px-2 py-1.5"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{k}</div><div className="font-mono text-text-primary">{v}</div></div>))}
-      </div>
+      </div>}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-3">
         <div className="border border-border bg-surface-1 p-2">
-          <PayoffChart grid={grid} pay={pay} now={now} spot={S} breakevens={breakevens} money={money} />
+          {unquoted.length === 0 ? <PayoffChart grid={grid} pay={pay} now={now} spot={S} breakevens={breakevens} money={money} /> : <p className="text-xs text-text-tertiary p-4">Payoff not drawn: a leg has no price.</p>}
           <div className="text-[10px] text-text-tertiary"><span className="text-text-primary">━</span> at expiry · <span className="text-blue">┅</span> today (each leg at its implied vol) · per 1 contract = 100 shares</div>
         </div>
         <div className="space-y-2">
@@ -410,13 +415,13 @@ export function OsaView({ symbol }: { symbol: string }) {
                   <td className="text-center">{l.kind === 'stock' ? '—' : (
                     <select value={l.strike} onChange={(e) => setLeg(i, { strike: Number(e.target.value) })} className="bg-transparent">{strikes.map((k) => <option key={k} value={k}>{k}</option>)}</select>)}</td>
                   <td className="text-center"><input type="number" min={1} value={l.qty} onChange={(e) => setLeg(i, { qty: Math.max(1, Number(e.target.value) || 1) })} className="w-10 bg-transparent text-center" /></td>
-                  <td className="text-right">{fmtPrice(l.premium)}</td><td className="text-right px-1.5">{l.iv != null ? `${fixedDp((l.iv * 100), 1)}%` : '—'}</td></tr>))}</tbody>
+                  <td className="text-right">{l.quoted ? fmtPrice(l.premium) : <span className="text-amber">no quote</span>}</td><td className="text-right px-1.5">{l.iv != null ? `${fixedDp((l.iv * 100), 1)}%` : '—'}</td></tr>))}</tbody>
             </table></div>
           </div>
           <div className="border border-border bg-surface-1 p-2 grid grid-cols-4 gap-2 text-[11px]">
             {greeks.map(([g, v]) => <div key={g}><div className="text-text-tertiary capitalize">{g}</div><div className="font-mono text-text-primary">{fixedDp(v, g === 'gamma' ? 3 : 1)}</div></div>)}
           </div>
-          <p className="text-[10px] text-text-tertiary leading-relaxed">Prices are bid/ask mids (15-min delayed). Chance of profit assumes a lognormal price at expiry with the at-the-money implied vol ({data.atm_iv != null ? `${fixedDp((data.atm_iv * 100), 1)}%` : '—'}). Greeks are position totals (theta per trading day). Click BUY/SELL to flip a leg.</p>
+          <p className="text-[10px] text-text-tertiary leading-relaxed">Prices are bid/ask mids (15-min delayed). Chance of profit assumes a lognormal price at expiry with the at-the-money implied vol ({data.atm_iv != null ? `${fixedDp((data.atm_iv * 100), 1)}%` : 'unavailable — not computed'}), risk-free rate {rate != null ? `${fixedDp(rate * 100, 2)}%` : 'unavailable'} and dividend yield {data.dividend_yield != null ? `${fixedDp(data.dividend_yield * 100, 2)}%` : '0% (none reported)'}. Greeks are position totals (theta per trading day). Click BUY/SELL to flip a leg.</p>
           {data.warning && <p className="text-[11px] text-amber">{data.warning}</p>}
         </div>
       </div>
