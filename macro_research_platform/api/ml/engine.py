@@ -673,6 +673,10 @@ def compute(task: Task) -> Dict[str, Any]:
     for k, p in probs.items():
         log_forecast(task.name, k, month, p, artifact=f"native:{task.name}:{k}:{artifact_version(task.name, k, month, bt_key)}",
                      info_cutoff=now["month"])
+    # Prospective reference benchmark: the training-sample base rate, frozen and logged with the same metadata, so a
+    # benchmark record accumulates even when no discovered factor qualifies. It is a forecasting rule, not a candidate.
+    log_forecast(task.name, "base_rate", month, float(y.mean()), artifact=f"reference:{task.name}:base_rate:{month}:n{len(y)}",
+                 info_cutoff=now["month"])
     checks = data_checks(C, np.array([r["c"] for r in rows[-12:]]), c_now, task.features)
     _init()
     with _conn() as cx:

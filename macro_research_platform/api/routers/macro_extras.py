@@ -199,7 +199,11 @@ async def ml_factor_discovery(request: Request):
     from api.core import web
     from api.ml.factor_discovery import status
     web.user(request,None)
-    return await asyncio.to_thread(status)
+    out=await asyncio.to_thread(status)
+    # Polled every 15 s: only the columns the factor lab shows. Full evaluations: /api/v1/ml/experiments/{run_id}.
+    keep=('factor','task','recipe','discovery_gain','recent_48m_gain','p_value','adjusted_p','trials_searched','status','reason','hypothesis')
+    out['results']=[{k:r.get(k) for k in keep if k in r} for r in out.get('results',[])]
+    return out
 
 
 @router.post('/api/v1/ml/factor-discovery')

@@ -95,7 +95,11 @@ def interrupted():
 
 def summary():
     with connect() as c:counts={r[0]:r[1] for r in c.execute('SELECT kind,count(*) FROM events GROUP BY kind')}
-    return {'counts':counts,'recent_runs':events('run_finished',10),'recent_failures':events('run_failed',10)+events('worker_failed',10),
+    # Run reports carry every evaluation (megabytes); the summary is polled, so it carries only run metadata.
+    # Full evaluations are served per run by /api/v1/ml/experiments/{run_id}.
+    runs=[{'identity':r['identity'],'recorded_at':r['recorded_at'],'run_at':r.get('run_at'),'run_id':r.get('run_id'),
+           'result_count':len(r.get('results') or []),'tested_factors':r.get('tested_factors')} for r in events('run_finished',10)]
+    return {'counts':counts,'recent_runs':runs,'recent_failures':events('run_failed',10)+events('worker_failed',10),
             'interrupted_runs':interrupted(),
             'invented_recipes':events('agent_recipes',10),'sources':events('source_version',30),'source_batches':events('source_batch',10),
             'source_rejections':events('source_rejected',10),

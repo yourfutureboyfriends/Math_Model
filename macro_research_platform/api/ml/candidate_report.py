@@ -70,6 +70,52 @@ def _lineage(run_id):
             'job': job and {'id': job['id'], 'state': job['state'], 'kind': job['kind'], 'finished_at': job['finished_at']}}
 
 
+def diagnose(requirements, historical=None, comparison=None, restricted_pending=0, policy_alpha=.05):
+    """Classify every unmet requirement: what failed, the evidence, the policy, a next action and whether time alone
+    can resolve it. A rejected hypothesis is never answered with 'search more'."""
+    out = []
+    h = historical or {}
+    for r in requirements:
+        if r['status'] == 'passed':
+            continue
+        key, cat, timed, action = r['key'], 'operational incompatibility', False, NEXT_ACTION.get(r['key'])
+        if key == 'screening':
+            if h.get('status') == 'insufficient evidence':
+                cat, timed, action = 'insufficient observations', True, 'More labelled history must accumulate; nothing to change now.'
+            elif (h.get('discovery_gain') or 0) <= 0 or (h.get('recent_48m_gain') or 0) <= 0:
+                cat, action = 'poor predictive evidence', 'Hypothesis not supported; do not re-test the same recipe on the same data.'
+            elif h.get('p_value') is not None and h['p_value'] <= policy_alpha < (h.get('adjusted_p') or 1):
+                cat, action = 'multiple-testing rejection', ('Promising only before correcting for the search; a new, pre-registered '
+                                                           'campaign on future data is the honest next test, not more searching.')
+            else:
+                cat, action = 'poor predictive evidence', 'Hypothesis not supported; do not re-test the same recipe on the same data.'
+        elif key == 'input_contracts':
+            cat, timed = 'data-quality failure', 'stale' in r['status']
+        elif key in ('calibration', 'coverage'):
+            cat, timed = ('calibration failure', r['status'] == 'stale') if key == 'calibration' else ('insufficient observations', True)
+        elif key == 'incumbent_cohort':
+            ex = (comparison or {}).get('exclusions') or {}
+            inc = ex.get('incumbent') or {}
+            if any(k in inc for k in ('missing_target_version', 'missing_artifact_identity', 'timestamp_without_timezone')):
+                cat, timed = 'missing incumbent forecasts', True
+                action = 'Legacy incumbent rows lack timing metadata; on-time incumbent forecasts accumulate from the next monthly fit.'
+            elif inc.get('issued_after_deadline') or (ex.get('candidate') or {}).get('issued_after_deadline'):
+                cat, action = 'incompatible forecast timing', 'Forecasts were issued after the shared deadline and cannot be paired.'
+            else:
+                cat, timed = 'insufficient observations', True
+        elif key == 'statistical_policy':
+            cat, timed = ('insufficient observations', True) if r['status'] == 'missing' else ('poor predictive evidence', False)
+        elif key in ('bundle', 'artifact_integrity', 'candidate'):
+            cat = 'operational incompatibility'
+        if restricted_pending and key in ('incumbent_cohort', 'statistical_policy', 'coverage'):
+            cat = 'restricted campaign evidence'
+            action = f'{restricted_pending} matured outcomes are held for a campaign final evaluation and are not used here.'
+        out.append({'requirement': key, 'label': r['label'], 'status': r['status'], 'category': cat, 'evidence': r['reason'],
+                    'policy': 'factor-promotion policy (config/ml_promotion_policy.json)', 'next_action': action,
+                    'time_resolvable': timed})
+    return out
+
+
 def _explain(requirements):
     failing = [r for r in requirements if r['status'] != 'passed']
     if not failing:
@@ -116,6 +162,7 @@ def report(identifier, now=None):
         for key in ('bundle', 'input_contracts', 'calibration', 'coverage', 'incumbent_cohort', 'statistical_policy'):
             reqs.append({'key': key, 'label': promotion_gate.REQUIREMENT_LABELS[key], 'status': 'not_reached',
                          'reason': 'Not reached: the recipe was never enrolled as a frozen shadow candidate'})
+        out['diagnosis'] = diagnose(reqs[:1], historical)
         out.update(stage=campaigns.candidate_stage(evaluation=e), requirements=reqs, prospective=None, comparison=None,
                    decision='hold', explanation=_explain(reqs), earliest_maturity=None,
                    next_action=NEXT_ACTION['screening'] if reqs[0]['status'] == 'failed' else 'Await enrollment in the next shadow cycle.')
@@ -125,6 +172,10 @@ def report(identifier, now=None):
     outcomes = {r['origin']: r for r in L.events('outcome', 100000) if r['candidate_id'] == identifier}
     pending = sorted(f['origin'] for f in forecasts if f['origin'] not in outcomes)
     maturity = factor_shadow.shift(pending[0], spec.get('known_after', 0)) if pending else None
+    with campaigns.connect() as db:
+        restricted_pending = db.execute('SELECT count(*) FROM vault WHERE candidate_id=?', (identifier,)).fetchone()[0]
+    out['diagnosis'] = diagnose(gate['requirements'], historical, gate['comparison'], restricted_pending,
+                                gate['test'].get('alpha') or .05)
     out.update(stage=campaigns.candidate_stage(candidate=shadow, gate=gate), decision=gate['decision'],
                requirements=gate['requirements'], evidence_digest=gate['evidence_digest'], policy_version=gate['policy_version'],
                test=gate['test'], comparison=gate['comparison'], explanation=_explain(gate['requirements']),

@@ -443,3 +443,57 @@ def catalogue(limit=400):
     return {'series': items[:limit], 'runs': runs, 'schema_version': SCHEMA_VERSION, 'classes': CLASS_NOTE,
             'receipts': migration_status(),
             'note': 'Receipts start when this archive first saw a value; earlier history is revised data and is labelled as such.'}
+
+
+def task_readiness(now=None):
+    """Per prediction task: which uses its current data supports (development, shadow forecasting, production) and the
+    concrete inputs and actions blocking each. Revised approximations are never counted as recorded vintages."""
+    from api.ml.tasks import TASKS
+    now = now or datetime.now(timezone.utc)
+    run = (L.events('data_contract', 1) or [None])[0]
+    judged = {k: v for k, v in ((run or {}).get('series') or {}).items() if isinstance(v, dict)}
+    desc = {}
+    for r in L.events('dataset_version', 100000):
+        desc.setdefault(r['key'], r)
+    with receipts_db() as c:
+        rec = {r['series']: dict(r) for r in c.execute(
+            "SELECT series, count(DISTINCT period) periods, min(received_at) first, max(received_at) last, "
+            "sum(kind IN ('revision','reversion')) revisions FROM observations GROUP BY series")}
+    out = []
+    for name, task in TASKS.items():
+        inputs, dev_block, shadow_block, prod_block = [], [], [], []
+        for key in task.features:
+            q = (judged.get(key) or {}).get('quality')
+            d = desc.get(key) or {}
+            r = rec.get(key) or {}
+            cls = d.get('availability', 'unknown')
+            archive_months = 0
+            if r.get('first'):
+                f = datetime.fromisoformat(r['first'])
+                archive_months = (now.year - f.year) * 12 + now.month - f.month
+            item = {'key': key, 'provider': d.get('provider'), 'series_id': d.get('series_id'), 'availability': cls,
+                    'lag_months': d.get('lag_months'), 'timing_limitation': d.get('timing_limitation'),
+                    'coverage': {k: (q or {}).get(k) for k in ('from', 'to', 'observations', 'interior_gap_share', 'months_behind')},
+                    'quality_passed': (q or {}).get('passed'), 'failures': (q or {}).get('failures', []),
+                    'receipts': {'periods': r.get('periods', 0), 'since': r.get('first'), 'last': r.get('last'),
+                                 'revisions': r.get('revisions', 0), 'months_of_recorded_vintages': archive_months}}
+            inputs.append(item)
+            if q is None:
+                dev_block.append({'input': key, 'reason': 'No data contract judges this input', 'action': 'Run the daily receipt collection job.'})
+            elif not q.get('passed'):
+                dev_block.append({'input': key, 'reason': '; '.join(q.get('failures', [])),
+                                  'action': f'Repair or replace {key}: its history fails the contract checks.'})
+            if q and (q.get('months_behind') or 0) > max(2, (d.get('lag_months') or 1) + 1):
+                shadow_block.append({'input': key, 'reason': f"Newest value is {q['months_behind']} months old",
+                                     'action': f'Refresh {key}; a shadow forecast would read stale inputs and abstain.'})
+            if cls == 'revised_lagged' and archive_months < 24:
+                prod_block.append({'input': key, 'reason': f'Revised history with an assumed lag; {archive_months} months of recorded vintages',
+                                   'action': 'Keep the daily receipt collection running; production evidence needs genuine first-release values '
+                                             '(24 months recorded) or a verified vintage source.'})
+        out.append({'task': name, 'title': task.title, 'known_after_months': task.known_after, 'inputs': inputs,
+                    'supports': {'development': not dev_block, 'shadow': not dev_block and not shadow_block,
+                                 'production': not dev_block and not shadow_block and not prod_block},
+                    'blocking': {'development': dev_block, 'shadow': shadow_block, 'production': prod_block},
+                    'contract': {'run': (run or {}).get('identity'), 'judged_at': (run or {}).get('recorded_at')}})
+    return {'tasks': out, 'judged_at': (run or {}).get('recorded_at'),
+            'note': 'Recorded vintages start when this archive first received a value; earlier history is revised data and is labelled as such.'}
