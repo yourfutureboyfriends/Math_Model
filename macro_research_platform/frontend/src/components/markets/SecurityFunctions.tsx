@@ -873,7 +873,7 @@ export function DcfView({ symbol }: { symbol: string }) {
       </div>
       <DcfScenarioLab inp={inp} v={v} w={w} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <SensGrid title="Value per share — WACC (rows) × terminal growth (columns)" rows={sens.discount_rates} cols={sens.terminal_growth} grid={sens.per_share} price={v.price} />
+        <SensGrid title={`Value per share — WACC (rows) × terminal growth (columns)${sens.discount_basis ? `; ${sens.discount_basis}` : ''}`} rows={sens.discount_rates} cols={sens.terminal_growth} grid={sens.per_share} price={v.price} />
         <SensGrid title="Value per share — target margin (rows) × years 1–3 growth (columns)" rows={sens.target_margins} cols={sens.growth_rates} grid={sens.per_share_growth_margin} price={v.price} />
       </div>
       <div className="text-[10px] text-text-tertiary">{data.method} Green cells are above today’s price. A DCF is a structured way to state assumptions — the reverse DCF (growth the price implies) is often the more useful number.</div>

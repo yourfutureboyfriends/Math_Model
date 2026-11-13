@@ -17,10 +17,17 @@ export function parseMarketsHash(h = window.location.hash): MarketsRoute {
   return { fn: code, symbol };
 }
 
-export function goMarkets(fn: string, symbol?: string) {
+/** Open a Markets screen. `replace` records it on the current history entry (used when Markets opens its default
+ *  screen on arrival, so Back leaves Markets in one step instead of landing on an empty Markets page). */
+export function goMarkets(fn: string, symbol?: string, opts: { replace?: boolean } = {}) {
   const f = findFunction(fn);
   const code = (f?.code ?? 'WEI').toLowerCase();
-  window.location.hash = f?.security && symbol ? `#mkt/${code}/${encodeURIComponent(symbol)}` : `#mkt/${code}${symbol && !f?.security ? `/${encodeURIComponent(symbol)}` : ''}`;
+  const hash = f?.security && symbol ? `#mkt/${code}/${encodeURIComponent(symbol)}` : `#mkt/${code}${symbol && !f?.security ? `/${encodeURIComponent(symbol)}` : ''}`;
+  if (opts.replace) {
+    const before = window.location.href;
+    history.replaceState(history.state, '', `${window.location.pathname}${window.location.search}${hash}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: before, newURL: window.location.href }));
+  } else window.location.hash = hash;
   window.scrollTo({ top: 0 });
 }
 

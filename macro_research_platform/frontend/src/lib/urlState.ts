@@ -15,14 +15,15 @@ export function urlSticky<T extends string>(param: string, storageKey: string, e
     } catch { return fallback; }
   };
   const set = (v: T) => {
+    const shown = get();                                   // what the page displays now (address or remembered)
     try { localStorage.setItem(storageKey, v); } catch { /* storage unavailable */ }
     try {
       const query = new URLSearchParams(window.location.search);
       if (query.get(param) !== v) {
-        const had = query.has(param);
         query.set(param, v);
         const url = `${window.location.pathname}?${query}${window.location.hash}`;
-        if (had) history.pushState(history.state, '', url); else history.replaceState(history.state, '', url);
+        // a real change adds a history entry (Back returns to the previous tab); recording the shown value doesn't
+        if (shown !== v) history.pushState(history.state, '', url); else history.replaceState(history.state, '', url);
       }
     } catch { /* history unavailable */ }
     window.dispatchEvent(new CustomEvent(evt, { detail: v }));

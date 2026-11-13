@@ -80,3 +80,64 @@ P1 (workflow, clarity) — implemented
 * Research-note template fields (thesis, counter-evidence, invalidation, review date) — the note system supports free
   text today; adding structured fields needs a backend schema change.
 * Chart standardisation (export / expanded view) across all ECharts panels.
+
+## 6. Release acceptance — 2026-11-13 (whole application, including ML regression)
+
+**Verdict: accepted for local research use.** No release-blocking defect remains open. Three defects found during
+acceptance were fixed (below). This is engineering acceptance only: it makes no claim about predictive skill, and
+the ML promotion gates, campaigns and policies were not changed.
+
+### Defects found and fixed during acceptance
+* **DCF sensitivity grid did not match the headline value.** The WACC × terminal-growth grid passed one flat
+  discount rate, while the headline moves today's WACC to the long-run rate over the fade years. So even the centre
+  cell was a different model: AAPL showed $132.96 in the centre against a $139.15 headline. Each row now shifts the
+  whole discount path; the centre reproduces the headline (live: AAPL 139.15 = 139.15, MSFT 371.05 = 371.05), and
+  the grid states its basis. A hand-set discount rate is still varied as a single rate. Tests:
+  `test_dcf_three_stage.py` (centre = headline for three- and two-stage; hand-set rate).
+* **Back after entering Markets landed on an empty Markets page.** Markets opened its default screen as a second
+  history entry. The default screen now replaces the arrival entry; one Back returns to the previous workspace.
+* **Phone width (375 px): the active workspace was off-screen** in the top bar's scrolling strip. It is now
+  scrolled into view on every change. In the same area, addresses no longer carry another workspace's view
+  parameters (e.g. `mltab` while in Markets), and the first sub-tab change adds a history entry.
+
+### Exactly what was tested (signed in as admin, real data, in-app browser)
+| Area | Pages / workflow | Result |
+|---|---|---|
+| Calculation | DCF for AAPL and MSFT: EV = PV explicit + PV terminal; equity = EV − debt + cash + investments − minority; per share = equity ÷ diluted shares; upside = per share ÷ price − 1; grid centre = headline | all reconcile (AAPL: EV $1.965 tn, equity $2.022 tn, $139.15/share vs $356.27, −61%) |
+| Cross-tab | DES/MSFT "DCF value 371.05" → DCF/MSFT (same figure) → Back to DES; Macro → `#mkt/rdesk` link → Markets → Back → Macro → Forward; ML → Markets → Back → ML | all correct, URL and highlighted workspace in agreement |
+| Navigation | Trading → Quant → PE, Back, Back, Forward; PE sub-tabs pipeline → precedents → Back | correct (previous pass, re-confirmed after the fixes for ML ↔ Markets) |
+| Provenance / freshness | DES/AAPL source bar ("as of 2026-11-13", "delayed", datasets without provider metadata stated); W source table | shown; watchlist quotes carry no provider metadata and say so |
+| Exports | ML candidates CSV (870 rows = 870 shown, provenance columns); W page export (`W_2026-11-13.csv`); W source-table CSV | produced (downloads intercepted, nothing saved) |
+| Saved state | reload on W: sign-in, workspace, screen and the 6-symbol watchlist restored | identical before/after |
+| ML regression | task list (6 fresh, no refit after two restarts), ops status, incidents, readiness, maturity eligibility, native-fit history | unchanged from the stabilisation acceptance |
+| Responsive | 375 px: DES/MSFT, W, ML, Macro, PE — no page-level horizontal scroll; workspace strip fixed as above | pass after fix |
+| Permissions | automated: anonymous 401 / role 403 across ML routes, data refresh, sensitive reads, auth (`test_ml_lifecycle_routes`, `test_data_refresh_isolated`, `test_access_sensitive_reads`, `test_auth_access`) | pass; only the admin role was used in the browser |
+
+### Automated results on the final code
+Backend offline suite 2084 passed, 29 skipped, 0 failed (run before the DCF fix; the valuation, PE, portfolio,
+permission and proof tests were rerun after it: 246 + 6 passed). Torch 68 passed. Isolated operations drill 34/34.
+Live integration 231 passed, 1 skipped (signed-in provider refresh needs test credentials). Frontend: 110 files, 746
+tests; TypeScript 0; ESLint 0; production build ok.
+
+### Remaining limitations
+* The live signed-in data-refresh test still needs dedicated test credentials (isolated coverage exists).
+* ML reliability evidence is below its 30-day / 20-run requirement; the two sentiment-dependent ML tasks stay blocked
+  by genuine source gaps; no reference forecast is eligible yet (first possible: 2026-12, if fitted by 8 December).
+* Watchlist quotes come without provider metadata (labelled as such). The W page export is the raw data-inspector
+  dump (capped at 100 fields), not the watchlist table; use the table's own CSV button.
+* Only the admin role was exercised in the browser; other roles are covered by automated tests.
+* Coverage is the pages and workflows named above plus the 125-page Markets crawl; panel-level interactions across
+  the ~90 dashboard panels were not individually exercised.
+
+### Daily-use checklist
+1. Start: `python3 scripts/dev_local.py` (API :8000, UI :5173); sign in.
+2. ML → Jobs & health: worker healthy; open incidents read and acknowledged or acted on.
+3. Check that the backup and receipt-collection jobs completed today (Jobs & health → Schedules / Backups).
+4. In the views you rely on, read the source bar: "as of" date and delayed/stale flags before using a number.
+5. For valuations, read the assumptions and the sensitivity grid together; the centre cell is the headline.
+6. Leave the machine awake (or start the app early) in the first week of each month so reference forecasts can be
+   issued on time.
+
+### Deferred until usage shows a need
+Unified data-state treatment for the older dashboard panels; structured research-note fields; chart export /
+expanded view everywhere; provider metadata for watchlist quotes; a watchlist-table export on the W page.

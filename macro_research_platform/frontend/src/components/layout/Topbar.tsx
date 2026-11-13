@@ -4,7 +4,7 @@
 
 import { HUB_MODES, isDashboardMode, setHubMode, useHubMode } from '@/lib/hubMode';
 import { DAY_END, DAY_START, type ThemeSetting, setThemeSetting, useTheme } from '@/lib/theme';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Download, FunctionSquare, LayoutGrid, Maximize, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { selectIsLoading, selectMeta, useMacroStore } from '@/store/macroStore';
@@ -205,6 +205,12 @@ function ThemeToggle() {
 
 function ModeSwitch() {
   const mode = useHubMode();
+  const list = useRef<HTMLDivElement>(null);
+  // On a narrow screen the workspace strip scrolls sideways: keep the current workspace in view.
+  useEffect(() => {
+    const active = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    try { active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } catch { /* old browsers */ }
+  }, [mode]);
   // Option/Alt + Shift + 1–5 jumps between the five areas (Option + digit alone switches the Markets tabs). e.code,
   // because Option + digit types a symbol on a Mac keyboard.
   useEffect(() => {
@@ -219,7 +225,7 @@ function ModeSwitch() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   return (
-    <div role="tablist" aria-label="Mode" className="seg ml-1">
+    <div ref={list} role="tablist" aria-label="Mode" className="seg ml-1">
       {HUB_MODES.map(({ id: m, label, title }, i) => (
         <button key={m} role="tab" aria-selected={mode === m} onClick={() => setHubMode(m)}
           title={`${title}  (⌥⇧${i + 1})`}

@@ -43,11 +43,16 @@ export function getHubMode(): HubMode {
   } catch { return 'macro'; }
 }
 
+/** View parameters owned by one workspace (see lib/urlState.ts users). */
+const VIEW_PARAMS: Record<string, HubMode> = { mltab: 'ml', task: 'ml', petab: 'pe' };
+
 /** The workspace is part of the address (`?mode=`): links carry it, and switching adds a history entry so Back and
  *  Forward move between workspaces. A Markets `#mkt/...` hash is kept only in Markets. */
 export function modeUrl(m: HubMode, loc: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location): string {
   const query = new URLSearchParams(loc.search);
   query.set('mode', m);
+  // each workspace carries only its own view parameters, so a shared link doesn't drag another workspace's tab along
+  for (const [param, owner] of Object.entries(VIEW_PARAMS)) if (owner !== m) query.delete(param);
   const hash = m === 'markets' ? loc.hash : (loc.hash.startsWith('#mkt') ? '' : loc.hash);
   return `${loc.pathname}?${query}${hash}`;
 }

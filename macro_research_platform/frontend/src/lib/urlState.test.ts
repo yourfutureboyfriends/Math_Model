@@ -37,3 +37,18 @@ it('keeps a tab in the address, ignores invalid values and falls back to the rem
   history.replaceState(null, '', '/?t=a');
   expect(tab.get()).toBe('a');                                  // a link wins over the remembered choice
 });
+
+it('adds a history entry for the first real tab change, so Back returns to the tab shown before', () => {
+  localStorage.setItem('k2', 'a');
+  const tab = urlSticky<'a' | 'b'>('t2', 'k2', 'evt-t2', (v): v is 'a' | 'b' => v === 'a' || v === 'b', 'a');
+  const before = history.length;
+  tab.set('b');
+  expect(history.length).toBe(before + 1);
+  tab.set('b');
+  expect(history.length).toBe(before + 1);                      // same value: no new entry
+});
+
+it('drops another workspace\'s view parameters when switching', () => {
+  expect(modeUrl('markets', { pathname: '/', search: '?mode=ml&mltab=candidates&task=oil_up_3m&x=1', hash: '' })).toBe('/?mode=markets&x=1');
+  expect(modeUrl('ml', { pathname: '/', search: '?mode=pe&petab=pipeline&mltab=data', hash: '' })).toBe('/?mode=ml&mltab=data');
+});

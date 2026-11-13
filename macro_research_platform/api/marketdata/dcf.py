@@ -998,8 +998,12 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
           target_margin: Optional[float] = None, sales_to_capital: Optional[float] = None, ronic: Optional[float] = None,
           discount: Optional[float] = None, beta: Optional[float] = None, erp: Optional[float] = ERP_DEFAULT, tax: Optional[float] = None,
           include_leases: bool = False, mid_year: bool = True, method: Optional[str] = None, fade_years: Optional[int] = None,
-          ke_method: Optional[str] = None, working_capital_ratio: Optional[float] = None) -> Dict[str, Any]:
+          ke_method: Optional[str] = None, working_capital_ratio: Optional[float] = None,
+          discount_shift: float = 0.0) -> Dict[str, Any]:
     """A discounted cash-flow valuation of the firm (FCFF at WACC, mid-year by default).
+
+    `discount_shift` moves the whole discount-rate path (today's WACC and the long-run rate) by the same amount; the
+    sensitivity grid uses it so that its centre cell is exactly the headline valuation.
 
     three_stage (default, Morningstar's structure): `years` explicit years (default 5) of revenue growth, margins
     converging to target, tax and reinvestment; then a fade stage of `fade_years` (default from the moat rating:
@@ -1050,6 +1054,8 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
         ke_T = building_block_ke(inp, beta_T)["cost_of_equity"] if w["ke_method"] == "building_block" else equity_risk_components(inp, beta_T, w["erp"])["cost_of_equity_model"]
         ke_T = max(ke_T, KE_FLOOR)
         rT = w["weight_equity"] * ke_T + w["weight_debt"] * w["cost_of_debt_after_tax"]
+    if discount_shift and discount is None:
+        r, rT = r + discount_shift, rT + discount_shift
     if rT - gT < 0.005:
         raise NotFound(f"Terminal growth ({gT:.2%}) must be at least 0.5 points below the long-run discount rate ({rT:.2%}) — "
                        "otherwise the terminal value explodes. Lower the terminal growth or raise the discount rate.")
@@ -1340,16 +1346,23 @@ def reverse(inp: Dict[str, Any], **kw) -> Optional[float]:
 
 
 def sensitivity(inp: Dict[str, Any], base: Dict[str, Any], **kw) -> Dict[str, Any]:
-    """Value per share over a grid of WACC and terminal growth."""
+    """Value per share over a grid of WACC and terminal growth.
+
+    Without a hand-set discount rate, each row shifts the model's whole discount-rate path (today's WACC fading to the
+    long-run rate) by the row's offset, so the centre cell reproduces the headline value; a hand-set rate is varied
+    as one rate, as the headline then uses it."""
     a = base["assumptions"]
-    rs = [round(a["discount"] + d, 4) for d in (-0.02, -0.01, 0, 0.01, 0.02)]
+    shifts = (-0.02, -0.01, 0, 0.01, 0.02)
+    rs = [round(a["discount"] + d, 4) for d in shifts]
     gs = [round(a["terminal_growth"] + d, 4) for d in (-0.01, -0.005, 0, 0.005, 0.01)]
+    flat = kw.get("discount") is not None
     grid = []
-    for r in rs:
+    for r, d in zip(rs, shifts):
         row = []
         for g in gs:
             try:
-                row.append(value(inp, **{**kw, "discount": r, "terminal_growth": g})["per_share"] if r > g else None)
+                args = {**kw, "discount": r} if flat else {**kw, "discount_shift": d}
+                row.append(value(inp, **{**args, "terminal_growth": g})["per_share"] if r > g else None)
             except NotFound:
                 row.append(None)
         grid.append(row)
@@ -1365,6 +1378,8 @@ def sensitivity(inp: Dict[str, Any], base: Dict[str, Any], **kw) -> Dict[str, An
                 row.append(None)
         grid2.append(row)
     return {"discount_rates": rs, "terminal_growth": gs, "per_share": grid,
+            "discount_basis": ("one discount rate (set by hand)" if flat else
+                               "rows shift today's WACC and the long-run rate together; the label is today's rate"),
             "target_margins": ms, "growth_rates": g0s, "per_share_growth_margin": grid2}
 
 

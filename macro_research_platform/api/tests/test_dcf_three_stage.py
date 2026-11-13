@@ -60,3 +60,24 @@ def test_uncertainty_margin_of_safety():
     assert (high["rating"], high["buy_below"], high["sell_above"]) == ("high", 0.6, 1.55)
     assert ext["rating"] == "extreme" and ext["sell_above"] == pytest.approx(4.0)
     assert dcf.uncertainty(0.15, terminal_share=0.9)["rating"] == "medium"          # mostly terminal value: one notch up
+
+
+@pytest.mark.parametrize("method", ["three_stage", "two_stage"])
+def test_sensitivity_centre_is_the_headline_value(method):
+    """The WACC × terminal-growth grid used to pass one flat discount rate, while the headline fades today's WACC to
+    the long-run rate — so even its centre cell valued a different model (AAPL: $132.96 vs $139.15)."""
+    inp = base(beta=1.6)                       # above the terminal band (0.8-1.2): the discount rate genuinely fades
+    head = dcf.value(inp, method=method, fade_years=10)
+    s = dcf.sensitivity(inp, head, method=method, fade_years=10)
+    assert head["assumptions"]["discount"] != pytest.approx(head["assumptions"]["discount_terminal"])   # a real fade
+    assert s["per_share"][2][2] == pytest.approx(head["per_share"], rel=1e-12)
+    assert s["per_share"][0][2] > s["per_share"][2][2] > s["per_share"][4][2]          # lower rates, higher value
+    assert "shift" in s["discount_basis"]
+
+
+def test_sensitivity_with_a_hand_set_rate_varies_that_one_rate():
+    inp = base()
+    head = dcf.value(inp, method="three_stage", discount=0.09)
+    s = dcf.sensitivity(inp, head, method="three_stage", discount=0.09)
+    assert s["per_share"][2][2] == pytest.approx(head["per_share"], rel=1e-12)
+    assert s["discount_basis"].startswith("one discount rate")

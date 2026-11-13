@@ -83,6 +83,13 @@ factor, no campaign evaluation, **no promotion; production serving unchanged**. 
 * Evaluations of campaigns opened before a change to `campaigns.py`/`forecast_contract.py`/`promotion_gate.py` are held.
 * The UI polls `/api/v1/desk/account` and `/api/v1/health/sources` every few seconds (observed; not yet optimised).
 
+## Whole-application release acceptance — 2026-11-13 (ML regression)
+
+ML regression on the final code: six native task results fresh and served after two API restarts without a refit
+(compatibility now follows model definitions, `fa3ca436`); ops status, incidents, readiness and reference-forecast
+eligibility unchanged; drill 34/34; Torch 68 passed; backend suite 2084 passed. Details and the non-ML acceptance:
+`APP_IMPROVEMENT_REPORT.md` §6. No gate, policy, campaign or promotion was changed.
+
 ## Stabilisation pass — 2026-11-13 (after `6aa068f8`)
 
 ### 1. API slowdown: root cause and fix

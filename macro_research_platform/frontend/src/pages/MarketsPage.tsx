@@ -637,7 +637,7 @@ export function MarketsPage() {
   const route = useMarketsRoute();
   const onGo = useCallback((fn: string, s?: string) => goMarkets(fn, s), []);
   const open = useCallback((s: string) => goMarkets('DES', s), []);
-  useEffect(() => { if (!window.location.hash.startsWith('#mkt')) goMarkets('WEI'); }, []);
+  useEffect(() => { if (!window.location.hash.startsWith('#mkt')) goMarkets('WEI', undefined, { replace: true }); }, []);
   const f = findFunction(route.fn) ?? findFunction('WEI')!;
   const classic = useMarketsSkin() === 'classic';
   const help = useHelp();
