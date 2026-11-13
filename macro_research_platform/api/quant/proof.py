@@ -106,7 +106,32 @@ def _crisis(r: np.ndarray, b: np.ndarray, dates: List[str]) -> Dict[str, Any]:
     return out
 
 
+_memo: Dict[str, Any] = {"stamp": None, "value": None}
+
+
+def _inputs_stamp():
+    """Identity of every file the scorecard reads (path, size, mtime); any change recomputes it."""
+    files = sorted((ROOT / "quant" / "library").glob("*.json")) + [ROOT / "quant" / "alphalab" / f for f in ("result.json", "result_sp1000.json")]
+    files += sorted(p for p in (ROOT / "live").glob("model_*.json") if "-" not in p.stem)   # the macro model's latest backtest
+    out = []
+    for f in files:
+        try:
+            st = f.stat()
+            out.append((str(f), st.st_size, st.st_mtime_ns))
+        except OSError:
+            out.append((str(f), None, None))
+    return tuple(out)
+
+
 def scorecard() -> Dict[str, Any]:
+    """The scorecard, recomputed only when one of its input files changed (it took 4–15 s per request)."""
+    stamp = _inputs_stamp()
+    if _memo["stamp"] != stamp or _memo["value"] is None:
+        _memo.update(stamp=stamp, value=_scorecard())
+    return _memo["value"]
+
+
+def _scorecard() -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     lib = sorted((ROOT / "quant" / "library").glob("*.json"))
     loaded = []

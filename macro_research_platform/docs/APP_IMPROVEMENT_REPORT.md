@@ -47,21 +47,28 @@ P1 (workflow, clarity) — implemented
   background tab and recorded failed API calls (status ≥ 400 or network), requests slower than 5 s, error boundaries,
   console errors and empty pages. Result: **0 of each** on all 125 pages. (Two runs were cut by hot reloads from my own
   edits and resumed from where they stopped; only hot-reload noise was excluded.)
-* **Macro, Trading, Quant, PE:** a first pass found no failed requests or error boundaries on Macro; the session then
-  ended (401 in every tab), so the Trading/Quant/PE readings were taken on the sign-in screen and are **not counted**.
-  These workspaces still need the signed-in browser check listed in §4.
+* **Macro, Trading, Quant, PE, signed in (after you signed in again):** each workspace was opened from the top bar
+  and scrolled through. Error boundaries 0, console errors 0 in every one. Requests that showed status 0 were requests
+  cancelled as panels unmounted: each of those endpoints answered 200 when called directly (`/api/risk/full`,
+  `/api/horizon`, `/api/business/trade-ideas`, `/api/business/recommendations`, `/api/v1/quant/decay`,
+  `/api/v1/pe/sourcing/catalogue`). One real finding: `/api/v1/quant/proof` took 4–15 s on every request (it re-read
+  and re-scored every strategy file) — now cached on the identity (path, size, mtime) of every file it reads; measured
+  7.9 s first call, 3 ms after, and any changed or new input file recomputes it (`test_proof.py`).
+* **Back / Forward and deep links, live:** Trading → Quant → PE by clicking, then Back → Quant → Trading and Forward →
+  Quant, with the URL (`?mode=`) and the highlighted workspace in agreement at every step; PE sub-tabs
+  (`petab=pipeline` → `precedents`, Back → `pipeline`) likewise. Your page and remembered PE tab were restored after.
+* Coverage, stated exactly: Markets all 125 pages; the Macro, Trading and Quant dashboards and the PE workspace as
+  whole pages (not every panel interaction); the ML area was verified in the previous pass.
 * **Automated tests:** frontend 110 files / 744 tests pass (new: `urlState.test.ts` navigation and deep links,
   `OsaView.test.tsx` unquoted legs / missing vol / failure classification, `usePollWhile.test.tsx` backoff; existing
   `WorkspaceTools`, PE sidebar, Markets 362 tests unchanged and passing); TypeScript 0 errors; ESLint 0; production
-  build ok. Backend valuation, PE and portfolio suites (202 tests) pass unchanged; no backend file changed in this pass.
+  build ok. Backend valuation, PE and portfolio suites (202 tests) pass; the only backend change is the quant scorecard cache.
 * Performance: steady-state polling measured in the signed-in browser (Macro: 5 API calls in 30 s); the only unbounded
   polling found (two panels at 8 s while unavailable) now backs off to 60 s. No page in the Markets crawl had a request
   over 5 s.
 
 ## 4. Remaining limitations
 
-* Signed-in browser verification of the Trading, Quant and PE workspaces and of Back/Forward between workspaces in the
-  live app is pending: the session expired during the check and credentials are only entered by you.
 * Data limits are the providers': delayed quotes (15 min), options chains without quotes for illiquid strikes,
   ownership splits not reported for some listings, and the tracking coverage already explained on those pages.
 
