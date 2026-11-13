@@ -108,3 +108,9 @@ export const useCampaignQ=(id:string|null)=>useQuery({enabled:!!id,queryKey:['ml
  refetchInterval:q=>((q.state.data as any)?.state==='evaluating'?3000:30_000)});
 export const useMaturityQ=()=>useQuery({queryKey:['ml','maturity'],queryFn:()=>get('/api/v1/ml/maturity'),refetchInterval:60_000});
 export const useEfficiencyQ=()=>useQuery({queryKey:['ml','efficiency'],queryFn:()=>get('/api/v1/ml/efficiency'),staleTime:60_000});
+export const useOpsStatusQ=()=>useQuery({queryKey:['ml','ops-status'],queryFn:()=>get('/api/v1/ml/ops/status'),refetchInterval:30_000});
+export const useSchedulesQ=()=>useQuery({queryKey:['ml','ops-schedules'],queryFn:()=>get('/api/v1/ml/ops/schedules'),refetchInterval:60_000});
+export const useIncidentsQ=()=>useQuery({queryKey:['ml','ops-incidents'],queryFn:()=>get('/api/v1/ml/ops/incidents'),refetchInterval:60_000});
+export const useReliabilityQ=()=>useQuery({queryKey:['ml','ops-reliability'],queryFn:()=>get('/api/v1/ml/ops/reliability'),staleTime:5*60_000});
+export const useReadinessQ=()=>useQuery({queryKey:['ml','readiness'],queryFn:()=>get('/api/v1/ml/data/readiness'),staleTime:5*60_000});
+export const useBackupsQ=()=>useQuery({queryKey:['ml','backups'],queryFn:()=>get('/api/v1/ml/backups'),staleTime:5*60_000});

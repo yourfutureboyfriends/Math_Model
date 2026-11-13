@@ -117,6 +117,9 @@ export function CandidateReport({ id }: { id: string }) {
           <table className="w-full mt-1"><tbody>{r.requirements.map((q2: any) => <tr key={q2.key} className="border-t border-border align-top">
             <td className="p-1 w-48">{q2.label}</td><td className="p-1"><span className="ml-pill" data-tone={STATUS_TONE[q2.status]}>{q2.status.replace('_', ' ')}</span></td><td className="p-1">{q2.reason}</td></tr>)}</tbody></table>
           <p className="mt-1"><b>Next action:</b> {r.next_action}</p>
+          {!!r.diagnosis?.length && <div className="mt-2"><b>Why it is held</b><table className="w-full mt-1"><thead><tr>{['Requirement', 'Diagnosis', 'Evidence', 'Next action', 'Time alone resolves it'].map((h) => <th key={h} className="text-left p-1">{h}</th>)}</tr></thead>
+            <tbody>{r.diagnosis.map((g: any) => <tr key={g.requirement} className="border-t border-border align-top"><td className="p-1">{g.label}</td><td className="p-1">{g.category}</td><td className="p-1">{g.evidence}</td>
+              <td className="p-1">{g.next_action}</td><td className="p-1">{g.time_resolvable ? 'yes' : 'no'}</td></tr>)}</tbody></table></div>}
           {r.policy_version && <p className="text-text-tertiary">Gate {r.policy_version} · evidence {String(r.evidence_digest).slice(0, 12)}</p>}</section>
         <section aria-label="Definition"><b>Hypothesis and factor definition</b>
           <p>Recipe {r.definition.recipe ?? '—'} over {(r.definition.sources ?? []).join(', ') || '—'}; task inputs {(r.definition.task_inputs ?? []).join(', ') || '—'}.</p>

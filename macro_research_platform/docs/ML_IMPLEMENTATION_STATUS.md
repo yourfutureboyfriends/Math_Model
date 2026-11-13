@@ -1,10 +1,37 @@
 # ML implementation status and verification — 2026-11-13
 
-**Commit status:** Round 1 is `5027dfad`; Rounds 2–3 and the v1 acceptance fixes are committed with `ML_RELEASE_ACCEPTANCE.md` (verdict: accepted for local research use with named limitations; no predictive improvement demonstrated).
+**Commit status:** Round 1 is `5027dfad`; Rounds 2–3 and the v1 acceptance fixes are `567d55cc`; the operations round is committed after it (see `git log`) (verdict: accepted for local research use with named limitations; no predictive improvement demonstrated).
 Current release acceptance: `ML_RELEASE_ACCEPTANCE.md`. Sections below the current status are historical records;
 where they describe a limitation that Round 3 resolved, the current status takes precedence.
 
-## Current release status — Round 3
+## Current status — operations round (after v1 acceptance `567d55cc`)
+
+Software functionality, operational reliability and demonstrated predictive performance are reported separately.
+
+| Area | Requirement | Status | Evidence |
+|---|---|---|---|
+| B1 | Unified status: healthy / degraded / unavailable / waiting for data / paused, evidence links, optional providers never take it down | implemented, tested, live-verified | `operations.status`; `test_status_uses_explicit_categories…`; Jobs & health → Operational status |
+| B2 | Schedules: persisted UTC slots, bounded catch-up, missed slots recorded and never run late, restart dedupe, retries with backoff and a limit, history | implemented, tested, live-verified | `test_due_slot_is_submitted_once_even_across_restarts`, `…caught_up…`, `…missed_and_never_run_late`, `…retries_with_backoff…`; live: 4 catch-ups completed, 2 missed recorded |
+| B2 | Only the application supervisor reconciles schedules (tests, drill, one-off supervisors never submit scheduled work) | implemented, tested | `test_only_the_application_supervisor_reconciles_schedules`; `ML_SCHEDULES` |
+| B3 | In-app incidents: stable key, severity, first/last seen, evidence, affected, action, acknowledge/resolve (pm/risk), dedupe, auto-resolve, reopen, append-only history; nothing sent externally | implemented, tested, live-verified | `test_incidents_dedupe_auto_resolve_reopen…`, route test (401/403/409/404); browser acknowledge |
+| B4 | Backup job: consistent SQLite snapshots, manifest + checksums, verification, retention, ledger record, no secrets; restore to a new directory only | implemented, tested, live-run | `test_backup_job_verifies_prunes_and_records_evidence`; live `ml_backup:2026-11-13` completed and verified; drill |
+| B5 | Reliability measurements vs configurable targets with observation period; insufficient evidence reported as such | implemented, tested, live-verified | `test_reliability_reports…`; live: 0.29 days observed, **insufficient** |
+| C1 | Task-level data readiness (development / shadow / production) with blocking inputs and actions | implemented, tested, live-verified | `test_task_readiness…`; Data contracts → Data readiness by task |
+| C2 | Continuous receipt/vintage collection independent of research runs; retry reuses its contract | implemented, tested, live-run | `test_receipt_job_records_vintages…`; live `data_receipts:2026-11-13` completed |
+| C3 | Rejection diagnosis: category, evidence, policy, next action, time-resolvable | implemented, tested, live-verified | `test_diagnosis_names_category…`; candidate report → Why it is held |
+| C4 | Baseline discipline: base-rate, baseline and with-factor Brier shown together in every report and comparison | implemented (existing), live-verified | candidate report "Brier: base rate … baseline … with factor …" |
+| D1 | Prospective reference forecasts independent of candidate qualification, with pairing metadata; never promotable | implemented, tested, live-run | `test_reference_base_rate_forecast…`; first live row `recession_12m` 2026-11 (est. maturity 2028-11) |
+| D2 | Informative waiting states (maturity calendar, readiness, reliability, backups) | implemented, live-verified | |
+| E1 | Measured performance fixes | implemented | discovery status 2.4 MB → 57 kB; ledger summary metadata only; storage walk cached 5 min; backup verification cached per manifest |
+| — | Demonstrated predictive improvement | **not demonstrated** | 744 evaluations, none passed screening; no candidate; serving unchanged |
+
+Defects found and fixed in this round: schedule retry parsed the jobs table's epoch `finished_at` as ISO text (would
+have crashed the first retry); supervisors built by tests/the drill would have submitted scheduled jobs into their
+roots; `/ml/maturity` returned 500 on an engine table that predates the pairing columns; status thresholds were
+hard-coded instead of read from `config/ml_operations.json`; readiness test expectation corrected (levels inherit
+lower-level blockers by design).
+
+## Historical: Round 3 release status
 
 Legend: implemented · tested (automated) · live-verified (signed-in browser / live API) · awaiting future data · blocked.
 

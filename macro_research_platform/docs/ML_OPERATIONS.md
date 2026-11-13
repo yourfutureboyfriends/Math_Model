@@ -156,7 +156,58 @@ that app database's ML tables), create its accounts, start `uvicorn api.main:soc
 in a scratch directory with SYNTHETIC evidence and disposable accounts.
 
 Isolation switches: an absolute sqlite `DATABASE_URL` now also selects the accounts database; `ML_RESEARCH_ROOT`
-selects the research root; `MACRO_NO_BACKGROUND=1` with `ML_JOB_SUPERVISOR=1` runs only the job supervisor.
+selects the research root; `MACRO_NO_BACKGROUND=1` with `ML_JOB_SUPERVISOR=1` runs only the job supervisor, without
+schedule reconciliation (add `ML_SCHEDULES=1` to include it; `ML_SCHEDULES=0` turns it off anywhere).
+
+## Operational status, schedules and incidents (`api/ml/operations.py`, `config/ml_operations.json`)
+
+**Unified status** (`GET /api/v1/ml/ops/status`, ML → Jobs & health → *Operational status*): one row per component —
+API, job worker, queue, each schedule, AI provider, dataset freshness, artifact verification, factor serving, storage,
+backups, retraining — each `healthy`, `degraded`, `unavailable`, `waiting_for_data` or `paused`, with the detail and a
+link to its evidence. Only essential components (API, worker, queue, data, artifacts, storage) can make the overall
+state `unavailable`; an optional provider can at most degrade it.
+
+**Schedules** (UTC; slot identity persisted in `operations.sqlite`; reconciled by the job supervisor about once a
+minute; the APScheduler triggers in `api/main.py` use the same idempotency keys, so the two paths never double-submit):
+
+| Schedule | Kind | Due (UTC) | Catch-up window | Retries |
+|---|---|---|---|---|
+| Monthly factor discovery | `factor_discovery` | 3rd, 07:30 | 72 h | 1 |
+| Daily shadow update | `factor_shadow` | 08:30 | 12 h | 2 |
+| Daily retraining check | `retrain_check` | 09:00 | 12 h | 2 |
+| Daily receipt collection | `data_receipts` | 06:45 | 18 h | 2 |
+| Daily ML backup | `ml_backup` | 03:45 | 20 h | 2 |
+| Weekly artifact verification | `artifact_verify` | Sunday 04:15 | 72 h | 1 |
+
+Only the latest due slot of each schedule is considered. Inside its window and not yet submitted → submitted (labelled
+*catch-up* when late). Outside the window → recorded **missed** and never run late (a past research slot is not
+re-executed on today's data). A failed slot is retried after `backoff × attempts` minutes, each retry its own key
+(`<slot>:retryN`), until the limit (`retry_limit`). Restarting the API re-reads persisted slots and jobs, so a slot is
+never submitted twice. History: ML → Jobs & health → *Schedules*, or `GET /api/v1/ml/ops/schedules`.
+
+**Incidents** (in-app only; nothing is sent outside the application): derived from recorded evidence — provider
+failures, missing/stale/failing data contracts, a job kind failing ≥ 3 times in 24 h, artifact corruption or overdue
+verification, serving fallback above the configured rate, storage near quota, overdue backup, missed schedules. One
+stable key per condition: repeated detection refreshes `last_seen` and evidence; a cleared condition is resolved
+automatically (`auto_resolved`); a recurrence reopens it with an incremented count. pm/risk can acknowledge or resolve
+(`POST /api/v1/ml/ops/incidents/{key}/{acknowledge|resolve}`, `{note}`; 409 when already resolved, 404 unknown key).
+`incident_events` is append-only (SQLite trigger).
+
+**Reliability** (`GET /api/v1/ml/ops/reliability`): scheduled success rate, queue delay p50/p95, job duration,
+recovered jobs, provider availability, inference fallback rate and verified backups, with the observation period and
+the targets in `config/ml_operations.json`. Judged only after `minimum_observation_days` (30) and
+`minimum_scheduled_runs` (20); shorter windows are reported as insufficient evidence.
+
+**Configuration** (`config/ml_operations.json`, version `ml-operations-v1`): thresholds `data_stale_days` 3,
+`worker_failures_24h` 3, `verification_max_age_days` 8, `max_fallback_rate` 0.2, `storage_warning_share` 0.8,
+`backup_max_age_hours` 36, `backup_keep` 7, plus the reliability targets. Status and incidents use the same values.
+
+**Task data readiness** (`GET /api/v1/ml/data/readiness`, ML → Data contracts): per task, whether its inputs support
+development, shadow forecasting and production, with the blocking input, reason and action at each level (a level
+also inherits the blockers of the levels below it). Production requires 24 months of recorded vintages for
+revised-and-lagged inputs; history before the archive first received a value is revised data and is never counted.
+The daily `data_receipts` job records receipts and revisions independently of research runs (a retried attempt reuses
+its contract).
 
 ## Starting the system locally
 
@@ -178,8 +229,8 @@ The Claude desktop preview uses `.claude/launch.json` (`backend`, `frontend`); i
 * **Health**: ML → Jobs & health, or `GET /api/v1/ml/ops/health`: worker heartbeat, queue counts and oldest wait,
   recent failures, storage against quota, provider failures and last success, dataset quality from the latest data
   contract, latest artifact integrity check, serving pointers, inference fallbacks and latency, research task failures.
-* **Schedules** (UTC, APScheduler in `api/main.py`): discovery on the 3rd at 07:30, shadow update daily at 08:30. Both
-  only *submit* jobs; the supervisor executes them on the same path as manual jobs.
+* **Schedules**: see *Operational status, schedules and incidents* below. Every schedule only *submits* jobs; the
+  supervisor executes them on the same path as manual jobs.
 * **Integrity**: run *Verify artifacts* after copying or restoring the research folder. Corrupt or missing referenced
   snapshots are reported, never repaired silently.
 * **Retention**: run *Retention dry run* first. Applying it (`{"kind":"artifact_retention","config":{"apply":true}}`,
@@ -235,10 +286,18 @@ The Claude desktop preview uses `.claude/launch.json` (`backend`, `frontend`); i
 | GET/POST | `/api/v1/ml/retraining`, `/api/v1/ml/retraining/{pause,resume}` | any / pm,risk | retraining state and control |
 | GET | `/api/v1/ml/comparisons` | any member | matched comparisons, excluded models |
 | GET | `/api/v1/ml/promotion-policy` | any member | current policy, digest, exclusion reasons |
+| GET | `/api/v1/ml/ops/status` | any member | unified component status with evidence links |
+| GET | `/api/v1/ml/ops/schedules` | any member | schedules, slots, last success, next due, missed, history |
+| GET | `/api/v1/ml/ops/incidents` | any member | evaluates conditions, returns open and recent incidents |
+| POST | `/api/v1/ml/ops/incidents/{key}/{acknowledge,resolve}` | pm/risk | `{note}`; 409 when already resolved |
+| GET | `/api/v1/ml/ops/reliability` | any member | measured reliability against targets, observation period |
+| GET | `/api/v1/ml/data/readiness` | any member | per-task readiness for development, shadow, production |
+| GET | `/api/v1/ml/backups` | any member | backups on disk and the restore command |
 
 Lifecycle transitions now accept `expected.evidence` (the gate evidence digest the reviewer saw); a different digest
 at transition time is a 409.
 
 Job kinds: `retrain_check` (pm, quant), `factor_retrain {candidate_id}` (pm, quant), `model_comparison {task, factor?}`
 (pm, quant, risk), `comparison_replay {comparison_id}` (pm, quant, risk), `factor_discovery` (pm, quant), `factor_shadow` (pm, quant), `experiment_replay {run_id}` (pm, quant,
-risk), `artifact_verify` (pm, quant, risk), `artifact_retention {apply, older_than_days}` (pm, risk).
+risk), `artifact_verify` (pm, quant, risk), `artifact_retention {apply, older_than_days}` (pm, risk), `data_receipts` (pm, quant), `ml_backup {keep}` (pm, risk;
+creates, verifies, prunes to `backup_keep` and records a `backup` ledger event).

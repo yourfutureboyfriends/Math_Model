@@ -1,6 +1,7 @@
 import { DataContracts, ExperimentsForecasts, JobsHealth } from '@/components/ml/Operations';
 import { CandidateDecisions, ComparisonsPanel, RetrainingPanel, RevisionExplorer } from '@/components/ml/Decisions';
 import { CampaignCentre, EfficiencyReport, MaturityCalendar } from '@/components/ml/Campaigns';
+import { OperationsPanel, ReadinessPanel } from '@/components/ml/Ops';
 import {FactorDiscovery} from '@/components/ml/FactorDiscovery';
 import {UnifiedRegistry} from '@/components/ml/UnifiedRegistry';
 import '@/styles/ml-workbench.css';
@@ -764,10 +765,10 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {['lab', 'sections', 'visualizer', 'explain', 'monitoring'].includes(tab) && <TaskHero tasks={tasksQ.data} />}
       {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. Retrying…</div></div>}
       {tab === 'overview' && <Overview tasks={tasksQ.data} />}
-      {tab === 'jobs' && <JobsHealth />}
+      {tab === 'jobs' && <div className="space-y-2.5"><OperationsPanel /><JobsHealth /></div>}
       {tab === 'candidates' && <div className="space-y-2.5"><CandidateDecisions /><MaturityCalendar /></div>}
       {tab === 'campaigns' && <CampaignCentre />}
-      {tab === 'data' && <div className="space-y-2.5"><RevisionExplorer /><DataContracts /></div>}
+      {tab === 'data' && <div className="space-y-2.5"><ReadinessPanel /><RevisionExplorer /><DataContracts /></div>}
       {tab === 'experiments' && <div className="space-y-2.5"><EfficiencyReport /><ComparisonsPanel /><RetrainingPanel /><ExperimentsForecasts /></div>}
       {tab === 'lab' && <ModelLab period={period} picked={picked} />}
       {tab === 'sections' && <Sections />}

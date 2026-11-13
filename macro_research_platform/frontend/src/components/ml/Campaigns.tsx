@@ -144,6 +144,13 @@ export function MaturityCalendar() {
               <td className="p-1">{r.info_cutoff}</td><td className="p-1">{r.estimated_maturity} (est.)</td><td className="p-1">{r.state}{r.restricted ? ' · restricted' : ''}</td><td className="p-1">{when(r.scored_at)}</td><td className="p-1">{r.next_action ?? '—'}</td></tr>)}</tbody></table></>}
         <details><summary>Publication delays and restrictions by task</summary><ul className="list-disc pl-4">{Object.entries(d.tasks).map(([k, v]: [string, any]) =>
           <li key={k}><b>{k}</b>: horizon {v.horizon_months} months; {v.publication_note}{v.restricted_windows.length ? ` Restricted: ${v.restricted_windows.map((w: any) => `${w.from}–${w.to} (${w.campaign_id})`).join(', ')}.` : ''}</li>)}</ul></details>
+        <details open={!rows.length}><summary>Prospective reference forecasts (benchmarks, not candidates)</summary>
+          <p className="mt-1 text-text-tertiary">{d.reference?.note}</p>
+          {d.reference?.forecasts?.length ? <table className="w-full mt-1"><thead><tr>{['Task', 'Model / rule', 'Target month', 'Issued', 'Inputs through', 'Estimated maturity', 'Pairing metadata'].map((h) => <th key={h} className="text-left p-1">{h}</th>)}</tr></thead>
+            <tbody>{d.reference.forecasts.slice(0, 60).map((f: any) => <tr key={f.task + f.model + f.origin} className="border-t border-border"><td className="p-1">{f.task}</td><td className="p-1">{f.model}</td>
+              <td className="p-1">{f.origin}</td><td className="p-1">{when(f.issued_at)}</td><td className="p-1">{f.info_cutoff ?? '—'}</td><td className="p-1">{f.estimated_maturity ?? '—'} (est.)</td>
+              <td className="p-1">{f.eligible_metadata ? 'complete' : 'target version changed'}</td></tr>)}</tbody></table>
+            : <p className="mt-1">No reference forecast with pairing metadata yet: the native engine records it from its next monthly fit (the first fit after this release).</p>}</details>
         <p className="text-text-tertiary">{d.legend}</p>
       </div>}
     </Panel>

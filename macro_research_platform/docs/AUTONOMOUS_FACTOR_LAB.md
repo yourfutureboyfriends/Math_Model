@@ -138,6 +138,22 @@ Research and shadow work run as durable jobs (`api/ml/jobs.py`): persisted, atom
 
 The evaluator (protocol `expanding-logistic-purged-v3`) chooses the L2 strength on a purged inner block of each training window, reports a base-rate reference, Brier, log loss, AUC, reliability bins with ECE, a 90% moving-block bootstrap interval for the mean gain, gains by decade and by outcome, and — for up to three candidates with positive earlier and recent gains — a matched comparison of base rate, logistic and shallow gradient boosting with and without the factor. Earlier batches evaluated under v2 still count toward the multiplicity correction.
 
+## Reference forecasts and rejection diagnosis (operations round, 2026-11-13)
+
+**Reference forecasts are independent of candidate qualification.** Each monthly native fit logs, besides its serving
+models, a `base_rate` forecast (the training-sample positive share), with target version, artifact identity
+(`reference:<task>:base_rate:<month>:n<rows>`) and information cutoff, first value per month frozen. These accumulate a
+prospective benchmark record even while no discovered factor qualifies. They are rules, not candidates: `base_rate` is
+outside the engine's promotable roster and cannot be promoted. The maturity calendar lists them with their estimated
+maturity; native rows logged before 2026-11-13 lack pairing metadata and are counted as legacy, never used as evidence.
+
+**Every held candidate gets a diagnosis** (candidate report → *Why it is held*): for each unmet requirement the
+category (insufficient observations, poor predictive evidence, multiple-testing rejection, data-quality failure,
+calibration failure, missing incumbent forecasts, incompatible forecast timing, restricted campaign evidence,
+operational incompatibility), the evidence, the governing policy, the next action and whether time alone can resolve
+it. A rejected hypothesis is never answered with "search more": a multiple-testing rejection points to a
+pre-registered campaign on future data.
+
 ## Current state, honestly
 
 See `ML_IMPLEMENTATION_STATUS.md` for the latest run. As of the 2026-11-12 run against the archived inputs available on this machine: 68 input series, 273 generated recipes, 24 tested per task, 144 evaluations across six tasks. **No candidate survived the multiplicity-corrected screen.** The strongest result had a raw bootstrap p-value of 0.012 and an adjusted p-value of 0.288 across 24 searched trials — exactly the kind of lucky winner the correction exists to catch. Consequently no shadow model was enrolled and no prospective forecast has been issued from real data.

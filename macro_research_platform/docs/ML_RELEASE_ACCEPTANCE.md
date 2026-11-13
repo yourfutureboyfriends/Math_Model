@@ -83,6 +83,36 @@ factor, no campaign evaluation, **no promotion; production serving unchanged**. 
 * Evaluations of campaigns opened before a change to `campaigns.py`/`forecast_contract.py`/`promotion_gate.py` are held.
 * The UI polls `/api/v1/desk/account` and `/api/v1/health/sources` every few seconds (observed; not yet optimised).
 
+## Operations round re-acceptance — 2026-11-13 (after `567d55cc`)
+
+Code state: the operations-round commits that follow `567d55cc` (operations module, data/prospective, UI/docs).
+
+| Check | Result |
+|---|---|
+| Backend offline suite | **2059 passed, 29 skipped, 0 failed** (23 m 43 s; +18 new tests) |
+| Live integration (read-only, restarted API on this code) | **231 passed, 1 skipped** (same external blocker: signed-in refresh needs test credentials) |
+| Frontend | vitest **734 / 734** (107 files), tsc 0, eslint 0, production build ok |
+| Isolated operations drill | **34 / 34** (schedules stay off under `MACRO_NO_BACKGROUND=1`) |
+| Torch / network groups | not rerun: no torch or network-marked code changed since `567d55cc` (68 and 15 passed there) |
+
+Live, signed in as admin after restarting the API: Operational status, schedules, incidents (one acknowledged in the
+browser: `schedule_missed:artifact_verify`), reliability, backups, data readiness, candidate diagnosis and reference
+forecasts all rendered from real operational records; all new endpoints 200. The first reconciliation caught up four
+of today's slots (shadow update, retraining check, receipt collection, backup — all completed; the backup verified),
+and recorded the 2026-11 discovery slot and the 2026-W45 verification slot as **missed** without running them late.
+
+Real-data findings: four tasks support development and shadow use; `spx_drawdown_6m` and `unemployment_up_6m` are
+blocked by `sent_d6` (24 % interior gaps); no task supports production yet, because revised-and-lagged inputs have
+0 months of recorded vintages (receipt collection now runs daily). The first prospective reference forecast with full
+pairing metadata was recorded (`recession_12m`, base rate, 2026-11, estimated maturity 2028-11).
+
+Operational reliability: observation period **0.29 days, 4 scheduled runs — insufficient** (targets need 30 days and
+20 runs). Predictive performance: unchanged — **no candidate qualified, nothing promoted, serving unchanged**.
+
+Observed, not fixed: while the native engine refits in the API process after a restart, other requests slow sharply
+(`/ml/ops/health` up to 26 s) from in-process CPU contention; the dev proxy answered one `/ml/tasks` call with 500
+during that window (the API itself logged no error).
+
 ## Historical acceptance records
 
 Earlier same-day reports (Round 3: 2036 passed / 1 regression; markets 7 failures and 3 lint errors) are superseded by
