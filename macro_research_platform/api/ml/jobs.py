@@ -612,6 +612,17 @@ def stop_supervisor():
         _supervisor = None
 
 
+_storage_memo = {'at': 0.0, 'root': None, 'bytes': 0}
+
+
+def _storage_cached(ttl=30.0):
+    """Directory size for display (walking the research tree on every job-list read was its main cost). The quota
+    check before a job starts still measures exactly."""
+    if _storage_memo['root'] != str(L.ROOT) or time.monotonic() - _storage_memo['at'] > ttl:
+        _storage_memo.update(at=time.monotonic(), root=str(L.ROOT), bytes=storage_bytes())
+    return _storage_memo['bytes']
+
+
 def health():
     """Queue and worker health for the operations view and `/api/health`-style checks."""
     with connect() as c:
@@ -625,7 +636,7 @@ def health():
     except (OSError, ValueError):
         pass
     alive = bool(beat and now() - beat['at'] < LEASE_SECONDS)
-    used = storage_bytes()
+    used = _storage_cached()
     return {'worker': {'alive': alive, 'last_heartbeat': iso(beat['at']) if beat else None,
                        'pid': beat.get('pid') if beat else None, 'in_this_process': _supervisor is not None,
                        'running': beat.get('running', []) if beat else []},

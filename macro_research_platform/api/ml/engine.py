@@ -74,6 +74,22 @@ MODEL_INFO = {
     "average": ("Average of all models", "Equal-weight average of every model, recalibrated."),
 }
 _ready = False
+# Bump when forecasting logic outside the functions hashed in model_definition_digest changes (for example the
+# calibration or averaging in compute()): published results fitted under another version are then not served.
+MODEL_VERSION = "native-v1"
+
+
+def model_definition_digest() -> str:
+    """Identity of the model definitions a published result depends on: the model classes, dataset construction,
+    walk-forward and calibration code, the roster settings and MODEL_VERSION. Edits elsewhere in this module
+    (provenance fields, API plumbing, comments) do not invalidate results."""
+    import hashlib
+    import inspect
+    parts = [MODEL_VERSION, repr((ROSTER, N_NETS, N_FACTORS, PANEL_START_BY, FFILL_MONTHS, ALPHA, MIN_LIVE_MONTHS))]
+    for obj in (Logit, BaggedNet, Factors, TunedNet, Model, _boost, _inner_split, _logloss, activity_composite,
+                regime_probabilities, regime_features, panel_keys, _carry, dataset, cutoff, _platt_series, _arrays, walk_forward):
+        parts.append(inspect.getsource(obj))
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
 # ── models ────────────────────────────────────────────────────────────────────

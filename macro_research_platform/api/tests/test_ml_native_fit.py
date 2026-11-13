@@ -244,3 +244,15 @@ def test_backup_and_restore_carry_published_results(world, tmp_path_factory, mon
     monkeypatch.setattr(L, 'ROOT', target / 'research')
     NR._read_cache.clear()
     assert engine.cached('recession_12m')['signal']['probability'] == .21
+
+
+def test_compatibility_follows_model_definitions_not_unrelated_engine_edits(world, monkeypatch):
+    from api.ml import engine, native_results as NR
+    task = engine.TASKS['recession_12m']
+    base = NR._compatibility(task)
+    assert NR._compatibility(task) == base                               # stable
+    monkeypatch.setattr(engine, 'MODEL_VERSION', 'native-v2')
+    assert NR._compatibility(task) != base                               # an explicit model change invalidates
+    monkeypatch.setattr(engine, 'MODEL_VERSION', 'native-v1')
+    monkeypatch.setattr(engine, 'N_NETS', engine.N_NETS + 1)
+    assert NR._compatibility(task) != base                               # so does a roster setting

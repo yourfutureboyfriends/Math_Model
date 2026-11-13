@@ -33,7 +33,7 @@ from pathlib import Path
 from api.ml import research_ledger as L
 
 PROJECT = Path(__file__).resolve().parents[2]
-CODE = ('api/ml/tasks.py', 'api/ml/features.py', 'api/ml/engine.py', 'api/ml/panel.py')
+CODE = ('api/ml/tasks.py', 'api/ml/features.py', 'api/ml/panel.py')   # engine: engine.model_definition_digest()
 _read_cache = {}
 _cache_lock = threading.Lock()
 _schema_ready = set()
@@ -96,7 +96,8 @@ def compatibility(task):
 def _compatibility(task):
     from api.ml.forecast_contract import HORIZON, target_version
     body = {'task': task.name, 'features': list(task.features), 'known_after': task.known_after,
-            'horizon': HORIZON.get(task.name), 'target': target_version(), 'code': _code_digest()}
+            'horizon': HORIZON.get(task.name), 'target': target_version(), 'code': _code_digest(),
+            'models': __import__('api.ml.engine', fromlist=['model_definition_digest']).model_definition_digest()}
     return L.digest(body)[:24]
 
 
