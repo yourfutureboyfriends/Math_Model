@@ -103,10 +103,11 @@ async def ml_ops_health(request: Request):
 
 
 def _health():
-    from api.ml import artifacts, factor_serving, jobs, research_ledger as L
+    from api.ml import factor_serving, jobs, research_ledger as L
     out = {'jobs': jobs.health()}
     try:
-        out['storage'] = artifacts.storage()
+        from api.ml.operations import _storage
+        out['storage'] = _storage()   # the referenced-artifact scan is ~0.4 s of pure Python: reused for 5 minutes
     except Exception as e:  # noqa: BLE001
         out['storage'] = {'error': type(e).__name__}
     integrity = L.events('integrity_check', 1)
@@ -449,16 +450,29 @@ def _maturity():
         with engine._conn() as c:
             ref = [{**dict(r), 'target_version': None, 'artifact': None, 'info_cutoff': None}
                    for r in c.execute('SELECT task, model, month, probability, logged_at FROM ml_forecasts ORDER BY logged_at DESC LIMIT 2000')]
+    from api.ml import forecast_contract as FC
     current = target_version()
-    reference = [{'task': r['task'], 'model': r['model'], 'origin': r['month'], 'issued_at': r['logged_at'], 'info_cutoff': r['info_cutoff'],
-                  'artifact': r['artifact'], 'estimated_maturity': _shift(r['month'], TASKS[r['task']].known_after) if r['task'] in TASKS else None,
-                  'eligible_metadata': bool(r['target_version'] == current and r['artifact'])}
-                 for r in ref if r['target_version']]
+    window = FC.policy()['forecast_pairing']['issue_window_days']
+    reference = []
+    for r in ref:
+        if not r['target_version']:
+            continue
+        # The pairing contract decides eligibility (issue deadline, target version, horizon, information cutoff); a
+        # recorded forecast is never altered — an ineligible one is listed with its reasons.
+        why = FC.eligibility(FC.native_forecast(r, r['task']), window_days=window, target=current)
+        reference.append({'task': r['task'], 'model': r['model'], 'origin': r['month'], 'issued_at': r['logged_at'],
+                          'info_cutoff': r['info_cutoff'], 'artifact': r['artifact'], 'deadline': FC.deadline(r['month'], window).isoformat(),
+                          'estimated_maturity': _shift(r['month'], TASKS[r['task']].known_after) if r['task'] in TASKS else None,
+                          'eligible': not why, 'ineligible_reasons': [FC.REASONS.get(x, x) for x in why],
+                          'eligible_metadata': bool(r['target_version'] == current and r['artifact'])})
     legacy = sum(1 for r in ref if not r['target_version'])
     return {'forecasts': rows, 'tasks': tasks, 'month': month, 'vaulted_counts': campaigns.vault_counts(),
             'reference': {'forecasts': reference[:300], 'legacy_without_metadata': legacy,
+                          'eligible': sum(1 for x in reference if x['eligible']),
                           'note': ('Prospective reference forecasts from the serving models and the base-rate rule, logged by the native engine '
                                    'with target version, artifact identity and information cutoff. They are benchmarks, not candidates. '
+                                   f'A forecast for target month M is eligible evidence only if issued within {window} days of the start of M; '
+                                   'later ones stay recorded, unchanged, and are listed as ineligible with the reason. '
                                    f'{legacy} earlier rows lack this metadata and are not used as prospective evidence.')},
             'empty_reason': None if rows else ('No shadow forecast exists: no recipe has survived the multiplicity-corrected screen, '
                                                'so nothing has been enrolled. A forecast appears here only after a candidate is enrolled '

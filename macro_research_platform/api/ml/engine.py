@@ -40,7 +40,6 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -74,16 +73,7 @@ MODEL_INFO = {
     "autonomous_tft": ("Autonomous TFT / GAT", "Temporal fusion transformer with a graph-attention layer, trained by the autonomous pipeline; serves automatically once its prospective evidence gates pass, without a PM/risk sign-off."),
     "average": ("Average of all models", "Equal-weight average of every model, recalibrated."),
 }
-_locks: Dict[str, threading.Lock] = {}
-_locks_guard = threading.Lock()
-_training: Dict[str, float] = {}
-_mem: Dict[str, Dict[str, Any]] = {}
 _ready = False
-
-
-def _lock_for(name: str) -> threading.Lock:
-    with _locks_guard:
-        return _locks.setdefault(name, threading.Lock())
 
 
 # ── models ────────────────────────────────────────────────────────────────────
@@ -538,9 +528,11 @@ def promoted(task: str) -> Optional[Dict[str, Any]]:
 
 def promote(task_name: str, user: str, model: Optional[str] = None, note: str = "") -> Dict[str, Any]:
     """A person promotes a model for a task — only one the gate lists as eligible (the strongest if none is named)."""
-    res = run(task_name)
-    if not res.get("available"):
-        raise LookupError(res.get("reason") or "task unavailable")
+    res = cached(task_name)
+    if not res:
+        raise LookupError("No compatible fitted result for this task; wait for the fit to finish")
+    if res["freshness"]["state"] != "fresh":
+        raise LookupError("The fitted result is from an earlier month; promote only against this month's fit (a refit is queued)")
     eligible = res["promotion"]["eligible_models"]
     if not eligible:
         raise ValueError("Not eligible: " + res["promotion"]["status"])
@@ -552,7 +544,6 @@ def promote(task_name: str, user: str, model: Optional[str] = None, note: str = 
         from api.ml.deep_config import fingerprint
         c.execute("INSERT OR REPLACE INTO ml_promotions (task,model,approved_by,approved_at,note,model_version) VALUES (?,?,?,?,?,?)",
                   (task_name,model,user,datetime.now(timezone.utc).isoformat(timespec="seconds"),note[:500],fingerprint() if model in ('deep_sequence','average') else None))
-    _mem.pop(task_name, None)
     return {"task": task_name, "promoted": model, "by": user}
 
 
@@ -560,7 +551,6 @@ def demote(task_name: str) -> Dict[str, Any]:
     _init()
     with _conn() as c:
         n = c.execute("DELETE FROM ml_promotions WHERE task = ?", (task_name,)).rowcount
-    _mem.pop(task_name, None)
     if not n:
         raise LookupError(f"{task_name} has no promoted model")
     return {"task": task_name, "promoted": None}
@@ -617,7 +607,7 @@ def compute(task: Task) -> Dict[str, Any]:
         return {"available": False, "task": task.name, "reason": f"inputs unavailable: {', '.join(ds['missing'])}"}
     rows, pk, tk = ds["rows"], ds["panel_keys"], ds["text_keys"]
     try:
-        joint = D.peek(start=True)                                      # the deep model's joint record and today's readings
+        joint = D.peek(start=False)                                     # read only: a fit worker never starts another fit
     except Exception as e:                                     # noqa: BLE001 — the deep model is optional
         logger.warning("[ml] deep model unavailable: %s", e)
         joint = None
@@ -677,6 +667,17 @@ def compute(task: Task) -> Dict[str, Any]:
     # benchmark record accumulates even when no discovered factor qualifies. It is a forecasting rule, not a candidate.
     log_forecast(task.name, "base_rate", month, float(y.mean()), artifact=f"reference:{task.name}:base_rate:{month}:n{len(y)}",
                  info_cutoff=now["month"])
+    _init()
+    with _conn() as cx:
+        first = cx.execute("SELECT logged_at FROM ml_forecasts WHERE task=? AND model='champion' AND month=?", (task.name, month)).fetchone()
+    # Provenance: the issue time is the first logging of this month's forecasts (rows are never rewritten); a refit later
+    # in the month publishes a new result but its forecasts keep the original issue time.
+    from api.ml.forecast_contract import HORIZON, describe
+    target = describe(task.name, month, task.known_after)          # target interval and maturity per the pairing contract
+    forecast_issue = {"month": month, "issued_at": first[0] if first else None, "info_cutoff": now["month"],
+                      "horizon_months": HORIZON.get(task.name), "target_interval": target["target_interval"],
+                      "matures": target["matures"], "known_after_months": task.known_after,
+                      "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     checks = data_checks(C, np.array([r["c"] for r in rows[-12:]]), c_now, task.features)
     _init()
     with _conn() as cx:
@@ -729,7 +730,7 @@ def compute(task: Task) -> Dict[str, Any]:
     fac: Factors = models["factor_logit"].fac
     return {
         "available": True, "task": task.name, "title": task.title, "question": task.question, "used_for": task.used_for,
-        "backtest_key": bt_key,
+        "backtest_key": bt_key, "forecast_issue": forecast_issue,
         "notes": task.notes, "month": month, "as_of_inputs": now["month"],
         "signal": {"probability": round(probs[serving], 4), "model": serving, "skill_vs_base_rate": skill,
                    "useful": skill is not None and skill > 0},
@@ -775,58 +776,175 @@ def _autonomous_result(data):
     return overlay(decorate(data))
 
 
-def run(name: str, force: bool = False) -> Dict[str, Any]:
-    """A task's result, retrained once a month (and after a restart). Never raises."""
-    task = TASKS.get(name)
-    if not task:
-        return {"available": False, "task": name, "reason": "unknown task"}
-    month = datetime.now(timezone.utc).strftime("%Y-%m")
-    hit = _mem.get(name)
-    if not force and hit and hit["month"] == month:
-        return _autonomous_result(hit["data"])
-    with _lock_for(name):
-        hit = _mem.get(name)
-        if not force and hit and hit["month"] == month:
-            return _autonomous_result(hit["data"])
-        t = time.time()
-        try:
-            data = compute(task)
-        except Exception as e:                                         # noqa: BLE001 — reported, not raised
-            logger.warning("[ml] %s failed: %s", name, e)
-            data = {"available": False, "task": name, "reason": f"{type(e).__name__}: {e}"}
-        logger.info("[ml] %s: %s in %.0fs", name, "ok" if data.get("available") else data.get("reason"), time.time() - t)
-        if data.get("available") or not hit:
-            _mem[name] = {"month": month, "data": data}
-        return _autonomous_result(_mem[name]["data"])
+def _serve(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Apply the current promotion state to a published result (non-mutating). Promotions and demotions take effect at
+    once without refitting; the serving model is always one the fit recorded."""
+    if not data or not data.get("available"):
+        return data
+    prom = promoted(data["task"])
+    models = data.get("models") or {}
+    serving = prom["model"] if prom and prom["model"] in models else "champion"
+    if serving == (data.get("signal") or {}).get("model") and bool(prom) == bool((data.get("promotion") or {}).get("promoted")):
+        return data
+    rec = (models.get(serving) or {}).get("record") or {}
+    skill = rec.get("skill_vs_base_rate")
+    status = (f"{MODEL_INFO.get(serving, (serving,))[0]} promoted" if prom else (data.get("promotion") or {}).get("status"))
+    return {**data, "signal": {"probability": models[serving]["probability"], "model": serving, "skill_vs_base_rate": skill,
+                               "useful": skill is not None and skill > 0},
+            "promotion": {**(data.get("promotion") or {}), "promoted": prom, "status": status}}
 
 
-def request(name: str) -> Dict[str, Any]:
-    """For the API: this month's result at once if ready; otherwise start training in the background (if it is not
-    already) and say so — a page never waits minutes on a request."""
-    if name not in TASKS:
-        return {"available": False, "task": name, "reason": "unknown task"}
-    month = datetime.now(timezone.utc).strftime("%Y-%m")
-    hit = _mem.get(name)
-    if hit and hit["month"] == month:
-        return _autonomous_result(hit["data"])
-    if name not in _training:
-        _training[name] = time.time()
+def fit_and_publish(name: str, job_id: str, generation: float, progress=None) -> Dict[str, Any]:
+    """Worker side only (the `native_fit` job): fit one task and publish it atomically. Never called by the API."""
+    from api.ml import native_results as NR
+    task = TASKS[name]
+    compat = NR.compatibility(task)
+    t = time.time()
+    data = compute(task)
+    if not data.get("available"):
+        return {"task": name, "outcome": "unavailable", "reason": data.get("reason")}
+    if progress is not None:
+        progress(f"publishing {name}", None, f"Publishing {name}")       # raises Cancelled if this worker lost the job
+    out = NR.publish(name, data, job_id=job_id, generation=generation, compat=compat, fit_seconds=round(time.time() - t, 1))
+    return {"task": name, **out, "seconds": round(time.time() - t, 1)}
 
-        def work():
-            try:
-                run(name)
-            finally:
-                _training.pop(name, None)
-        threading.Thread(target=work, name=f"ml-{name}", daemon=True).start()
-    return {"available": False, "task": name, "training": True, "started_at": _training.get(name),
-            "elapsed_s": round(time.time() - _training.get(name, time.time())),
-            "reason": "training: fitting six models on ~80 inputs and building their walk-forward records"}
+
+def job_native_fit(config: Dict[str, Any], progress, job: Dict[str, Any]) -> Dict[str, Any]:
+    """Durable job handler: fit the requested tasks (default: all) one at a time in this separate process."""
+    names = [n for n in (config.get("tasks") or "").split(",") if n] or list(TASKS)
+    unknown = [n for n in names if n not in TASKS]
+    if unknown:
+        raise ValueError(f"Unknown tasks: {', '.join(unknown)}")
+    created = job.get("created_at")
+    # job views give ISO timestamps; the generation orders publications by when the fit was requested
+    generation = (datetime.fromisoformat(created).timestamp() if isinstance(created, str) else float(created or time.time()))
+    out = []
+    for i, name in enumerate(names):
+        progress(f"fitting {name}", i / len(names), f"Fitting {name} ({i + 1} of {len(names)})")
+        out.append(fit_and_publish(name, job["id"], generation, progress))
+    failed = [r for r in out if r["outcome"] == "unavailable"]
+    if failed and len(failed) == len(out):
+        raise RuntimeError("No task could be fitted: " + "; ".join(f"{r['task']}: {r['reason']}" for r in failed))
+    return {"tasks": out, "published": sum(r["outcome"] == "published" for r in out),
+            "rejected": sum(r["outcome"] == "rejected" for r in out), "unavailable": len(failed)}
+
+
+def _fits() -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
+    """(active fit, newest fit) from one query: running beats queued; the newest fit carries a failure, if any."""
+    from api.ml import jobs
+    recent = jobs.list_jobs(10, kind="native_fit")
+    active = next((j for j in recent if j["state"] == "running"), None) or next((j for j in reversed(recent) if j["state"] == "queued"), None)
+    return active, (recent[0] if recent else None)
+
+
+def _active_fit() -> Optional[Dict[str, Any]]:
+    return _fits()[0]
+
+
+def _last_fit() -> Optional[Dict[str, Any]]:
+    return _fits()[1]
+
+
+def ensure_fit(owner: str = "system", source: str = "request", force: bool = False, idempotency_key: Optional[str] = None,
+               tasks: Optional[List[str]] = None) -> Dict[str, Any]:
+    """The one path that starts native fitting (page open, startup warm-up, schedule, operator refresh): a durable
+    `native_fit` job. An active fit is reused, so concurrent requests never start a second one."""
+    from api.ml import jobs, native_results as NR
+    active = _active_fit()
+    if active:
+        return {"created": False, "job": active, "reason": "A native fit is already queued or running"}
+    if not force and not idempotency_key and all(NR.read(TASKS[n])["state"] == "fresh" for n in (tasks or TASKS)):
+        return {"created": False, "job": None, "reason": "Every result is fresh"}
+    if idempotency_key is None:
+        # keyed on the last *finished* fit: concurrent refreshes see the same one (a just-queued job is not finished), so
+        # they resolve to one key and one job inside the queue's own transaction
+        from api.ml import jobs as _jobs
+        done = [x for x in _jobs.list_jobs(20, kind="native_fit") if x["state"] in _jobs.TERMINAL]
+        last = done[0] if done else None
+        # Automatic fits (reads, startup): one per month and definition version — a failure is retried by the job's own
+        # attempt limit, the daily schedule or an operator, never by every page read. An operator refresh may follow
+        # any finished fit; concurrent identical refreshes resolve to the same key.
+        idempotency_key = (f"native_fit:refresh:after:{last['id'] if last else 'none'}" if force else
+                           f"native_fit:auto:{NR.month_now()}:" + L_digest([NR.compatibility(TASKS[n]) for n in TASKS]))
+    try:
+        from api.ml import deep as D
+        D.peek(start=True)               # the shared Torch model trains in its own subprocess; the native fit reads it later
+    except Exception as e:                                                  # noqa: BLE001 — optional model
+        logger.warning("[ml] deep model check failed: %s", e)
+    return jobs.submit("native_fit", owner, {"tasks": ",".join(tasks)} if tasks else {}, idempotency_key=idempotency_key, source=source)
+
+
+def _fitting_tasks(active: Any = False) -> List[str]:
+    active = _active_fit() if active is False else active
+    if not active:
+        return []
+    return [n for n in ((active.get("config") or {}).get("tasks") or "").split(",") if n] or list(TASKS)
+
+
+def L_digest(x: Any) -> str:
+    from api.ml import research_ledger as L
+    return L.digest(x)[:16]
+
+
+def task_state(name: str, fits: Optional[Tuple[Any, Any]] = None) -> Dict[str, Any]:
+    """Fresh / stale / incompatible / none, plus the fit job state, for one task. Never fits."""
+    from api.ml import native_results as NR
+    r = NR.read(TASKS[name])
+    job, last = fits if fits is not None else _fits()
+    fit = None
+    if job:
+        fit = {"state": job["state"], "job_id": job["id"], "stage": job.get("stage"), "message": job.get("message"),
+               "progress": job.get("progress"), "created_at": job.get("created_at"), "started_at": job.get("started_at")}
+    elif last and last["state"] in ("failed", "interrupted", "cancelled"):
+        fit = {"state": last["state"], "job_id": last["id"], "error": last.get("error"), "message": last.get("message"),
+               "finished_at": last.get("finished_at")}
+    return {"result": r["state"], "meta": r["meta"], "fit": fit}
 
 
 def cached(name: str) -> Optional[Dict[str, Any]]:
-    """This month's result if already computed (never trains) — for the desk, the playbook and the assistant."""
-    hit = _mem.get(name)
-    return _autonomous_result(hit["data"]) if hit and hit["data"].get("available") else None
+    """The published, compatible result (fresh or stale) — never trains, never logs a forecast."""
+    from api.ml import native_results as NR
+    task = TASKS.get(name)
+    if not task:
+        return None
+    r = NR.read(task)
+    if r["data"] is None or not r["data"].get("available"):
+        return None
+    return _autonomous_result(_serve({**r["data"], "freshness": {"state": r["state"], **(r["meta"] or {})}}))
+
+
+def run(name: str, force: bool = False) -> Dict[str, Any]:
+    """Compatibility wrapper for callers that want a task result: the published result, or why there is none. It
+    never fits in the calling process (fits run in the durable `native_fit` job)."""
+    d = cached(name)
+    return d if d else {"available": False, "task": name, "reason": "No compatible fitted result yet", **task_state(name)}
+
+
+def request(name: str) -> Dict[str, Any]:
+    """For the API: the published result at once (fresh or labelled stale); if it is not fresh, make sure a durable fit
+    is queued. A page never waits on a fit and a read never fits."""
+    if name not in TASKS:
+        return {"available": False, "task": name, "reason": "unknown task"}
+    st = task_state(name)
+    if st["result"] != "fresh" and (st["fit"] or {}).get("state") not in ("queued", "running"):
+        try:
+            sub = ensure_fit("system", "request")
+            if sub.get("job"):
+                st = task_state(name)
+        except Exception as e:                                                  # noqa: BLE001 — reported, not raised
+            logger.warning("[ml] could not queue a native fit: %s", e)
+    d = cached(name)
+    if d:
+        return {**d, "fit": st["fit"]}
+    fit = st["fit"] or {}
+    training = fit.get("state") in ("queued", "running")
+    reason = {"incompatible": (st["meta"] or {}).get("reason"), "none": "No fitted result yet."}.get(st["result"], "No result.")
+    if fit.get("state") == "failed":
+        reason += f" The last fit failed: {fit.get('error') or fit.get('message')}"
+    elif training:
+        reason += " Training " + ("is queued." if fit["state"] == "queued" else f"is running ({fit.get('stage') or 'starting'}).")
+    return {"available": False, "task": name, "training": training, "state": st["result"], "fit": st["fit"], "reason": reason,
+            "started_at": fit.get("started_at") or fit.get("created_at")}
 
 
 def evidence(name: str, phrase: str) -> Optional[str]:
@@ -861,16 +979,24 @@ def headline_reference(name: str) -> Optional[Dict[str, Any]]:
 
 
 def summary() -> List[Dict[str, Any]]:
-    """Every task's signal and each model's reading, without the network weights."""
+    """Every task's signal and each model's reading, without the network weights. Never fits."""
     out = []
+    fits = _fits()
+    active = fits[0]
+    fitting = _fitting_tasks(active)
     for name, task in TASKS.items():
         d = cached(name)
         ref = headline_reference(name)
+        stage = (active or {}).get("stage") or ""
+        running = bool(active and active["state"] == "running" and name in fitting and stage.endswith(name))
+        waiting = bool(active and name in fitting and not running)
+        since = (active or {}).get("started_at") if running else None
+        fit = {"training": running, "queued": waiting,
+               "training_since": datetime.fromisoformat(since).timestamp() if since else None}   # epoch seconds for the UI
         if not d:
+            st = task_state(name, fits)
             out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": False,
-                        "headline": ref,
-                        "training": name in _training, "queued": name in _queued and name not in _training,
-                        "training_since": _training.get(name)})
+                        "headline": ref, "state": st["result"], "fit": st["fit"], **fit})
             continue
         bt = d.get("backtest") or {}
         out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": True,
@@ -880,32 +1006,15 @@ def summary() -> List[Dict[str, Any]]:
                                    "skill": (v.get("record") or {}).get("skill_vs_base_rate")} for k, v in d["models"].items()},
                     "best_by_record": d.get("best_by_record"), "overall": bt.get("overall"),
                     "promotion": d["promotion"]["status"], "data_ok": d["data_checks"]["ok"], "flags": d["data_checks"]["flags"],
-                    "month": d["month"], "base_rate": d.get("positive_share"), "as_of": d.get("as_of_inputs")})
+                    "month": d["month"], "base_rate": d.get("positive_share"), "as_of": d.get("as_of_inputs"),
+                    "state": d["freshness"]["state"], "freshness": d["freshness"], **fit})
     return out
-
-
-_queued: set = set()
 
 
 def run_all() -> Dict[str, Any]:
-    """Every task in turn (the scheduled and post-restart warm-up). Each task is shown as queued, then training, so
-    the page does not present a warm-up in progress as tasks nobody is fitting."""
-    _queued.update(TASKS)
-    out = {}
-    try:
-        for name in TASKS:
-            _queued.discard(name)
-            mine = name not in _training
-            if mine:
-                _training[name] = time.time()
-            try:
-                out[name] = bool(run(name).get("available"))
-            finally:
-                if mine:
-                    _training.pop(name, None)
-    finally:
-        _queued.clear()
-    return out
+    """Scheduled and post-restart warm-up: queue (never run) a durable native fit when any result is not fresh."""
+    res = ensure_fit("scheduler", "schedule")
+    return {"job": (res.get("job") or {}).get("id"), "created": res.get("created"), "reason": res.get("reason")}
 
 
 def _masked(name: str, months: List[str], values: List[Any]) -> List[Any]:
@@ -990,4 +1099,4 @@ def registry() -> Dict[str, Any]:
                            "skill": (rec.get("record") or {}).get("skill_vs_base_rate"), "gate": rec.get("gate"),
                            "live_months":len(model_counts.get((name,k),set()))})
     return {"stages": stages, "promotions": promos, "retrains": retrains, "recent_forecasts": recent,
-            "deep_sequence_training":__import__("api.ml.deep",fromlist=["status"]).status(),"training": sorted(_training), "models": {k: {"name": v[0], "what": v[1]} for k, v in MODEL_INFO.items()}}
+            "deep_sequence_training":__import__("api.ml.deep",fromlist=["status"]).status(),"training": _fitting_tasks(), "models": {k: {"name": v[0], "what": v[1]} for k, v in MODEL_INFO.items()}}

@@ -84,7 +84,7 @@ async def ml_tasks(request: Request):
     from api.core import web
     from api.ml import engine
     web.user(request, None)
-    return {"tasks": engine.summary()}
+    return {"tasks": await asyncio.to_thread(engine.summary)}
 
 
 @router.get("/api/v1/ml/tasks/{name}")
@@ -95,10 +95,21 @@ async def ml_task(name: str, request: Request):
     from api.core import web
     from api.ml import engine
     web.user(request, None)
-    d = engine.request(name)                     # never blocks: trains in the background and says so
+    d = await asyncio.to_thread(engine.request, name)   # never fits: serves the published result, queues a durable fit if needed
     if d.get("reason") == "unknown task":
         raise HTTPException(404, f"Unknown ML task '{name}'")
     return d
+
+
+@router.post("/api/v1/ml/tasks/refresh")
+async def ml_tasks_refresh(request: Request):
+    """Operator refresh of every native task model: one durable native_fit job (pm/quant). An active fit is returned
+    instead of starting a second one; the last valid results keep serving until the new ones publish."""
+    from api.core import web
+    from api.ml import engine
+    u = web.user(request, ("pm", "quant"))
+    res = await asyncio.to_thread(engine.ensure_fit, u["username"], "manual", True)
+    return {"created": res.get("created"), "job": res.get("job"), "reason": res.get("reason")}
 
 
 @router.get("/api/v1/ml/tasks/{name}/history")

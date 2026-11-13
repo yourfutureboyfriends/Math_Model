@@ -83,12 +83,15 @@ def test_live_record_promotion_and_evidence(tmp_path, monkeypatch):
     assert r["scored_months"] == 2 and r["network_ahead"] is True and r["network_brier"] == pytest.approx((0.04 + 0.01) / 2)
     assert r["models"]["network"]["ahead_of_champion"] is True
     # promotion is refused when the gate says no
-    monkeypatch.setattr(E, "run", lambda name, force=False: {"available": True, "promotion": {"eligible": False, "eligible_models": [], "status": "x"}})
+    # promotion reads the published fit (never fits) and is refused when the gate says no
+    monkeypatch.setattr(E, "cached", lambda name: {"available": True, "freshness": {"state": "fresh"},
+                                                   "promotion": {"eligible": False, "eligible_models": [], "status": "x"}})
     with pytest.raises(ValueError):
         E.promote("synthetic", "pm")
     # evidence appears only for a model with positive out-of-sample skill
-    E._mem["t1"] = {"month": "x", "data": {"available": True, "signal": {"probability": 0.3, "model": "champion", "skill_vs_base_rate": 0.1, "useful": True}}}
-    E._mem["t2"] = {"month": "x", "data": {"available": True, "signal": {"probability": 0.3, "model": "champion", "skill_vs_base_rate": -0.1, "useful": False}}}
+    results = {"t1": {"available": True, "signal": {"probability": 0.3, "model": "champion", "skill_vs_base_rate": 0.1, "useful": True}},
+               "t2": {"available": True, "signal": {"probability": 0.3, "model": "champion", "skill_vs_base_rate": -0.1, "useful": False}}}
+    monkeypatch.setattr(E, "cached", results.get)
     assert "skill +10%" in E.evidence("t1", "chance") and E.evidence("t2", "chance") is None
 
 

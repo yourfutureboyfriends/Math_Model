@@ -80,6 +80,9 @@ KINDS = {
     'comparison_replay': {'handler': 'api.ml.comparison:job_replay', 'timeout': 1800, 'cpu_seconds': 2400,
                           'memory_mb': 3072, 'max_attempts': 1, 'group': 'comparison', 'roles': ('pm', 'quant', 'risk'),
                           'config': {'comparison_id': str}, 'label': 'Comparison replay'},
+    'native_fit': {'handler': 'api.ml.engine:job_native_fit', 'timeout': 3600, 'cpu_seconds': 3600, 'memory_mb': 4096,
+                   'max_attempts': 2, 'group': 'native_fit', 'roles': ('pm', 'quant'), 'config': {'tasks': str}, 'nice': 10,
+                   'label': 'Native task model fit (all tasks unless listed)'},
     'artifact_verify': {'handler': 'api.ml.artifacts:job_verify', 'timeout': 600, 'cpu_seconds': 600,
                         'memory_mb': 1024, 'max_attempts': 1, 'group': 'storage', 'roles': ('pm', 'quant', 'risk'),
                         'config': {}, 'label': 'Artifact integrity check'},
@@ -121,11 +124,28 @@ def path():
     return L.ROOT / 'jobs.sqlite'
 
 
+_schema_ready = set()   # database files whose schema this process has already ensured
+
+
 @contextmanager
 def connect():
     L.ROOT.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(path(), timeout=30, isolation_level=None)
+    p = path()
+    fresh = str(p) not in _schema_ready or not p.exists()
+    c = sqlite3.connect(p, timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
+    if fresh:
+        _ensure_schema(c)
+        _schema_ready.add(str(p))
+    try:
+        yield c
+    finally:
+        c.close()
+
+
+def _ensure_schema(c):
+    # Schema statements run once per process and file: repeated on every connection they contend with the job
+    # process's writes and slowed every read endpoint while a job ran.
     c.execute('PRAGMA journal_mode=WAL')
     c.execute('''CREATE TABLE IF NOT EXISTS jobs (
         id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, source TEXT NOT NULL, config TEXT NOT NULL,
@@ -138,10 +158,6 @@ def connect():
         state TEXT, stage TEXT, message TEXT)''')
     c.execute("CREATE TRIGGER IF NOT EXISTS job_events_append_only BEFORE UPDATE ON job_events BEGIN SELECT RAISE(ABORT,'Job history is append-only'); END")
     c.execute('CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state, created_at)')
-    try:
-        yield c
-    finally:
-        c.close()
 
 
 def _event(c, job_id, state=None, stage=None, message=None):
@@ -178,6 +194,11 @@ def validate_config(kind, config):
         rid = config.get('run_id')
         if not isinstance(rid, str) or not 8 <= len(rid) <= 80 or not all(ch.isalnum() or ch in '-_:' for ch in rid):
             raise ValueError('run_id required')
+    if kind == 'native_fit' and config.get('tasks'):
+        from api.ml.tasks import TASKS
+        bad = [n for n in config['tasks'].split(',') if n not in TASKS]
+        if bad or len(config['tasks']) > 400:
+            raise ValueError(f"Unknown tasks: {', '.join(bad[:5])}")
     for key in ('campaign_id', 'op_key'):
         if key in allowed:
             v = config.get(key)
@@ -211,7 +232,7 @@ def submit(kind, owner, config=None, idempotency_key=None, source='manual'):
     if not owner:
         raise PermissionError('A job requires an identified owner')
     budget = {'timeout_s': s['timeout'], 'cpu_seconds': s['cpu_seconds'], 'memory_mb': s['memory_mb'],
-              'group': s['group'], 'max_running': MAX_RUNNING, 'storage_quota_bytes': STORAGE_QUOTA_BYTES}
+              'group': s['group'], 'max_running': MAX_RUNNING, 'storage_quota_bytes': STORAGE_QUOTA_BYTES, 'nice': s.get('nice', 0)}
     body = L.canonical(config)
     with connect() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -440,6 +461,11 @@ def _limits(budget):
         try:
             cpu = int(budget['cpu_seconds'])
             resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 5))
+        except (ValueError, OSError):
+            pass
+        try:
+            if budget.get('nice'):
+                os.nice(int(budget['nice']))   # long fits yield the CPU to the API and other interactive work
         except (ValueError, OSError):
             pass
     return apply

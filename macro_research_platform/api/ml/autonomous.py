@@ -32,8 +32,9 @@ def capture_baseline():
     from api.ml import engine
     from api.ml.live import _write
     now=datetime.now(timezone.utc).isoformat();month=now[:7];tasks={}
-    for name,hit in list(engine._mem.items()):
-        data=hit.get('data',{})
+    from api.ml import native_results
+    for name,task_def in engine.TASKS.items():
+        data=native_results.read(task_def)['data'] or {}   # published by the native_fit worker; never fits here
         if not data.get('available') or data.get('month')!=month:continue
         signal=data.get('signal',{});p=signal.get('probability')
         if not isinstance(p,(float,int)) or not math.isfinite(p) or not 0<=p<=1:continue

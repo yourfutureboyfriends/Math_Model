@@ -446,7 +446,7 @@ def request_retrain():
             if result is None:_joint_state['error']='No validated research checkpoint was produced.'
             else:
                 from api.ml import engine
-                engine._mem.clear()  # next task request recalibrates against the new versioned record
+                engine.ensure_fit('system','deep_refit',force=True)  # native results recalibrate against the new record (durable job)
         except Exception as exc:
             logger.exception('[ml.deep] rebuild failed')
             _joint_state['error']=f'Rebuild failed ({type(exc).__name__}); the champion remains available.'
@@ -481,7 +481,7 @@ def peek(start=False):
                         result=joint()
                         if result:
                             from api.ml import engine
-                            engine._mem.clear()
+                            engine.ensure_fit('system','deep_refit',force=True)
                     except Exception as exc:
                         logger.exception('Background deep fit failed')
                         _joint_state.update(training=False,error=f'Deep fit failed ({type(exc).__name__}); other models remain available.')

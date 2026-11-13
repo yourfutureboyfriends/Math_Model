@@ -104,6 +104,15 @@ def create(dest=None, root=None, app_db=None, include_snapshots=True, now=None):
             files['research/snapshots/' + snap.name] = {'sha256': digest, 'kind': 'snapshot'}
         if bad:
             files['_corrupt_snapshots_skipped'] = {'names': bad, 'kind': 'note'}
+    if (root / 'native_results').exists():
+        # published native-model results (content addressed: the file name starts with the payload's SHA-256)
+        (out / 'research' / 'native_results').mkdir()
+        for pay in sorted((root / 'native_results').glob('*.json')):
+            digest = _sha(pay)
+            if not pay.stem.split('-')[-1] or not digest.startswith(pay.stem.split('-')[-1]):
+                continue
+            shutil.copy2(pay, out / 'research' / 'native_results' / pay.name)
+            files['research/native_results/' + pay.name] = {'sha256': digest, 'kind': 'native_result'}
     if app_db and Path(app_db).exists():
         target = out / 'app_ml_tables.sqlite'
         with sqlite3.connect(f'file:{app_db}?mode=ro', uri=True) as s, sqlite3.connect(target) as d:

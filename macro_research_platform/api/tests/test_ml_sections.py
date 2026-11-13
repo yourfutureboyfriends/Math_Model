@@ -96,20 +96,16 @@ def test_a_mostly_failed_build_is_refused_not_cached(monkeypatch):
         FF.keep_last_good("ml_extended", {}, ["x_A", "x_B", "x_C"])
 
 
-def test_the_warm_up_reports_its_tasks_as_queued_then_training(monkeypatch):
-    """run_all() fits the tasks one by one; until now the summary called the waiting tasks idle, so the page offered
-    to train tasks that were already in line."""
-    from api.ml import engine as E
-    seen = []
-
-    def fake_run(name, force=False):
-        seen.append({t["task"]: (t["training"], t["queued"]) for t in E.summary() if not t["ready"]})
-        return {"available": True}
-    monkeypatch.setattr(E, "run", fake_run)
-    monkeypatch.setattr(E, "_mem", {})
-    names = list(E.TASKS)
-    E.run_all()
-    first, last = seen[0], seen[-1]
-    assert first[names[0]] == (True, False) and all(first[n] == (False, True) for n in names[1:])
-    assert last[names[-1]] == (True, False) and all(last[n] == (False, False) for n in names[:-1])
-    assert not E._training and not E._queued                                 # nothing left marked afterwards
+def test_the_warm_up_queues_one_durable_fit_and_reports_tasks_as_queued(monkeypatch, tmp_path):
+    """The post-restart warm-up no longer fits in the API: it queues one native_fit job, and the summary shows every
+    task as queued (not idle) until the worker reaches it."""
+    from api.ml import engine as E, research_ledger as L
+    monkeypatch.setattr(L, "ROOT", tmp_path)
+    monkeypatch.setattr(E, "compute", lambda task: (_ for _ in ()).throw(AssertionError("fitted in the API process")))
+    from api.ml import deep
+    monkeypatch.setattr(deep, "peek", lambda start=False: None)
+    out = E.run_all()
+    assert out["created"] and out["job"]
+    rows = [t for t in E.summary() if not t["ready"]]
+    assert rows and all(t["queued"] and not t["training"] for t in rows)
+    assert E.run_all()["job"] == out["job"]                         # a second warm-up reuses the queued job
