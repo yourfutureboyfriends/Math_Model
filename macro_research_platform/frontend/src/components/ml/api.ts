@@ -16,14 +16,15 @@ export async function get(url: string) {
 export function useTasksQ() {
   return useQuery({
     queryKey: ['ml', 'tasks'], queryFn: () => get('/api/v1/ml/tasks').then((j) => j.tasks as any[]),
-    refetchInterval: (q) => ((q.state.data as any[] | undefined)?.some((t) => !t.ready) ? 10_000 : 120_000),
+    refetchInterval: (q) => ((q.state.data as any[] | undefined)?.some((t) => !t.ready || t.training || t.queued) ? 10_000 : 120_000),
   });
 }
 
 export function useTaskQ(name: string, enabled = true) {
   return useQuery({
     enabled, queryKey: ['ml', 'task', name], queryFn: () => get(`/api/v1/ml/tasks/${name}`),
-    refetchInterval: (q) => ((q.state.data as any)?.training ? 4_000 : false),
+    // no result yet and a fit running: poll briskly; a served result with a refit in progress: poll gently until it publishes
+    refetchInterval: (q) => { const d = q.state.data as any; return d?.training ? 4_000 : ['queued', 'running'].includes(d?.fit?.state) ? 15_000 : false; },
   });
 }
 

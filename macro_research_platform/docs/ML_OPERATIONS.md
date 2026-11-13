@@ -209,6 +209,50 @@ revised-and-lagged inputs; history before the archive first received a value is 
 The daily `data_receipts` job records receipts and revisions independently of research runs (a retried attempt reuses
 its contract).
 
+## Native task models: fitted in the background worker (stabilisation pass)
+
+The six native task models (`api/ml/engine.py`) are fitted **only** by the durable `native_fit` job, in its own process
+(`python -m api.ml.jobs run …`), at lower CPU priority (`nice 10`), with a 1-hour timeout, a 1-hour CPU budget, a 4 GB
+memory limit, at most 2 attempts and its own exclusive queue group (one fit at a time). The API never fits: page reads,
+the task list, the desk, the assistant and promotion all read the last published result.
+
+* **One path in.** A page opening a task, the post-restart warm-up (60 s after start), the 07:00 UTC daily trigger and
+  an operator refresh (Jobs & health → *Refit task models*, or `POST /api/v1/ml/tasks/refresh`, pm/quant) all call
+  `engine.ensure_fit`, which reuses a queued or running fit instead of starting another. Automatic triggers queue at most
+  one fit per month and definition version, so a failed fit is retried by the job's own attempt limit, the next daily
+  trigger or an operator — never by page reads.
+* **Publication.** Each task's result is published atomically (`api/ml/native_results.py`): content-addressed payload,
+  then a pointer swap in one transaction. A worker whose job was submitted earlier than the published result's job is
+  rejected (`publications` table, append-only), so a failed, cancelled or superseded worker never overwrites a newer
+  result. A cancelled or failed fit leaves the previous result serving.
+* **States shown in the ML area.** *fresh* (fitted this UTC month), *stale* (an earlier month's compatible result,
+  served and labelled while a refit is pending), *queued / running* (with stage), *failed* (with the error), *no result*,
+  and *definitions changed* — a result fitted under different task, target, feature or model code is never served.
+* **Provenance.** Every result carries the fit month, information cutoff, job id, training time and the issue time of
+  the forecasts that fit logged (`forecast_issue`). Forecast rows are first-write-wins; reading a result never logs one.
+* **Promotion** reads the published result and requires this month's fit; a promotion or demotion takes effect on
+  the served signal immediately, without a refit. The gate and the human approval are unchanged.
+
+## Everyday operation (local machine)
+
+| To… | Do this |
+|---|---|
+| Start everything | `python3 scripts/dev_local.py` (API on :8000, UI on :5173). Published model results are served as soon as the API is up; any refit runs in the background. |
+| Confirm the worker is active | ML → Jobs & health → *Operational status*: “Job worker: healthy” with a recent heartbeat (or `GET /api/v1/ml/ops/status`). |
+| See whether training is running | The task list in the ML sidebar says *training… / queued*; the task header says *stale fit · refit running* when an older result is being served; Jobs & health lists the `native_fit` job with its stage (“fitting oil_up_3m”) and log. |
+| Inspect stale-data and failed-job incidents | Jobs & health → *Incidents*: `data_stale`, `contract:<series>`, `worker_failing:<kind>` and missed schedules, each with evidence and a suggested action; acknowledge or resolve (pm/risk). |
+| Check backups | Jobs & health → *Backups* (daily 03:45 UTC job, verified, newest 7 kept) or `python -m api.ml.backup verify data/backups/ml/<stamp>`. |
+| Review upcoming forecast maturity | Candidate decisions → *Forecast maturity calendar*, including prospective reference forecasts, their issue deadline and whether each is eligible evidence. |
+
+**Sleep and shutdown.** A local application runs jobs only while the computer is awake and the API is running.
+Nothing runs while the machine sleeps. On the next start the supervisor reconciles each schedule's most recent slot:
+inside its catch-up window it is run once (labelled *catch-up*); outside it is recorded as *missed* and not run late
+(a past research slot is never re-executed on today's data). Verified on 2026-11-13: four same-day slots were caught
+up, two older ones recorded as missed. Native task models are refitted on start only if a result is not fresh.
+Prospective reference forecasts are eligible only if issued within 7 days of the start of their target month, so a
+machine that is off for the first week of a month loses that month's eligible reference forecast; the late one is still
+recorded and listed as ineligible.
+
 ## Starting the system locally
 
 ```bash
@@ -293,11 +337,14 @@ The Claude desktop preview uses `.claude/launch.json` (`backend`, `frontend`); i
 | GET | `/api/v1/ml/ops/reliability` | any member | measured reliability against targets, observation period |
 | GET | `/api/v1/ml/data/readiness` | any member | per-task readiness for development, shadow, production |
 | GET | `/api/v1/ml/backups` | any member | backups on disk and the restore command |
+| POST | `/api/v1/ml/tasks/refresh` | pm/quant | refit every native task model (durable `native_fit` job; an active fit is returned) |
+| POST | `/api/data/refresh` | signed-in member (not on a temporary password) | one data pipeline run at a time; a duplicate gets `refresh_already_running` |
+| GET | `/api/data/refresh/status` | signed-in member | whether a refresh is running and how the last one ended (incl. error) |
 
 Lifecycle transitions now accept `expected.evidence` (the gate evidence digest the reviewer saw); a different digest
 at transition time is a 409.
 
 Job kinds: `retrain_check` (pm, quant), `factor_retrain {candidate_id}` (pm, quant), `model_comparison {task, factor?}`
 (pm, quant, risk), `comparison_replay {comparison_id}` (pm, quant, risk), `factor_discovery` (pm, quant), `factor_shadow` (pm, quant), `experiment_replay {run_id}` (pm, quant,
-risk), `artifact_verify` (pm, quant, risk), `artifact_retention {apply, older_than_days}` (pm, risk), `data_receipts` (pm, quant), `ml_backup {keep}` (pm, risk;
+risk), `artifact_verify` (pm, quant, risk), `artifact_retention {apply, older_than_days}` (pm, risk), `data_receipts` (pm, quant), `native_fit {tasks}` (pm, quant; fits the native task models in a separate process and publishes atomically), `ml_backup {keep}` (pm, risk;
 creates, verifies, prunes to `backup_keep` and records a `backup` ledger event).

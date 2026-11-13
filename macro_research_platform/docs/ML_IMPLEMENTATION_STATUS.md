@@ -1,10 +1,26 @@
 # ML implementation status and verification — 2026-11-13
 
-**Commit status:** Round 1 is `5027dfad`; Rounds 2–3 and the v1 acceptance fixes are `567d55cc`; the operations round is committed after it (see `git log`) (verdict: accepted for local research use with named limitations; no predictive improvement demonstrated).
+**Commit status:** Round 1 is `5027dfad`; Rounds 2–3 and the v1 acceptance fixes are `567d55cc`; the operations round is `99f4e646`–`6aa068f8`; the stabilisation pass follows (see `git log`) (verdict: accepted for local research use with named limitations; no predictive improvement demonstrated).
 Current release acceptance: `ML_RELEASE_ACCEPTANCE.md`. Sections below the current status are historical records;
 where they describe a limitation that Round 3 resolved, the current status takes precedence.
 
-## Current status — operations round (after v1 acceptance `567d55cc`)
+## Current status — stabilisation pass (after `6aa068f8`)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Native fitting moved out of the API into the durable `native_fit` job (separate process, nice 10, 1 h timeout/CPU, 4 GB, 2 attempts, own group) | implemented, tested, live-verified | `engine.job_native_fit`, `ensure_fit`; `test_ml_native_fit.py` (15); live cold start: one job, six results published in the worker |
+| Reads never fit; one entry path for page, start-up, daily trigger and operator refresh; concurrent refreshes → one job | tested, live-verified | `test_read_paths_never_fit…`, `test_concurrent_refresh_requests_start_one_fit`; isolated: 6 concurrent refreshes → 1 job, analyst 403 |
+| Atomic publication; stale/superseded workers rejected; failed and cancelled fits keep the last valid result | tested, isolated-verified | `test_publication_is_atomic…`, `test_failed_and_cancelled_fits_keep…`; isolated cancel kept the served result |
+| Fresh / stale / queued / running / failed / no result / incompatible states in the existing ML UI | implemented, tested, live-verified | `SignalBoard.test.tsx`; live overview during a fit |
+| Restart during a fit: orphan stopped, job retried once, result published | isolated-verified | `scripts/ml_fit_scenarios.py` (API SIGKILL mid-fit → attempt 2 completed) |
+| Responsiveness under a real fit (before/after) | measured | see `ML_RELEASE_ACCEPTANCE.md` (stabilisation section) |
+| `sent_d6` gaps diagnosed: genuine source gaps (quarterly survey before 1978); tasks stay blocked; gap profile and options shown | implemented, tested, live-verified | `test_ml_data_gaps.py` (3); Data contracts → readiness |
+| Reference forecasts checked against the pairing contract; ineligible rows preserved and labelled | implemented, tested, live-verified | `test_reference_forecast_eligibility…`; live: 6 of 6 ineligible (issued after deadline) |
+| Signed-in data refresh in an isolated instance with disposable accounts and provider fixtures; one run at a time; failures visible | implemented, tested | `test_data_refresh_isolated.py` (5); `GET /api/data/refresh/status` |
+| Published results included in backups | implemented, tested | `test_backup_and_restore_carry_published_results` |
+| Predictive improvement | **not claimed** | engineering changes only; no gate or threshold changed; nothing promoted |
+
+## Historical: operations round (after v1 acceptance `567d55cc`)
 
 Software functionality, operational reliability and demonstrated predictive performance are reported separately.
 

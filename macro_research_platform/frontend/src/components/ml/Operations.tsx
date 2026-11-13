@@ -30,6 +30,7 @@ function Failed({ what, error }: { what: string; error: unknown }) {
 const SUBMIT: { kind: string; label: string; config?: Record<string, unknown>; hint: string }[] = [
   { kind: 'factor_discovery', label: 'Run discovery', hint: 'Bounded monthly research run (pm or quant). Resumes if a worker is lost.' },
   { kind: 'factor_shadow', label: 'Shadow update', hint: 'Issue due shadow forecasts and score matured outcomes.' },
+  { kind: 'native_fit', label: 'Refit task models', hint: 'Refit every native task model in the background worker (pm or quant). The last valid results keep serving until the new ones publish; an active fit is reused.' },
   { kind: 'artifact_verify', label: 'Verify artifacts', hint: 'Recompute every snapshot hash; report corrupt or missing files.' },
   { kind: 'artifact_retention', label: 'Retention dry run', config: { apply: false, older_than_days: 30 }, hint: 'List unreferenced snapshots older than 30 days. Deletes nothing.' },
 ];

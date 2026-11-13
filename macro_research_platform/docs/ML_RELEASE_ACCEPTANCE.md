@@ -83,6 +83,110 @@ factor, no campaign evaluation, **no promotion; production serving unchanged**. 
 * Evaluations of campaigns opened before a change to `campaigns.py`/`forecast_contract.py`/`promotion_gate.py` are held.
 * The UI polls `/api/v1/desk/account` and `/api/v1/health/sources` every few seconds (observed; not yet optimised).
 
+## Stabilisation pass — 2026-11-13 (after `6aa068f8`)
+
+### 1. API slowdown: root cause and fix
+
+**Root cause.** Native task results lived only in an in-memory dict (`engine._mem`). After every API restart the
+APScheduler warm-up (`run_all`, 60 s after start) and the first page read (`engine.request` → a daemon thread) refitted
+all six tasks *inside the API process*: pandas/numpy work holding the GIL and spawning numpy threads beside every
+request (up to 804 % CPU in the API process). **Fix:** fits run only in the durable `native_fit` job (separate process,
+nice 10, budgets, one at a time) and publish atomically to `native_results`; the API only reads. A second cost found
+while measuring: each read opened SQLite connections that re-ran schema statements, queried the job queue several times
+per task and re-hashed source files; schema setup now runs once per process, the compatibility key once per process,
+pointer reads are cached until the results database changes, and the ops-health storage scan is reused for 5 minutes.
+
+### 2. Responsiveness under a real fit (isolated instance)
+
+Hardware: Intel i9-9980HK, 16 logical CPUs, 32 GB, macOS 15.8. `scripts/ml_load_probe.py`: isolated API on port 8030
+(scratch app DB, disposable accounts, empty research root, offline providers, shared read-only input caches), 4
+concurrent readers cycling five endpoints, 30 s idle baseline, then a real six-task fit triggered by a page read and
+the start-up warm-up; CPU/RSS of the API and its children sampled each second. Target set before the after-run: p95 ≤
+250 ms and max ≤ 1 s for health, task list, cached result and job status; ops health p95 ≤ 1.5 s; no errors; API CPU
+max < 200 %.
+
+| During the fit (ms) | Before p50 / p95 / max | After p50 / p95 / max | Target met |
+|---|---|---|---|
+| `/api/health` | 22 / 100 / 1092 | 14 / 53 / 234 | yes |
+| `/api/v1/ml/tasks` (task list) | 26 / 108 / 1702 | 75 / 191 / 999 | yes |
+| `/api/v1/ml/tasks/recession_12m` (cached result) | 37 / 128 / 883 | 74 / 171 / 995 | yes |
+| `/api/v1/ml/jobs?limit=5` (job status) | 96 / 351 / 1671 | 78 / 254 / 852 | p95 missed by 4 ms |
+| `/api/v1/ml/ops/health` | 287 / 1119 / 5841 | 185 / 544 / 3173 | yes |
+| Requests / errors | 23 954 / 0 | 8 164 / 0 | yes |
+| Fit duration (6 tasks) | 770 s (in the API) | 211 s (worker) | — |
+| API CPU p50 / max | 149 % / 804 % | 164 % / 541 % (worker child up to 657 %) | max missed |
+
+Reading: worst-case latencies fell 2–5× and fitting no longer runs in the API process; median task-list and result
+latency rose (a database read replaced an in-memory dict) but stays well inside the target. The API-CPU target was
+missed: the four readers polling continuously keep the API busy on their own (idle-phase API CPU p50 114–118 % in both
+runs). A first after-run (before the read-path optimisation) missed the targets (task list max 7.1 s) and is kept in
+the scratch reports. Live, after the change: with the fit running in the worker, the ML pages navigated normally; on a
+warm restart the task list answered in 30–65 ms, the cached result in 43–65 ms and `ops/health` in 72–124 ms (it took
+19.6 s on the earlier live restart, before the storage-scan reuse).
+
+Isolated scenarios (`scripts/ml_fit_scenarios.py`): warm start serves published results at once with no fit queued;
+6 concurrent operator refreshes → one job, analyst refresh 403; cancelling a running fit stops its worker and the last
+valid result keeps serving; API SIGKILL during a six-task fit → on restart the orphaned worker is stopped, the job is
+retried (attempt 2), completes once and its result is served. Failed fit: the first after-run hit a real handler bug
+(job views carry ISO times) — the job failed visibly, the reason reached the task view, reads did not resubmit it;
+fixed and covered by a test. Cold start (live): one `native_fit` job queued by the first read, six results published by
+the worker, no forecast row added or rewritten (96 rows before and after; original issue times kept).
+
+### 3. Sentiment gap (`sent_d6`): diagnosis
+
+Traced provider → raw → monthly alignment → 6-month change → 1-month publication lag → cache → quality → readiness.
+FRED `UMCSENT` has 887 monthly slots from 1952-11, of which **210 are `.` (missing at source)**: the Michigan survey was
+quarterly (with early irregular gaps) before January 1978; FRED's pre-1978 companion `UMCSENT1` holds the same 92
+quarterly values. After the 6-month change and lag, `sent_d6` has 665 values 1953-09 → 2026-09, **212 missing months, all
+in 1953-10 → 1978-07** (62 in the 1950s, 81 in the 1960s, 69 in the 1970s; 5 of them are the 6-month warm-up at the 1978
+switch) and **none since 1978-08** (578 contiguous months). Fetching, pagination, cache, date parsing, transform order and
+lag were all correct. **No defect to fix; the gaps are genuine.** Nothing was filled, no threshold changed, no feature
+removed. The quality record now carries a gap profile, and the readiness view explains the cause and the options (keep
+blocked; a separately versioned specification using `sent_d6` from 1978-08 as a new candidate; a different sentiment
+input). `spx_drawdown_6m` and `unemployment_up_6m` **remain blocked** for development, shadow and production. No dataset
+or transformation version changed, so no cache needed invalidating.
+
+### 4. Reference forecast integrity
+
+The pairing contract makes a forecast for target month M eligible only if issued within 7 days of the start of M. All
+6 reference (base-rate) rows recorded so far were issued on 2026-11-13 for origin 2026-11 (deadline 2026-11-08) and are
+**ineligible (`issued_after_deadline`)**. They are preserved unchanged and now listed with the deadline and reason (the
+maturity calendar previously labelled them "metadata complete"). Issue times are the first logging time and are never
+rewritten (first write wins; a refit later in the month cannot change them); reading a cached result logs nothing;
+the worker logs at its real run time, so a delayed or retried fit cannot backdate. Scoring uses only labels older than
+the task's answer delay. The 90 earlier native rows lack metadata and stay excluded. The first eligible reference cohort
+can only be 2026-12, and only if a fit runs between 1 and 8 December. Published results now also record horizon, target
+interval and maturity.
+
+### 5. Signed-in refresh (isolated)
+
+`api/tests/test_data_refresh_isolated.py` drives `POST /api/data/refresh` through the real authentication middleware
+with disposable accounts (generated passwords), a controlled provider fixture and a scratch copy of the CSV: anonymous
+401, temporary-password account 403, signed-in refresh runs once with its outcome in `GET /api/data/refresh/status`,
+a concurrent duplicate is answered `refresh_already_running` (previously every request started another pipeline run),
+a provider failure is visible with its error and releases the guard. The live CSV, live accounts and live research data
+were checked unchanged. **This is isolated authenticated coverage, not verification against live external providers**;
+the live signed-in test remains skipped without dedicated test credentials.
+
+### 6. Results
+
+| Check | Result |
+|---|---|
+| Backend offline suite | **2082 passed, 29 skipped, 0 failed** (20 m 03 s) |
+| Torch group | **68 passed** |
+| Frontend | vitest **736 / 736**, tsc 0, eslint 0, production build ok |
+| New tests | `test_ml_native_fit.py` (15), `test_ml_data_gaps.py` (3), `test_data_refresh_isolated.py` (5), `SignalBoard.test.tsx` (+2); updated `test_ml_engine.py`, `test_ml_sections.py` |
+| Isolated operations drill | **34 / 34** |
+| Live integration (read-only, restarted API on this code) | **231 passed, 1 skipped** (live signed-in refresh: needs test credentials) |
+
+Not changed: task definitions, evaluation rules, statistical gates, reliability observation requirements, production
+approval controls. No predictive improvement is claimed; nothing was promoted.
+
+**Remaining limitations.** Any edit to the model or feature code marks every published result incompatible until the
+next fit (by design: nothing incompatible is served; a refit takes about 3–4 minutes). Reliability evidence is still
+under the 30-day/20-run requirement. The live signed-in provider refresh still needs dedicated test credentials. API
+CPU stays high under continuous polling, from request handling rather than fitting.
+
 ## Operations round re-acceptance — 2026-11-13 (after `567d55cc`)
 
 Code state: the operations-round commits that follow `567d55cc` (operations module, data/prospective, UI/docs).

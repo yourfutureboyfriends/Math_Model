@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SignalBoard } from './SignalBoard';
+import { SignalBoard, TaskHero, fitStateText } from './SignalBoard';
 import { WIDE, sceneLayout } from './ResearchGraphCanvas.lib';
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
@@ -19,7 +19,7 @@ it('shows served signals and says which tasks are being fitted or waiting', asyn
   expect(cards).toHaveLength(3);
   expect(cards[0].textContent).toContain('25.0%');
   expect(cards[0].querySelector('.ml-gauge-base')).not.toBeNull();             // base rate drawn on the gauge
-  expect(cards[1].textContent).toContain('Fitting models');
+  expect(cards[1].textContent).toContain('Fitting in the background worker');
   expect(cards[2].textContent).toContain('Queued');
 });
 
@@ -44,4 +44,27 @@ it('shows the dashboard headline a challenger task is measured against', async (
   expect(card.textContent).toContain('7.9%');
   expect(card.textContent).toContain('Dashboard headline 5.0%');
   expect(card.textContent).toContain('challenger');
+});
+
+it('names every no-result state: cold start, queued, failed and changed definitions', () => {
+  expect(fitStateText({ ready: false }).text).toBe('No fitted result yet');
+  expect(fitStateText({ ready: false, queued: true }).state).toBe('queued');
+  const failed = fitStateText({ ready: false, fit: { state: 'failed', error: 'RuntimeError: provider down' } });
+  expect(failed.state).toBe('failed');
+  expect(failed.text).toContain('provider down');
+  expect(fitStateText({ ready: false, state: 'incompatible' }).text).toContain('not served');
+  // a queued refit outranks an older failure
+  expect(fitStateText({ ready: false, queued: true, fit: { state: 'failed' } }).state).toBe('queued');
+});
+
+it('labels a stale result as stale while its refit runs, and keeps serving it', async () => {
+  const t = { task: 'recession_12m', title: 'US recession within 12 months', ready: true, flags: [], base_rate: 0.17, month: '2026-10',
+    state: 'stale', training: true, signal: { probability: 0.08, model: 'champion', skill_vs_base_rate: 0.2 }, as_of: '2026-09' };
+  await act(async () => root.render(<TaskHero tasks={[t]} />));
+  expect(host.textContent).toContain('8.0%');
+  expect(host.textContent).toContain('2026-10');
+  expect(host.textContent).toContain('stale fit · refit running');
+  await act(async () => root.render(<TaskHero tasks={[{ ...t, state: 'fresh', month: '2026-11', training: false, queued: true }]} />));
+  expect(host.textContent).toContain('refit · current result still served');
+  expect(host.textContent).not.toContain('stale fit');
 });

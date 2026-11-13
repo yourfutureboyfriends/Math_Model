@@ -30,10 +30,18 @@ export function Gauge({ p, range, base }: { p: number; range?: [number, number] 
   );
 }
 
+/** One sentence for a task without a servable result: fit running / queued / failed, or why nothing is served. */
+export function fitStateText(t: any): { state: string; text: string } {
+  const failed = !t.training && !t.queued && ['failed', 'interrupted'].includes(t.fit?.state);
+  if (t.training) return { state: 'training', text: `Fitting in the background worker${t.training_since ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - t.training_since) / 60))} min` : ''}` };
+  if (t.queued) return { state: 'queued', text: 'Queued for the background worker' };
+  if (failed) return { state: 'failed', text: `Last fit ${t.fit.state}: ${t.fit.error ?? t.fit.message ?? 'see Jobs & health'}` };
+  if (t.state === 'incompatible') return { state: 'waiting', text: 'Definitions changed — the old result is not served until a compatible refit completes' };
+  return { state: 'waiting', text: 'No fitted result yet' };
+}
+
 function Busy({ t }: { t: any }) {
-  const state = t.training ? 'training' : t.queued ? 'queued' : 'waiting';
-  const text = t.training ? `Fitting models and walk-forward record${t.training_since ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - t.training_since) / 60))} min` : ''}`
-    : t.queued ? 'Queued — fitted after the tasks ahead of it' : 'Not fitted this month yet';
+  const { state, text } = fitStateText(t);
   return <><div className="ml-card-busy" data-state={state} role="status">{text}</div>{t.training && <span className="ml-card-bar" aria-hidden />}</>;
 }
 
@@ -98,12 +106,14 @@ export function TaskHero({ tasks }: { tasks: any[] | undefined }) {
           <div className="ml-hero-fig"><b className={tone(s.skill_vs_base_rate)}>{skillText(s.skill_vs_base_rate)}</b><span>skill vs base</span></div>
           <div className="ml-hero-fig"><b className="text-[15px]">{modelLabel(s.model)}</b><span>{s.model === 'autonomous_tft' ? 'no sign-off' : 'serving'}</span></div>
           {t.as_of && <div className="ml-hero-fig"><b className="text-[15px]">{t.as_of}</b><span>inputs as of</span></div>}
+          {t.state === 'stale' && <div className="ml-hero-fig" role="status"><b className="text-[15px] text-amber">{t.month}</b><span>stale fit · {t.training ? 'refit running' : t.queued ? 'refit queued' : 'refit pending'}</span></div>}
+          {t.state === 'fresh' && (t.training || t.queued) && <div className="ml-hero-fig" role="status"><b className="text-[15px]">{t.training ? 'running' : 'queued'}</b><span>refit · current result still served</span></div>}
           {t.headline && (
             <Hint text={`${t.headline.model}. ${t.headline.relation}`}>
               <div className="ml-hero-fig"><b>{pct(t.headline.probability)}</b><span>dashboard headline</span></div>
             </Hint>)}
         </div>
-      ) : <div className="ml-card-busy" data-state={t.training ? 'training' : 'queued'}>{t.training ? 'Training this task now' : t.queued ? 'Queued for training' : 'Not fitted this month yet'}</div>}
+      ) : <div className="ml-card-busy" data-state={fitStateText(t).state} role="status">{fitStateText(t).text}</div>}
     </section>
   );
 }

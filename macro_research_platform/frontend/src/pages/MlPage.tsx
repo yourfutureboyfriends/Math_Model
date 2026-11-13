@@ -61,7 +61,7 @@ function Skeleton({ h = 280 }: { h?: number }) { return <div className="ml-skele
 function Training({ d, onRetry }: { d: any; onRetry?: () => void }) {
   if (d?.training) return (
     <div className="ml-panel"><div className="ml-panel-body flex items-center gap-3 text-xs text-text-secondary" role="status">
-      <span className="w-2 h-2 rounded-full bg-bloomberg animate-pulse" />{d.inspection_only?'Preparing the interactive shallow network':'Training models and building their walk-forward records'} — {d.elapsed_s ?? 0}s. This page updates by itself.
+      <span className="w-2 h-2 rounded-full bg-bloomberg animate-pulse" />{d.inspection_only?`Preparing the interactive shallow network — ${d.elapsed_s ?? 0}s`:d.fit?`${d.fit.state === 'queued' ? 'Fit queued for the background worker' : `Fitting in the background worker (${d.fit.stage ?? 'starting'})`}. The rest of the platform stays usable`:'Training models and building their walk-forward records'}. This page updates by itself.
     </div></div>);
   return <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Unavailable — {d?.reason ?? 'error'} {onRetry && <button className="ml-btn ml-2" onClick={onRetry}>Retry</button>}</div></div>;
 }
