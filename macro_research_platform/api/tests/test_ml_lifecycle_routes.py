@@ -131,3 +131,44 @@ def test_starting_discovery_needs_pm_or_quant_and_does_not_run_a_worker(client):
     assert client.post("/api/v1/ml/factor-discovery", headers=headers(client, "analyst")).status_code == 403
     assert client.post("/api/v1/ml/factor-discovery", headers=headers(client, "quant")).json() == {
         "queued": True, "shadow_only": False}
+
+
+def test_new_platform_routes_require_sign_in_and_enforce_roles(client):
+    for path in ('/api/v1/ml/candidates', '/api/v1/ml/campaigns', '/api/v1/ml/retraining', '/api/v1/ml/comparisons',
+                 '/api/v1/ml/promotion-policy', '/api/v1/ml/data/periods?series=x'):
+        assert client.get(path).status_code == 401, path
+    h = headers(client, "analyst")
+    assert client.get('/api/v1/ml/candidates', headers=h).status_code == 200
+    assert client.get('/api/v1/ml/promotion-policy', headers=h).json()['version'] == 'factor-promotion-v2'
+    revisions = client.get('/api/v1/ml/data/revisions?series=nope&period=2026-01', headers=h)
+    assert revisions.status_code == 200 and revisions.json()['history'] == []
+    assert client.post('/api/v1/ml/campaigns', json={'name': 'x campaign', 'tasks': ['oil_up_3m']}, headers=h).status_code == 403
+    assert client.post('/api/v1/ml/retraining/pause', json={'reason': 'test pause'}, headers=h).status_code == 403
+    assert client.post('/api/v1/ml/jobs', json={'kind': 'model_comparison', 'config': {'task': 'oil_up_3m'}}, headers=h).status_code == 403
+    assert client.get('/api/v1/ml/candidates/missing123', headers=h).status_code == 404
+    pm = headers(client, "pm")
+    opened = client.post('/api/v1/ml/campaigns', json={'name': 'route campaign', 'tasks': ['oil_up_3m']}, headers=pm)
+    assert opened.status_code == 200 and opened.json()['state'] == 'open'
+    bad = client.post('/api/v1/ml/jobs', json={'kind': 'model_comparison', 'config': {'task': 'nope'}}, headers=pm)
+    assert bad.status_code == 400
+
+
+def test_round3_campaign_controls_enforce_roles_and_report_holds(client):
+    for path in ('/api/v1/ml/maturity', '/api/v1/ml/efficiency', '/api/v1/ml/campaigns/nope'):
+        assert client.get(path).status_code == 401, path
+    analyst, pm = headers(client, "analyst"), headers(client, "pm")
+    assert client.get('/api/v1/ml/maturity', headers=analyst).status_code == 200
+    assert client.get('/api/v1/ml/efficiency', headers=analyst).json()['trials']['passed_screening'] == 0
+    opened = client.post('/api/v1/ml/campaigns', json={'name': 'route round3', 'tasks': ['oil_up_3m'], 'final_months': 6}, headers=pm).json()
+    cid = opened['campaign_id']
+    for path, body in ((f'/api/v1/ml/campaigns/{cid}/seal', {}), (f'/api/v1/ml/campaigns/{cid}/evaluate', {'op_key': 'abc1'}),
+                       (f'/api/v1/ml/campaigns/{cid}/candidates', {'candidate_id': 'abcdefgh'}), (f'/api/v1/ml/campaigns/{cid}/close', {'reason': 'nope'})):
+        assert client.post(path, json=body, headers=analyst).status_code == 403, path
+    held = client.post(f'/api/v1/ml/campaigns/{cid}/seal', json={}, headers=pm)
+    assert held.status_code == 409 and held.json()['detail'].startswith('Held: No registered candidate')
+    not_sealed = client.post(f'/api/v1/ml/campaigns/{cid}/evaluate', json={'op_key': 'abc1'}, headers=pm)
+    assert not_sealed.status_code == 409 and 'only a sealed campaign' in not_sealed.json()['detail']
+    stale = client.post(f'/api/v1/ml/campaigns/{cid}/close', json={'reason': 'stale view', 'expected_version': 99}, headers=pm)
+    assert stale.status_code == 409 and stale.json()['detail'].startswith('Stale:')
+    detail = client.get(f'/api/v1/ml/campaigns/{cid}', headers=analyst).json()
+    assert detail['state'] == 'open' and 'results' not in detail and detail['policy_version'] == 'factor-promotion-v2'

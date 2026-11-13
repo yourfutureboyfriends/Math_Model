@@ -1,5 +1,5 @@
 import { TrackerWorkspace } from './TrackerWorkspace';
-import { ChinaTransport, type ChinaSample } from './ChinaTransport';
+import { type ChinaSample, ChinaTransport } from './ChinaTransport';
 import { exportObservations, flightTrack, insideView } from './trackerAnalysis';
 import { TrackingCoverage } from './TrackingCoverage';
 import { recentFix, validPosition } from './trackerQuality';

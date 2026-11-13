@@ -59,6 +59,21 @@ KINDS = {
     'experiment_replay': {'handler': 'api.ml.artifacts:job_replay', 'timeout': 900, 'cpu_seconds': 1200,
                           'memory_mb': 3072, 'max_attempts': 1, 'group': 'replay', 'roles': ('pm', 'quant', 'risk'),
                           'config': {'run_id': str}, 'label': 'Experiment replay'},
+    'campaign_evaluation': {'handler': 'api.ml.campaigns:job_evaluate', 'timeout': 1800, 'cpu_seconds': 2400,
+                            'memory_mb': 3072, 'max_attempts': 2, 'group': 'campaign', 'roles': ('pm', 'risk'),
+                            'config': {'campaign_id': str, 'op_key': str}, 'label': 'Campaign final evaluation'},
+    'retrain_check': {'handler': 'api.ml.retraining:job_check', 'timeout': 900, 'cpu_seconds': 900,
+                      'memory_mb': 2048, 'max_attempts': 2, 'group': 'retrain_check', 'roles': ('pm', 'quant'),
+                      'config': {}, 'label': 'Retraining check'},
+    'factor_retrain': {'handler': 'api.ml.retraining:job_retrain', 'timeout': 900, 'cpu_seconds': 900,
+                       'memory_mb': 2048, 'max_attempts': 2, 'group': 'research', 'roles': ('pm', 'quant'),
+                       'config': {'candidate_id': str}, 'label': 'Factor retrain (new shadow generation)'},
+    'model_comparison': {'handler': 'api.ml.comparison:job_run', 'timeout': 1800, 'cpu_seconds': 2400,
+                         'memory_mb': 3072, 'max_attempts': 1, 'group': 'comparison', 'roles': ('pm', 'quant', 'risk'),
+                         'config': {'task': str, 'factor': str}, 'label': 'Matched model comparison'},
+    'comparison_replay': {'handler': 'api.ml.comparison:job_replay', 'timeout': 1800, 'cpu_seconds': 2400,
+                          'memory_mb': 3072, 'max_attempts': 1, 'group': 'comparison', 'roles': ('pm', 'quant', 'risk'),
+                          'config': {'comparison_id': str}, 'label': 'Comparison replay'},
     'artifact_verify': {'handler': 'api.ml.artifacts:job_verify', 'timeout': 600, 'cpu_seconds': 600,
                         'memory_mb': 1024, 'max_attempts': 1, 'group': 'storage', 'roles': ('pm', 'quant', 'risk'),
                         'config': {}, 'label': 'Artifact integrity check'},
@@ -157,6 +172,23 @@ def validate_config(kind, config):
         rid = config.get('run_id')
         if not isinstance(rid, str) or not 8 <= len(rid) <= 80 or not all(ch.isalnum() or ch in '-_:' for ch in rid):
             raise ValueError('run_id required')
+    for key in ('campaign_id', 'op_key'):
+        if key in allowed:
+            v = config.get(key)
+            if not isinstance(v, str) or not 2 <= len(v) <= 80 or not all(ch.isalnum() or ch in '-_:' for ch in v):
+                raise ValueError(f'{key} required')
+    for key in ('candidate_id', 'comparison_id'):
+        if key in allowed:
+            v = config.get(key)
+            if not isinstance(v, str) or not 8 <= len(v) <= 80 or not all(ch.isalnum() for ch in v):
+                raise ValueError(f'{key} required')
+    if kind == 'model_comparison':
+        from api.ml.tasks import TASKS
+        if config.get('task') not in TASKS:
+            raise ValueError('task must be a known task')
+        f = config.get('factor')
+        if f is not None and (not isinstance(f, str) or len(f) > 200 or any(ch in f for ch in '\n\r\x00')):
+            raise ValueError('factor must be a recipe name')
     if 'older_than_days' in config and not 1 <= config['older_than_days'] <= 3650:
         raise ValueError('older_than_days must be between 1 and 3650')
     return config

@@ -93,3 +93,18 @@ export const useForecastsQ=()=>useQuery({queryKey:['ml','forecasts'],queryFn:()=
 export const useHypothesesQ=()=>useQuery({queryKey:['ml','hypotheses'],queryFn:()=>get('/api/v1/ml/research/hypotheses'),staleTime:60_000});
 export const useServingQ=()=>useQuery({queryKey:['ml','serving'],queryFn:()=>get('/api/v1/ml/serving'),refetchInterval:30000});
 export const useStorageQ=()=>useQuery({queryKey:['ml','storage'],queryFn:()=>get('/api/v1/ml/artifacts/storage'),staleTime:60_000});
+
+// ── Candidate decisions, revisions, campaigns, retraining, comparisons, policy ──
+export const useCandidatesQ=()=>useQuery({queryKey:['ml','candidates'],queryFn:()=>get('/api/v1/ml/candidates'),staleTime:60_000});
+export const useCandidateReportQ=(id:string|null)=>useQuery({enabled:!!id,queryKey:['ml','candidate',id],queryFn:()=>get(`/api/v1/ml/candidates/${id}`)});
+export const usePeriodsQ=(series:string|null)=>useQuery({enabled:!!series,queryKey:['ml','periods',series],queryFn:()=>get(`/api/v1/ml/data/periods?series=${encodeURIComponent(series??'')}`)});
+export const useRevisionsQ=(series:string|null,period:string|null,cutoff:string|null)=>useQuery({enabled:!!series&&!!period,queryKey:['ml','revisions',series,period,cutoff],
+ queryFn:()=>get(`/api/v1/ml/data/revisions?series=${encodeURIComponent(series??'')}&period=${period}${cutoff?`&cutoff=${encodeURIComponent(cutoff)}`:''}`)});
+export const useCampaignsQ=()=>useQuery({queryKey:['ml','campaigns'],queryFn:()=>get('/api/v1/ml/campaigns'),refetchInterval:60_000});
+export const useRetrainingQ=()=>useQuery({queryKey:['ml','retraining'],queryFn:()=>get('/api/v1/ml/retraining'),refetchInterval:30_000});
+export const useComparisonsQ=()=>useQuery({queryKey:['ml','comparisons'],queryFn:()=>get('/api/v1/ml/comparisons'),refetchInterval:30_000});
+export const usePolicyQ=()=>useQuery({queryKey:['ml','policy'],queryFn:()=>get('/api/v1/ml/promotion-policy'),staleTime:10*60_000});
+export const useCampaignQ=(id:string|null)=>useQuery({enabled:!!id,queryKey:['ml','campaign',id],queryFn:()=>get(`/api/v1/ml/campaigns/${id}`),
+ refetchInterval:q=>((q.state.data as any)?.state==='evaluating'?3000:30_000)});
+export const useMaturityQ=()=>useQuery({queryKey:['ml','maturity'],queryFn:()=>get('/api/v1/ml/maturity'),refetchInterval:60_000});
+export const useEfficiencyQ=()=>useQuery({queryKey:['ml','efficiency'],queryFn:()=>get('/api/v1/ml/efficiency'),staleTime:60_000});

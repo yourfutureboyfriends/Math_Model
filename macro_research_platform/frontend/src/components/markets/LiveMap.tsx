@@ -173,7 +173,9 @@ export const LiveMap = forwardRef<LiveMapHandle, {
     const cv = canvas.current; if (!cv) return;
     const dpr = window.devicePixelRatio || 1;
     if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; landView.current = null; }
-    const ctx = cv.getContext('2d')!;
+    // getContext can return null (canvas limits, lost context, no canvas support): skip drawing, keep the page.
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const v = view.current, s = S();
     const ox = W / 2 - v.cx, oy = H / 2 - v.cy;                      // world px → screen px
@@ -192,7 +194,8 @@ export const LiveMap = forwardRef<LiveMapHandle, {
       if (!landView.current) {
         const lc = landCanvas.current ?? (landCanvas.current = document.createElement('canvas'));
         lc.width = W * dpr; lc.height = H * dpr;
-        const lx = lc.getContext('2d')!;
+        const lx = lc.getContext('2d');
+        if (!lx) return;
         lx.setTransform(dpr, 0, 0, dpr, 0, 0);
         lx.clearRect(0, 0, W, H);
         const lp = new Path2D();
@@ -432,7 +435,9 @@ function drawDensity(ctx: CanvasRenderingContext2D, counts: Float32Array, gw: nu
   }
   const off = document.createElement('canvas');
   off.width = gw; off.height = gh;
-  off.getContext('2d')!.putImageData(img, 0, 0);
+  const octx = off.getContext('2d');
+  if (!octx) return;
+  octx.putImageData(img, 0, 0);
   ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(off, 0, 0, gw * 2.5, gh * 2.5);
   ctx.restore();

@@ -5,7 +5,13 @@ from pathlib import Path
 import math
 import numpy as np
 from api.ml import research_ledger as L
-from api.ml.research_inputs import targets as archived_targets
+from api.ml.research_inputs import targets as _targets
+
+
+def archived_targets(task):
+    # Operational collection of outcomes for already-issued frozen forecasts. Restricted months are routed to the
+    # campaign vault below, never to the public ledger.
+    return _targets(task,'collection')
 
 
 def number(month):
@@ -42,18 +48,23 @@ def horizon(task,base,candidate,month):
     return number(month)-number(reference)+1 if reference else None
 
 
-def enroll(screening,spec,task,base,candidate,targets,month,snapshot):
+def enroll(screening,spec,task,base,candidate,targets,month,snapshot,generation=0,retrain_of=None,reason=None):
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
     months=horizon(task,base,candidate,month)
     if months is None:return
     # One frozen variant per screening recipe. A later batch must not spawn a look-alike whose only
     # difference is the input offset it happened to measure that day.
-    if any(r['specification'].get('screening_id')==screening for r in L.events('candidate',10000)):return
+    # A retrain is a new generation with its own identity; generation 0 keeps its original identity form.
+    if any(r['specification'].get('screening_id')==screening and int(r['specification'].get('generation',0))==generation
+           for r in L.events('candidate',10000)):return
     # The offset is part of the identity: this variant is not the screened historical model.
-    identity=L.digest({'screening_recipe':screening,'shadow_protocol':'lagged-input-v2','horizon':months})
+    body={'screening_recipe':screening,'shadow_protocol':'lagged-input-v2','horizon':months}
+    if generation:body.update(generation=generation,trained_through=month)
+    identity=L.digest(body)
     if any(r['identity']==identity for r in L.events('candidate',10000)):return
     spec={**spec,'screening_id':screening,'horizon':months}
+    if generation:spec.update(generation=generation,retrain_of=retrain_of,retrain_reason=reason)
     rows=[]
     for origin,y in sorted(targets.items()):
         x=vector(task.features,base,candidate,shift(origin,-months))
@@ -85,7 +96,12 @@ def enroll(screening,spec,task,base,candidate,targets,month,snapshot):
     L.append('candidate',identity,{'specification':spec,'models':models,'enrolled_month':month,
             'input_snapshot':snapshot,'stage':'shadow','model_digest':L.digest(models),'horizon':months,
             'protocol':f'Inputs {months} month(s) before the target; separately frozen variant, not the screened historical model.',
-            'trained_rows':len(train),'uncertainty':uncertainty})
+            'trained_rows':len(train),'trained_through':train[-1][0],'uncertainty':uncertainty})
+    # Arrival order in the hypothesis family is persisted at enrollment, before any prospective outcome exists.
+    from api.ml import campaigns
+    from api.ml.forecast_contract import policy
+    campaigns.family_rank(f"promotion:{policy().get('hypothesis_family','factor-promotion')}:{spec['task']}",identity)
+    return identity
 
 
 def probability(model,x):
@@ -143,8 +159,11 @@ def cycle(base,recipes,tasks,now=None):
                          'issued_at':now.isoformat(),'baseline':pb,'challenger':pc,'model_digest':c['model_digest'],
                          'input_snapshot':snapshot,'known_after':task.known_after,'as_of':reference,'horizon':months,
                          'target_schema':spec.get('target_schema'),'label_set':labels,'uncertainty':uncertainty})
+    from api.ml import campaigns
     scored={r['identity']:r.get('target') for r in L.events('outcome',100000)}
+    windows=campaigns.restricted_windows();vaulted=campaigns.vaulted_identities()
     for row in L.events('forecast',100000):
+        if row['identity'] in vaulted:continue
         # An unscored forecast is only worth looking at once its target has matured; checking that
         # first keeps an immature origin from triggering a label lookup it cannot use.
         already=scored.get(row['identity'])
@@ -169,10 +188,15 @@ def cycle(base,recipes,tasks,now=None):
                           'originally_scored':already,'revised_to':y,
                           'effect':'Recorded outcome and all scores derived from it still reflect the earlier value.'})
             continue
-        L.append('outcome',row['identity'],{'candidate_id':row['candidate_id'],'origin':row['origin'],
+        payload={'candidate_id':row['candidate_id'],'origin':row['origin'],
                  'target':y,'observed_at':now.isoformat(),'baseline_loss':(row['baseline']-y)**2,
                  'challenger_loss':(row['challenger']-y)**2,'label_set_covered':y in row.get('label_set',[0,1]),
-                 'label_policy':'First eligible target observed by this collector; a later revision is recorded separately, never applied here.'})
+                 'label_policy':'First eligible target observed by this collector; a later revision is recorded separately, never applied here.'}
+        if campaigns.restricted(task.name,row['origin'],windows):
+            # Collected and kept inside the evaluation boundary; nothing derived from it reaches the ledger.
+            campaigns.vault_outcome(row['identity'],task.name,row['origin'],row['candidate_id'],payload)
+            continue
+        L.append('outcome',row['identity'],payload)
     outcomes=L.events('outcome',100000)
     for c in candidates:
         # Every candidate with matured origins is scored, including retired ones: an outstanding

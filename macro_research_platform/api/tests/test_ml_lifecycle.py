@@ -121,28 +121,39 @@ def test_calibration_states_are_derived_at_read_time():
 def test_incumbent_cohort_names_what_is_missing(ledger, monkeypatch):
     from api.ml import engine
     L.append('candidate', 'cand', {'specification': {'task': 'recession_12m'}, 'uncertainty': None})
-    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'source': 'default'})
+    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'identity': 'native:recession_12m:champion'})
     monkeypatch.setattr(engine, '_init', lambda: None)
     monkeypatch.setattr(engine, '_conn', lambda: _empty_conn())
     cohort = lifecycle.incumbent_cohort('cand')
     assert cohort['available'] is False
-    assert 'No matured origin' in cohort['reason']
-    assert cohort['candidate_origins'] == 0 and cohort['incumbent_origins'] == 0
+    assert 'No matured target month' in cohort['reason']
+    assert cohort['counts']['candidate_forecasts'] == 0 and cohort['counts']['incumbent_forecasts'] == 0
 
 
 def _empty_conn():
     """An in-memory stand-in for the native engine's tables, so no test touches api/macro_terminal.db."""
     c = sqlite3.connect(':memory:')
     c.row_factory = sqlite3.Row
-    c.execute('CREATE TABLE ml_forecasts (task TEXT, model TEXT, month TEXT, probability REAL, logged_at TEXT)')
+    c.execute('CREATE TABLE ml_forecasts (task TEXT, model TEXT, month TEXT, probability REAL, logged_at TEXT,'
+              ' target_version TEXT, artifact TEXT, info_cutoff TEXT)')
     c.execute('CREATE TABLE ml_promotions (task TEXT PRIMARY KEY, model TEXT, approved_by TEXT,'
               ' approved_at TEXT, note TEXT, model_version TEXT)')
     return c
 
 
-def _log_incumbent(conn, task, model, months, probability):
-    conn.executemany('INSERT INTO ml_forecasts VALUES(?,?,?,?,?)',
-                     [(task, model, m, probability, m + '-01T00:00:00') for m in months])
+def _log_incumbent(conn, task, model, months, probability, day='01', legacy=False):
+    from api.ml.forecast_contract import target_version
+    conn.executemany('INSERT INTO ml_forecasts VALUES(?,?,?,?,?,?,?,?)',
+                     [(task, model, m, probability, f'{m}-{day}T07:00:00+00:00',
+                       None if legacy else target_version(), None if legacy else f'native:{task}:{model}:{m}-abc',
+                       None if legacy else m) for m in months])
+
+
+def _factor_forecast(origin, challenger):
+    from api.ml.forecast_contract import target_version, _shift
+    return {'candidate_id': 'cand', 'origin': origin, 'challenger': challenger, 'task': 'recession_12m',
+            'issued_at': _shift(origin, -1) + '-15T08:30:00+00:00', 'as_of': _shift(origin, -2),
+            'target_schema': target_version(), 'model_digest': 'd' * 64}
 
 
 def _consecutive_months(count, start_year=2000):
@@ -151,79 +162,93 @@ def _consecutive_months(count, start_year=2000):
 
 def test_a_matched_incumbent_cohort_is_paired_on_shared_origins_only(ledger, monkeypatch):
     from api.ml import engine
-    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'source': 'default'})
+    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'identity': 'native:recession_12m:champion'})
     monkeypatch.setattr(engine, '_init', lambda: None)
     conn = _empty_conn()
-    # The incumbent logged .70/.30/.50; it has no entry for 2026-03 at all.
-    for month, p in (('2026-01', .70), ('2026-02', .30), ('2026-04', .50)):
-        conn.execute('INSERT INTO ml_forecasts VALUES(?,?,?,?,?)',
-                     ('recession_12m', 'champion', month, p, month + '-01T00:00:00'))
+    # The incumbent logged .70/.30/.50 on time; it has no entry for 2023-03 at all.
+    for month, p in (('2023-01', .70), ('2023-02', .30), ('2023-04', .50)):
+        _log_incumbent(conn, 'recession_12m', 'champion', [month], p)
     monkeypatch.setattr(engine, '_conn', lambda: conn)
-    L.append('candidate', 'cand', {'specification': {'task': 'recession_12m'}, 'uncertainty': None})
-    for origin, target, challenger in (('2026-01', 1, .90), ('2026-02', 0, .10), ('2026-03', 1, .80)):
-        L.append('forecast', 'cand:' + origin, {'candidate_id': 'cand', 'origin': origin, 'challenger': challenger})
+    L.append('candidate', 'cand', {'specification': {'task': 'recession_12m', 'known_after': 24}, 'uncertainty': None,
+                                   'model_digest': 'd' * 64})
+    for origin, target, challenger in (('2023-01', 1, .90), ('2023-02', 0, .10), ('2023-03', 1, .80)):
+        L.append('forecast', 'cand:' + origin, _factor_forecast(origin, challenger))
         L.append('outcome', 'cand:' + origin, {'candidate_id': 'cand', 'origin': origin, 'target': target})
     cohort = lifecycle.incumbent_cohort('cand')
     assert cohort['available'] is True
-    # 2026-03 is excluded because the incumbent never logged it: excluded, not imputed.
-    assert cohort['origins'] == 2 and (cohort['from'], cohort['to']) == ('2026-01', '2026-02')
+    # 2023-03 has no incumbent forecast and 2023-04 no candidate forecast: excluded and counted, not imputed.
+    assert cohort['origins'] == 2 and (cohort['from'], cohort['to']) == ('2023-01', '2023-02')
+    assert cohort['exclusions']['pair'] == {'no_counterpart': 2}
     assert cohort['candidate_brier'] == pytest.approx(((.9 - 1) ** 2 + (.1 - 0) ** 2) / 2)
     assert cohort['incumbent_brier'] == pytest.approx(((.7 - 1) ** 2 + (.3 - 0) ** 2) / 2)
-    assert cohort['brier_gain_vs_incumbent'] == pytest.approx(.09 - .01, abs=1e-6)
     assert cohort['sufficient'] is False        # 2 paired origins, 24 required
 
 
 def test_incumbent_log_excludes_obsolete_model_versions(monkeypatch):
     """Deep/average rows survive under every fingerprint they were trained with. An obsolete one
-    describes a model that no longer serves, so it must not win the cohort by being logged last."""
+    describes a model that no longer serves, so it must not enter the cohort."""
     from api.ml import deep_config, engine
     monkeypatch.setattr(engine, '_init', lambda: None)
     monkeypatch.setattr(deep_config, 'fingerprint', lambda: 'LIVE')
     conn = _empty_conn()
-    conn.executemany('INSERT INTO ml_forecasts VALUES(?,?,?,?,?)', [
-        ('oil_up_3m', 'deep_sequence', '2026-01', .10, '2026-01-01T00:00:00'),
-        ('oil_up_3m', 'deep_sequence__LIVE', '2026-01', .20, '2026-01-02T00:00:00'),
-        ('oil_up_3m', 'deep_sequence__OLD', '2026-01', .99, '2026-01-03T00:00:00'),
-        ('oil_up_3m', 'champion', '2026-01', .50, '2026-01-01T00:00:00'),
-    ])
+    for model, p in (('deep_sequence', .10), ('deep_sequence__LIVE', .20), ('deep_sequence__OLD', .99), ('champion', .50)):
+        _log_incumbent(conn, 'oil_up_3m', model, ['2026-01'], p)
     monkeypatch.setattr(engine, '_conn', lambda: conn)
-    assert lifecycle.incumbent_log('oil_up_3m', 'deep_sequence') == {'2026-01': .20}
-    assert lifecycle.incumbent_log('oil_up_3m', 'champion') == {'2026-01': .50}
+    assert sorted(r['probability'] for r in lifecycle.incumbent_log('oil_up_3m', 'deep_sequence')) == [.10, .20]
+    assert [r['probability'] for r in lifecycle.incumbent_log('oil_up_3m', 'champion')] == [.50]
 
 
-def test_promotion_with_a_real_cohort_still_holds_when_the_bundle_cannot_be_verified(ledger, monkeypatch):
+def test_legacy_incumbent_rows_without_timing_metadata_are_excluded_not_assumed(ledger, monkeypatch):
     from api.ml import engine
-    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'source': 'default'})
+    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'identity': 'native:recession_12m:champion'})
+    monkeypatch.setattr(engine, '_init', lambda: None)
+    conn = _empty_conn()
+    origins = _consecutive_months(30)
+    _log_incumbent(conn, 'recession_12m', 'champion', origins, .5, legacy=True)
+    monkeypatch.setattr(engine, '_conn', lambda: conn)
+    L.append('candidate', 'cand', {'specification': {'task': 'recession_12m', 'known_after': 24}, 'model_digest': 'd' * 64})
+    for m in origins:
+        L.append('forecast', 'cand:' + m, _factor_forecast(m, .9))
+        L.append('outcome', 'cand:' + m, {'candidate_id': 'cand', 'origin': m, 'target': 1})
+    cohort = lifecycle.incumbent_cohort('cand')
+    assert cohort['available'] is False
+    assert cohort['exclusions']['incumbent'] == {'missing_target_version': 30, 'missing_artifact_identity': 30}
+
+
+def test_promotion_with_a_cohort_still_holds_when_the_bundle_cannot_be_verified(ledger, monkeypatch):
+    from api.ml import engine
+    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'identity': 'native:recession_12m:champion'})
     monkeypatch.setattr(engine, '_init', lambda: None)
     conn = _empty_conn()
     origins = _consecutive_months(30)
     _log_incumbent(conn, 'recession_12m', 'champion', origins, .5)
     monkeypatch.setattr(engine, '_conn', lambda: conn)
-    L.append('candidate', 'cand', {'specification': {'task': 'recession_12m'},
+    L.append('candidate', 'cand', {'specification': {'task': 'recession_12m', 'known_after': 24},
+                                   'model_digest': 'd' * 64,
                                    'uncertainty': {'count': 64, 'quantile': .4, 'calibrated_through': '2026-06'}})
     for m in origins:
-        L.append('forecast', 'cand:' + m, {'candidate_id': 'cand', 'origin': m, 'challenger': .9})
+        L.append('forecast', 'cand:' + m, _factor_forecast(m, .9))
         L.append('outcome', 'cand:' + m, {'candidate_id': 'cand', 'origin': m, 'target': 1})
     cohort = lifecycle.incumbent_cohort('cand')
     assert cohort['sufficient'] is True and cohort['brier_gain_vs_incumbent'] > 0
     record = lifecycle.transition('factor:cand', 'promote', 'alice', ['pm'], '')
-    # The statistical gate passes, but the serving adapter re-verifies the frozen bundle and this
-    # fixture has no frozen weights, so it is held rather than served.
+    # A favourable cohort is not enough: the gate re-verifies the frozen bundle (absent here) and every other
+    # requirement, and holds with the specific reasons.
     assert record['result']['decision'] == 'hold'
-    assert 'Serving adapter refused' in record['result']['reason']
+    keys = {r['key']: r['status'] for r in record['result']['requirements']}
+    assert keys['bundle'] == 'failed' and keys['input_contracts'] == 'missing' and keys['incumbent_cohort'] == 'passed'
 
 
 def test_promotion_without_paired_incumbent_evidence_is_recorded_as_a_hold(ledger, monkeypatch):
     from api.ml import engine
-    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'source': 'default'})
+    monkeypatch.setattr(lifecycle, 'incumbent', lambda task: {'model': 'champion', 'identity': 'native:recession_12m:champion'})
     monkeypatch.setattr(engine, '_init', lambda: None)
     monkeypatch.setattr(engine, '_conn', lambda: _empty_conn())
     L.append('candidate', 'cand', {'specification': {'task': 'recession_12m'},
                                    'uncertainty': {'count': 64, 'quantile': .4, 'calibrated_through': '2026-06'}})
     record = lifecycle.transition('factor:cand', 'promote', 'alice', ['pm'], 'please')
     assert record['result']['decision'] == 'hold'
-    assert record['result']['reason'] == 'No matured origin forecast by both the candidate and the serving incumbent'
-    assert record['result']['incumbent_cohort']['available'] is False
+    assert 'No matured target month forecast by both' in record['result']['reason']
     assert L.events('hold')[0]['by'] == 'alice'
     assert not L.events('transition')
 

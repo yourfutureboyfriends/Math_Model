@@ -662,6 +662,13 @@ async def lifespan(app: FastAPI):
         from api.ml.factor_discovery import request as _discover_factors
         _scheduler.add_job(func=_discover_factors, trigger=CronTrigger(day=3,hour=7,minute=30),
                            id='ml_factor_discovery',replace_existing=True,max_instances=1,coalesce=True)
+        def _retrain_check():
+            # Daily, after the shadow update: submits one idempotent retraining check to the durable queue.
+            from api.ml import jobs as _jobs
+            _jobs.submit('retrain_check', 'scheduler', {}, idempotency_key='retrain_check:' + _dt.now(_tz.utc).strftime('%Y-%m-%d'),
+                         source='schedule')
+        _scheduler.add_job(func=_retrain_check, trigger=CronTrigger(hour=9, minute=0), id='ml_retrain_check',
+                           replace_existing=True, max_instances=1, coalesce=True)
         _scheduler.add_job(func=_discover_factors,kwargs={'shadow_only':True},trigger=CronTrigger(hour=8,minute=30),
                            id='ml_factor_shadow',replace_existing=True,max_instances=1,coalesce=True)
         def _knowledge_scan():
@@ -936,7 +943,9 @@ async def lifespan(app: FastAPI):
 
     # Durable ML job supervisor: claims queued research jobs (scheduled and manual), renews their leases,
     # and recovers jobs a previous process abandoned. Off under tests and MACRO_NO_BACKGROUND=1.
-    if not (os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1" or os.getenv("ML_JOB_SUPERVISOR") == "0"):
+    # ML_JOB_SUPERVISOR=1 forces it on even with MACRO_NO_BACKGROUND=1 (isolated operations drills); =0 forces it off.
+    _sup = os.getenv("ML_JOB_SUPERVISOR")
+    if _sup == "1" or not (os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1" or _sup == "0"):
         try:
             from api.ml import jobs as _ml_jobs
             _ml_jobs.start_supervisor()

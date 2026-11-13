@@ -13,10 +13,26 @@ def features():
     return out
 
 
-def targets(task):
+def _labels(task):
     # These are observed labels persisted by the native walk-forward pipeline, not model predictions.
     for version in ('4','3'):
         data=(_disk_load('ri_ml_bt'+version+'_'+task.name) or {}).get('data',{}).get('history',{})
         if data.get('months') and len(data['months'])==len(data.get('y',[])):
             return {m:int(y) for m,y in zip(data['months'],data['y']) if y in (0,1)}
     return task.target()
+
+
+def targets(task,purpose='development'):
+    """Observed labels under the campaign access policy (api/ml/campaigns.py): every purpose except 'collection'
+    removes restricted months. 'collection' is used only by shadow scoring, which vaults restricted outcomes."""
+    labels=_labels(task)
+    if purpose=='development':
+        from api.ml.campaigns import guard
+        return guard(task.name,labels)
+    if purpose=='collection':
+        # Only factor_shadow.cycle: it routes restricted months to the campaign vault, never to the ledger.
+        return labels
+    if purpose=='scoring':
+        from api.ml.campaigns import guard
+        return guard(task.name,labels)
+    raise ValueError('Unknown label purpose')

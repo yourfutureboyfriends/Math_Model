@@ -2,8 +2,10 @@ import { act } from 'react';import { type Root,createRoot } from 'react-dom/clie
 import { Panel, SourceScope, SourcesBar } from './shared';
 import { useJSON } from './shared.lib';
 import { useSort } from './useSort';
+import { invalidateSharedJSON } from '@/lib/sharedJSON';
 let host:HTMLDivElement,root:Root;const response=(data:unknown,status=200)=>({ok:status<400,status,json:async()=>data});
-beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
+beforeEach(()=>{invalidateSharedJSON(); // the request cache is module-level; tests must not share responses
+ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.useRealTimers();vi.unstubAllGlobals();});
 function Probe({url,interval=0}:{url:string;interval?:number}){const s=useJSON<{value:string}>(url,interval);return <><output>{s.data?.value??'empty'}</output><span data-error>{s.error??s.refreshError}</span><button onClick={s.retry}>Reload</button></>;}
 it('aborts old requests and never shows an old response under a new URL',async()=>{

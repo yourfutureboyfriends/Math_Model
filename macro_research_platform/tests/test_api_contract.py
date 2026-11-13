@@ -35,29 +35,29 @@ REQUIRED_PATHS = [
     "signals.risk.history",
     # Sector Allocation
     "sectorAllocation.sectors",
-    # Risk Indicators
-    "riskIndicators.compositeScore",
-    "riskIndicators.indicators",
+    # Risk Indicators (renamed when a54b22f3 replaced score-derived sections with real data)
+    "riskIndicators.riskScore",
+    "riskIndicators.riskState",
+    "riskIndicators.vix",
     # Advanced Indicators
     "advancedIndicators.sahmRule.value",
     "advancedIndicators.creditImpulse.value",
-    "advancedIndicators.leiComposite.value",
-    # GDP Nowcast
+    "advancedIndicators.lei.value",
+    # GDP Nowcast (nowcastYoY is deliberately null: no year-on-year nowcast is published)
     "nowcast.nowcastQoQ",
     "nowcast.nowcastYoY",
-    "nowcast.confidenceInterval.lower",
-    "nowcast.confidenceInterval.upper",
+    "nowcast.confidenceInterval",
     "nowcast.methodology",
     # Liquidity (may be null if data unavailable — that's OK)
-    "liquidity.compositeScore",  # Can be null
+    "liquidity.liquidityScore",  # Can be null
     "liquidity.regime",  # Can be "DATA_UNAVAILABLE"
     # Sentiment
     "sentiment.compositeRiskAppetite",
     "sentiment.vixTermStructure",
     "sentiment.aaiiSentiment",
     "sentiment.crossAssetMomentum",
-    # Valuation
-    "valuation.compositeScore",
+    # Valuation (a set of observed metrics; no synthetic composite score is published)
+    "valuation.metrics",
     # Metadata
     "metadata.latestDate",
     "metadata.dataStatus",
@@ -101,6 +101,10 @@ def test_dashboard_contract():
             null_fields.append(f"NULL:     {path}")
         elif val == 0.0 and "score" in path and "composite" not in path:
             warnings.append(f"ZERO:     {path}  ← may be stub")
+
+    ci = get_nested(data, "nowcast.confidenceInterval")
+    if ci not in (None, "__MISSING__") and not (isinstance(ci, list) and len(ci) == 2 and ci[0] <= ci[1]):
+        failures.append(f"BAD SHAPE: nowcast.confidenceInterval should be [low, high], got {ci!r}")
 
     # Sector rationale check
     sectors = data.get("sectorAllocation", {}).get("sectors", [])

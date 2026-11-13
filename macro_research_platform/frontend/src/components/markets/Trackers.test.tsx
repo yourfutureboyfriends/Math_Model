@@ -9,6 +9,8 @@ vi.mock('./useSort', async original=>({...await original<typeof import('./shared
 vi.mock('./shared.lib', async original=>({...await original<typeof import('./shared')>(),useJSON:(url:string)=>({data:fixtures.feeds[url]??null,current:!!fixtures.feeds[url],loading:false,error:null,refreshError:null,retry:vi.fn()})}));
 vi.mock('./LiveMap',async original=>({...await original<typeof import('./LiveMap')>(),LiveMap:forwardRef(({points,children}:any,_ref)=><div data-map>{points.map((p:any)=><span key={p.id} data-position={p.id}/>)}{children}</div>)}));
 vi.mock('./LiveMap.lib', async original=>({...await original<typeof import('./LiveMap')>(),LiveMap:forwardRef(({points,children}:any,_ref)=><div data-map>{points.map((p:any)=><span key={p.id} data-position={p.id}/>)}{children}</div>)}));
+// Both trackers embed TrackerWorkspace (since 5027dfad), which reads the signed-in user; the app always provides one.
+vi.mock('@/context/AuthContext.lib',()=>({useAuth:()=>({user:{username:'tester',role:'analyst'}})}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.spyOn(Date,'now').mockReturnValue(fixtures.now*1000);localStorage.clear();fixtures.feeds={};host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});

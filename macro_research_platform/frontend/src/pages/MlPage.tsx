@@ -1,4 +1,6 @@
 import { DataContracts, ExperimentsForecasts, JobsHealth } from '@/components/ml/Operations';
+import { CandidateDecisions, ComparisonsPanel, RetrainingPanel, RevisionExplorer } from '@/components/ml/Decisions';
+import { CampaignCentre, EfficiencyReport, MaturityCalendar } from '@/components/ml/Campaigns';
 import {FactorDiscovery} from '@/components/ml/FactorDiscovery';
 import {UnifiedRegistry} from '@/components/ml/UnifiedRegistry';
 import '@/styles/ml-workbench.css';
@@ -743,7 +745,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const tab = useMlTab();
   const tasksQ = useTasksQ();
   const sel = useMlTask();
-  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','data','experiments'].includes(tab));
+  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments'].includes(tab));
   const [period, setPeriod] = useState<'all' | '2000' | '2013'>('all');
   const { picked, toggle } = usePicked();
   const models = taskQ.data?.available ? MODEL_ORDER.filter((m) => taskQ.data.models?.[m]) : [];
@@ -763,8 +765,10 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. Retrying…</div></div>}
       {tab === 'overview' && <Overview tasks={tasksQ.data} />}
       {tab === 'jobs' && <JobsHealth />}
-      {tab === 'data' && <DataContracts />}
-      {tab === 'experiments' && <ExperimentsForecasts />}
+      {tab === 'candidates' && <div className="space-y-2.5"><CandidateDecisions /><MaturityCalendar /></div>}
+      {tab === 'campaigns' && <CampaignCentre />}
+      {tab === 'data' && <div className="space-y-2.5"><RevisionExplorer /><DataContracts /></div>}
+      {tab === 'experiments' && <div className="space-y-2.5"><EfficiencyReport /><ComparisonsPanel /><RetrainingPanel /><ExperimentsForecasts /></div>}
       {tab === 'lab' && <ModelLab period={period} picked={picked} />}
       {tab === 'sections' && <Sections />}
       {tab === 'visualizer' && <Visualizer />}

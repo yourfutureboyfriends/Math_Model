@@ -85,6 +85,41 @@ The registry only offers an action the owner will actually honour. A task served
 
 Both UI surfaces read these endpoints: **ML → Registry** shows a "Unified lifecycle" panel beside the native registry, and **ML → Knowledge scanner** carries the same view collapsed inside the factor lab. Both are the same component, so they cannot drift.
 
+## Forecast pairing, the promotion gate and campaigns (2026-11-13, round 2)
+
+**One pairing contract** (`forecast_contract.py`) is used by the gate, the registry, campaigns and the UI. Two
+forecasts are compared only for the same task, target-definition version, target month and prediction horizon, when
+both were issued (timezone-aware) no later than 7 days after the target month starts, read no inputs labelled after
+it, carry an artifact identity, and the outcome has matured. The earliest eligible forecast per month is kept. Every
+other forecast is counted under a named reason. Native forecasts logged before 2026-11-13 lack target version and
+artifact identity and are excluded as legacy; the native engine records both from its next monthly fit.
+
+**One gate** (`promotion_gate.py`) fails closed: candidate active; frozen bundle verifies; screening bound to the
+candidate; a current, passing, definition-compatible contract for *every* required input, bound to the screening
+run's contract; a recent integrity check and a verifying input snapshot; current calibration; coverage judged on
+enough matured origins; a paired incumbent cohort; and the versioned statistical policy — at least 24 paired months
+with both outcomes represented, relative Brier gain ≥ 2 %, and a moving-block bootstrap lower bound above zero with
+block length at least the outcome horizon and alpha spent across this candidate's attempts and the candidates tested
+for the task (`alpha = 0.05 / candidates / (attempt·(attempt+1))`). Insufficient samples are reported as
+insufficient and consume no allocation; an identical repeated request reuses its recorded test. The block sampler is
+the institutional gate's (`institutional.registry._block_indices`); trading-return criteria from that gate do not
+apply to these probability tasks and are not used.
+
+**Campaigns** (`campaigns.py`, round 3): every month that existed before a campaign opened is development evidence. The
+final cohort is target months from the month after opening. While a campaign is open, sealed or evaluating, its
+cohort's outcomes are collected into a vault instead of the public ledger, so no research path — screening,
+enrollment, scoring aggregates, calibration, coverage, the promotion gate, reports, rankings, exports, retraining or the
+research agent (which only ever receives series and recipe names) — can see the labels or anything derived from them.
+Only the final-evaluation job reads the vault, under the frozen definitions, after reserving budget, and every
+disclosure is recorded. A cohort that has been disclosed or exposed is labelled so and is never called untouched.
+
+**Error budget** (round 3): the earlier division of alpha by "candidates seen so far" did not bound the family error,
+because early allocations were never revised downwards. The gate now uses a summable sequential allocation
+α·(6/π²)²/(k²j²) over persisted candidate rank k and attempt j within a hypothesis family that does not reset when the
+policy version changes, and campaigns use a fixed allocation split over sealed members and evaluations. Both are
+bounds on allocated alpha; the block bootstrap itself remains approximate under dependence, and correct accounting
+does not make an otherwise invalid test valid.
+
 ## Data source discovery
 
 Each monthly batch searches one deterministic topic against FRED and admits at most three series. Admission requires monthly frequency, declared units, at least 20 years of usable history, interior gaps below 5% of the covered span, a non-constant series, and a newest value within four months of the research month.

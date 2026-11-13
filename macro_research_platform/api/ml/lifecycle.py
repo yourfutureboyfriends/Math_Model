@@ -32,20 +32,13 @@ def _shift(month, n):
 
 
 def native_version(task, model):
-    """Stable identity of the native artifact that actually serves this month: the training month, the
-    walk-forward record it was gated on, the engine code and (for deep models) the configuration
-    fingerprint. A config name or a generic 'v1' is not an artifact identity."""
-    import hashlib
-    from pathlib import Path
+    """Stable identity of the native artifact that actually serves this month (see engine.artifact_version).
+    A config name or a generic 'v1' is not an artifact identity."""
     from api.ml import engine
-    from api.ml.deep_config import fingerprint
     d = engine.cached(task)
     if not d:
         return 'untrained'
-    code = hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest()
-    body = {'task': task, 'model': model, 'month': d.get('month'), 'backtest': d.get('backtest_key'), 'engine': code,
-            'deep': fingerprint() if model in ('deep_sequence', 'average') else None}
-    return f"{d.get('month')}-{L.digest(body)[:12]}"
+    return engine.artifact_version(task, model, d.get('month'), d.get('backtest_key'))
 
 
 def incumbent(task):
@@ -72,61 +65,56 @@ def incumbent(task):
 
 
 def incumbent_log(task, model):
-    """The serving model's own logged probability per origin, newest log winning.
+    """The serving model's own forecast records, described for the shared pairing contract.
 
-    Deep/average rows accumulate under every fingerprint they were ever trained with, and rows from
-    an obsolete fingerprint describe a model that no longer serves. Matching on the exact live keys
-    keeps those out of the cohort instead of letting the newest timestamp pick a stale artifact.
-
-    A row only counts if it was logged no later than the month it forecasts: the month label alone is
-    not proof that the forecast was issued on time, and a backfilled row would be a backdated forecast.
-    A factor incumbent's log is its own frozen ledger forecasts, which are issued before their origin.
+    Deep/average rows accumulate under every fingerprint they were trained with; only the live keys are read,
+    so an obsolete artifact cannot enter the cohort. Rows are returned with their timing metadata and judged by
+    `forecast_contract.pair` — a month label is never taken as proof of timely issue here.
     """
+    from api.ml import forecast_contract as FC
     if model.startswith('factor:'):
         cid = model.split(':', 1)[1]
-        return {r['origin']: r['challenger'] for r in L.events('forecast', 100000)
-                if r.get('candidate_id') == cid and r.get('issued_at', '9') < r['origin'] + '-01T00:00:00+00:00'}
+        return [FC.factor_forecast(r, r.get('model_digest')) for r in L.events('forecast', 100000) if r.get('candidate_id') == cid]
     from api.ml import engine
     from api.ml.deep_config import fingerprint
     keys = [model] + ([model + '__' + fingerprint()] if model in ('deep_sequence', 'average') else [])
     engine._init()
     with engine._conn() as c:
-        rows = c.execute('SELECT month, probability FROM ml_forecasts WHERE task=? AND model IN (%s)'
-                         ' AND substr(logged_at,1,7)<=month ORDER BY logged_at' % ','.join('?' * len(keys)), (task, *keys)).fetchall()
-    return {r['month']: r['probability'] for r in rows}
+        rows = c.execute('SELECT * FROM ml_forecasts WHERE task=? AND model IN (%s) ORDER BY logged_at'
+                         % ','.join('?' * len(keys)), (task, *keys)).fetchall()
+    return [FC.native_forecast(r, task) for r in rows]
 
 
-def _cohort(scored, issued, serving, logged):
-    """Pure pairing math, so `status()` can preload the ledger once instead of per candidate."""
-    matched = sorted(set(scored) & set(logged) & set(issued))
-    if not matched:
-        return {'available': False, 'reason': 'No matured origin forecast by both the candidate and the serving incumbent',
-                'incumbent': serving, 'candidate_origins': len(scored), 'incumbent_origins': len(logged)}
-    pairs = [(scored[m]['target'], issued[m]['challenger'], logged[m]) for m in matched]
-    challenger = sum((p - y) ** 2 for y, p, _ in pairs) / len(pairs)
-    reference = sum((i - y) ** 2 for y, _, i in pairs) / len(pairs)
-    return {'available': True, 'incumbent': serving, 'origins': len(matched),
-            'from': matched[0], 'to': matched[-1],
-            'candidate_brier': round(challenger, 6), 'incumbent_brier': round(reference, 6),
-            'brier_gain_vs_incumbent': round(reference - challenger, 6),
-            'sufficient': len(matched) >= MINIMUM_PAIRED_ORIGINS,
-            'note': 'Matched origins only. An incumbent that logged no forecast for an origin is excluded, not imputed.'}
+def cohort(candidate_record, serving, incumbent_rows, forecasts=None, outcomes=None, now=None):
+    """Paired comparison of one factor candidate with the serving incumbent under the shared contract."""
+    from api.ml import forecast_contract as FC
+    cid = candidate_record['identity']
+    spec = candidate_record['specification']
+    forecasts = forecasts if forecasts is not None else [r for r in L.events('forecast', 100000) if r['candidate_id'] == cid]
+    outcomes = outcomes if outcomes is not None else [r for r in L.events('outcome', 100000) if r['candidate_id'] == cid]
+    result = FC.pair([FC.factor_forecast(r, candidate_record.get('model_digest')) for r in forecasts], incumbent_rows,
+                     {r['origin']: r['target'] for r in outcomes}, now=now, known_after=spec.get('known_after', 0))
+    pairs = result['pairs']
+    out = {'incumbent': serving, **{k: result[k] for k in ('contract', 'window_days', 'counts', 'exclusions', 'rule')},
+           'origins': len(pairs), 'pairs': pairs}
+    if not pairs:
+        return {**out, 'available': False, 'reason': 'No matured target month forecast by both the candidate and the serving incumbent under the shared contract'}
+    c = sum((p['candidate'] - p['y']) ** 2 for p in pairs) / len(pairs)
+    i = sum((p['incumbent'] - p['y']) ** 2 for p in pairs) / len(pairs)
+    return {**out, 'available': True, 'from': pairs[0]['origin'], 'to': pairs[-1]['origin'],
+            'candidate_brier': round(c, 6), 'incumbent_brier': round(i, 6), 'brier_gain_vs_incumbent': round(i - c, 6),
+            'sufficient': len(pairs) >= MINIMUM_PAIRED_ORIGINS}
 
 
-def incumbent_cohort(candidate_id):
-    """Paired comparison of one factor candidate against the serving incumbent on matched origins.
-
-    Returns `available: False` naming the missing piece rather than approximating it: a cohort
-    measured against the candidate's own ablation is not evidence about replacing what serves.
-    """
+def incumbent_cohort(candidate_id, now=None):
+    """Paired comparison of one factor candidate against the serving incumbent on matched target months.
+    Returns `available: False` with exclusion counts instead of approximating a missing comparison."""
     record = next((c for c in L.events('candidate', 100000) if c['identity'] == candidate_id), None)
     if record is None:
         return {'available': False, 'reason': 'Unknown candidate identity'}
     task = record['specification']['task']
     serving = incumbent(task)
-    scored = {r['origin']: r for r in L.events('outcome', 100000) if r['candidate_id'] == candidate_id}
-    issued = {r['origin']: r for r in L.events('forecast', 100000) if r['candidate_id'] == candidate_id}
-    return _cohort(scored, issued, serving, incumbent_log(task, serving['model']))
+    return cohort(record, serving, incumbent_log(task, serving['model']), now=now)
 
 
 def calibration_state(uncertainty, now=None):
@@ -197,6 +185,7 @@ def holds():
 
 
 def status():
+    from api.ml import promotion_gate
     from api.ml import engine, autonomous
     from api.ml.deep_config import fingerprint
     native = engine.registry()
@@ -252,37 +241,27 @@ def status():
         scored = scored_by.get(identity, [])
         issued = issued_by.get(identity, [])
         uncertainty = calibration_state(candidate.get('uncertainty'))
-        blockers = []
         task = spec['task']
         if task not in serving_by:
-            serving = incumbent(task)
-            serving_by[task] = (serving, incumbent_log(task, serving['model']))
-        serving, logged = serving_by[task]
-        cohort = _cohort({r['origin']: r for r in scored}, {r['origin']: r for r in issued},
-                         serving, logged)
-        if not cohort.get('available'):
-            blockers.append('No attested paired serving-incumbent cohort: ' + cohort.get('reason', 'unavailable'))
-        elif not cohort.get('sufficient'):
-            blockers.append(f"Only {cohort['origins']} paired matured origins; {MINIMUM_PAIRED_ORIGINS} required")
-        elif cohort.get('brier_gain_vs_incumbent', 0) <= 0:
-            blockers.append('Not better than the serving incumbent on the matched cohort')
+            serving_by[task] = incumbent(task)
+        serving = serving_by[task]
+        # The one authoritative gate (api/ml/promotion_gate.py) decides; the registry only displays it.
+        decision = promotion_gate.evaluate(identity)
+        blockers = decision['holds']
         realized = coverage(identity, scores)
-        if realized.get('coverage_state') == 'under-covering':
-            blockers.append('Realized label-set coverage below nominal on matured origins')
-        if uncertainty.get('calibration') in ('insufficient', 'stale', 'unknown'):
-            blockers.append('Calibration ' + uncertainty['calibration'])
-        if realized.get('coverage_state') == 'too few matured origins to judge':
-            blockers.append('Too few matured origins to judge coverage')
+        comparison = decision['comparison']
         pointer = serving_pointers.get(task)
         serving_now = bool(pointer and pointer['candidate_id'] == identity)
         stage = 'retired' if identity in gone else 'production' if serving_now else 'eligible' if not blockers else candidate.get('stage', 'shadow')
         records.append({'id': 'factor:' + identity, 'family': 'factor', 'task': spec['task'],
                         'name': spec['factor'], 'stage': stage,
-                        'expected': {'incumbent': serving.get('identity'),
+                        'expected': {'incumbent': serving.get('identity'), 'evidence': decision['evidence_digest'],
                                      'version': (pointer or {}).get('version', 0), 'stage': stage},
+                        'gate': {'decision': decision['decision'], 'policy_version': decision['policy_version'],
+                                 'requirements': [{k: r[k] for k in ('key', 'label', 'status', 'reason')} for r in decision['requirements']]},
                         'artifact_digest': candidate['model_digest'], 'horizon': candidate.get('horizon'),
                         'issued_forecasts': len(issued), 'observed_origins': len(scored),
-                        'uncertainty': uncertainty, 'coverage': realized, 'incumbent_cohort': cohort,
+                        'uncertainty': uncertainty, 'coverage': realized, 'incumbent_cohort': comparison,
                         'hypothesis': spec.get('hypothesis'),
                         'policy': 'Independent prospective review; requires comparison with the actual serving incumbent before promotion',
                         'promotion_eligible': not blockers and identity not in gone and not serving_now,
@@ -429,26 +408,13 @@ def _factor_transition(candidate, action, record, expected=None):
         return {'decision': 'applied', 'adapter': 'research ledger retirement event'}
     if serving_now:
         return {'decision': 'hold', 'reason': 'Already the serving champion'}
-    cohort = incumbent_cohort(candidate)
-    blockers = []
-    if not cohort.get('available'):
-        blockers.append(cohort.get('reason', 'No attested paired serving-incumbent cohort'))
-    elif not cohort.get('sufficient'):
-        blockers.append(f"Only {cohort['origins']} paired matured origins; {MINIMUM_PAIRED_ORIGINS} required")
-    elif cohort.get('brier_gain_vs_incumbent', 0) <= 0:
-        blockers.append('Not better than the serving incumbent on the matched cohort')
-    state = calibration_state(known.get('uncertainty'))
-    if state.get('calibration') in ('insufficient', 'stale', 'unknown'):
-        blockers.append('Calibration ' + state['calibration'])
-    if blockers:
-        return {'decision': 'hold', 'reason': '; '.join(blockers), 'incumbent_cohort': cohort,
-                'policy': 'Evidence absent; the gate holds rather than being bypassed'}
-    # Statistical evidence exists: the serving adapter re-checks every gate (bundle integrity, coverage,
-    # data contracts, operational health) and swaps the pointer only if the caller's view is current.
+    # The serving adapter runs the authoritative gate at transition time, records the decision against its
+    # evidence digest, and swaps the pointer only if the caller's reviewed state (incumbent, pointer version,
+    # evidence digest) is still current.
     try:
         return factor_serving.promote(candidate, record['by'], (expected or {}).get('incumbent'),
                                       int((expected or {}).get('version', (pointer or {}).get('version', 0) if pointer else factor_serving.pointer(task).get('version', 0))),
-                                      record['note'])
+                                      record['note'], (expected or {}).get('evidence'))
     except factor_serving.StaleTransition as exc:
         raise StaleTransition(str(exc)) from None
     except (LookupError, ValueError) as exc:

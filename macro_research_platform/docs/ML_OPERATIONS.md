@@ -17,6 +17,12 @@ methodology is in `AUTONOMOUS_FACTOR_LAB.md`; the checklist with evidence is in 
 | Artifacts: storage, verify, retention, replay, lineage | `api/ml/artifacts.py` | `integrity_check`, `retention`, `replay` events |
 | Factor serving adapter | `api/ml/factor_serving.py` | `serving.sqlite` (CAS pointer, append-only history, inference log) |
 | Unified lifecycle | `api/ml/lifecycle.py` | `transition` / `hold` events |
+| Forecast pairing contract | `api/ml/forecast_contract.py` | — (pure); policy in `config/ml_promotion_policy.json` |
+| Authoritative promotion gate | `api/ml/promotion_gate.py` | `gate_decision`, `promotion_test` events |
+| Research campaigns + access policy | `api/ml/campaigns.py` | `evaluation.sqlite` (campaigns, members, operations, disclosures, vault, alpha, ranks) + `campaign_*` audit events |
+| Retraining triggers | `api/ml/retraining.py` | `retraining.sqlite` (streaks, pause), `retrain_trigger` / `retrain_control` events |
+| Matched model comparison | `api/ml/comparison.py` | `comparison`, `comparison_replay` events + snapshot |
+| Candidate decision reports | `api/ml/candidate_report.py` | — (reads the above) |
 | HTTP API | `api/routers/ml_platform.py`, `api/routers/macro_extras.py` | — |
 | UI | `frontend/src/components/ml/Operations.tsx`, `UnifiedRegistry.tsx`, `FactorDiscovery.tsx` | — |
 
@@ -48,6 +54,109 @@ transactions (`BEGIN IMMEDIATE`) give atomic claims, and process sessions give c
 * **Idempotent evidence**: discovery uses the job id as its run id; a retried attempt reuses tasks already evaluated in
   that run and returns the recorded report if the run had finished. Code or environment changes between attempts are
   refused rather than mixed into one run.
+
+## Receipts archive: migration and queries
+
+`receipts.sqlite` is now schema 2. On first open the v1 tables are copied into the append-only `observations` table
+(provenance `migrated_v1_first_receipt` / `migrated_v1_revision_incomplete`) and a `meta` row records the migration;
+the v1 tables are kept unchanged. v1 compared every later value with the *first* receipt and keyed revisions by the
+revised value, so migrated revision rows cannot show intermediate states or returns to earlier values; they are
+labelled incomplete rather than reconstructed. The live database migrated 37,769 first receipts and 0 v1 revisions
+on 2026-11-13. Back up `data/processed/factor_research/receipts.sqlite` before upgrading another installation; the
+migration runs automatically and is idempotent. Check it with `data_contracts.migration_status()`.
+
+Queries (`api/ml/data_contracts.py`): `first_observed(series)`, `as_known_at(series, cutoff)` (timezone-aware cutoff,
+inclusive, ties resolved by ingestion order), `latest(series)`, `history(series, period)`. Provider release time
+(`released_at`, e.g. FRED `last_updated`) is stored separately from local receipt time and is `unknown` when the
+provider does not state it; it is never inferred.
+
+## Promotion policy and campaigns
+
+`config/ml_promotion_policy.json` (version `factor-promotion-v2`) holds the pairing window, statistical thresholds,
+calibration/coverage limits, evidence freshness and retraining triggers. The gate records the policy digest with
+every decision; a campaign freezes the version and digest it opened with. Publish a new version to change a value —
+never edit thresholds to make a current candidate pass.
+
+### Campaign states and the restricted-outcome boundary (round 3)
+
+States: `open` → (register candidates) → `sealed` → `evaluating` → `sealed` (more evaluations allowed) or `disclosed`;
+`open`/`sealed` → `closed` (no disclosure) or `invalidated` (exposed); `legacy` (round-2 campaign without frozen
+definitions: history kept, evaluation refused — open a new campaign). Restrictive states: open, sealed, evaluating,
+legacy. A month stays restricted while *any* restrictive campaign covers it.
+
+* Opening freezes the complete policy, pairing rules, target contracts and horizons, evaluation protocol, research
+  code digests, implementation digests of `campaigns.py`/`forecast_contract.py`/`promotion_gate.py`, budgets,
+  universe, incumbent rule and final-cohort boundaries/stopping rule (`frozen_digest`). Final evaluation uses only the
+  frozen copy and is **held** if the implementation digests changed — open a new campaign instead.
+* Registration claims a slot in one transaction and binds the artifact's model digest; it is refused once the final
+  cohort starts or after sealing. Sealing persists the fixed allocation (family α split evenly over members ×
+  evaluations) and the serving incumbent.
+* `POST …/evaluate {op_key}` reserves an evaluation (idempotent by key) after checking the stopping rule from
+  forecasts and the calendar only, then queues `campaign_evaluation`. The worker claims the operation, marks it
+  `read` (budget irrevocably spent) **before** reading the vault, computes outside any write lock and publishes only
+  while it still owns the operation. Failure before `read` releases and refunds the reservation; after `read` the
+  budget stays spent and `…/operations/{op_key}/resume` re-runs it (at most three tries).
+* Shadow scoring collects every matured outcome; restricted ones go to the `vault` table, never the ledger, so every
+  general path (aggregates, calibration, coverage, gate cohorts, reports, exports, retraining, maturity/efficiency
+  views, native history/inputs APIs, which mask restricted months) cannot see them. Disclosure, closing or
+  invalidation releases vaulted outcomes to the ledger with `released_from_vault` and the original observation time.
+* Boundary: application controls only. Labels are public economic data; a privileged operator can read the database
+  or the source directly.
+
+Endpoints: `GET /api/v1/ml/campaigns[/{id}]`; `POST /api/v1/ml/campaigns`, `…/{id}/candidates {candidate_id}`,
+`…/{id}/seal {expected_version}`, `…/{id}/evaluate {op_key}`, `…/{id}/operations/{op_key}/resume`,
+`…/{id}/close|invalidate {reason, expected_version}` (pm/risk). Holds and stale actions return 409 with `Held:` /
+`Stale:` prefixes. `GET /api/v1/ml/maturity`, `GET /api/v1/ml/efficiency` (any member).
+
+### Statistical allocation
+
+Promotion tests (outside campaigns) use a sequential summable allocation per hypothesis family
+(`policy.hypothesis_family` + task, unchanged across policy versions): candidate rank k is persisted at enrollment,
+attempt j is claimed in a transaction before the test runs, α_kj = α·(6/π²)²/(k²j²), Σ ≤ α. Previews (registry,
+reports) never claim; identical statistical evidence (forecasts, outcomes, artifacts, statistical rules — not
+operational checks) reuses its recorded result. State: `alpha` and `ranks` tables in `evaluation.sqlite`.
+
+### Migrations (automatic, idempotent)
+
+* `evaluation.sqlite` is created on first use; round-2 ledger campaigns are imported once as `legacy` (meta
+  `legacy_import`). Nothing in the ledger is rewritten.
+* `retraining.sqlite` gains `input_window`, `input_digest`, `outcome_window`, `outcome_digest` columns and an
+  `observations` table (ALTER on first open).
+* `ml_forecasts` gained `target_version`, `artifact`, `info_cutoff` in round 2; positional inserts must name columns.
+* Policy `factor-promotion-v2` keeps every v1 threshold and replaces only the alpha accounting.
+
+## Retraining
+
+A daily `retrain_check` job (09:00 UTC, idempotent per day) measures every active shadow candidate's full input set
+(task features and the factor value, by name against the frozen preprocessing; the factor's underlying sources for
+data quality). Drift and deterioration streaks advance only when the evidence window (latest common input month /
+latest matured outcome) advances; repeated polling of the same window does nothing, a changed digest for the same
+window is recorded as a revision, an older window as out-of-order. A data-quality incident resets streaks and records
+`investigate`. Retrain jobs recheck identity, retirement, pause, input quality, trigger validity and existing
+generations at execution; failed/cancelled attempts free a bounded retry (`retrain:<id>:<gen>:try<n>`, n ≤ 3). Pause
+and resume with `POST /api/v1/ml/retraining/pause|resume` (pm/risk). A retrain creates a new shadow generation only.
+
+## Backup, restore and the operations drill
+
+```bash
+python -m api.ml.backup create                       # → data/backups/ml/<UTC stamp>/ (manifest + checksums)
+python -m api.ml.backup verify  data/backups/ml/<stamp>
+python -m api.ml.backup restore data/backups/ml/<stamp> /path/to/new/dir --dry-run
+python -m api.ml.backup restore data/backups/ml/<stamp> /path/to/new/dir   # then post-restore check is printed
+python -m api.ml.backup prune --keep 7 [--dry-run]
+python scripts/ml_ops_drill.py --workdir /tmp/ml-drill                    # isolated end-to-end drill
+```
+
+A backup holds every research SQLite database (online-backup API, so a running writer cannot tear it), the verified
+snapshots, the ML tables of the app database (`ml_forecasts`, `ml_promotions`, `ml_retrains` — never accounts,
+sessions, portfolios or `.env`), the promotion policy, and a manifest with SHA-256, row counts, git revision and time.
+Restore writes only into a new empty directory and refuses the live research root. To run the restored state, point an
+API at it: `ML_RESEARCH_ROOT=<dir>/research DATABASE_URL=sqlite:////abs/path/app.db` (load `app_ml_tables.sqlite` into
+that app database's ML tables), create its accounts, start `uvicorn api.main:socket_app`. The drill does exactly this
+in a scratch directory with SYNTHETIC evidence and disposable accounts.
+
+Isolation switches: an absolute sqlite `DATABASE_URL` now also selects the accounts database; `ML_RESEARCH_ROOT`
+selects the research root; `MACRO_NO_BACKGROUND=1` with `ML_JOB_SUPERVISOR=1` runs only the job supervisor.
 
 ## Starting the system locally
 
@@ -118,5 +227,18 @@ The Claude desktop preview uses `.claude/launch.json` (`backend`, `frontend`); i
 | POST | `/api/v1/ml/lifecycle/transition` | pm/risk | `{identity, action, note, expected}`; 409 when the reviewed state is stale |
 | GET/POST | `/api/v1/ml/factor-discovery` | any / pm,quant | status; POST submits a discovery job |
 
-Job kinds: `factor_discovery` (pm, quant), `factor_shadow` (pm, quant), `experiment_replay {run_id}` (pm, quant,
+| GET | `/api/v1/ml/candidates` | any member | screened recipes and shadow candidates with stage |
+| GET | `/api/v1/ml/candidates/{id}` | any member | decision report: requirements, evidence, lineage, next action |
+| GET | `/api/v1/ml/data/periods?series` | any member | observation months with event counts |
+| GET | `/api/v1/ml/data/revisions?series&period&cutoff` | any member | first / as-known-at / latest / full history / usage |
+| GET/POST | `/api/v1/ml/campaigns`, `/api/v1/ml/campaigns/{id}/{final-evaluate,close,invalidate}` | any / pm,risk | research campaigns |
+| GET/POST | `/api/v1/ml/retraining`, `/api/v1/ml/retraining/{pause,resume}` | any / pm,risk | retraining state and control |
+| GET | `/api/v1/ml/comparisons` | any member | matched comparisons, excluded models |
+| GET | `/api/v1/ml/promotion-policy` | any member | current policy, digest, exclusion reasons |
+
+Lifecycle transitions now accept `expected.evidence` (the gate evidence digest the reviewer saw); a different digest
+at transition time is a 409.
+
+Job kinds: `retrain_check` (pm, quant), `factor_retrain {candidate_id}` (pm, quant), `model_comparison {task, factor?}`
+(pm, quant, risk), `comparison_replay {comparison_id}` (pm, quant, risk), `factor_discovery` (pm, quant), `factor_shadow` (pm, quant), `experiment_replay {run_id}` (pm, quant,
 risk), `artifact_verify` (pm, quant, risk), `artifact_retention {apply, older_than_days}` (pm, risk).

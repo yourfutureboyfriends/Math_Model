@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react';
 import { fixedDp } from '@/lib/format';
 
-export type MlTab = 'overview' | 'jobs' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture';
+export type MlTab = 'overview' | 'jobs' | 'candidates' | 'campaigns' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture';
 export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'overview', label: 'Overview', desc: 'Every task × every model, the served signals and the platform’s health' },
   { id: 'jobs', label: 'Jobs & health', desc: 'Durable research jobs: queue, progress, cancellation, budgets, worker and data health' },
+  { id: 'candidates', label: 'Candidate decisions', desc: 'Per-candidate decision report: evidence, matched comparison, every promotion requirement and the next action' },
+  { id: 'campaigns', label: 'Campaigns', desc: 'Frozen evaluation campaigns: membership, budgets, restricted periods, reservations and authorized disclosures' },
   { id: 'data', label: 'Data contracts', desc: 'Every research input: provider, units, lag, availability class, version, quality and receipts; label definitions' },
   { id: 'experiments', label: 'Experiments & forecasts', desc: 'Discovery runs, candidate evaluations, calibration, model comparisons, replays, shadow forecasts and outcomes' },
   { id: 'lab', label: 'Model lab', desc: 'Leaderboard and head-to-head comparison: forecasts over time, ROC, calibration, skill by era' },

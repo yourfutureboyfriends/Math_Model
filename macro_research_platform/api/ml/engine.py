@@ -455,17 +455,37 @@ def _init() -> None:
                   "approved_at TEXT NOT NULL, note TEXT)")
         columns={r[1] for r in c.execute("PRAGMA table_info(ml_promotions)")}
         if 'model_version' not in columns:c.execute('ALTER TABLE ml_promotions ADD COLUMN model_version TEXT')
+        # Forecast timing metadata for the shared pairing contract (api/ml/forecast_contract.py). Rows logged
+        # before these columns existed keep NULLs and are excluded from comparisons as legacy, never assumed eligible.
+        fc = {r[1] for r in c.execute("PRAGMA table_info(ml_forecasts)")}
+        for col in ('target_version', 'artifact', 'info_cutoff'):
+            if col not in fc:
+                c.execute(f'ALTER TABLE ml_forecasts ADD COLUMN {col} TEXT')
     _ready = True
 
 
-def log_forecast(task: str, model: str, month: str, p: float) -> None:
+def artifact_version(task: str, model: str, month: str, backtest_key: Optional[str]) -> str:
+    """Identity of a native trained artifact: training month plus a digest of the gated record, engine code and
+    (for deep models) the configuration fingerprint."""
+    import hashlib
+    from api.ml.deep_config import fingerprint
+    body = json.dumps({'task': task, 'model': model, 'month': month, 'backtest': backtest_key,
+                       'engine': hashlib.sha256(open(__file__, 'rb').read()).hexdigest(),
+                       'deep': fingerprint() if model in ('deep_sequence', 'average') else None}, sort_keys=True, separators=(',', ':'))
+    return f"{month}-{hashlib.sha256(body.encode()).hexdigest()[:12]}"
+
+
+def log_forecast(task: str, model: str, month: str, p: float, *, artifact: Optional[str] = None,
+                 info_cutoff: Optional[str] = None) -> None:
+    from api.ml.forecast_contract import target_version
     _init()
     if model in ('deep_sequence','average'):
         from api.ml.deep_config import fingerprint
         model=model+'__'+fingerprint()
     with _conn() as c:
-        c.execute("INSERT OR IGNORE INTO ml_forecasts (task, model, month, probability, logged_at) VALUES (?,?,?,?,?)",
-                  (task, model, month, p, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+        c.execute("INSERT OR IGNORE INTO ml_forecasts (task, model, month, probability, logged_at, target_version, artifact, info_cutoff)"
+                  " VALUES (?,?,?,?,?,?,?,?)",
+                  (task, model, month, p, datetime.now(timezone.utc).isoformat(timespec="seconds"), target_version(), artifact, info_cutoff))
 
 
 def live_record(task: Task, target: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
@@ -651,7 +671,8 @@ def compute(task: Task) -> Dict[str, Any]:
     per_net = [R.platt_apply(net_cal, float(v)) for v in each]
     month = datetime.now(timezone.utc).strftime("%Y-%m")
     for k, p in probs.items():
-        log_forecast(task.name, k, month, p)
+        log_forecast(task.name, k, month, p, artifact=f"native:{task.name}:{k}:{artifact_version(task.name, k, month, bt_key)}",
+                     info_cutoff=now["month"])
     checks = data_checks(C, np.array([r["c"] for r in rows[-12:]]), c_now, task.features)
     _init()
     with _conn() as cx:
@@ -883,6 +904,12 @@ def run_all() -> Dict[str, Any]:
     return out
 
 
+def _masked(name: str, months: List[str], values: List[Any]) -> List[Any]:
+    """Restricted campaign months are masked in display APIs (api/ml/campaigns.py access policy)."""
+    from api.ml.campaigns import mask_months
+    return mask_months(name, months, values)[0]
+
+
 def input_history(name: str, months: int = 480) -> Optional[Dict[str, Any]]:
     """The task's core inputs month by month (as published, from the same caches the models train on) with the
     outcome where known — the network visualizer replays them through the exported weights in the browser."""
@@ -897,7 +924,7 @@ def input_history(name: str, months: int = 480) -> Optional[Dict[str, Any]]:
     target = task.target()
     return {"task": name, "features": task.features, "months": common,
             "values": [[round(float(feats[k][m]), 4) for k in task.features] for m in common],
-            "outcome": [target.get(m) for m in common]}
+            "outcome": _masked(name, common, [target.get(m) for m in common])}
 
 
 def history(name: str) -> Optional[Dict[str, Any]]:
@@ -917,7 +944,9 @@ def history(name: str) -> Optional[Dict[str, Any]]:
     cal = {k: [round(float(v), 4) for v in _platt_series(raw, ys, tm, task.known_after)] for k, raw in h["raw"].items()}
     if cal:
         cal["average"] = [round(float(np.mean([cal[k][i] for k in h["raw"]])), 4) for i in range(len(tm))]
-    return {"task": name, "months": tm, "outcome": ys, "models": cal,
+    from api.ml.campaigns import mask_months
+    shown, masked = mask_months(name, tm, list(ys))
+    return {"task": name, "months": tm, "outcome": shown, "models": cal, "restricted_outcomes_masked": masked,
             "names": {k: MODEL_INFO.get(k, (k,))[0] for k in cal}}
 
 

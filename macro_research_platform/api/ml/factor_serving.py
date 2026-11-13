@@ -217,55 +217,30 @@ def overlay(data):
 
 
 def gate(candidate_id):
-    """Every reason this candidate cannot be promoted right now (empty list = may promote)."""
-    from api.ml import lifecycle
-    blockers = []
-    if candidate_id in lifecycle.retired():
-        return ['Candidate is retired']
-    try:
-        b = bundle(candidate_id)
-    except (LookupError, ValueError) as exc:
-        return ['Bundle does not verify: ' + str(exc)]
-    cohort = lifecycle.incumbent_cohort(candidate_id)
-    if not cohort.get('available'):
-        blockers.append('No paired cohort with the serving incumbent: ' + cohort.get('reason', 'unavailable'))
-    elif not cohort.get('sufficient'):
-        blockers.append(f"Only {cohort['origins']} paired matured origins; {lifecycle.MINIMUM_PAIRED_ORIGINS} required")
-    elif cohort.get('brier_gain_vs_incumbent', 0) <= 0:
-        blockers.append('Not better than the serving incumbent on the matched cohort')
-    state = lifecycle.calibration_state(b['record'].get('uncertainty'))
-    if state.get('calibration') != 'current':
-        blockers.append('Calibration ' + state.get('calibration', 'unknown'))
-    cov = lifecycle.coverage(candidate_id)
-    if cov.get('coverage_state') == 'under-covering':
-        blockers.append('Realized label-set coverage below nominal')
-    if cov.get('coverage_state') == 'too few matured origins to judge':
-        blockers.append('Too few matured origins to judge coverage')
-    recent = [r for r in L.events('abstention', 2000) if r.get('candidate_id') == candidate_id][:3]
-    if len(recent) >= 3:
-        blockers.append('Operational health: three or more recent abstentions')
-    # Inputs must pass their data contracts.
-    sources = set(b['spec'].get('sources') or []) | set(b['spec']['features'])
-    run = (L.events('data_contract', 1) or [{}])[0]
-    judged = {k: v for k, v in (run.get('series') or {}).items() if isinstance(v, dict)}
-    failing = sorted(k for k in sources if k in judged and not judged[k]['quality']['passed'])
-    if failing:
-        blockers.append('Input data contracts failing: ' + ', '.join(failing))
-    return blockers
+    """Reasons this candidate cannot be promoted now (empty list = may promote). Delegates to the single
+    authoritative gate so the registry, report and transition cannot disagree."""
+    from api.ml import promotion_gate
+    return promotion_gate.evaluate(candidate_id)['holds']
 
 
-def promote(candidate_id, user, expected_incumbent, expected_version, note=''):
-    """Compare-and-swap the champion pointer. The caller must name the incumbent and pointer version it saw."""
-    from api.ml import lifecycle
+def promote(candidate_id, user, expected_incumbent, expected_version, note='', expected_evidence=None):
+    """Compare-and-swap the champion pointer. The caller must name the incumbent and pointer version it saw, and
+    may name the gate evidence digest it reviewed; any difference at transition time is a stale request."""
+    from api.ml import lifecycle, promotion_gate
     if not user:
         raise PermissionError('Promotion requires an identified user')
+    decision = promotion_gate.evaluate(candidate_id, record=True)
+    current = lifecycle.incumbent(next((c['specification']['task'] for c in L.events('candidate', 100000)
+                                        if c['identity'] == candidate_id), ''))
+    current_id = current.get('identity')
+    if expected_evidence and expected_evidence != decision['evidence_digest']:
+        raise StaleTransition('The promotion evidence changed since this view was loaded; reload and review it again')
+    if not decision['eligible']:
+        return {'decision': 'hold', 'reason': '; '.join(decision['holds']), 'incumbent': current_id,
+                'evidence_digest': decision['evidence_digest'], 'policy_version': decision['policy_version'],
+                'requirements': [{k: r[k] for k in ('key', 'status', 'reason')} for r in decision['requirements']]}
     b = bundle(candidate_id)
     task = b['task'].name
-    blockers = gate(candidate_id)
-    current = lifecycle.incumbent(task)
-    current_id = current.get('identity')
-    if blockers:
-        return {'decision': 'hold', 'reason': '; '.join(blockers), 'incumbent': current_id}
     stamp = datetime.now(timezone.utc).isoformat(timespec='seconds')
     with connect() as c:
         c.execute('BEGIN IMMEDIATE')
@@ -280,11 +255,12 @@ def promote(candidate_id, user, expected_incumbent, expected_version, note=''):
                   (task, candidate_id, version + 1, b['record']['model_digest'], user, stamp, note[:500], previous))
         c.execute('INSERT INTO history(task,action,candidate_id,previous,version,by,at,reason,evidence) VALUES(?,?,?,?,?,?,?,?,?)',
                   (task, 'promote', candidate_id, previous or current_id, version + 1, user, stamp, note[:500],
-                   json.dumps({'incumbent': current, 'cohort': lifecycle.incumbent_cohort(candidate_id)}, default=str)))
+                   json.dumps({'incumbent': current, 'evidence_digest': decision['evidence_digest'],
+                               'policy_version': decision['policy_version'], 'test': decision['test']}, default=str)))
         c.execute('COMMIT')
     pointers(fresh=True)
     return {'decision': 'applied', 'adapter': 'api.ml.factor_serving.promote', 'task': task, 'version': version + 1,
-            'replaced': previous or current_id}
+            'replaced': previous or current_id, 'evidence_digest': decision['evidence_digest'], 'policy_version': decision['policy_version']}
 
 
 def rollback(task, user, expected_version, note=''):

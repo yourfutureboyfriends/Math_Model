@@ -1,5 +1,5 @@
-import {it,expect} from 'vitest';
-import {insideView,flightTrack} from './trackerAnalysis';
+import {expect,it} from 'vitest';
+import {flightTrack,insideView} from './trackerAnalysis';
 it('handles wrapped and shifted viewports',()=>{
  expect(insideView(-175,0,{west:170,east:-170,south:-10,north:10})).toBe(true);
  expect(insideView(0,0,{west:170,east:-170,south:-10,north:10})).toBe(false);

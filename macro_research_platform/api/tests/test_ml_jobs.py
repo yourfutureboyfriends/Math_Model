@@ -188,3 +188,11 @@ def test_a_job_process_cannot_keep_itself_alive_without_its_supervisor(root):
     progress('still working', .5, 'tick')
     assert jobs.recover() == [{'id': job['id'], 'state': 'queued'}]
     assert claimed['id'] == job['id']
+
+
+def test_memory_budget_stops_the_job_and_records_why(root):
+    sup = jobs.Supervisor(poll=0.1)
+    job = jobs.submit('test_hog', 'alice', {'mb': 400})['job']
+    done = wait(job['id'], jobs.TERMINAL, timeout=40, sup=sup)
+    assert done['state'] == 'failed' and 'Memory budget exceeded' in done['error']
+    assert not sup.children

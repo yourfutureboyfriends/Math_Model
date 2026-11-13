@@ -36,74 +36,158 @@ def _months(n, start=(2023, 1)):
 
 
 TASK = SimpleNamespace(name='synthetic_t', title='Synthetic', question='q', features=['x'], known_after=1)
+NOW = datetime.now(timezone.utc)
 
 
-def _candidate(identity='cand', coef=1.0, calibrated='2026-06'):
+def _recent_values():
+    """A synthetic monthly series ending last month, long enough to pass its data contract."""
+    months = []
+    y, m = NOW.year, NOW.month
+    for _ in range(300):
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+        months.append(f'{y:04d}-{m:02d}')
+    return {mo: float(i % 7) for i, mo in enumerate(sorted(months))}
+
+
+def _candidate(identity='cand', coef=1.0, screening='scr', snapshot=None):
     models = [{'mean': [0.], 'scale': [1.], 'coef': [0.], 'intercept': 0.},
               {'mean': [0., 0.], 'scale': [1., 1.], 'coef': [0., coef], 'intercept': 0.}]
     L.append('candidate', identity, {'specification': {'features': ['x'], 'task': 'synthetic_t', 'factor': 'f',
-                                                       'known_after': 1, 'sources': ['synthetic/x']},
+                                                       'known_after': 1, 'sources': ['synthetic/x'], 'screening_id': screening},
                                      'models': models, 'model_digest': L.digest(models), 'enrolled_month': '2026-01',
-                                     'stage': 'shadow', 'horizon': 2,
-                                     'uncertainty': {'count': 64, 'quantile': .4, 'calibrated_through': calibrated, 'alpha': .1}})
+                                     'stage': 'shadow', 'horizon': 2, 'input_snapshot': snapshot,
+                                     'uncertainty': {'count': 64, 'quantile': .4, 'calibrated_through': NOW.strftime('%Y-%m'), 'alpha': .1}})
     return models
 
 
-def _evidence(identity, origins, p=.9, y=1):
-    for m in origins:
-        L.append('forecast', identity + ':' + m, {'candidate_id': identity, 'origin': m, 'challenger': p,
-                                                   'issued_at': m[:4] + '-01-01T00:00:00+00:00' if m[5:] != '01' else f'{int(m[:4]) - 1}-12-01T00:00:00+00:00'})
+def _evidence(identity, origins, sharp=.9):
+    """On-time, metadata-complete synthetic forecasts and outcomes (alternating outcomes, informative candidate)."""
+    from api.ml.forecast_contract import target_version, _shift
+    digest = next(c for c in L.events('candidate', 1000) if c['identity'] == identity)['model_digest']
+    for i, m in enumerate(origins):
+        y = i % 2
+        L.append('forecast', identity + ':' + m, {'candidate_id': identity, 'origin': m, 'task': 'synthetic_t',
+                 'challenger': sharp if y else 1 - sharp, 'issued_at': _shift(m, -1) + '-20T08:30:00+00:00',
+                 'as_of': _shift(m, -2), 'target_schema': target_version(), 'model_digest': digest})
         L.append('outcome', identity + ':' + m, {'candidate_id': identity, 'origin': m, 'target': y})
     L.append('shadow_score', identity + ':' + str(len(origins)), {'candidate_id': identity, 'origins': len(origins),
              'brier_gain': .1, 'realized_coverage': .9, 'nominal_coverage': .9})
 
 
+def _native_rows(origins, p=.5, day='02'):
+    from api.ml.forecast_contract import target_version
+    return [{'model': 'champion', 'artifact': 'native:synthetic_t:champion:' + m, 'task': 'synthetic_t', 'origin': m,
+             'probability': p, 'issued_at': f'{m}-{day}T07:00:00+00:00', 'info_cutoff': m,
+             'target_version': target_version(), 'horizon_months': 1} for m in origins]
+
+
 @pytest.fixture
 def serving_world(ledger, monkeypatch):
-    from api.ml import lifecycle, tasks
+    """Synthetic but complete evidence: screening bound to a data-contracted run, a recent integrity check,
+    current calibration, adequate coverage, and an on-time incumbent cohort. Lives only under tmp_path."""
+    from api.ml import artifacts, data_contracts, forecast_contract as FC, lifecycle, tasks
     monkeypatch.setitem(tasks.TASKS, 'synthetic_t', TASK)
+    monkeypatch.setitem(FC.HORIZON, 'synthetic_t', 1)
     origins = _months(30)
-    monkeypatch.setattr(lifecycle, 'incumbent_log', lambda task, model: {m: .5 for m in origins}
-                        if not model.startswith('factor:') else {})
-    real_incumbent = lifecycle.incumbent
+    values = _recent_values()
+    data_contracts.record({'x': values, 'synthetic/x': values}, 'run1', NOW)
+    snap = L.snapshot({'x': values})
+    for sid in ('scr', 'scr2'):
+        L.append('evaluation', 'run1:' + sid, {'candidate_id': sid, 'run_id': 'run1', 'task': 'synthetic_t',
+                                               'status': 'needs prospective validation', 'adjusted_p': .01})
+    real_log = lifecycle.incumbent_log
+    monkeypatch.setattr(lifecycle, 'incumbent_log', lambda task, model: real_log(task, model) if model.startswith('factor:') else _native_rows(origins))
 
     def incumbent(task):
-        out = real_incumbent.__wrapped__(task) if hasattr(real_incumbent, '__wrapped__') else None
         from api.ml import factor_serving
         p = factor_serving.pointers().get(task)
         if p:
             return {'model': 'factor:' + p['candidate_id'], 'identity': 'factor:' + p['candidate_id'], 'version': p['version']}
         return {'model': 'champion', 'identity': 'native:synthetic_t:champion', 'version': 0}
     monkeypatch.setattr(lifecycle, 'incumbent', incumbent)
-    _candidate('cand')
+    _candidate('cand', snapshot=snap)
     _evidence('cand', origins)
-    return origins
+    artifacts.verify()
+    return {'origins': origins, 'snapshot': snap}
 
 
-# ── serving adapter and transitions ───────────────────────────────────────────
+def _requirements(decision):
+    return {r['key']: r['status'] for r in decision['requirements']}
+
+
+# ── authoritative gate, serving adapter and transitions ───────────────────────
+def test_complete_evidence_passes_every_requirement_and_is_recorded_once(serving_world):
+    from api.ml import promotion_gate
+    d = promotion_gate.evaluate('cand', record=True)
+    assert d['eligible'], d['holds']
+    assert d['test']['n'] == 30 and d['test']['attempt'] == 1 and d['test']['interval'][0] > 0
+    again = promotion_gate.evaluate('cand', record=True)
+    assert again['evidence_digest'] == d['evidence_digest'] and again['test']['attempt'] == 1 and again['test'].get('reused')
+    assert len(L.events('promotion_test')) == 1  # identical request: no fresh evidence, no new attempt
+
+
+def test_missing_input_contract_fails_closed(serving_world):
+    from api.ml import promotion_gate
+    rec = next(c for c in L.events('candidate', 10) if c['identity'] == 'cand')
+    spec = {**rec['specification'], 'sources': ['synthetic/x', 'never_contracted'], 'screening_id': 'scr2'}
+    body = {k: v for k, v in rec.items() if k not in ('identity', 'recorded_at')}
+    L.append('candidate', 'cand_missing', {**body, 'specification': spec})
+    d = promotion_gate.evaluate('cand_missing')
+    assert not d['eligible'] and _requirements(d)['input_contracts'] == 'missing'
+    assert 'never_contracted: no data contract records it' in next(r['reason'] for r in d['requirements'] if r['key'] == 'input_contracts')
+
+
+def test_stale_integrity_and_calibration_are_holds(serving_world, monkeypatch):
+    from api.ml import promotion_gate
+    later = NOW + __import__('datetime').timedelta(days=60)
+    d = promotion_gate.evaluate('cand', now=later)
+    req = _requirements(d)
+    assert req['artifact_integrity'] == 'stale' and req['input_contracts'] == 'stale'
+
+
+def test_insufficient_pairs_are_insufficient_not_failed_and_use_no_allocation(serving_world):
+    from api.ml import promotion_gate
+    from api.ml.forecast_contract import policy
+    pairs = [{'y': i % 2, 'candidate': .9 if i % 2 else .1, 'incumbent': .5} for i in range(10)]
+    t = promotion_gate.statistical_test(pairs, horizon=1, candidate_id='cand', task='synthetic_t', policy=policy(), record=True, evidence_digest='e')
+    assert t['status'] == 'insufficient' and not L.events('promotion_test')
+
+
+def test_small_improvement_fails_the_predeclared_minimum(serving_world):
+    from api.ml import promotion_gate
+    from api.ml.forecast_contract import policy
+    pairs = [{'y': i % 2, 'candidate': (.505 if i % 2 else .495), 'incumbent': .5} for i in range(40)]
+    t = promotion_gate.statistical_test(pairs, horizon=1, candidate_id='cand', task='synthetic_t', policy=policy())
+    assert t['status'] == 'failed' and 'below the predeclared minimum' in t['reason']
+
+
 def test_promotion_requires_the_view_the_caller_reviewed(serving_world):
-    from api.ml import factor_serving
-    assert factor_serving.gate('cand') == []
+    from api.ml import factor_serving, promotion_gate
+    digest = promotion_gate.evaluate('cand')['evidence_digest']
     with pytest.raises(factor_serving.StaleTransition):
         factor_serving.promote('cand', 'alice', 'native:synthetic_t:champion', expected_version=3)
     with pytest.raises(factor_serving.StaleTransition):
         factor_serving.promote('cand', 'alice', 'native:synthetic_t:network', expected_version=0)
-    out = factor_serving.promote('cand', 'alice', 'native:synthetic_t:champion', expected_version=0, note='reviewed')
-    assert out['decision'] == 'applied' and out['version'] == 1
+    with pytest.raises(factor_serving.StaleTransition):
+        factor_serving.promote('cand', 'alice', 'native:synthetic_t:champion', 0, expected_evidence='0' * 64)
+    out = factor_serving.promote('cand', 'alice', 'native:synthetic_t:champion', expected_version=0, note='reviewed',
+                                 expected_evidence=digest)
+    assert out['decision'] == 'applied' and out['version'] == 1 and out['policy_version'] == 'factor-promotion-v2'
     assert factor_serving.pointer('synthetic_t')['candidate_id'] == 'cand'
-    assert factor_serving.history()[0]['action'] == 'promote'
+    assert factor_serving.history()[0]['evidence']['evidence_digest'] == digest
+    assert L.events('gate_decision')
 
 
 def test_serving_adapter_predicts_through_the_frozen_bundle_and_falls_back(serving_world):
     from api.ml import factor_serving
     factor_serving.promote('cand', 'alice', 'native:synthetic_t:champion', 0)
     now = datetime(2026, 11, 13, tzinfo=timezone.utc)
-    base = {'x': {'2026-10': 0.5}}
-    recipes = {'f': {'values': {'2026-10': 1.0}}}
-    out = factor_serving.serve('synthetic_t', now, (base, recipes))
+    out = factor_serving.serve('synthetic_t', now, ({'x': {'2026-10': 0.5}}, {'f': {'values': {'2026-10': 1.0}}}))
     assert out['served'] and out['identity'] == 'factor:cand'
     assert out['probability'] == pytest.approx(1 / (1 + np.exp(-1.0)), abs=1e-4)
-    assert out['origin'] == '2026-12'  # as_of 2026-10 + frozen horizon 2: strictly in the future
+    assert out['origin'] == '2026-12'
     stale = factor_serving.serve('synthetic_t', now, ({'x': {'2026-08': .5}}, {'f': {'values': {'2026-08': 1.}}}))
     assert not stale['served'] and 'stale' in stale['fallback']
     missing = factor_serving.serve('synthetic_t', now, ({}, {}))
@@ -115,7 +199,7 @@ def test_serving_adapter_predicts_through_the_frozen_bundle_and_falls_back(servi
 def test_overlay_replaces_the_served_signal_only_when_the_bundle_serves(serving_world, monkeypatch):
     from api.ml import factor_serving
     data = {'available': True, 'task': 'synthetic_t', 'signal': {'probability': .3, 'model': 'champion'}}
-    assert factor_serving.overlay(data) is data  # no pointer: no-op
+    assert factor_serving.overlay(data) is data
     factor_serving.promote('cand', 'alice', 'native:synthetic_t:champion', 0)
     monkeypatch.setattr(factor_serving, '_serving_inputs', lambda month: ({'x': {'2026-10': .5}}, {'f': {'values': {'2026-10': 1.}}}))
     monkeypatch.setattr(factor_serving, 'datetime', SimpleNamespace(now=lambda tz=None: datetime(2026, 11, 13, tzinfo=timezone.utc)))
@@ -127,24 +211,23 @@ def test_overlay_replaces_the_served_signal_only_when_the_bundle_serves(serving_
 
 
 def test_corrupt_bundle_cannot_be_promoted_or_served(serving_world):
-    from api.ml import factor_serving
+    from api.ml import factor_serving, promotion_gate
     models = [{'mean': [0.], 'scale': [1.], 'coef': [0.], 'intercept': 0.}] * 2
     L.append('candidate', 'bad', {'specification': {'features': ['x'], 'task': 'synthetic_t', 'factor': 'f', 'known_after': 1},
                                   'models': models, 'model_digest': '0' * 64, 'enrolled_month': '2026-01', 'horizon': 2})
-    assert any('integrity' in b for b in factor_serving.gate('bad'))
+    assert _requirements(promotion_gate.evaluate('bad'))['bundle'] == 'failed'
     with pytest.raises(ValueError, match='integrity'):
         factor_serving.bundle('bad')
 
 
 def test_rollback_restores_the_previous_verified_artifact_then_native(serving_world):
     from api.ml import factor_serving
-    _candidate('cand2', coef=2.0)
-    _evidence('cand2', serving_world)
+    _candidate('cand2', coef=2.0, screening='scr2', snapshot=serving_world['snapshot'])
+    _evidence('cand2', serving_world['origins'], sharp=.99)
     factor_serving.promote('cand', 'alice', 'native:synthetic_t:champion', 0)
-    # Replacing a factor champion is compared against that champion's own on-time forecasts.
-    from api.ml import lifecycle
-    lifecycle.incumbent_log = lambda task, model: {m: .5 for m in serving_world}
-    factor_serving.promote('cand2', 'alice', 'factor:cand', 1)
+    # Replacing a factor champion is compared with that champion's own on-time forecasts.
+    out = factor_serving.promote('cand2', 'alice', 'factor:cand', 1)
+    assert out['decision'] == 'applied', out
     assert factor_serving.pointer('synthetic_t')['candidate_id'] == 'cand2'
     with pytest.raises(factor_serving.StaleTransition):
         factor_serving.rollback('synthetic_t', 'bob', expected_version=1)
@@ -157,7 +240,7 @@ def test_rollback_restores_the_previous_verified_artifact_then_native(serving_wo
 
 
 def test_lifecycle_transitions_are_identity_bound_and_hold_unsafe_requests(serving_world):
-    from api.ml import lifecycle, factor_serving
+    from api.ml import lifecycle
     with pytest.raises(lifecycle.StaleTransition):
         lifecycle.transition('factor:cand', 'promote', 'alice', ['pm'], '', expected={'incumbent': 'native:synthetic_t:champion', 'version': 5})
     applied = lifecycle.transition('factor:cand', 'promote', 'alice', ['pm'], 'ok',
@@ -167,32 +250,29 @@ def test_lifecycle_transitions_are_identity_bound_and_hold_unsafe_requests(servi
     assert held['result']['decision'] == 'hold' and 'roll it back first' in held['result']['reason']
     rolled = lifecycle.transition('factor:cand', 'rollback', 'bob', ['risk'], '', expected={'version': 1})
     assert rolled['result']['decision'] == 'applied'
-    assert L.events('transition') and L.events('hold')
+
+
+def test_registry_report_and_transition_share_one_decision(serving_world, monkeypatch):
+    from api.ml import autonomous, engine, lifecycle, promotion_gate
+    monkeypatch.setattr(engine, 'registry', lambda: {'stages': [], 'promotions': []})
+    monkeypatch.setattr(autonomous, 'runtime_directory', lambda: L.ROOT / 'absent')
+    record = next(r for r in lifecycle.status()['records'] if r['id'] == 'factor:cand')
+    gate = promotion_gate.evaluate('cand')
+    assert record['expected']['evidence'] == gate['evidence_digest']
+    assert record['gate']['decision'] == gate['decision'] == 'eligible' and record['stage'] == 'eligible'
 
 
 def test_promotion_is_rejected_without_adequate_evidence(ledger, monkeypatch):
-    from api.ml import factor_serving, lifecycle, tasks
+    from api.ml import factor_serving, forecast_contract as FC, lifecycle, tasks
     monkeypatch.setitem(tasks.TASKS, 'synthetic_t', TASK)
+    monkeypatch.setitem(FC.HORIZON, 'synthetic_t', 1)
     monkeypatch.setattr(lifecycle, 'incumbent', lambda t: {'model': 'champion', 'identity': 'native:synthetic_t:champion'})
-    monkeypatch.setattr(lifecycle, 'incumbent_log', lambda t, m: {})
+    monkeypatch.setattr(lifecycle, 'incumbent_log', lambda t, m: [])
     _candidate('thin')
     _evidence('thin', _months(5))
     out = factor_serving.promote('thin', 'alice', 'native:synthetic_t:champion', 0)
-    assert out['decision'] == 'hold' and 'No paired cohort' in out['reason']
+    assert out['decision'] == 'hold' and 'No matured target month' in out['reason']
     assert factor_serving.pointer('synthetic_t')['candidate_id'] is None
-
-
-def test_incumbent_log_ignores_backfilled_rows(monkeypatch):
-    import sqlite3
-    from api.ml import engine, lifecycle
-    c = sqlite3.connect(':memory:'); c.row_factory = sqlite3.Row
-    c.execute('CREATE TABLE ml_forecasts (task TEXT, model TEXT, month TEXT, probability REAL, logged_at TEXT)')
-    c.executemany('INSERT INTO ml_forecasts VALUES(?,?,?,?,?)', [
-        ('t', 'champion', '2026-01', .4, '2026-01-02T07:00:00'),
-        ('t', 'champion', '2026-02', .9, '2026-05-01T07:00:00')])  # logged three months late: backdated
-    monkeypatch.setattr(engine, '_init', lambda: None)
-    monkeypatch.setattr(engine, '_conn', lambda: c)
-    assert lifecycle.incumbent_log('t', 'champion') == {'2026-01': .4}
 
 
 # ── artifacts ─────────────────────────────────────────────────────────────────
@@ -256,9 +336,8 @@ def test_contracts_record_receipts_revisions_and_quality(ledger):
     later = datetime(2026, 12, 1, tzinfo=timezone.utc)
     D.record({'synthetic/x': revised}, 'run2', later)
     assert D.as_received('synthetic/x', today.isoformat())['2010-01'] == values['2010-01']
-    with D.receipts_db() as db:
-        rev = db.execute('SELECT * FROM revisions').fetchall()
-    assert len(rev) == 1 and rev[0]['revised'] == -1.0
+    rev = [e for e in D.history('synthetic/x', '2010-01') if e['kind'] != 'first']
+    assert len(rev) == 1 and rev[0]['value'] == -1.0
     cat = D.catalogue()
     assert {s['key'] for s in cat['series']} == {'synthetic/x', 'cpi_yoy'}
     assert next(s for s in cat['series'] if s['key'] == 'synthetic/x')['revisions_recorded'] == 1

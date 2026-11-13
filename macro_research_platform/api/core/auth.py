@@ -45,7 +45,11 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 def get_db_path() -> str:
     """Get absolute path to database file."""
     import os
-    # Database is in api/ directory relative to this file
+    # An explicit absolute sqlite DATABASE_URL (e.g. an isolated operations drill) selects the same file the rest of
+    # the app uses; otherwise the database is in the api/ directory relative to this file, as before.
+    url = os.environ.get("DATABASE_URL", "")
+    if url.startswith("sqlite:////"):
+        return url[len("sqlite:///"):]
     db_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(db_dir, "macro_terminal.db")
 

@@ -1,5 +1,94 @@
 # ML implementation status and verification — 2026-11-13
 
+**Commit status:** Round 1 is `5027dfad`; Rounds 2–3 and the v1 acceptance fixes are committed with `ML_RELEASE_ACCEPTANCE.md` (verdict: accepted for local research use with named limitations; no predictive improvement demonstrated).
+Current release acceptance: `ML_RELEASE_ACCEPTANCE.md`. Sections below the current status are historical records;
+where they describe a limitation that Round 3 resolved, the current status takes precedence.
+
+## Current release status — Round 3
+
+Legend: implemented · tested (automated) · live-verified (signed-in browser / live API) · awaiting future data · blocked.
+
+| # | Requirement | Status | Evidence |
+|---|---|---|---|
+| 1 | One access policy for restricted campaign outcomes: labels, scored outcomes, aggregates, calibration/coverage, reports, rankings, gate, retraining, maturity/efficiency views, native history APIs | implemented, tested | `campaigns.py` (vault, `guard`, `mask_months`, `release`); `test_ml_round3.py::test_restricted_outcomes_are_vaulted_and_absent_from_every_general_path` |
+| 1 | Collection continues; restricted outcomes stored in the vault, released only on disclosure/close/invalidation; overlapping campaigns respected; exposure labelled | tested | `test_overlapping_campaigns_keep_a_month_restricted_until_both_release` |
+| 1 | AI research agent receives no labels | implemented (by construction) | agent prompts contain series/recipe names only (`factor_research_agent.py`); no dedicated test |
+| 2 | Frozen campaign snapshot (policy, pairing, targets/horizons, protocol, implementation, budgets, universe, incumbent rule, cohort, stopping rule) used by final evaluation; implementation change → hold | implemented, tested, live-verified (creation) | `test_frozen_policy_is_used_and_implementation_changes_hold`; live campaign `a42f8d90b2601043` |
+| 2 | Membership sealing; artifact digest bound at registration; legacy campaigns preserved and refused | tested | `test_membership_is_sealed_and_artifacts_are_bound`, `test_legacy_campaigns_are_preserved_and_refused` |
+| 3 | Transactional slots, sealing, reservations, disclosure, failure/refund rules, fenced publication, idempotent keys, no lock held during computation | implemented, tested | `test_concurrent_registration…`, `test_concurrent_reservations…`, `test_failure_before_read_refunds…`, `test_full_evaluation_reads_the_vault…` |
+| 4 | Summable sequential alpha allocation; persisted rank/attempt; concurrent claims; version-stable family; identical evidence reuse; previews never claim; statistical identity separate from operational checks | implemented, tested | `test_sequential_allocation_never_exceeds_the_family_budget`, `test_identical_evidence_reuses…`, `test_policy_version_change_does_not_reset_the_family`, `test_statistical_identity_ignores_operational_checks` |
+| 5 | Evidence-window monitoring (no streak from repeated polling; revisions recorded; out-of-order ignored); full input set incl. factor and sources by name; incidents suspend; execution-time rechecks; bounded retries | implemented, tested, live-run | `test_repeated_unchanged_checks_do_not_advance_streaks`, `test_factor_source_failures_are_incidents…`, `test_retrain_job_rechecks_trigger_and_pause_at_execution`; live `retrain_check`: 0 candidates |
+| 6 | Campaign control centre | implemented, tested, live-verified | `Campaigns.tsx::CampaignCentre`; live: empty state, creation, frozen definitions, budgets, seal hold (409), stale close (409), close |
+| 7 | Forecast maturity calendar | implemented, tested, live-verified (empty state) | `/api/v1/ml/maturity`, `MaturityCalendar`; no forecast exists to show |
+| 8 | Research efficiency reporting | implemented, tested, live-verified | `/api/v1/ml/efficiency`, `EfficiencyReport` |
+| 9 | Release verification | see `ML_RELEASE_ACCEPTANCE.md` | |
+| — | Prospective outcomes, campaign final evaluation, promotion | **awaiting future data** | no recipe has passed screening; no shadow candidate exists |
+
+
+
+## Historical: Round 2 — correctness and evidence fixes (verified 2026-11-13, before Round 3)
+
+| # | Item | State | Evidence |
+|---|---|---|---|
+| 1 | Revision history compares with the latest known state; reversions and repeated values kept (100→105→100→105 = 4 events) | implemented, tested | `data_contracts.receive`; `test_revision_history.py::test_reversions_and_repeated_values_are_all_recorded` |
+| 1 | Immutable first receipt; append-only events with unique identity; duplicate ingestion idempotent | tested | `test_duplicate_ingestion_is_idempotent`, `test_events_are_append_only` |
+| 1 | Out-of-order receipts and timestamp ties handled explicitly; cutoff boundaries inclusive, timezone-aware | tested | `test_out_of_order_and_tied_receipts`, `test_cutoff_boundaries_and_unknown_history` |
+| 1 | Separate first-observed / known-at-cutoff / full-history queries; provider release time separate from receipt time | tested | `first_observed`, `as_known_at`, `history`; `test_release_time_is_kept_separate_from_receipt_time` |
+| 1 | Concurrent writers; safe v1→v2 migration that labels incomplete history | tested, live-migrated | `test_concurrent_writers…`, `test_v1_database_migrates…`; live DB: 37,769 first receipts migrated, 0 v1 revisions existed |
+| 2 | One pairing contract (issue time, info cutoff, target version, origin, horizon, artifact, maturity) for gate, registry, campaigns and UI | implemented, tested | `forecast_contract.py`; `test_forecast_contract.py` (intramonth, backfill, horizon, target change, missing metadata, time zones, duplicates, maturity) |
+| 2 | Legacy rows without timing metadata excluded with reasons, never assumed | tested | `test_legacy_incumbent_rows_without_timing_metadata_are_excluded_not_assumed`; live native rows from before today are legacy |
+| 2 | Native engine logs target version, artifact identity and information cutoff | implemented, **awaiting future data** | `engine.log_forecast`; the current month's rows were already logged, so new metadata appears from the December fit |
+| 3 | Fail-closed gate: every input contracted (bound to the screening run), integrity, calibration, coverage, cohort; one result for API, registry, report and transition | implemented, tested | `promotion_gate.py`; `test_missing_input_contract_fails_closed`, `test_stale_integrity_and_calibration_are_holds`, `test_registry_report_and_transition_share_one_decision` |
+| 3 | Evidence and serving identity rechecked at transition; CAS preserved; evidence digest in `expected` | tested, live-verified (stale 409, round 1) | `test_promotion_requires_the_view_the_caller_reviewed` |
+| 4 | Versioned policy: minimum effect, paired-sample minimum, horizon-length block bootstrap, alpha spent over attempts and candidates, insufficient ≠ failed, idempotent test records | implemented, tested | `config/ml_promotion_policy.json`; `test_complete_evidence_passes…_recorded_once`, `test_insufficient_pairs…`, `test_small_improvement_fails…` |
+| 5 | Campaigns: frozen protocol/policy/universe, budgets, development vs final cohort, restricted development reads, logged access, closure and invalidation | implemented, tested | `campaigns.py`, `research_inputs.targets(purpose=…)`; `test_campaign_hides_its_final_cohort…`, `test_campaign_budgets…`. No campaign opened on live data (only a test one in an isolated route-test ledger) |
+| 5 | Candidate stages exploratory / historically validated / awaiting prospective / finally evaluated / eligible / held | implemented, tested | `campaigns.candidate_stage`; candidate list API |
+| 6 | Retraining triggers (labels, sustained drift with hysteresis, sustained deterioration), incidents instead of retraining on bad data, cooldown, daily cap, pause/resume, restart-safe, new generation only | implemented, tested, live-run | `retraining.py`; 5 tests; live `retrain_check` job: 0 active candidates to check |
+| 7 | Matched comparison: base rate, logistic, boosting, engine bagged network, ± factor, same rows/origins/info/scaling/purge, CPU cost, exclusions, snapshot replay | implemented, tested, live-run | `comparison.py`; `test_matched_comparison_is_deterministic…`; live jobs below |
+| 8 | Candidate decision report with requirements, explanation, next action, lineage, export, compare | implemented, tested, live-verified | `candidate_report.py`, `Decisions.tsx` |
+| 9 | Data revision explorer | implemented, tested, live-verified | `Decisions.tsx::RevisionExplorer`, `/api/v1/ml/data/revisions`; no real revision exists yet to display |
+| 10 | Memory budget enforcement | tested | `test_memory_budget_stops_the_job_and_records_why` (400 MB fixture vs 150 MB budget) |
+
+### Real-data results, round 2 (all through the durable job queue)
+
+* Discovery `af222d8e`: 144 new trials (456 identical trials skipped), 122 not supported, 17 not supported after
+  multiplicity control, 5 insufficient. **None passed.** Ledger total: 744 evaluations, 0 shadow candidates, 0 forecasts.
+  The run recorded no new receipts and no revisions: every series value was unchanged since 10:27 UTC.
+* Matched comparison, recession_12m (333 months, development data): logistic Brier 0.1387 (0.5 CPU s), shallow
+  boosting 0.1578, engine bagged network 0.1508 (84.9 CPU s), base rate 0.1657. The larger model is not better here.
+* Matched comparison, unemployment_up_6m ± `ff:surprise24` (321 months): logistic 0.1548 → 0.1425 with the factor;
+  boosting 0.1386 → 0.1436; bagged network 0.1431 → 0.1383. Development evidence only — this factor failed the
+  multiplicity-corrected screen and is not a candidate.
+* Retraining check: nothing to monitor. Artifact verify: 37 snapshots, 0 corrupt, 0 missing.
+* **Production serving did not change.** No pointer exists; no promotion was attempted on real data.
+
+### Verification run for round 2
+
+* Backend offline suite (torch groups excluded): **2020 passed, 1 failed, 29 skipped**. The failure was a regression from
+  this round: `test_ml_scaling.py` inserted into `ml_forecasts` positionally and broke on the three new columns. The
+  test now names its columns (production code already did); `test_ml_scaling.py` + `test_ml_engine.py` re-run: 15 passed.
+* Torch group (`MACRO_TEST_TORCH=1`, separate process as the Makefile requires): **68 passed**.
+* Frontend: `tsc` clean; vitest **703 passed, 7 failed, 15 skipped** — the 7 failures are still all in
+  `components/markets` (rechecked today, unchanged); ESLint: the same 3 `sort-imports` errors in
+  `components/markets`; production build succeeded. ML frontend tests: Operations 5, Decisions 5, FactorDiscovery and
+  the existing ML suites pass.
+* Live browser (signed in, in-app browser, 2026-11-13 13:15–13:20 UTC) — **live-verified**:
+  * Candidate decisions: 744 exploratory candidates listed with the frozen policy; filter and search; the
+    `spx_vol3 × ts` unemployment report shows the failed screening requirement (adjusted p 0.576 after 48 trials),
+    the six unreached requirements, lineage to run `c1da8ab0` and its job, historical vs (absent) prospective
+    evidence and the next action; side-by-side comparison of two candidates.
+  * Revision explorer: `cpi_yoy` 2026-09 shows its migrated first receipt (3.3530, received 10:27 UTC, release time
+    unknown), "not yet received" for a cutoff before the archive saw it, the migration note and the 5 runs that used
+    the version. The month list shows the real gap at 2025-11.
+  * Matched comparison panel shows the recorded recession and unemployment comparisons with CPU cost; *Replay
+    selected* queued `comparison_replay`, which reproduced every metric from the snapshot.
+  * Retraining panel: pause and resume applied through the API and recorded as control events (left resumed).
+  * Stale transitions from the signed-in session: wrong reviewed incumbent → 409; outdated native artifact → 409.
+  * Promotion holds: no shadow candidate exists, so holds were checked through the candidate reports.
+
+## Historical: Round 1 checklist
+
+
 Legend: **implemented** (code exists and is wired into the app) · **tested** (automated test exercises it) ·
 **live-verified** (exercised today against the running API/UI with real data, signed in) · **blocked** (cannot be
 completed by code alone). Nothing here claims improved predictive accuracy: no candidate has passed screening, and
@@ -34,9 +123,9 @@ Operating guide: `ML_OPERATIONS.md`. Methodology: `AUTONOMOUS_FACTOR_LAB.md`.
 | 6 | Multiplicity across batches; block-bootstrap uncertainty | implemented, live-verified | trials now charged per task across all runs; 90% block-bootstrap interval stored per result |
 | 6 | Base rate, Brier, log loss, AUC, calibration, subgroups | implemented, live-verified | candidate evidence panel |
 | 6 | Matched model-class comparison and factor ablation | implemented, live-verified | logistic vs shallow boosting, with/without factor, same origins. Native neural/forest/boosting compared in Model lab on their own matched record; not merged into one table |
-| 6 | Untouched final period | **not achieved** | the last 48 months are reported separately but are re-viewed every batch, so they are not a pristine holdout |
+| 6 | Untouched final period | superseded by round 2 campaigns | historical months remain development evidence; campaigns restrict future months |
 | 7 | Prospective forecasts before origin, immutable, matured-only scoring, revisions separate | implemented, tested (existing) | `factor_shadow.py`; no real forecast exists (no candidate qualified) |
-| 7 | Retraining triggers (schedule, new labels, drift, operator) | **partial** | schedule and operator triggers exist; label-count and drift triggers for factor candidates are not implemented |
+| 7 | Retraining triggers | superseded by round 2 | see item 6 above |
 | 8 | Calibration bound to model digest; insufficient/stale states; abstention | implemented, tested (existing) | `lifecycle.calibration_state`, shadow abstentions |
 | 9 | Native artifact identities | implemented, live-verified | e.g. `native:recession_12m:champion:2026-11-74958988442b` (training month + digest of record, engine code, deep config) |
 | 9 | Discovered-factor serving adapter with verified bundle, fallback, inference log | implemented, tested | `api/ml/factor_serving.py`; engine results pass through `overlay`; `test_serving_adapter_predicts_through_the_frozen_bundle_and_falls_back`, `test_overlay_…`, `test_corrupt_bundle_…` |
@@ -83,4 +172,4 @@ addition. Repeating searches raises every later correction; that is intended.
 * Retraining on new-label counts or drift for factor candidates, a pristine final holdout, and a single table merging
   native neural models with factor ablations are not implemented.
 * The frontend typing branch `claude/hungry-gauss-cbb97f` will need types for the new ML endpoints when merged.
-* Nothing is committed; `api/regime_data.py` (someone else's edit) and `data/us_economic_data.csv` were not touched.
+* Round 1 is committed as `5027dfad`; `data/us_economic_data.csv` stays uncommitted by instruction.

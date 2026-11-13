@@ -18,6 +18,7 @@ is recorded separately as a revision. History before the first receipt remains r
 """
 from __future__ import annotations
 
+import json
 import math
 import sqlite3
 from contextlib import contextmanager
@@ -119,7 +120,21 @@ def _admitted(key):
         return {}
     return {'units': r.get('units') or None, 'seasonal_adjustment': r.get('seasonal_adjustment') or None,
             'lag_months': r.get('lag_months'), 'typical_release_delay_months': r.get('release_delay_months'),
-            'transform': 'level, shifted by the applied publication lag', 'title': r.get('title'), 'licence': r.get('usage') or FRED_TERMS}
+            'transform': 'level, shifted by the applied publication lag', 'title': r.get('title'), 'licence': r.get('usage') or FRED_TERMS,
+            # FRED's last_updated is the provider's own statement of when this series was last released.
+            'provider_release_time': _release(r.get('last_updated'))}
+
+
+def _release(text):
+    if not text:
+        return None
+    try:
+        t = datetime.fromisoformat(str(text).strip().replace(' ', 'T', 1))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        return None  # a provider time without a zone is not converted by guesswork
+    return t.astimezone(timezone.utc).isoformat()
 
 
 def contract(key, values, today=None):
@@ -136,46 +151,210 @@ def contract(key, values, today=None):
     return out
 
 
+RECEIPTS_SCHEMA = 2
+MIGRATION_NOTE = ('Migrated from receipts schema v1. v1 stored the first receipt and compared later values only with that '
+                  'first receipt, keyed by the revised value: intermediate states, returns to an earlier value and repeated '
+                  'values were not recorded. Migrated revision rows are therefore incomplete history, not reconstructed vintages.')
+
+
+def _utc(value):
+    """Normalize a receipt/release time to a sortable UTC ISO string. Naive times are refused, not assumed."""
+    t = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    if t.tzinfo is None:
+        raise ValueError('Receipt and release times must be timezone-aware')
+    return t.astimezone(timezone.utc).isoformat(timespec='microseconds')
+
+
+def _same(a, b):
+    return a is not None and b is not None and abs(a - b) <= 1e-9 * max(1.0, abs(a))
+
+
 @contextmanager
 def receipts_db():
     L.ROOT.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(L.ROOT / 'receipts.sqlite', timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL')
+    # v1 tables are kept read-only as evidence; `receipts` is the immutable first-ingestion record.
     c.execute('CREATE TABLE IF NOT EXISTS receipts (series TEXT, period TEXT, value REAL, first_seen TEXT, version TEXT, PRIMARY KEY(series, period))')
     c.execute('CREATE TABLE IF NOT EXISTS revisions (series TEXT, period TEXT, previous REAL, revised REAL, seen TEXT, version TEXT, PRIMARY KEY(series, period, revised))')
     c.execute("CREATE TRIGGER IF NOT EXISTS receipts_immutable BEFORE UPDATE ON receipts BEGIN SELECT RAISE(ABORT,'Receipts are immutable'); END")
     c.execute("CREATE TRIGGER IF NOT EXISTS receipts_no_delete BEFORE DELETE ON receipts BEGIN SELECT RAISE(ABORT,'Receipts are immutable'); END")
+    # v2: one append-only event per observed state change. `seq` orders ties deterministically (ingestion order).
+    c.execute('''CREATE TABLE IF NOT EXISTS observations (seq INTEGER PRIMARY KEY AUTOINCREMENT, event_id TEXT NOT NULL UNIQUE,
+                 series TEXT NOT NULL, period TEXT NOT NULL, value REAL NOT NULL, received_at TEXT NOT NULL, released_at TEXT,
+                 release_basis TEXT NOT NULL, kind TEXT NOT NULL, out_of_order INTEGER NOT NULL DEFAULT 0, tie INTEGER NOT NULL DEFAULT 0,
+                 version TEXT, provenance TEXT NOT NULL, recorded_at TEXT NOT NULL)''')
+    c.execute('CREATE INDEX IF NOT EXISTS observations_series ON observations(series, period, received_at, seq)')
+    c.execute("CREATE TRIGGER IF NOT EXISTS observations_no_update BEFORE UPDATE ON observations BEGIN SELECT RAISE(ABORT,'Observations are append-only'); END")
+    c.execute("CREATE TRIGGER IF NOT EXISTS observations_no_delete BEFORE DELETE ON observations BEGIN SELECT RAISE(ABORT,'Observations are append-only'); END")
+    c.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    _migrate(c)
     try:
         yield c
     finally:
         c.close()
 
 
-def receive(key, values, seen, version):
-    """Record first receipts and later revisions. Returns (new receipts, new revisions)."""
+def _event_id(series, period, value, received_at):
+    return L.digest({'series': series, 'period': period, 'value': repr(float(value)), 'received_at': received_at})
+
+
+def _migrate(c):
+    """v1 → v2, once and idempotently. Old rows are copied with provenance; nothing is deleted or rewritten."""
+    if c.execute("SELECT value FROM meta WHERE key='schema'").fetchone():
+        return
+    c.execute('BEGIN IMMEDIATE')
+    if c.execute("SELECT value FROM meta WHERE key='schema'").fetchone():
+        c.execute('COMMIT'); return
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    first = rev = 0
+    for r in c.execute('SELECT * FROM receipts ORDER BY first_seen, series, period').fetchall():
+        t = _utc(r['first_seen'])
+        first += c.execute('INSERT OR IGNORE INTO observations(event_id,series,period,value,received_at,released_at,release_basis,kind,version,provenance,recorded_at)'
+                           " VALUES(?,?,?,?,?,NULL,'unknown','first',?,'migrated_v1_first_receipt',?)",
+                           (_event_id(r['series'], r['period'], r['value'], t), r['series'], r['period'], r['value'], t, r['version'], now)).rowcount
+    for r in c.execute('SELECT * FROM revisions ORDER BY seen, series, period').fetchall():
+        t = _utc(r['seen'])
+        rev += c.execute('INSERT OR IGNORE INTO observations(event_id,series,period,value,received_at,released_at,release_basis,kind,version,provenance,recorded_at)'
+                         " VALUES(?,?,?,?,?,NULL,'unknown','revision',?,'migrated_v1_revision_incomplete',?)",
+                         (_event_id(r['series'], r['period'], r['revised'], t), r['series'], r['period'], r['revised'], t, r['version'], now)).rowcount
+    c.execute('INSERT INTO meta VALUES(?,?)', ('schema', str(RECEIPTS_SCHEMA)))
+    c.execute('INSERT INTO meta VALUES(?,?)', ('migration', json.dumps({'at': now, 'from': 1, 'first_receipts': first,
+                                                                         'revision_rows': rev, 'note': MIGRATION_NOTE})))
+    c.execute('COMMIT')
+
+
+def _history(c, series, period=None):
+    q, args = 'SELECT * FROM observations WHERE series=?', [series]
+    if period:
+        q += ' AND period=?'; args.append(period)
+    out = {}
+    for r in c.execute(q + ' ORDER BY period, received_at, seq', args):
+        out.setdefault(r['period'], []).append(dict(r))
+    return out
+
+
+def _state(events, at):
+    """The value known at `at`: the last event received at or before it (ties: later ingestion wins)."""
+    known = [e for e in events if e['received_at'] <= at]
+    return known[-1] if known else None
+
+
+def receive(key, values, seen, version, released_at=None):
+    """Record observed state changes for one series. Returns (new first observations, new revision events).
+
+    * The first observation of a period is kept forever (also in the legacy `receipts` table).
+    * Each later value is compared with the state known at its own receipt time — not with the first
+      receipt — so 100 → 105 → 100 → 105 is four events, and a return to an earlier value is a `reversion`.
+    * Re-ingesting the same value at the same receipt time is a no-op (event identity is content + time).
+    * A receipt older than one already recorded is accepted, flagged `out_of_order`, and compared with the
+      state at its own time; a receipt with the same time as another but a different value is flagged `tie`
+      and ordered after it by ingestion sequence.
+    * `released_at` is the provider's release time when the provider states one; otherwise `unknown`.
+      It is never inferred from the receipt time.
+    """
+    t = _utc(seen)
+    rel = _utc(released_at) if released_at else None
+    stamp = datetime.now(timezone.utc).isoformat(timespec='seconds')
     new = revised = 0
     with receipts_db() as c:
         c.execute('BEGIN IMMEDIATE')
-        known = {r['period']: r['value'] for r in c.execute('SELECT period,value FROM receipts WHERE series=?', (key,))}
+        history = _history(c, key)
+        # A provider's "last released" time describes its latest release. On a series' first ingestion it is
+        # attached only to the newest period; older history keeps an unknown release time.
+        newest = max((p for p, v in values.items() if isinstance(v, (int, float))), default=None) if not history else None
+        first_rows = {r['period'] for r in c.execute('SELECT period FROM receipts WHERE series=?', (key,))}
         for period, value in values.items():
-            if not isinstance(value, (int, float)) or not math.isfinite(value):
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
                 continue
-            if period not in known:
-                c.execute('INSERT INTO receipts VALUES(?,?,?,?,?)', (key, period, float(value), seen, version)); new += 1
-            elif abs(known[period] - value) > 1e-9 * max(1.0, abs(known[period])):
-                revised += c.execute('INSERT OR IGNORE INTO revisions VALUES(?,?,?,?,?,?)',
-                                     (key, period, known[period], float(value), seen, version)).rowcount
+            value = float(value)
+            events = history.get(period, [])
+            prior = _state(events, t)
+            if prior is not None and _same(prior['value'], value):
+                continue  # no change (covers duplicate ingestion)
+            later = any(e['received_at'] > t for e in events)
+            tie = any(e['received_at'] == t and not _same(e['value'], value) for e in events)
+            if prior is None and not events:
+                kind = 'first'
+            elif prior is None:
+                kind = 'first'  # an older receipt than anything recorded: still flagged out of order
+            else:
+                kind = 'reversion' if any(_same(e['value'], value) for e in events if e['received_at'] <= t) else 'revision'
+            r_at = rel if (newest is None or period == newest) else None
+            row = {'event_id': _event_id(key, period, value, t), 'series': key, 'period': period, 'value': value,
+                   'received_at': t, 'released_at': r_at, 'release_basis': 'provider' if r_at else 'unknown', 'kind': kind,
+                   'out_of_order': int(later), 'tie': int(tie), 'version': version, 'provenance': 'ingested_v2', 'recorded_at': stamp}
+            n = c.execute('INSERT OR IGNORE INTO observations(event_id,series,period,value,received_at,released_at,release_basis,kind,'
+                          'out_of_order,tie,version,provenance,recorded_at) VALUES(:event_id,:series,:period,:value,:received_at,:released_at,'
+                          ':release_basis,:kind,:out_of_order,:tie,:version,:provenance,:recorded_at)', row).rowcount
+            if not n:
+                continue
+            events.append({**row, 'seq': None})
+            events.sort(key=lambda e: (e['received_at'], e['seq'] if e['seq'] is not None else 1 << 62))
+            history[period] = events
+            if period not in first_rows:
+                c.execute('INSERT INTO receipts VALUES(?,?,?,?,?)', (key, period, value, t, version))
+                first_rows.add(period)
+            if kind == 'first':
+                new += 1
+            else:
+                revised += 1
         c.execute('COMMIT')
     return new, revised
 
 
-def as_received(key, cutoff):
-    """True point-in-time values: each period as first received at or before `cutoff` (ISO time).
-    Only covers periods received since the archive started; earlier history is not reconstructed."""
+def first_observed(key, period=None):
+    """The earliest recorded observation per period (by receipt time, then ingestion order)."""
     with receipts_db() as c:
-        return {r['period']: r['value'] for r in c.execute(
-            'SELECT period,value FROM receipts WHERE series=? AND first_seen<=? ORDER BY period', (key, cutoff))}
+        return {p: _public(ev[0]) for p, ev in _history(c, key, period).items()}
+
+
+def as_known_at(key, cutoff, period=None):
+    """Latest value per period known at the receipt cutoff. Periods first received after the cutoff are absent:
+    earlier vintages are never invented."""
+    t = _utc(cutoff)
+    with receipts_db() as c:
+        out = {}
+        for p, ev in _history(c, key, period).items():
+            s = _state(ev, t)
+            if s is not None:
+                out[p] = _public(s)
+        return out
+
+
+def latest(key, period=None):
+    with receipts_db() as c:
+        return {p: _public(ev[-1]) for p, ev in _history(c, key, period).items()}
+
+
+def history(key, period):
+    """Every recorded state change for one period, with the value it replaced (computed from the ordering)."""
+    with receipts_db() as c:
+        events = _history(c, key, period).get(period, [])
+    out, previous = [], None
+    for e in events:
+        out.append({**_public(e), 'previous_value': previous})
+        previous = e['value']
+    return out
+
+
+def _public(e):
+    keep = ('seq', 'value', 'received_at', 'released_at', 'release_basis', 'kind', 'out_of_order', 'tie', 'version', 'provenance')
+    out = {k: e.get(k) for k in keep}
+    out['out_of_order'], out['tie'] = bool(out['out_of_order']), bool(out['tie'])
+    return out
+
+
+def as_received(key, cutoff):
+    """Back-compatible: values known at `cutoff` (see `as_known_at`)."""
+    return {p: e['value'] for p, e in as_known_at(key, cutoff).items()}
+
+
+def migration_status():
+    with receipts_db() as c:
+        rows = dict(c.execute('SELECT key,value FROM meta').fetchall())
+    return {'schema': int(rows.get('schema', 0)), 'migration': json.loads(rows['migration']) if 'migration' in rows else None}
 
 
 def record(series, run_id, today=None):
@@ -194,7 +373,7 @@ def record(series, run_id, today=None):
         if not isinstance(values, dict):
             continue
         c = contract(key, values, today)
-        new, revised = receive(key, values, seen, c['version'])
+        new, revised = receive(key, values, seen, c['version'], c.get('provider_release_time'))
         c['receipts'] = {'new': new, 'revisions': revised}
         contracts[key] = c
         classes[c['availability']] = classes.get(c['availability'], 0) + 1
@@ -249,8 +428,10 @@ def catalogue(limit=400):
     run = (L.events('data_contract', 1) or [{}])[0]
     judged = {k: v for k, v in (run.get('series') or {}).items() if isinstance(v, dict)}
     with receipts_db() as c:
-        counts = {r['series']: (r['n'], r['first']) for r in c.execute('SELECT series,count(*) n,min(first_seen) first FROM receipts GROUP BY series')}
-        revs = {r['series']: r['n'] for r in c.execute('SELECT series,count(*) n FROM revisions GROUP BY series')}
+        counts = {r['series']: (r['n'], r['first']) for r in c.execute(
+            "SELECT series,count(DISTINCT period) n,min(received_at) first FROM observations GROUP BY series")}
+        revs = {r['series']: r['n'] for r in c.execute(
+            "SELECT series,count(*) n FROM observations WHERE kind IN ('revision','reversion') GROUP BY series")}
     items = []
     for key, r in sorted(latest.items()):
         n, first = counts.get(key, (0, None))
@@ -260,4 +441,5 @@ def catalogue(limit=400):
                       'received_periods': n, 'archive_started': first, 'revisions_recorded': revs.get(key, 0)})
     runs = L.events('data_contract', 5)
     return {'series': items[:limit], 'runs': runs, 'schema_version': SCHEMA_VERSION, 'classes': CLASS_NOTE,
+            'receipts': migration_status(),
             'note': 'Receipts start when this archive first saw a value; earlier history is revised data and is labelled as such.'}

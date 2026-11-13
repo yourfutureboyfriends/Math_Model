@@ -59,7 +59,7 @@ def test_live_challenger_is_compared_on_identical_months(ledger):
 
 
 def test_old_deep_cohort_does_not_transfer_to_new_architecture(ledger):
-    with E._conn() as c:c.execute("INSERT INTO ml_forecasts VALUES ('t','deep_sequence','2000-01',.1,'2000-01-01')")
+    with E._conn() as c:c.execute("INSERT INTO ml_forecasts (task,model,month,probability,logged_at) VALUES ('t','deep_sequence','2000-01',.1,'2000-01-01')")
     E.log_forecast('t','champion','2000-01',.2)
     task=Task('t','T','?',[],[],0,lambda:{'2000-01':0})
     assert 'deep_sequence' not in E.live_record(task)['models']
