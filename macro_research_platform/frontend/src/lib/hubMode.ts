@@ -6,7 +6,7 @@
  *   'markets' : any instrument's workstation, movers, screener                (MarketsPage)
  *   'pe'      : private equity — LBO deal evaluation                          (PrivateEquityPage)
  *   'ml'      : machine learning — every forecast task, the networks, their visualizer (MlPage)
- * Remembered per browser; `?mode=…` or a `#mkt/...` link selects one. The old single 'research' mode (macro +
+ * The address carries it (`?mode=…`; a `#mkt/...` link selects Markets); the last one is remembered per browser. The old single 'research' mode (macro +
  * trading + quant together) is read as 'macro'.
  */
 import { useEffect, useState } from 'react';
@@ -43,13 +43,25 @@ export function getHubMode(): HubMode {
   } catch { return 'macro'; }
 }
 
-export function setHubMode(m: HubMode) {
+/** The workspace is part of the address (`?mode=`): links carry it, and switching adds a history entry so Back and
+ *  Forward move between workspaces. A Markets `#mkt/...` hash is kept only in Markets. */
+export function modeUrl(m: HubMode, loc: Pick<Location, 'pathname' | 'search' | 'hash'> = window.location): string {
+  const query = new URLSearchParams(loc.search);
+  query.set('mode', m);
+  const hash = m === 'markets' ? loc.hash : (loc.hash.startsWith('#mkt') ? '' : loc.hash);
+  return `${loc.pathname}?${query}${hash}`;
+}
+
+export function setHubMode(m: HubMode, opts: { replace?: boolean } = {}) {
   try { localStorage.setItem(KEY, m); } catch { /* storage unavailable */ }
-  const query = new URLSearchParams(window.location.search);
-  if (query.has('mode')) { query.set('mode', m); history.replaceState(null, '', `${window.location.pathname}?${query}${window.location.hash}`); }
-  if (m !== 'markets' && window.location.hash.startsWith('#mkt')) history.replaceState(null, '', window.location.pathname + window.location.search);
+  const current = parse(new URLSearchParams(window.location.search).get('mode'));
+  const url = modeUrl(m);
+  if (url !== window.location.pathname + window.location.search + window.location.hash) {
+    if (opts.replace || current === m || current === null) history.replaceState(history.state, '', url);
+    else history.pushState(history.state, '', url);
+  }
   window.dispatchEvent(new CustomEvent(EVT, { detail: m }));
-  window.scrollTo({ top: 0 });
+  if (current !== m) window.scrollTo({ top: 0 });
 }
 
 export function useHubMode(): HubMode {
@@ -57,10 +69,20 @@ export function useHubMode(): HubMode {
   useEffect(() => {
     const h = (e: Event) => setM((e as CustomEvent).detail as HubMode);
     // A #mkt/... link (or Back into one) opens the Markets mode.
-    const onHash = () => { if (window.location.hash.startsWith('#mkt')) setHubMode('markets'); };
+    // (the hash change already added a history entry, so the mode is recorded on it rather than pushed again)
+    const onHash = () => { if (window.location.hash.startsWith('#mkt')) setHubMode('markets', { replace: true }); };
+    // Back / Forward between workspaces: the address is the source of truth.
+    const onPop = () => {
+      const next = getHubMode();
+      try { localStorage.setItem(KEY, next); } catch { /* storage unavailable */ }
+      setM(next);
+    };
+    // Record the workspace in the address once, so the current page can be linked and reloaded as it is.
+    if (!new URLSearchParams(window.location.search).get('mode')) history.replaceState(history.state, '', modeUrl(getHubMode()));
     window.addEventListener(EVT, h);
     window.addEventListener('hashchange', onHash);
-    return () => { window.removeEventListener(EVT, h); window.removeEventListener('hashchange', onHash); };
+    window.addEventListener('popstate', onPop);
+    return () => { window.removeEventListener(EVT, h); window.removeEventListener('hashchange', onHash); window.removeEventListener('popstate', onPop); };
   }, []);
   return m;
 }
@@ -68,5 +90,5 @@ export function useHubMode(): HubMode {
 /** Open an instrument in the Markets workstation from anywhere in the app. */
 export function openInMarkets(symbol: string) {
   window.location.hash = `#mkt/ticker/${encodeURIComponent(symbol)}`;
-  setHubMode('markets');
+  setHubMode('markets', { replace: true });
 }

@@ -2,6 +2,7 @@
 // volatility, residual momentum, the auto book) backtested on the same footing, their
 // correlations, an equal-risk combination, and each model's positions today.
 
+import { usePollWhile } from '@/hooks/usePollWhile';
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, FlaskConical, Layers, Loader2, MinusCircle, RefreshCw, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -40,11 +41,8 @@ export function StrategyLabSection() {
     } catch (e) { setErr(errorMessage(e) || 'Unavailable'); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    if (!data?.status?.running && data?.available !== false) return;
-    const t = setInterval(load, 8000);
-    return () => clearInterval(t);
-  }, [data?.status?.running, data?.available, load]);
+  // while a run is in progress poll every 8 s; while results are unavailable, back off to once a minute
+  usePollWhile(!!data?.status?.running || data?.available === false, !!data?.status?.running, load);
   const rerun = async () => {
     const r = await fetch('/api/v1/strategies/run', { method: 'POST' }).catch(() => null);
     if (r && !r.ok) { const j = await r.json().catch(() => ({})); setErr(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`); return; }

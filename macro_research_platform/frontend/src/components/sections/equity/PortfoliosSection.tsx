@@ -6,6 +6,7 @@
 //     volatility targeting) — simulated, never routes real orders;
 //   * Optimiser: six weighting methods on either book or any tickers, ranked walk-forward.
 
+import { usePollWhile } from '@/hooks/usePollWhile';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useConfirm } from '@/components/ui/useConfirm';
 import { Activity, Briefcase, CheckCircle2, Cpu, Globe2, Loader2, MinusCircle, Play, Plus, RefreshCw, Scale, X, XCircle } from 'lucide-react';
@@ -383,11 +384,8 @@ function AutoBacktest() {
     try { setData(await getJSON('/api/v1/auto/backtest')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    if (!data?.status?.running && data?.available !== false) return;
-    const t = setInterval(load, 8000);
-    return () => clearInterval(t);
-  }, [data?.status?.running, data?.available, load]);
+  // while a run is in progress poll every 8 s; while results are unavailable, back off to once a minute
+  usePollWhile(!!data?.status?.running || data?.available === false, !!data?.status?.running, load);
   const rerun = async () => {
     try { await getJSON('/api/v1/auto/backtest/run', { method: 'POST' }); setData((d: any) => ({ ...(d ?? {}), status: { running: true } })); }
     catch (e) { setErr(errorMessage(e)); }

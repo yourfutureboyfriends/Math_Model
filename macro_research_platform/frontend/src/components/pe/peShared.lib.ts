@@ -1,5 +1,5 @@
 import { fixedDp } from '@/lib/format';
-import { useEffect, useState } from 'react';
+import { urlSticky } from '@/lib/urlState';
 
 export type PeTab = 'companies' | 'funds' | 'real-estate' | 'workbench' | 'pipeline' | 'precedents' | 'waterfall' | 'performance';
 export const PE_TABS: { id: PeTab; label: string; desc: string; }[] = [
@@ -13,24 +13,9 @@ export const PE_TABS: { id: PeTab; label: string; desc: string; }[] = [
   { id: 'performance', label: 'Fund performance', desc: 'IRR, TVPI, DPI and public-market equivalents' },
 ];
 export const TAB_KEY = 'pe_tab';
-export function getPeTab(): PeTab {
-  try { const t = localStorage.getItem(TAB_KEY); if (PE_TABS.some((x) => x.id === t)) return t as PeTab; } catch { /* storage unavailable */ }
-  return 'companies';
-}
 export const TAB_EVT = 'pe-tab';
-export function setPeTab(t: PeTab) {
-  try { localStorage.setItem(TAB_KEY, t); } catch { /* storage unavailable */ }
-  window.dispatchEvent(new CustomEvent(TAB_EVT, { detail: t }));
-}
-export function usePeTab(): PeTab {
-  const [t, setT] = useState<PeTab>(getPeTab);
-  useEffect(() => {
-    const h = (e: Event) => setT((e as CustomEvent).detail as PeTab);
-    window.addEventListener(TAB_EVT, h);
-    return () => window.removeEventListener(TAB_EVT, h);
-  }, []);
-  return t;
-}
+const peTab = urlSticky<PeTab>('petab', TAB_KEY, TAB_EVT, (t): t is PeTab => PE_TABS.some((x) => x.id === t), 'companies');
+export const getPeTab = peTab.get, setPeTab = peTab.set, usePeTab = peTab.use;
 export const OPEN_EVT = 'pe-open-deal';
 /** Open a saved deal in the workbench (the pipeline's "Open"). */
 

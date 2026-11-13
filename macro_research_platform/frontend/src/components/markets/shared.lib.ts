@@ -18,6 +18,17 @@ export function apiError(j: any, status: number): string {
   }
   return `Request failed (HTTP ${status}).`;
 }
+/** Say what kind of failure a request hit, so a permission problem, a rate limit and an outage don't look alike.
+ *  404 ("not published for this instrument") is left as the API worded it: it is shown as a neutral note. */
+export function classifyFailure(status: number | undefined, msg: string, network = false): string {
+  if (network) return `Source unreachable — ${msg}`;
+  if (status === 401) return `Sign-in required — ${msg}`;
+  if (status === 403) return `Not permitted for your role — ${msg}`;
+  if (status === 429) return `Rate limited by the data source; try again shortly — ${msg}`;
+  if (status === 400 || status === 422) return `Unsupported request — ${msg}`;
+  if (status != null && status >= 500) return `Source unavailable (HTTP ${status}) — ${msg}`;
+  return msg;
+}
 // ── Where each screen's numbers come from ──────────────────────────────────────────────────────────────────────────
 // Every useJSON inside a <SourceScope> reports its response's source, delay, date and stale flag; <SourcesBar> lists
 // them for that screen (each launchpad pane has its own scope).
@@ -53,7 +64,8 @@ export function useJSON<T = any>(url: string | null, refreshMs = 0) {
         const http = e as { status?: number; transient?: boolean; }; // set on the Error thrown above for HTTP failures
         if (first && !previous && (http.transient || e instanceof TypeError) && attempt < 3) { timer = setTimeout(() => load(true, attempt + 1), [1500, 4000, 9000][attempt]); return; }
         if (http.status === 404) NOT_APPLICABLE.add(errorMessage(e));
-        setState(s => ({ url, data: s.url === url ? s.data : null, error: previous ? null : errorMessage(e), refreshError: previous ? errorMessage(e) : null, loading: false, refreshing: false, updatedAt: s.url === url ? s.updatedAt : null }));
+        const why = classifyFailure(http.status, errorMessage(e), e instanceof TypeError);
+        setState(s => ({ url, data: s.url === url ? s.data : null, error: previous ? null : why, refreshError: previous ? why : null, loading: false, refreshing: false, updatedAt: s.url === url ? s.updatedAt : null }));
       } finally { inFlight = false; }
     };
     load(true);

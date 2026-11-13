@@ -304,11 +304,13 @@
   /* ═══════════════════════════════════════════════════════════════════════════════
      TYPOGRAPHY TOKENS
      ═══════════════════════════════════════════════════════════════════════════════ */
-  --font-mono:    'JetBrains Mono', 'Fira Code', monospace;
-  --font-body:    'Inter', 'DM Sans', sans-serif;
-  --font-display: 'Inter', sans-serif;
-  --font-data:    'Geist Mono', 'JetBrains Mono', monospace;
-  --font-ui:      'Geist', 'Inter', sans-serif;
+  /* Only Inter and JetBrains Mono are loaded (index.html); every stack falls back to system fonts, never to an
+     unloaded face (Geist / DM Sans were named here but never loaded, so the terminal skin fell through to them). */
+  --font-mono:    'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-body:    'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-data:    'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-ui:      'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Type scale — institutional */
   --text-2xs:   0.625rem;   /* 10px */
@@ -1803,7 +1805,7 @@ button.border:not([role=tab]) { border-radius: var(--radius-md); }
    The amber "terminal" skin keeps its own Bloomberg look and is excluded where it would clash.
    ═══════════════════════════════════════════════════════════════════════════════ */
 :root {
-  --font-ui: 'Inter', 'Geist', system-ui, sans-serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --shadow-card: 0 0 0 1px rgb(var(--c-border) / 0.55), 0 1px 2px rgb(0 0 0 / 0.18), 0 8px 24px -12px rgb(0 0 0 / 0.35);
   --shadow-card-hover: 0 0 0 1px rgb(var(--c-bloomberg) / 0.28), 0 2px 4px rgb(0 0 0 / 0.2), 0 16px 36px -14px rgb(0 0 0 / 0.45);
   --highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
@@ -1827,7 +1829,7 @@ body { font-family: var(--font-ui); font-optical-sizing: auto; font-feature-sett
 :root:not([data-skin="terminal"]) .font-mono { letter-spacing: -0.005em; }
 /* Code stays monospace */
 :is(pre, code, kbd, samp, .cm-editor, .cm-content, .monaco-editor, textarea.font-mono, .font-code, .font-code *) {
-  font-family: 'JetBrains Mono', 'Geist Mono', ui-monospace, monospace !important; font-variant-numeric: normal; font-feature-settings: normal;
+  font-family: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace !important; font-variant-numeric: normal; font-feature-settings: normal;
 }
 h1, h2, h3, .section-title { font-feature-settings: "cv11" 1, "ss03" 1; }
 .section-title { letter-spacing: 0.04em; }

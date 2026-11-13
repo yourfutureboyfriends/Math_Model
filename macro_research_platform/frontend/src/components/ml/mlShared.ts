@@ -2,6 +2,7 @@
  *  and the in-browser forward pass the visualizer uses. */
 import { useEffect, useState } from 'react';
 import { fixedDp } from '@/lib/format';
+import { urlSticky } from '@/lib/urlState';
 
 export type MlTab = 'overview' | 'jobs' | 'candidates' | 'campaigns' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture';
 export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
@@ -25,18 +26,8 @@ export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
 ];
 const TAB_KEY = 'ml_tab', TASK_KEY = 'ml_task', TAB_EVT = 'ml-tab', TASK_EVT = 'ml-task';
 
-function sticky<T extends string>(key: string, evt: string, valid: (v: string | null) => v is T, fallback: T) {
-  const get = (): T => { try { const v = localStorage.getItem(key); return valid(v) ? v : fallback; } catch { return fallback; } };
-  const set = (v: T) => { try { localStorage.setItem(key, v); } catch { /* storage unavailable */ } window.dispatchEvent(new CustomEvent(evt, { detail: v })); };
-  const useSticky = (): T => {
-    const [v, setV] = useState<T>(get);
-    useEffect(() => { const h = (e: Event) => setV((e as CustomEvent).detail as T); window.addEventListener(evt, h); return () => window.removeEventListener(evt, h); }, []);
-    return v;
-  };
-  return { get, set, use: useSticky };
-}
-const tab = sticky<MlTab>(TAB_KEY, TAB_EVT, (v): v is MlTab => ML_TABS.some((t) => t.id === v), 'overview');
-const task = sticky<string>(TASK_KEY, TASK_EVT, (v): v is string => !!v && /^[a-z0-9_]+$/.test(v), 'recession_12m');
+const tab = urlSticky<MlTab>('mltab', TAB_KEY, TAB_EVT, (v): v is MlTab => ML_TABS.some((t) => t.id === v), 'overview');
+const task = urlSticky<string>('task', TASK_KEY, TASK_EVT, (v): v is string => !!v && /^[a-z0-9_]+$/.test(v), 'recession_12m');
 export const useMlTab = tab.use, setMlTab = tab.set, useMlTask = task.use, setMlTask = task.set;
 
 /** The engine's tasks, known before the server answers (so pickers and the sidebar are never empty). */
