@@ -23,6 +23,7 @@ import { BlackoutBanner } from '../EconomicCalendar';
 import { cn } from '@/lib/utils';
 import { revealNear } from '../ui/WhenNear.lib';
 import { revealPanel } from '@/lib/focusMode';
+import { scrollToPanel } from '@/lib/scrollToPanel';
 import { ErrorBoundary } from '../ErrorBoundary';
 
 interface TerminalShellProps {
@@ -191,8 +192,8 @@ export function TerminalShell({
         e.preventDefault();
         const sectionId = sectionMap[key];
         setActiveSection(sectionId);
-        if (revealPanel(sectionId)) setTimeout(() => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' }), 250);
-        else document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        if (revealPanel(sectionId)) setTimeout(() => scrollToPanel(sectionId), 250);
+        else scrollToPanel(sectionId);
         return;
       }
 
@@ -214,8 +215,8 @@ export function TerminalShell({
         if (numSections[index]) {
           const sectionId = numSections[index];
           setActiveSection(sectionId);
-          if (revealPanel(sectionId)) setTimeout(() => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' }), 250);
-          else document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+          if (revealPanel(sectionId)) setTimeout(() => scrollToPanel(sectionId), 250);
+          else scrollToPanel(sectionId);
         }
         return;
       }
@@ -329,7 +330,7 @@ export function TerminalShell({
     // A panel outside the current workspace is hidden: switch to its group first, then
     // scroll once the workspace has re-rendered.
     const switched = revealPanel(sectionId);
-    const go = () => document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const go = () => scrollToPanel(sectionId);
     if (!document.getElementById(sectionId)) {         // its panel hasn't mounted yet (panels mount as they come near)
       revealNear(sectionId);
       setTimeout(() => { if (!document.getElementById(sectionId)) revealNear('*'); }, 120);

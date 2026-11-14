@@ -164,6 +164,9 @@ def delete_watchlist(owner: str, wid: int) -> None:
             raise LookupError("Watchlist not found.")
 
 
+QUOTE_SOURCE = "Yahoo Finance daily close"
+
+
 def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
     """Last price, day change and a 1-month sparkline for many instruments in one download."""
     import pandas as pd
@@ -194,7 +197,7 @@ def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
                 from api.marketdata.core import fx_last_prev
                 if fx := fx_last_prev(s, c):
                     last, prev1 = fx[0], fx[1]
-            out.append({"symbol": s, "price": last, "date": c.index[-1].strftime("%Y-%m-%d"),
+            out.append({"symbol": s, "price": last, "date": c.index[-1].strftime("%Y-%m-%d"), "source": QUOTE_SOURCE,
                         "change_1d": last / prev1 - 1 if prev1 else None,
                         "change_1m": float(c.iloc[-1] / c.iloc[0] - 1) if len(c) > 1 else None,
                         "spark": [round(float(x), 6) for x in c]})
@@ -207,9 +210,12 @@ def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
     out = [dict(r) for r in _cached(f"quotes:{','.join(syms)}", 60, fetch)]
     try:
         from api.marketdata.core import crypto_overlay
-        crypto_overlay(out)
+        live_src = crypto_overlay(out)
     except Exception:
-        pass
+        live_src = None
+    for r in out:                                   # say which rows are a live exchange print rather than the daily close
+        if r.get("live"):
+            r["source"] = live_src or "live exchange price"
     return out
 
 

@@ -19,3 +19,16 @@ export function useAddToWatchlist() {
     return target.name;
   }, []);
 }
+
+/** Calendar days between a quote's last bar (YYYY-MM-DD) and today (YYYY-MM-DD); null when either is missing. */
+export function quoteAgeDays(date: string | null | undefined, today: string): number | null {
+  if (!date || !today) return null;
+  const d = Date.parse(`${date}T00:00:00Z`), t = Date.parse(`${today}T00:00:00Z`);
+  return Number.isFinite(d) && Number.isFinite(t) ? Math.round((t - d) / 86_400_000) : null;
+}
+
+/** A daily close older than a long weekend plus a holiday (4 calendar days) — 2 days for crypto, which trades daily. */
+export function isQuoteStale(symbol: string, date: string | null | undefined, today: string): boolean {
+  const age = quoteAgeDays(date, today);
+  return age != null && age > (symbol.endsWith('-USD') ? 2 : 4);
+}

@@ -36,3 +36,30 @@ def test_the_route_answers_503_for_an_outage(fake_yahoo):
     with pytest.raises(HTTPException) as e:
         asyncio.run(marketdata.mkt_quotes(symbols="SPY,QQQ"))
     assert e.value.status_code == 503
+
+
+def test_quotes_carry_their_source(fake_yahoo, monkeypatch):
+    from api.marketdata import core, usertools
+    idx = pd.bdate_range("2026-10-01", periods=22)
+    cols = pd.MultiIndex.from_product([["SPY", "BTC-USD"], ["Close"]])
+    fake_yahoo["frame"] = pd.DataFrame({("SPY", "Close"): range(500, 522), ("BTC-USD", "Close"): range(60000, 60022)}, index=idx)[cols]
+
+    def overlay(rows, **_):
+        for r in rows:
+            if r["symbol"] == "BTC-USD":
+                r["price"], r["live"] = 61000.0, True
+        return "Test exchange"
+    monkeypatch.setattr(core, "crypto_overlay", overlay)
+    out = {r["symbol"]: r for r in usertools.quotes(["SPY", "BTC-USD"])}
+    assert out["SPY"]["source"] == usertools.QUOTE_SOURCE and not out["SPY"].get("live")
+    assert out["BTC-USD"]["source"] == "Test exchange" and out["BTC-USD"]["live"]
+
+
+def test_the_route_reports_retrieval_time_and_source(fake_yahoo):
+    import asyncio
+    from api.routers import marketdata
+    idx = pd.bdate_range("2026-10-01", periods=22)
+    cols = pd.MultiIndex.from_product([["SPY", "QQQ"], ["Close"]])
+    fake_yahoo["frame"] = pd.DataFrame({("SPY", "Close"): range(500, 522), ("QQQ", "Close"): range(400, 422)}, index=idx)[cols]
+    body = asyncio.run(marketdata.mkt_quotes(symbols="SPY,QQQ"))
+    assert body["retrieved_at"].endswith("+00:00") and "Yahoo" in body["source"]

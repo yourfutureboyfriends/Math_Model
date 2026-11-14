@@ -242,3 +242,6 @@ Category:      calculation · provenance/freshness · permission · navigation �
 Workaround:    <none / describe>
 Status:        open · fixed in <commit> · won't fix (<reason>)
 ```
+
+## 8. Next-stage audit — 2026-11-14
+See `docs/APP_AUDIT_NEXT_STAGE.md` (whole-app live sweep, five P1 fixes, top-bar ERROR verified on screen).

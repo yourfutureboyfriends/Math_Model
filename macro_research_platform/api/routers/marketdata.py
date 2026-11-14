@@ -1333,7 +1333,10 @@ async def mkt_quotes(symbols: str = Query(..., min_length=1)):
     """Quotes for several symbols in one call (watchlists and tiles)."""
     from api.marketdata import usertools
     try:
-        return {"quotes": await asyncio.to_thread(usertools.quotes, symbols.split(","))}
+        rows = await asyncio.to_thread(usertools.quotes, symbols.split(","))
+        from datetime import datetime, timezone
+        return {"quotes": rows, "retrieved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "source": usertools.QUOTE_SOURCE + "; crypto rows marked live are a live exchange price"}
     except ValueError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:

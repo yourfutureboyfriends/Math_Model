@@ -17,6 +17,7 @@ interface EnhancedSector {
   earnings_addon: number;
   enhanced_score: number | null;   // relative-strength rank -1..+1; null without price data
   signal: string;
+  playbookStance: string | null;   // regime playbook tilt before the relative-strength check
   conviction: string;
   rationale: string;
   eps_revision_pct: number | null;
@@ -86,6 +87,7 @@ export function SectorAllocationSection({ data }: SectorAllocationSectionProps) 
       earnings_addon: earnings?.earnings_addon ?? 0,
       enhanced_score: earnings?.enhanced_sector_score ?? sector.score,
       signal: sector.signal,
+      playbookStance: sector.playbookStance ?? null,
       conviction: sector.conviction,
       rationale: sector.rationale,
       eps_revision_pct: epsAvailable ? (earnings?.eps_revision_pct ?? null) : null,
@@ -214,7 +216,7 @@ export function SectorAllocationSection({ data }: SectorAllocationSectionProps) 
                   )}
                 >
                   <td className="py-2 px-2 text-sm text-text-primary">{sector.name}</td>
-                  <td className="py-2 px-2 text-2xs text-text-tertiary">{(sector as any).playbookStance ?? '—'}</td>
+                  <td className="py-2 px-2 text-2xs text-text-tertiary">{sector.playbookStance ?? '—'}</td>
                   <td className="py-2 px-2 text-right font-mono text-2xs">
                     {(() => {
                       const t = (data?.sectors?.find((x: any) => x.name === sector.name) as any)?.allocation;

@@ -97,13 +97,8 @@ function App() {
     return () => clearInterval(t);
   }, [isAuthenticated]);
 
-  const handleNavigate = (sectionId: string) => {
-    const el = document.getElementById(sectionId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setActiveSection(sectionId);
-    }
-  };
+  // The shell reveals and scrolls to the panel (scrollToPanel); a second smooth scroll here raced it.
+  const handleNavigate = (sectionId: string) => { setActiveSection(sectionId); };
 
   const handleRefresh = () => {
     fetchDashboard();

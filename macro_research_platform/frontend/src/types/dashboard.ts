@@ -337,6 +337,8 @@ export interface Sector {
   signal: 'Overweight' | 'Slight Overweight' | 'Neutral' | 'Slight Underweight' | 'Underweight';
   conviction: 'High' | 'Medium' | 'Low';
   rationale: string;
+  /** The regime playbook's stance before the relative-strength check ("Not in playbook" when absent). */
+  playbookStance?: string | null;
 }
 
 export interface SectorChartPoint {

@@ -49,3 +49,13 @@ it('recovers from a timed-out refresh without discarding previous data',async()=
  await act(async()=>{Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='Retry feeds')!.click();});
  expect(host.querySelector('output')?.textContent).toBe('fresh');
 });
+it('says why while it retries a failing source, then clears the reason when a retry succeeds',async()=>{
+ vi.useFakeTimers();
+ const fetcher=vi.fn().mockResolvedValueOnce(response({detail:'Provider error'},502)).mockResolvedValueOnce(response({detail:'Provider error'},502)).mockResolvedValue(response({value:'ok'}));vi.stubGlobal('fetch',fetcher);
+ await act(async()=>root.render(<Probe url="/flaky"/>));
+ expect(host.querySelector('[data-error]')?.textContent).toBe('');                        // the first failure retries quietly
+ await act(async()=>{vi.advanceTimersByTime(1600);});
+ expect(host.querySelector('[data-error]')?.textContent).toMatch(/Source unavailable \(HTTP 502\).*retrying automatically \(attempt 3 of 4\)/);
+ await act(async()=>{vi.advanceTimersByTime(4100);});
+ expect(host.querySelector('output')?.textContent).toBe('ok');expect(host.querySelector('[data-error]')?.textContent).toBe('');
+});

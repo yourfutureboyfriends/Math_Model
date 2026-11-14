@@ -53,7 +53,8 @@ export function useJSON<T = any>(url: string | null, refreshMs = 0) {
     const load = async (first: boolean, attempt = 0) => {
       if (!live || inFlight) return; inFlight = true;
       const previous = snapshot.current.url === url ? snapshot.current.data : null;
-      setState(s => s.url === url ? { ...s, loading: s.data == null, refreshing: s.data != null, error: null, refreshError: null } : { url, data: null, error: null, refreshError: null, loading: true, refreshing: false, updatedAt: null });
+      // A retry keeps the reason it is retrying on screen instead of going back to an anonymous "Loading…".
+      setState(s => s.url === url ? (attempt > 0 && s.error ? s : { ...s, loading: s.data == null, refreshing: s.data != null, error: null, refreshError: null }) : { url, data: null, error: null, refreshError: null, loading: true, refreshing: false, updatedAt: null });
       try {
         const { response, json, invalid } = await sharedJSON(url, controller.signal, revision > 0);
         if (!response.ok) throw Object.assign(new Error(apiError(json, response.status)), { status: response.status, transient: response.status >= 500 || response.status === 429 });
@@ -62,9 +63,14 @@ export function useJSON<T = any>(url: string | null, refreshMs = 0) {
       } catch (e) {
         if (!live || isAbort(e)) return;
         const http = e as { status?: number; transient?: boolean; }; // set on the Error thrown above for HTTP failures
-        if (first && !previous && (http.transient || e instanceof TypeError) && attempt < 3) { timer = setTimeout(() => load(true, attempt + 1), [1500, 4000, 9000][attempt]); return; }
-        if (http.status === 404) NOT_APPLICABLE.add(errorMessage(e));
         const why = classifyFailure(http.status, errorMessage(e), e instanceof TypeError);
+        if (first && !previous && (http.transient || e instanceof TypeError) && attempt < 3) {
+          // The first failure may be a blip and retries quietly; from the second on, say why while still retrying
+          // (the retries span ~15 s, which used to read as an endless "Loading…").
+          if (attempt >= 1) setState(s => ({ ...s, url, loading: false, refreshing: false, error: `${why} — retrying automatically (attempt ${attempt + 2} of 4)` }));
+          timer = setTimeout(() => load(true, attempt + 1), [1500, 4000, 9000][attempt]); return;
+        }
+        if (http.status === 404) NOT_APPLICABLE.add(errorMessage(e));
         setState(s => ({ url, data: s.url === url ? s.data : null, error: previous ? null : why, refreshError: previous ? why : null, loading: false, refreshing: false, updatedAt: s.url === url ? s.updatedAt : null }));
       } finally { inFlight = false; }
     };

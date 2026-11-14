@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 import { AlertTriangle, Target } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
-import { fmtChange, fmtPriceInt } from '@/utils/format';
+import { fmtChange, fmtPct, fmtPriceInt } from '@/utils/format';
 import { useApiData } from '@/hooks/useApiData';
 import { Beta, Correlation, Ratio } from '@/components/ui/FormattedNumber';
 import { fixedDp } from '@/lib/format';
@@ -195,24 +195,24 @@ export function RiskAnalyticsSection() {
           </div>
         </div>
         <div className="p-3 border border-border-subtle bg-surface-2">
-          <div className="text-2xs text-text-tertiary uppercase">VaR 95%</div>
+          <div className="text-2xs text-text-tertiary uppercase" title="Historical, 1-day, shown as a loss">VaR 95% · 1-day loss</div>
           <div className="font-mono text-lg text-red">
             {(() => {
               const val = data?.riskAdjustedReturns?.var95;
               // FIXED (BUG 3): Handle null/undefined/NaN and format as percentage
               if (val === null || val === undefined || isNaN(val)) return '--';
-              return fmtChange(val);
+              return `−${fmtPct(Math.abs(val), 2)}`;
             })()}
           </div>
         </div>
         <div className="p-3 border border-border-subtle bg-surface-2">
-          <div className="text-2xs text-text-tertiary uppercase">CVaR 95%</div>
+          <div className="text-2xs text-text-tertiary uppercase" title="Historical, 1-day, shown as a loss">CVaR 95% · 1-day loss</div>
           <div className="font-mono text-lg text-red">
             {(() => {
               const val = data?.riskAdjustedReturns?.cvar95;
               // FIXED (BUG 3): Handle null/undefined/NaN and format as percentage
               if (val === null || val === undefined || isNaN(val)) return '--';
-              return fmtChange(val);
+              return `−${fmtPct(Math.abs(val), 2)}`;
             })()}
           </div>
         </div>
