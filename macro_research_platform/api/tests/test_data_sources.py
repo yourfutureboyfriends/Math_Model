@@ -37,7 +37,8 @@ def test_first_filed_value_wins_and_ttm():
     qs = [{"end": e, "val": v, "filed": f} for e, v, f in [("2025-03-31", 1, "2025-04-30"), ("2025-06-30", 2, "2025-07-30"),
                                                            ("2025-09-30", 3, "2025-10-30"), ("2025-12-31", 4, "2026-02-20")]]
     t = sec_edgar.ttm(qs)
-    assert t == [{"end": "2025-12-31", "val": 10, "filed": "2026-02-20"}]
+    assert [{k: r[k] for k in ("end", "val", "filed")} for r in t] == [{"end": "2025-12-31", "val": 10, "filed": "2026-02-20"}]
+    assert t[0]["derived"] is True and [c["end"] for c in t[0]["components"]] == ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31"]
 
 
 def test_pit_frame_shows_values_only_after_filing(monkeypatch):

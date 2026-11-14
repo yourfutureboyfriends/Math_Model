@@ -27,6 +27,8 @@ async def _run(fn, *a, timeout: float = 45, **k):
         raise
     except Exception as e:                         # a provider returned something unexpected: say so, don't 500 blank
         if getattr(e, "permanent", False):         # the provider refused (plan / key): retrying cannot help
+            from api.workflows.telemetry import count
+            count("provider.refused")
             raise HTTPException(424, str(e))
         import logging
         logging.getLogger(__name__).exception("[mkt] %s failed", getattr(fn, "__name__", fn))

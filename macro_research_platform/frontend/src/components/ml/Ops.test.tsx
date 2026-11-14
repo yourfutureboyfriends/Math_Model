@@ -7,7 +7,7 @@ const q=(data?:unknown,error?:Error)=>({data,isError:!!error,error,refetch:vi.fn
 const state=vi.hoisted(()=>({sent:[] as any[],reject:null as Error|null,map:{} as Record<string,any>}));
 vi.mock('./api',()=>({
  send:vi.fn(async(url:string,method:string,body?:unknown)=>{state.sent.push({url,method,body});if(state.reject)throw state.reject;return {};}),
- useOpsStatusQ:()=>state.map.status,useSchedulesQ:()=>state.map.schedules,useIncidentsQ:()=>state.map.incidents,
+ useOpsSummaryQ:()=>({data:undefined,isError:false}),useOpsStatusQ:()=>state.map.status,useSchedulesQ:()=>state.map.schedules,useIncidentsQ:()=>state.map.incidents,
  useReliabilityQ:()=>state.map.reliability,useBackupsQ:()=>state.map.backups,useReadinessQ:()=>state.map.readiness,
 }));
 const render=async(node:React.ReactNode)=>{const host=document.createElement('div');const root=createRoot(host);await act(async()=>root.render(node));

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { pct } from '@/lib/format';
 import { Panel } from './ui/Controls';
 import { type MlTab, setMlTab } from './mlShared';
-import { send, useBackupsQ, useIncidentsQ, useOpsStatusQ, useReadinessQ, useReliabilityQ, useSchedulesQ } from './api';
+import { send, useBackupsQ, useIncidentsQ, useOpsStatusQ, useOpsSummaryQ, useReadinessQ, useReliabilityQ, useSchedulesQ } from './api';
 
 const when = (s?: string | null) => (s ? String(s).replace('T', ' ').slice(0, 16) : '—');
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -59,6 +59,7 @@ export function OperationsPanel() {
               <td className="p-1">{s.history.slice(0, 3).map((h: any) => <p key={h.slot + h.attempt + h.state}>{h.slot} · {h.state}{h.reason ? ` — ${h.reason}` : ''}</p>)}{!s.history.length && <span className="text-text-tertiary">none recorded</span>}
                 <CollectionDetail s={s} /></td></tr>)}</tbody></table></>}
       </details>
+      <PlatformDiagnostics />
       <details className="mt-3 text-xs"><summary>Reliability measurements</summary>
         {rel.isError ? <Failed what="reliability" error={rel.error} /> : !rel.data ? <p className="text-text-tertiary">Loading…</p> : !rel.data.observation ? <p className="mt-1 text-text-tertiary">No job recorded yet.</p> : <>
           <p className="mt-1">Observation period {when(rel.data.observation.from)} – {when(rel.data.observation.to)} UTC ({rel.data.observation.days} days). <b>{rel.data.sufficient ? 'Enough evidence to judge the targets.' : 'Not enough evidence yet to judge sustained reliability.'}</b> {rel.data.note}</p>
@@ -106,7 +107,26 @@ export function CollectionDetail({ s }: { s: any }) {
     {waiting && <p className="text-amber">Waiting since {when(w.since)} for refreshed inputs: {w.pending.join(', ')}. Latest permitted submission {when(w.latest_permitted)} UTC; after that it runs with the copies available.</p>}
     {w && !waiting && <p className="text-text-tertiary">Last wait {when(w.since)} → {when(w.resolved_at)} ({w.resolution}).</p>}
     {(s.outcomes ?? []).slice(0, 4).map((o: any, i: number) => <p key={(o.job ?? o.slot) + i} className={o.outcome === 'failed' || o.outcome === 'missed' ? 'text-red' : o.outcome === 'partial' ? 'text-amber' : ''}>
-      {o.label}{o.at ? ` · ${when(o.at)}` : o.slot ? ` · ${o.slot}` : ''}{o.new_receipts != null ? ` · ${o.new_receipts} new receipts, ${o.revisions ?? 0} revisions` : ''}{o.quality_failures ? ` · ${o.quality_failures} series failed quality checks` : ''}
+      {o.label}{o.at ? ` · ${when(o.at)}` : o.slot ? ` · ${o.slot}` : ''}{o.new_receipts != null ? ` · ${o.new_receipts} new receipts, ${o.revisions ?? 0} revisions` : ''}{o.quality_failures ? ` · ${o.quality_failures} series read but failing data-quality contracts` : ''}
       {o.older_inputs?.length ? ` · older copy used for ${o.older_inputs.map((x: any) => `${x.source} (refresh failed${x.reason ? `: ${x.reason}` : ''})`).join(', ')}` : ''}{o.detail ? ` — ${o.detail}` : ''}</p>)}
   </div>;
+}
+
+/** Persisted operational windows (fetched only when opened). Restarts are listed, never hidden by merged counters. */
+function PlatformDiagnostics() {
+  const [open, setOpen] = useState(false);
+  const q = useOpsSummaryQ(open);
+  const cur = q.data?.current;
+  return <details className="mt-3 text-xs" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}><summary>Platform diagnostics (persisted windows)</summary>
+    {!open ? null : q.isError ? <Failed what="diagnostics" error={q.error} /> : !q.data ? <p className="text-text-tertiary">Loading…</p> : <>
+      <p className="mt-1 text-text-tertiary">{q.data.note}</p>
+      <p className="mt-1">This process: started {when(cur.process_started)} UTC · current window from {when(cur.window_from)} · {q.data.restarts.length} process start(s) in the stored history: {q.data.restarts.map((r: any) => when(r.started)).join(', ') || 'none stored yet'}.</p>
+      <p>Providers this window: {Object.entries(cur.providers ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || 'no provider calls counted'}.</p>
+      <p>Cache this window: {Object.entries(cur.cache ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || '—'} · registry cache hits {cur.coverage?.registry_cache?.hits ?? '—'}, misses {cur.coverage?.registry_cache?.misses ?? '—'}.</p>
+      <p>Alert deliveries (all time): {Object.entries(cur.alert_deliveries ?? {}).map(([k, v]) => `${k} ${v}`).join(' · ') || 'none recorded'} · Receipt collection: {(cur.collection?.outcomes ?? []).join(', ') || '—'}{cur.collection?.waiting ? ' · waiting for inputs' : ''}.</p>
+      <p>Private registries configured: {(cur.coverage?.private_registries_configured ?? []).join(', ') || 'none'}.</p>
+      <table className="w-full mt-1"><thead><tr>{['Route template', 'Requests', '5xx', '4xx', 'p50 ms', 'p95 ms'].map((h) => <th key={h} className="text-left p-1">{h}</th>)}</tr></thead>
+        <tbody>{(cur.routes ?? []).slice(0, 12).map((r: any) => <tr key={r.route} className="border-t border-border"><td className="p-1 font-mono">{r.route}</td><td className="p-1">{r.requests}</td><td className="p-1">{r.errors_5xx}</td><td className="p-1">{r.errors_4xx}</td><td className="p-1">{Math.round(r.p50_ms)}</td><td className="p-1">{Math.round(r.p95_ms)}</td></tr>)}</tbody></table>
+      <p className="text-text-tertiary">{cur.route_note}</p></>}
+  </details>;
 }

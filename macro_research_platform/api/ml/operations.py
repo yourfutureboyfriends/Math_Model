@@ -248,7 +248,9 @@ def collection_outcome(run):
     except (TypeError, ValueError):
         res = {}
     stale = res.get('older_inputs') or []
-    if res.get('quality_failures') or stale:
+    # Partial = some inputs came from an older copy because their refresh failed. Series that were read but fail
+    # their data-quality contracts (genuine gaps) are reported separately, not as a partial collection.
+    if stale:
         kind = 'partial'
     elif (res.get('new_receipts') or 0) + (res.get('revisions') or 0) > 0:
         kind = 'new_data'

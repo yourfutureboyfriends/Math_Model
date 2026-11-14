@@ -339,13 +339,50 @@ data = price_cache.get(fetch_function)
 | `ENABLE_DIAGNOSTICS` | `true` | Enable diagnostics endpoints |
 | `ENABLE_WEBSOCKET` | `true` | Enable WebSocket server |
 
-### Data Sources
+### Data Sources (as implemented)
 
-| Source | Purpose | Refresh |
-|--------|---------|---------|
-| FRED API | Economic indicators | Daily |
-| Finnhub | Market prices | Real-time |
-| Groq | AI/LLM features | On-demand |
+| Source | Module | Purpose | Notes |
+|--------|--------|---------|-------|
+| FRED / ALFRED | `api/providers/fred_provider.py`, `alfred.py` | Macro series; real-time vintages and revision comparison | ALFRED vintage dates are dates only (no time of day); imported vintages are never prospective evidence |
+| Yahoo Finance (yfinance) | `api/providers/yahoo_provider.py`, `api/marketdata/*` | Prices, daily bars, fund data | Daily bars; today's bar is delayed and in progress until the close |
+| SEC EDGAR (XBRL company facts) | `api/providers/sec_edgar.py` | Public-company financial evidence | Original filing is point-in-time; later amendments/restatements kept separately (`annual_with_history`) |
+| Companies House | `api/pe/registry/companies_house.py` | UK private-company discovery (PE) | Needs `COMPANIES_HOUSE_API_KEY`; registry facts only — no listing status, deal availability or financials inferred |
+| Coinbase / Binance | `api/providers/crypto_live.py` | Live crypto spot | No provider trade time; the fetch time is shown |
+| Benzinga, FMP, Finnhub, Massive, Futu, IBKR TWS | `api/providers/*`, `api/marketdata/*` | Optional data connections | Read-only; a plan refusal is a final HTTP 424, not a retried 502 |
+
+### Private-company registries (PE)
+
+`api/pe/registry/base.py` defines the adapter interface (`search`, `profile`, `setup`) and the stable company identity
+`<jurisdiction>:<registry>:<number>` (never a ticker). Only the UK adapter exists. Other jurisdictions are "no adapter":
+the user records a manual company with a source link. Routes: `GET /api/v1/pe/registry/coverage`,
+`GET /api/v1/pe/registry/{jurisdiction}/search`, `GET /api/v1/pe/registry/{jurisdiction}/company/{number}`.
+The shortlist (`pe_opportunities` in each fund's database) stores identity, preserved registry captures, deal status
+(identified / qualified / documented), an optimistic `version`, and a `request_id` that makes creates idempotent
+(`GET /api/v1/pe/opportunities/by-request/{id}` reconciles an uncertain save).
+
+### Alerts
+
+Triggered alerts and their external delivery intents are written in one transaction (`api/alert_outbox.py`,
+table `alert_deliveries` in the app database). A dispatcher (scheduler job `alert_outbox`, every minute, and after each
+check) leases due intents, sends via `api/notify.send`, and records delivered / retry with backoff / exhausted.
+Delivery is at-least-once with a stable delivery id. Installation-wide destinations apply only to owners listed in
+`ALERT_EXTERNAL_OWNERS`.
+
+### Research workflow storage
+
+`api/workflows/store.py` keeps versioned, fund- and owner-scoped records (`workflow_records`, immutable
+`workflow_versions`, `workflow_events`, review history). Investment cases pin exact evidence versions; a case's subject is
+a symbol or a private-company identity. Deep links: `/api/v1/workflows/workbench/records/{id}/versions/{v}`; comparisons,
+"changes since last review" and research packages are derived from the stored versions (no second archive).
+
+### Request handling
+
+* Every response carries `X-Request-ID` (a well-formed client id is kept, otherwise one is minted); server errors are
+  logged with the id and the route template only.
+* Dashboard panels use `useApiData` (bounded retries, 4xx and malformed bodies final, stale data kept with
+  `refreshError`); Markets pages use `useJSON`; ML uses `getJSON` (20 s timeout); PE uses `api()` in `peShared.lib.ts`
+  (timeout, cancellation, bounded read retries, writes never retried, uncertain-write errors). Several panels still use
+  older direct fetches; they were not rewritten.
 
 ***
 
@@ -371,37 +408,21 @@ data = price_cache.get(fetch_function)
 
 ## Monitoring & Observability
 
-### Health Endpoints
+### Health and diagnostics endpoints
 
-- `GET /api/health` — Basic health check
-- `GET /api/diagnostics/runtime` — Full system diagnostics
+- `GET /api/health` — basic health check
+- `GET /api/v1/ops/summary` — persisted operational windows (`api/ops_summary.py`, table `ops_windows`): route latency by
+  template, provider availability / refusal counters, cache counters, receipt-collection outcomes, alert-delivery states,
+  configured registries. One row per 15-minute window per process; a restart starts a new process id and is listed.
+- `GET /api/v1/ml/ops/status|schedules|reliability|incidents` — ML operations (schedules include receipt waits and
+  collection outcomes)
 
-### Metrics
+### What is not implemented
 
-- Request latency
-- Cache hit rates
-- Validation failure rates
-- Event log throughput
-
-### Logging
-
-Structured JSON logging with context:
-- Request IDs
-- User actions
-- System events
-- Validation results
+No distributed cache, no metrics backend or OpenTelemetry exporter, and no structured JSON log pipeline. Telemetry is
+in-process with periodic SQLite snapshots. OpenTelemetry remains an optional interoperability path, not deployed.
 
 ***
 
-## Future Improvements
-
-1. **GraphQL API:** Flexible data fetching
-2. **Redis Cache:** Distributed caching
-3. **Kubernetes:** Container orchestration
-4. **Feature Flags:** LaunchDarkly integration
-5. **A/B Testing:** Experiment framework
-
-***
-
-**Last Updated:** 2026-05-07  
+**Last Updated:** 2026-11-14
 **Version:** 8.0.0

@@ -370,7 +370,7 @@ def test_a_receipt_wait_is_recorded_with_its_start_inputs_and_deadline_then_reso
 @pytest.mark.parametrize('state,result,outcome', [
     ('completed', {'new_receipts': 3, 'revisions': 0, 'quality_failures': 0}, 'new_data'),
     ('completed', {'new_receipts': 0, 'revisions': 0, 'quality_failures': 0}, 'unchanged'),
-    ('completed', {'new_receipts': 0, 'revisions': 0, 'quality_failures': 2}, 'partial'),
+    ('completed', {'new_receipts': 0, 'revisions': 0, 'quality_failures': 2}, 'unchanged'),     # quality flags ≠ partial
     ('completed', {'new_receipts': 5, 'quality_failures': 0, 'older_inputs': [{'source': 'macro_features'}]}, 'partial'),
     ('failed', None, 'failed')])
 def test_collection_outcomes_are_classified_from_the_recorded_result(state, result, outcome):

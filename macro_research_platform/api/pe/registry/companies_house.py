@@ -86,6 +86,24 @@ def company_url(number: str) -> str:
 
 
 def _get(path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    from api.workflows.telemetry import count
+    try:
+        out = _get_raw(path, params)
+        count("provider.companies_house.ok")
+        return out
+    except LookupError:
+        count("provider.companies_house.not_found")
+        raise
+    except RegistryError as e:
+        count(f"provider.companies_house.{e.code if e.code in _CODES else 'error'}")
+        raise
+
+
+_CODES = {"missing_credentials", "credentials_rejected", "rate_limited", "timeout", "unreachable", "provider_unavailable",
+          "malformed_response"}
+
+
+def _get_raw(path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     key = api_key()
     if not key:
         raise MissingCredentials("Companies House search needs a free API key: register an application at "

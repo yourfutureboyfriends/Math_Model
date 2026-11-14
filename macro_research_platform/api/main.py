@@ -751,6 +751,11 @@ async def lifespan(app: FastAPI):
             alert_outbox.dispatch(_alerts_conn)
         _scheduler.add_job(func=_alert_outbox, trigger="interval", minutes=1, id="alert_outbox", replace_existing=True,
                            max_instances=1, coalesce=True)
+        def _ops_flush():
+            from api import ops_summary
+            ops_summary.flush()
+        _scheduler.add_job(func=_ops_flush, trigger="interval", minutes=15, id="ops_summary_flush", replace_existing=True,
+                           max_instances=1, coalesce=True)
         from api.workflows.monitor import run_due as _research_monitor_due
         _scheduler.add_job(func=_research_monitor_due,trigger="interval",minutes=1,id="research_monitor",replace_existing=True,max_instances=1,coalesce=True)
 
@@ -1114,18 +1119,28 @@ app.include_router(macro_research_router)
 app.include_router(macro_extras_router)
 from api.routers.ml_platform import router as ml_platform_router   # durable ML jobs, data contracts, experiments, serving
 app.include_router(ml_platform_router)
+from api.routers.ops_diagnostics import router as ops_diagnostics_router   # persisted operational summaries
+app.include_router(ops_diagnostics_router)
 
 @app.middleware("http")
 async def workflow_performance(request: Request, call_next):
-    import time
+    import re, time, uuid as _uuid
     from api.workflows.telemetry import observe,begin_request,end_request
+    # Request correlation: accept a well-formed client id, else mint one; returned on every response and logged with
+    # server errors (route template only — never the query string or body).
+    rid = request.headers.get('x-request-id') or ''
+    rid = rid if re.fullmatch(r'[A-Za-z0-9-]{8,64}', rid) else _uuid.uuid4().hex
+    request.state.request_id = rid
     started=time.monotonic(); status=500; token=begin_request()
     try:
         response=await call_next(request); status=response.status_code
+        response.headers['X-Request-ID'] = rid
         return response
     finally:
         route=request.scope.get('route')
         observe(getattr(route,'path','UNMATCHED'),request.method,status,time.monotonic()-started,end_request(token))
+        if status >= 500:
+            logger.warning("[request %s] %s %s -> %s", rid, request.method, getattr(route,'path','UNMATCHED'), status)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
