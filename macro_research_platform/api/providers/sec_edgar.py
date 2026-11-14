@@ -373,6 +373,41 @@ def quarterly(points: List[Dict]) -> List[Dict]:
     return sorted(rows.values(), key=lambda r: r["end"])
 
 
+def later_versions(points: List[Dict], key, original: Dict[Any, Dict]) -> Dict[Any, List[Dict]]:
+    """Every later filing of the same period (amendments / restatements / re-reported comparatives), oldest first.
+    The original stays the point-in-time value; later values are kept as captured versions, never merged into it."""
+    out: Dict[Any, List[Dict]] = {}
+    for p in points:
+        k = key(p)
+        o = original.get(k)
+        if o is None or p is o or p["filed"] <= o["filed"] and p.get("accn") == o.get("accn"):
+            continue
+        if p["filed"] < o["filed"]:
+            continue
+        out.setdefault(k, []).append({"val": float(p["val"]), "filed": p["filed"], "accn": p.get("accn"), "form": p.get("form"),
+                                      "amendment": str(p.get("form", "")).endswith("/A"),
+                                      "differs": float(p["val"]) != float(o["val"])})
+    for v in out.values():
+        v.sort(key=lambda x: (x["filed"], x["accn"] or ""))
+    return out
+
+
+def provenance(row: Dict, later: List[Dict]) -> Dict:
+    """Original-vs-later status for one figure."""
+    changed = [x for x in later if x["differs"]]
+    status = "original_only" if not later else "restated" if changed else "re_reported_unchanged"
+    return {**row, "status": status, "amended_later": any(x["amendment"] for x in later), "later_versions": later}
+
+
+def annual_with_history(points: List[Dict]) -> List[Dict]:
+    """annual() plus every later filing of each fiscal year (amendments and restatements kept, not merged)."""
+    sel = [p for p in points if p.get("start") and 350 <= _days(p["start"], p["end"]) <= 380 and str(p.get("form", "")).startswith("10-K")]
+    first = _first_filed(sel, key=lambda p: p["end"])
+    later = later_versions(sel, lambda p: p["end"], first)
+    return [provenance({"end": e, "val": float(p["val"]), "filed": p["filed"], "accn": p.get("accn"), "form": p.get("form"),
+                        "fy": p.get("fy")}, later.get(e, [])) for e, p in sorted(first.items())]
+
+
 def annual(points: List[Dict]) -> List[Dict]:
     """Annual values from XBRL facts: one per fiscal year end from 10-K filings, the first filing kept (point-in-time;
     later restatements ignored).
@@ -397,7 +432,10 @@ def ttm(qrows: List[Dict]) -> List[Dict]:
         w = qrows[i - 3:i + 1]
         if _days(w[0]["end"], w[-1]["end"]) > 300:        # 4 consecutive quarters span ~9 months
             continue
-        out.append({"end": w[-1]["end"], "val": sum(r["val"] for r in w), "filed": max(r["filed"] for r in w)})
+        out.append({"end": w[-1]["end"], "val": sum(r["val"] for r in w), "filed": max(r["filed"] for r in w),
+                    "derived": True, "method": "sum of four consecutive discrete quarters",
+                    "components": [{"end": r["end"], "start": r.get("start"), "val": r["val"], "filed": r["filed"],
+                                    "accn": r.get("accn"), "form": r.get("form"), "derived": r.get("derived", False)} for r in w]})
     return out
 
 

@@ -174,3 +174,38 @@ def revisions(series: str, start: str = "2000-01-01", transform: str = "level") 
                  "sign_flips": int(((fst > 0) != (lat > 0)).sum()) if transform == "pct" else None,
                  "correlation_first_vs_latest": round(float(np.corrcoef(fst, lat)[0, 1]), 3)}
     return {"series": series, "transform": transform, "rows": rows, "stats": stats, "source": "ALFRED (St. Louis Fed)"}
+
+
+# ── Reproducible revision comparison (small supported set first) ─────────────────────────────────────────────────
+REVISION_SERIES = {"PAYEMS": "Nonfarm payrolls (thousands, SA)", "CPIAUCSL": "CPI-U, all items (index, SA)",
+                   "UNRATE": "Unemployment rate (%, SA)", "INDPRO": "Industrial production (index, SA)",
+                   "GDPC1": "Real GDP (bn chained 2017 $, SAAR)"}
+
+
+def revision_comparison(series: str, start: str = "2018-01-01") -> Dict[str, Any]:
+    """Every observation's first official vintage vs its latest value, from ALFRED real-time periods.
+
+    Dates are ALFRED vintage DATES (realtime_start), not publication timestamps — no time of day is invented. This is
+    IMPORTED history: it documents what the publisher released, and it never counts as this application's prospective
+    collection record or as live predictive evidence. The inputs' digest makes the comparison reproducible.
+    """
+    import hashlib
+    import json as _json
+    if series not in REVISION_SERIES:
+        raise ValueError(f"Revision comparison supports {', '.join(REVISION_SERIES)} so far.")
+    rows = vintage_history(series, start)
+    by: Dict[str, List[Dict[str, Any]]] = {}
+    for r in rows:
+        by.setdefault(r["date"], []).append(r)
+    out = []
+    for d in sorted(by):
+        v = sorted(by[d], key=lambda r: r["available_from"])
+        first, last = v[0], v[-1]
+        out.append({"period": d, "first_value": first["value"], "first_vintage_date": first["available_from"],
+                    "latest_value": last["value"], "latest_vintage_date": last["available_from"], "vintages": len(v),
+                    "revision": None if first["value"] is None or last["value"] is None else round(last["value"] - first["value"], 6)})
+    digest = hashlib.sha256(_json.dumps(rows, sort_keys=True, default=str).encode()).hexdigest()
+    return {"series": series, "label": REVISION_SERIES[series], "start": start, "observations": out,
+            "source": "ALFRED (St. Louis Fed) real-time periods, output_type=1", "inputs_sha256": digest,
+            "date_semantics": "vintage dates are calendar dates of availability; no publication time of day is implied",
+            "imported_history": True, "counts_as_prospective_evidence": False}

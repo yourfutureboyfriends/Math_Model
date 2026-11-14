@@ -288,3 +288,19 @@ async def allocation(body:Allocation,request:Request):
     raw=body.model_dump();currency=raw.pop('base_currency');horizon=raw.pop('horizon_years')
     return {**await call(compare,**raw),'base_currency':currency,'horizon_years':horizon,
             'horizon_basis':'Annualized assumptions over the stated horizon, not an explicit multi-year path simulation'}
+
+
+@router.get('/revisions/{series}')
+async def revision_comparison(series: str, request: Request, start: str = Query('2018-01-01', pattern=r'^\d{4}-\d{2}-\d{2}$')):
+    """First official vintage vs latest value per observation (ALFRED), reproducible via the inputs digest."""
+    scope(request)
+    from api.providers.alfred import revision_comparison as rc
+    return await call(rc, series.upper(), start)
+
+
+@router.get('/releases/{event_id}/official')
+async def release_official(event_id: str, request: Request, series: str = Query(..., pattern=r'^[A-Z0-9]{2,20}$')):
+    """This ledger event's first recorded actual beside ALFRED's official first release and latest vintage."""
+    fund, owner = scope(request)
+    from api.workflows.macro_releases import official_comparison
+    return await call(official_comparison, fund, owner, event_id, series)

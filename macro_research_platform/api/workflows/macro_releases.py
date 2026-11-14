@@ -84,3 +84,35 @@ def ledger(fund,owner,cutoff=None):
                        'entries':items,'comparisons':comparisons,'latest_actual_id':latest['id'] if latest else None})
     return {'events':result,'cutoff':cutoff,'truncated':len(rows)>2000,
             'note':'Append-only account/fund evidence. Surprise compares the last eligible forecast per named source/basis with the first recorded actual, not a verified first official print. Raw surprise units are preserved; no cross-indicator z-score or market-impact claim is inferred. Retrospective forecasts are retained but excluded from pre-release scoring.'}
+
+
+def official_comparison(fund, owner, event_id, series):
+    """Put ALFRED's official first-vintage value next to this ledger's first RECORDED actual for one event.
+    They are different things: the recorded actual is what was captured here (server receipt); the official first
+    release is the publisher's vintage (a date). Matching is by the event's reference period only."""
+    from api.providers import alfred
+    with connect() as c:
+        rows = c.execute('SELECT payload FROM macro_release_entries WHERE fund=? AND owner=? AND event_id=? ORDER BY recorded_at,rowid',
+                         (fund, owner, event_id)).fetchall()
+    if not rows:
+        raise ValueError('Release event not found in this account/fund')
+    items = [json.loads(r['payload']) for r in rows]
+    period = items[0]['reference_period']
+    actual = next((r for r in items if r['entry_type'] == 'actual'), None)
+    import re
+    m = re.fullmatch(r'(\d{4})-(\d{2})(?:-\d{2})?', period.strip())
+    if not m:
+        raise ValueError('Reference period must be YYYY-MM to match an ALFRED observation')
+    obs_date = f'{m.group(1)}-{m.group(2)}-01'
+    comp = alfred.revision_comparison(series, start=obs_date)
+    official = next((o for o in comp['observations'] if o['period'] == obs_date), None)
+    return {'event_id': event_id, 'series': series, 'reference_period': period,
+            'first_recorded_actual': None if not actual else {'value': actual['value'], 'published_at': actual['published_at'],
+                                                               'server_received_at': actual['server_received_at'], 'source': actual.get('source')},
+            'official_first_release': None if not official else {'value': official['first_value'], 'vintage_date': official['first_vintage_date']},
+            'official_latest': None if not official else {'value': official['latest_value'], 'vintage_date': official['latest_vintage_date'],
+                                                          'vintages': official['vintages']},
+            'units_note': 'Compare only when the ledger entry uses the same units and transformation as the ALFRED series.',
+            'inputs_sha256': comp['inputs_sha256'], 'imported_history': True, 'counts_as_prospective_evidence': False,
+            'note': 'A first recorded actual is a server-received capture; the official first release is the publisher vintage. '
+                    'Neither is a historical consensus, and imported vintages are not a prospective track record.'}

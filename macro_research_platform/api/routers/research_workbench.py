@@ -19,9 +19,18 @@ class Reference(Strict):
     version: int = Field(ge=1)
 
 
+class CompanyRef(Strict):
+    jurisdiction: str = Field(pattern=r"^[A-Za-z]{2}$")
+    registry: str = Field(pattern=r"^(companies_house|manual)$")
+    number: str = Field(min_length=1, max_length=30, pattern=r"^[A-Za-z0-9-]+$")
+    source_url: str | None = Field(None, max_length=1500)
+
+
 class Case(Strict):
     title: str = Field(min_length=1, max_length=160)
-    symbol: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9.^=_-]+$")
+    symbol: str | None = Field(None, max_length=64, pattern=r"^[A-Za-z0-9.^=_-]*$")
+    company: CompanyRef | None = None                    # a private company: registry identity, no ticker
+    review_reason: str = Field("", max_length=1000)
     thesis: str = Field(min_length=1, max_length=10000)
     expectations: str = Field("", max_length=5000)
     catalyst: str = Field("", max_length=5000)
@@ -162,3 +171,31 @@ async def advance_archive_job(rid: str, request: Request):
     fund, owner = scope(request)
     from api.workflows import archive_jobs as jobs
     return await call(jobs.advance, fund, owner, rid)
+
+
+@router.get("/records/{rid}/versions/{version}")
+async def evidence_version(rid: str, version: int, request: Request):
+    """Deep link to one exact, immutable evidence version (with checksum and integrity report)."""
+    fund, owner = scope(request)
+    return await call(workbench.evidence_version, fund, owner, rid, version)
+
+
+@router.get("/records/{rid}/compare")
+async def compare_versions(rid: str, request: Request, a: int = Query(ge=1), b: int = Query(ge=1)):
+    """Before/after of two versions of one record, field by field."""
+    fund, owner = scope(request)
+    return await call(workbench.compare_versions, fund, owner, rid, a, b)
+
+
+@router.get("/cases/{rid}/changes")
+async def case_changes(rid: str, request: Request):
+    """What changed since this case was last reviewed (a review trigger, not a verdict)."""
+    fund, owner = scope(request)
+    return await call(workbench.case_changes, fund, owner, rid)
+
+
+@router.get("/cases/{rid}/package")
+async def case_package(rid: str, request: Request):
+    """Downloadable research package: assumptions, pinned evidence versions, source links and recorded decisions."""
+    fund, owner = scope(request)
+    return await call(workbench.case_package, fund, owner, rid)

@@ -24,9 +24,34 @@ def cases(fund, owner):
     return [r for r in store.records(fund, owner) if r["kind"] == "thesis" and r["payload"].get("kind") == "investment_case"]
 
 
+def subject_of(payload):
+    """What a case is about: a listed instrument (symbol) or a private company (registry identity, no ticker)."""
+    if payload.get("company"):
+        c = payload["company"]
+        return {"type": "private_company", "key": c["key"], "label": f"{c['jurisdiction']} {c['registry']} {c['number']}"}
+    return {"type": "security", "key": (payload.get("symbol") or "").upper(), "label": (payload.get("symbol") or "").upper()}
+
+
 def save_case(fund, owner, rid, body):
     if not rid.startswith("case:") or len(rid) > 100:
         raise ValueError("Case identifiers must start with case: and be at most 100 characters")
+    company = body.get("company")
+    if bool(company) == bool((body.get("symbol") or "").strip()):
+        raise ValueError("A case is about exactly one subject: an instrument symbol or a private-company registry identity")
+    if company:
+        from api.pe.opportunities import _identity
+        ident = _identity({"identity": company, "source_url": company.get("source_url") or ""})
+        body = {**body, "symbol": None, "company": {**ident, "source_url": company.get("source_url")}}
+    prior = None
+    try:
+        prior = record_at_version(fund, owner, rid)["payload"]
+    except ValueError:
+        prior = None
+    if body.get("status") in ("reviewed", "closed") and (not prior or prior.get("status") != body.get("status")
+                                                         or prior.get("decision") != body.get("decision")):
+        body = {**body, "reviewed_at": store.now()}            # server time of this review / decision
+    elif prior and prior.get("reviewed_at"):
+        body = {**body, "reviewed_at": prior["reviewed_at"]}
     refs = []
     for ref in body.get("evidence", []):
         row = record_at_version(fund, owner, ref["id"], ref["version"])
@@ -220,4 +245,130 @@ def bundle(fund, owner):
     content = {"schema": "research-bundle-v1", "fund": fund, "owner": owner, "exported_at": store.now(),
                "records": records, "history": {r["id"]: store.history(fund, owner, r["id"]) for r in records},
                "note": "Research export; no certification of returns or uncaptured provider history."}
+    return {**content, "sha256": evidence.digest(content)}
+
+
+# ── Evidence versions, comparisons, change review and packages ────────────────────────────────────────────────────
+def version_link(rid, version):
+    from urllib.parse import quote
+    return f"/api/v1/workflows/workbench/records/{quote(rid, safe='')}/versions/{int(version)}"
+
+
+def evidence_version(fund, owner, rid, version):
+    """One exact, immutable version of a record with its integrity report and a stable deep link."""
+    row = record_at_version(fund, owner, rid, version)
+    return {**row, "sha256": evidence.digest(row["payload"]), "trust": trust_report(row) if row["payload"].get("_evidence") else None,
+            "link": version_link(rid, version)}
+
+
+def _flatten(value, prefix="", out=None):
+    out = {} if out is None else out
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if k == "_evidence":
+                continue
+            _flatten(v, f"{prefix}.{k}" if prefix else str(k), out)
+    elif isinstance(value, list) and len(value) <= 50 and all(isinstance(x, (dict, list)) for x in value):
+        for i, v in enumerate(value):
+            _flatten(v, f"{prefix}[{i}]", out)
+    else:
+        out[prefix] = value
+    return out
+
+
+def compare_versions(fund, owner, rid, a, b, limit=300):
+    """Field-level before/after of two exact versions of one record (no interpretation of the change)."""
+    left, right = record_at_version(fund, owner, rid, a), record_at_version(fund, owner, rid, b)
+    fa, fb = _flatten(left["payload"]), _flatten(right["payload"])
+    changes = [{"field": k, "before": fa.get(k), "after": fb.get(k),
+                "change": "added" if k not in fa else "removed" if k not in fb else "changed"}
+               for k in sorted(set(fa) | set(fb)) if fa.get(k) != fb.get(k) or (k in fa) != (k in fb)]
+    return {"id": rid, "before": {"version": a, "recorded_at": left["recorded_at"], "link": version_link(rid, a)},
+            "after": {"version": b, "recorded_at": right["recorded_at"], "link": version_link(rid, b)},
+            "changes": changes[:limit], "truncated": len(changes) > limit, "total_changes": len(changes)}
+
+
+def _case(fund, owner, case_id):
+    row = record_at_version(fund, owner, case_id)
+    if row["payload"].get("kind") != "investment_case":
+        raise ValueError("Not an investment case")
+    return row
+
+
+def case_changes(fund, owner, case_id):
+    """What changed since the case was last reviewed: newer versions of its pinned evidence, new captures for its
+    subject, and inbox events since then. A change is a reason to review, not proof the thesis is wrong."""
+    case = _case(fund, owner, case_id)
+    p = case["payload"]
+    since = p.get("reviewed_at") or case["recorded_at"]
+    subj = subject_of(p)
+    current = {r["id"]: r for r in store.records(fund, owner)}
+    evidence_changes, limitations = [], []
+    for ref in p.get("evidence") or []:
+        cur = current.get(ref["id"])
+        if cur is None:
+            evidence_changes.append({"id": ref["id"], "pinned_version": ref["version"], "status": "missing",
+                                     "note": "The pinned record is no longer current in this account/fund"})
+            continue
+        item = {"id": ref["id"], "pinned_version": ref["version"], "current_version": cur["version"],
+                "pinned_link": version_link(ref["id"], ref["version"]), "current_link": version_link(ref["id"], cur["version"])}
+        if cur["version"] != ref["version"]:
+            cmp = compare_versions(fund, owner, ref["id"], ref["version"], cur["version"], limit=40)
+            item.update(status="newer_version", changes=cmp["changes"], total_changes=cmp["total_changes"])
+        else:
+            item["status"] = "unchanged"
+        if cur["kind"] == "observation":
+            flags = trust_report(cur)["quality_flags"]
+            if flags:
+                limitations.append({"id": ref["id"], "quality_flags": flags})
+        evidence_changes.append(item)
+    new_captures = [{"id": r["id"], "version": r["version"], "updated_at": r["updated_at"], "dataset": r["payload"].get("kind"),
+                     "link": version_link(r["id"], r["version"])}
+                    for r in current.values()
+                    if r["kind"] == "observation" and r["updated_at"] > since and subj["type"] == "security"
+                    and (r["payload"].get("symbol") or "").upper() == subj["key"]
+                    and r["id"] not in {e["id"] for e in p.get("evidence") or []}]
+    events = [e for e in store.inbox(fund, owner) if e["created_at"] > since
+              and (subj["type"] != "security" or (e["payload"].get("symbol") or "").upper() == subj["key"])][:50]
+    return {"case": {"id": case_id, "version": case["version"], "title": p.get("title"), "subject": subj},
+            "since": since, "since_basis": "last recorded review" if p.get("reviewed_at") else "last case save (never reviewed)",
+            "review_reason": p.get("review_reason") or None, "review_due": p.get("review_date"),
+            "evidence": evidence_changes, "new_captures": new_captures,
+            "events": [{"id": e["id"], "created_at": e["created_at"], "review_status": e["review_status"],
+                        "summary": e["payload"].get("summary"), "source_url": e["payload"].get("source_url")} for e in events],
+            "limitations": limitations,
+            "note": "New or changed evidence is a reason to review the case. It does not show the thesis is wrong, nor that "
+                    "an investment will out- or under-perform."}
+
+
+def case_package(fund, owner, case_id):
+    """A self-contained research package: the case and its decision history, every pinned evidence version exactly as
+    pinned (with checksums and source links), and known data-quality limitations."""
+    case = _case(fund, owner, case_id)
+    p = case["payload"]
+    pinned = []
+    for ref in p.get("evidence") or []:
+        try:
+            v = evidence_version(fund, owner, ref["id"], ref["version"])
+        except ValueError:
+            pinned.append({"id": ref["id"], "version": ref["version"], "status": "missing"})
+            continue
+        data = v["payload"].get("payload") if isinstance(v["payload"].get("payload"), dict) else {}
+        pinned.append({"id": ref["id"], "version": ref["version"], "recorded_at": v["recorded_at"], "sha256": v["sha256"],
+                       "pinned_sha256": ref.get("sha256"), "matches_pin": ref.get("sha256") in (None, v["sha256"]),
+                       "source": data.get("source"), "source_url": data.get("source_url") or v["payload"].get("source_url"),
+                       "trust": v["trust"], "record": v["payload"]})
+    history = [{"version": h["version"], "recorded_at": h["recorded_at"], "status": h["payload"].get("status"),
+                "decision": h["payload"].get("decision"), "reviewed_at": h["payload"].get("reviewed_at"),
+                "editor": h["payload"].get("last_editor")} for h in store.history(fund, owner, case_id)]
+    content = {"schema": "research-package-v1", "fund": fund, "owner": owner, "exported_at": store.now(),
+               "case": {"id": case_id, "version": case["version"], "subject": subject_of(p),
+                        **{k: p.get(k) for k in ("title", "thesis", "expectations", "catalyst", "invalidation", "assumptions",
+                                                 "risk_review", "decision", "outcome", "status", "review_date", "review_reason",
+                                                 "reviewed_at")}},
+               "decisions": history, "evidence": pinned,
+               "limitations": [{"id": e["id"], "quality_flags": (e.get("trust") or {}).get("quality_flags")} for e in pinned
+                               if (e.get("trust") or {}).get("quality_flags")],
+               "note": "Captured evidence with capture-integrity checksums; not independent verification of the sources, "
+                       "and not a certification of returns."}
     return {**content, "sha256": evidence.digest(content)}
