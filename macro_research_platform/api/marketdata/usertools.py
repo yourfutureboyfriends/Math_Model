@@ -184,7 +184,7 @@ def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
                 c = (df[s] if isinstance(df.columns, pd.MultiIndex) else df)["Close"].dropna()
             except Exception:
                 c = pd.Series(dtype=float)
-            if not s.endswith("-USD"):                 # weekend prints (junk on thin FX pairs) — crypto trades 7 days
+            if not s.endswith("-USD") and isinstance(c.index, pd.DatetimeIndex):   # weekend prints (junk on thin FX pairs); crypto trades 7 days
                 c = c[c.index.dayofweek < 5]
             if len(c) == 0:
                 out.append({"symbol": s, "price": None})
@@ -198,6 +198,11 @@ def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
                         "change_1d": last / prev1 - 1 if prev1 else None,
                         "change_1m": float(c.iloc[-1] / c.iloc[0] - 1) if len(c) > 1 else None,
                         "spark": [round(float(x), 6) for x in c]})
+        if out and all(r.get("price") is None for r in out):
+            # Every symbol empty is a provider failure (Yahoo rate-limits with empty frames), not "no quotes": raise so
+            # it is reported as unavailable (HTTP 503) and not cached as a valid empty answer.
+            raise RuntimeError("Quotes unavailable: the provider returned no data for any symbol (it may be rate-limiting); "
+                               "try again shortly")
         return out
     out = [dict(r) for r in _cached(f"quotes:{','.join(syms)}", 60, fetch)]
     try:

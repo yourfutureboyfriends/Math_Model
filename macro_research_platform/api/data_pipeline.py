@@ -16,7 +16,9 @@ import yfinance as yf
 
 logger = logging.getLogger(__name__)
 
-CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "us_economic_data.csv"
+# MACRO_PIPELINE_CSV points the writer at another file (isolated instances and acceptance tests), so a test refresh
+# never rewrites the working data file.
+CSV_PATH = Path(os.environ.get("MACRO_PIPELINE_CSV") or Path(__file__).resolve().parent.parent / "data" / "us_economic_data.csv")
 
 PIPELINE_BOUNDS = {
     "cpi_yoy":       (-5.0,    25.0),
