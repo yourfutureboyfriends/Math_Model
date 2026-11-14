@@ -1424,6 +1424,13 @@ async def mkt_alert_create(body: AlertIn, request: Request):
     return await _user_op(usertools.create_alert, _owner(request), body.symbol, body.kind, body.value, body.note)
 
 
+@router.get("/api/v1/mkt/alerts/deliveries")
+async def mkt_alert_deliveries(request: Request):
+    """Your alerts' external delivery state (pending / attempting / delivered / exhausted) and the delivery policy."""
+    from api.marketdata import usertools
+    return await _user_op(usertools.alert_deliveries, _owner(request))
+
+
 @router.post("/api/v1/mkt/alerts/seen")
 async def mkt_alerts_seen(request: Request):
     """Mark triggered alerts as seen."""

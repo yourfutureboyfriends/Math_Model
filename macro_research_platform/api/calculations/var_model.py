@@ -31,26 +31,35 @@ def portfolio_pnl_series(market_values: Sequence[float], return_matrix: np.ndarr
     return R @ mv
 
 
-def historical_var(pnl_series: Sequence[float], conf: float = 0.95) -> float:
+# Book-level measures are NON-NEGATIVE POTENTIAL LOSSES in currency (floored at zero: "no loss at this
+# confidence" reads 0). That differs on purpose from /api/risk/full's signed tail returns (risk_analytics.tail_risk).
+# Too little data is None — never a zero-risk estimate.
+MIN_OBS_HISTORICAL = 20                  # an empirical 5% tail needs at least one observation beyond it
+MIN_OBS_PARAMETRIC = 20                  # a volatility estimate from fewer days is not usable as a risk number
+
+
+def historical_var(pnl_series: Sequence[float], conf: float = 0.95) -> Optional[float]:
     """Historical (empirical) VaR: the loss at the (1-conf) percentile of P&L.
 
-    Returns a positive dollar loss. E.g. conf=0.95 -> 5th percentile of P&L, negated.
+    Returns a positive dollar loss (floored at 0). E.g. conf=0.95 -> 5th percentile of P&L, negated.
+    None with fewer than MIN_OBS_HISTORICAL observations.
     """
     p = np.asarray(pnl_series, dtype=float)
-    if p.size == 0:
-        return 0.0
+    if p.size < MIN_OBS_HISTORICAL:
+        return None
     q = np.percentile(p, (1.0 - conf) * 100.0)
     return round(max(0.0, -float(q)), 2)
 
 
-def parametric_var(pnl_series: Sequence[float], conf: float = 0.95) -> float:
+def parametric_var(pnl_series: Sequence[float], conf: float = 0.95) -> Optional[float]:
     """Variance-covariance VaR: z(conf) * σ(P&L), assuming normality.
 
-    The std of the aggregated portfolio P&L already embeds position covariances.
+    The std of the aggregated portfolio P&L already embeds position covariances. None with fewer than
+    MIN_OBS_PARAMETRIC observations.
     """
     p = np.asarray(pnl_series, dtype=float)
-    if p.size < 2:
-        return 0.0
+    if p.size < MIN_OBS_PARAMETRIC:
+        return None
     sigma = float(np.std(p, ddof=1))
     z = Z.get(round(conf, 2), 1.6448536269514722)
     return round(max(0.0, z * sigma), 2)
@@ -62,14 +71,14 @@ def monte_carlo_var(
     conf: float = 0.95,
     n_sims: int = 20000,
     seed: int = 42,
-) -> float:
+) -> Optional[float]:
     """Monte Carlo VaR: simulate correlated position returns from the estimated
     covariance (multivariate normal) and take the (1-conf) percentile of simulated P&L.
     """
     mv = np.asarray(market_values, dtype=float)
     R = np.asarray(return_matrix, dtype=float)
-    if R.ndim != 2 or R.shape[0] < 2 or R.shape[1] != mv.size:
-        return 0.0
+    if R.ndim != 2 or R.shape[0] < MIN_OBS_PARAMETRIC or R.shape[1] != mv.size:
+        return None
     mu = R.mean(axis=0)
     cov = np.cov(R, rowvar=False)
     cov = np.atleast_2d(cov)
@@ -80,9 +89,9 @@ def monte_carlo_var(
     return round(max(0.0, -float(q)), 2)
 
 
-def scale_horizon(var_1d: float, days: int) -> float:
-    """Scale a 1-day VaR to an h-day horizon by the square-root-of-time rule."""
-    return round(var_1d * (days ** 0.5), 2)
+def scale_horizon(var_1d: Optional[float], days: int) -> Optional[float]:
+    """Scale a 1-day VaR to an h-day horizon by the square-root-of-time rule (None stays None)."""
+    return None if var_1d is None else round(var_1d * (days ** 0.5), 2)
 
 
 def component_var_by_position(
@@ -298,20 +307,20 @@ def _z_lower(conf: float) -> float:
     return NormalDist().inv_cdf(1.0 - conf)                     # e.g. −1.645 at 95%
 
 
-def expected_shortfall_hist(pnl_series: Sequence[float], conf: float = 0.975) -> float:
+def expected_shortfall_hist(pnl_series: Sequence[float], conf: float = 0.975) -> Optional[float]:
     """Historical ES: the average P&L in the worst (1−conf) tail, as a positive loss."""
     p = np.sort(np.asarray(pnl_series, dtype=float))
-    if p.size == 0:
-        return 0.0
+    if p.size < MIN_OBS_HISTORICAL:
+        return None
     k = max(1, int(_math.floor(p.size * (1.0 - conf))))
     return round(max(0.0, -float(p[:k].mean())), 2)
 
 
-def expected_shortfall_normal(pnl_series: Sequence[float], conf: float = 0.975) -> float:
-    """Normal ES (zero mean, like parametric_var): σ·φ(z)/(1−conf)."""
+def expected_shortfall_normal(pnl_series: Sequence[float], conf: float = 0.975) -> Optional[float]:
+    """Normal ES (zero mean, like parametric_var): σ·φ(z)/(1−conf). None with too few observations."""
     p = np.asarray(pnl_series, dtype=float)
-    if p.size < 2:
-        return 0.0
+    if p.size < MIN_OBS_PARAMETRIC:
+        return None
     z = -_z_lower(conf)
     phi = _math.exp(-0.5 * z * z) / _math.sqrt(2 * _math.pi)
     return round(float(np.std(p, ddof=1)) * phi / (1.0 - conf), 2)
@@ -330,11 +339,11 @@ def moments(pnl_series: Sequence[float]) -> Dict[str, float]:
     return {"skew": float(((p - m) ** 3).mean() / s ** 3), "excess_kurtosis": float(((p - m) ** 4).mean() / s ** 4 - 3.0)}
 
 
-def cornish_fisher_var(pnl_series: Sequence[float], conf: float = 0.95) -> float:
+def cornish_fisher_var(pnl_series: Sequence[float], conf: float = 0.95) -> Optional[float]:
     """Modified VaR: σ × the Cornish–Fisher-adjusted lower quantile (zero mean)."""
     p = np.asarray(pnl_series, dtype=float)
-    if p.size < 4:
-        return parametric_var(p, conf)
+    if p.size < MIN_OBS_PARAMETRIC:
+        return None
     mo = moments(p)
     S, K, z = mo["skew"], mo["excess_kurtosis"], _z_lower(conf)
     zcf = z + (z * z - 1) * S / 6 + (z ** 3 - 3 * z) * K / 24 - (2 * z ** 3 - 5 * z) * S * S / 36
@@ -352,7 +361,7 @@ def ewma_sigma_path(pnl_series: Sequence[float], lam: float = 0.94) -> np.ndarra
     return out                                                  # out[t] = forecast for day t; out[-1] = tomorrow
 
 
-def ewma_var(pnl_series: Sequence[float], conf: float = 0.95, lam: float = 0.94) -> float:
+def ewma_var(pnl_series: Sequence[float], conf: float = 0.95, lam: float = 0.94) -> Optional[float]:
     """VaR from the RiskMetrics EWMA volatility forecast for tomorrow (λ = 0.94 by default), as a positive loss;
     parametric VaR for fewer than 20 observations.
     """

@@ -53,6 +53,8 @@ def init() -> None:
                 symbol TEXT, side TEXT NOT NULL, quantity REAL, entry REAL, exit REAL, exit_date TEXT, thesis TEXT, outcome TEXT,
                 tags TEXT, status TEXT NOT NULL DEFAULT 'open', created_at TEXT, updated_at TEXT);
         """)
+        from api import alert_outbox
+        alert_outbox.init(c)                              # outbox table exists before any trigger transaction
         c.execute("CREATE TABLE IF NOT EXISTS team_notes (id INTEGER PRIMARY KEY AUTOINCREMENT, author TEXT NOT NULL, "
                   "target TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT)")
         if "shared" not in {r[1] for r in c.execute("PRAGMA table_info(mkt_watchlists)")}:
@@ -361,6 +363,21 @@ def fires(kind: str, value: float, price: Optional[float], change: Optional[floa
     return False
 
 
+def _outbox(c, a, text) -> None:
+    from api import alert_outbox
+    alert_outbox.enqueue(c, a["id"], a["owner"], f"Alert: {text}" + (f" — {a['note']}" if a.get("note") else ""))
+
+
+def alert_deliveries(owner: str) -> Dict[str, Any]:
+    """This user's external delivery record per alert, plus whether external delivery applies to them at all."""
+    from api import alert_outbox
+    init()
+    with _conn() as c:
+        rows = alert_outbox.for_owner(c, owner)
+    return {"deliveries": rows, "policy": alert_outbox.permitted_channels(owner),
+            "note": "Delivery is at-least-once: a destination may receive a repeat after a crash; each message carries its delivery id."}
+
+
 def check_alerts() -> Dict[str, Any]:
     """Evaluate every active alert against the latest prices (all users)."""
     init()
@@ -380,6 +397,7 @@ def check_alerts() -> Dict[str, Any]:
                         text = f"{a['symbol']} {ALERT_KINDS[a['kind']].lower()} {a['value']:g} (last {x.get('price'):,.4g})"
                         c.execute("UPDATE mkt_alerts SET active = 0, triggered_at = ?, triggered_price = ?, triggered_text = ?, seen = 0 WHERE id = ?",
                                   (_now(), x.get("price"), text, a["id"]))
+                        _outbox(c, a, text)                       # same transaction as the trigger
                         fired += 1
                         delivered.append((a, text))
                     continue
@@ -391,12 +409,16 @@ def check_alerts() -> Dict[str, Any]:
                 if ok:
                     c.execute("UPDATE mkt_alerts SET active = 0, triggered_at = ?, triggered_price = ?, triggered_text = ?, seen = 0 WHERE id = ?",
                               (_now(), v, text, a["id"]))
+                    _outbox(c, a, text)
                     fired += 1
                     delivered.append((a, text))
+        # External delivery happens after the trigger is committed, from the durable outbox (retried, leased).
         if delivered:
-            from api.notify import deliver
-            for a, text in delivered:
-                deliver(a["owner"], f"Alert: {text}" + (f" — {a['note']}" if a.get("note") else ""))
+            try:
+                from api import alert_outbox
+                alert_outbox.dispatch(_conn)
+            except Exception as e:                                # noqa: BLE001 — the alerts are already recorded
+                logger.warning("[alerts] outbox dispatch failed: %s", type(e).__name__)
         if fired:
             logger.info("[alerts] %d alert(s) triggered", fired)
         return {"checked": len(active), "triggered": fired}

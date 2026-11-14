@@ -744,6 +744,13 @@ async def lifespan(app: FastAPI):
         from api.marketdata.usertools import check_alerts as _check_alerts
         _scheduler.add_job(func=_check_alerts, trigger="interval", minutes=5, id="mkt_price_alerts", replace_existing=True)
         logger.info("[STARTUP] Scheduled mkt_price_alerts every 5 minutes")
+        def _alert_outbox():
+            # Retries and post-restart recovery of external alert deliveries (leased, bounded backoff).
+            from api import alert_outbox
+            from api.marketdata.usertools import _conn as _alerts_conn
+            alert_outbox.dispatch(_alerts_conn)
+        _scheduler.add_job(func=_alert_outbox, trigger="interval", minutes=1, id="alert_outbox", replace_existing=True,
+                           max_instances=1, coalesce=True)
         from api.workflows.monitor import run_due as _research_monitor_due
         _scheduler.add_job(func=_research_monitor_due,trigger="interval",minutes=1,id="research_monitor",replace_existing=True,max_instances=1,coalesce=True)
 

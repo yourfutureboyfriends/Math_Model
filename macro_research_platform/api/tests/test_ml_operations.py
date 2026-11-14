@@ -348,3 +348,34 @@ def test_receipts_wait_for_a_refresh_in_flight_but_not_a_crashed_one(root, monke
     assert operations.tick(t)[0]['decision'] == 'waiting_for_inputs'
     _online_state(monkeypatch, {**fresh, 'context_features': {'last_attempt': (t - timedelta(minutes=30)).timestamp(), 'status': 'refreshing'}})
     assert operations.tick(t)[0]['decision'] == 'submitted'
+
+
+def test_a_receipt_wait_is_recorded_with_its_start_inputs_and_deadline_then_resolved(root, monkeypatch):
+    from api.ml import online, operations
+    monkeypatch.setattr(operations, 'SCHEDULES', dict(RECEIPTS))
+    t = utc(2026, 11, 14, 6, 50)
+    _online_state(monkeypatch, {})
+    operations.tick(t)
+    operations.tick(t + timedelta(minutes=2))
+    w = next(s for s in operations.schedule_status(t + timedelta(minutes=3)) if s['id'] == 'data_receipts')['waiting']
+    assert w['since'] == '2026-11-14T06:50:00+00:00'                         # first start kept across ticks
+    assert w['latest_permitted'] == '2026-11-14T23:45:00+00:00'              # 06:45 due + 18 h window − 1 h guard
+    assert 'macro_features' in w['pending'] and w['resolved_at'] is None
+    _online_state(monkeypatch, {n: {'last_attempt': (t + timedelta(minutes=5)).timestamp()} for n in online.CONTRACTS})
+    operations.tick(t + timedelta(minutes=6))
+    w = next(s for s in operations.schedule_status(t + timedelta(minutes=7)) if s['id'] == 'data_receipts')['waiting']
+    assert w['resolved_at'] and w['resolution'] == 'inputs refreshed'
+
+
+@pytest.mark.parametrize('state,result,outcome', [
+    ('completed', {'new_receipts': 3, 'revisions': 0, 'quality_failures': 0}, 'new_data'),
+    ('completed', {'new_receipts': 0, 'revisions': 0, 'quality_failures': 0}, 'unchanged'),
+    ('completed', {'new_receipts': 0, 'revisions': 0, 'quality_failures': 2}, 'partial'),
+    ('completed', {'new_receipts': 5, 'quality_failures': 0, 'older_inputs': [{'source': 'macro_features'}]}, 'partial'),
+    ('failed', None, 'failed')])
+def test_collection_outcomes_are_classified_from_the_recorded_result(state, result, outcome):
+    import json
+    from api.ml import operations
+    o = operations.collection_outcome({'id': 'j1', 'state': state, 'created_at': 1794600000.0, 'finished_at': 1794600010.0,
+                                       'result': json.dumps(result) if result is not None else None, 'error': 'boom' if state == 'failed' else None})
+    assert o['outcome'] == outcome and o['label']

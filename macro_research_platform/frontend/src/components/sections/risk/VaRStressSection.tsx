@@ -131,6 +131,7 @@ export function VaRStressSection() {
                     : <div className="text-text-tertiary">{bt?.reason ?? '—'}</div>}</div>
                 <div className="md:col-span-3 text-[10px] text-text-tertiary">{varData.tail_risk.notes}</div>
               </div>)}
+            {varData.method && <p className="text-2xs text-text-tertiary">Measure: {varData.method.measure}. Horizon: {varData.method.horizons}. Sample: {varData.observations} daily P&L observations{varData.sample?.from ? ` (${varData.sample.from} → ${varData.sample.to})` : ''}. {varData.method.exclusions}. {varData.method.signed_tail_returns}.</p>}
             {varData.component_var_95_1d?.length > 0 && (
               <div className="px-3 py-2 border-t border-border-subtle">
                 <BarList title="VaR contribution (95% 1d) — positive adds risk, negative hedges" diverging labelWidth="5rem"

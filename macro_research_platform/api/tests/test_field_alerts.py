@@ -9,7 +9,10 @@ def ut(monkeypatch):
     monkeypatch.setattr(field_alerts, "value", lambda f: vals.get(f))
     sent = []
     import api.notify as notify
-    monkeypatch.setattr(notify, "deliver", lambda owner, text: sent.append((owner, text)) or {})
+    # Delivery now goes through the durable outbox; a local stub sender stands in for the external channel.
+    monkeypatch.setattr(notify, "channels", lambda: {"webhook": True, "email": False})
+    monkeypatch.setenv("ALERT_EXTERNAL_OWNERS", "*")
+    monkeypatch.setattr(notify, "send", lambda channel, owner, text, delivery_id: sent.append((owner, text)))
     return usertools, vals, sent
 
 

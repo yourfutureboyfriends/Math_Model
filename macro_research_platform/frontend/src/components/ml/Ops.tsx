@@ -56,7 +56,8 @@ export function OperationsPanel() {
           <table className="w-full mt-1"><thead><tr>{['Schedule', 'Cadence', 'Current slot', 'Last success', 'Next due', 'Missed', 'Recent decisions'].map((h) => <th key={h} className="text-left p-1">{h}</th>)}</tr></thead>
             <tbody>{sch.data.schedules.map((s: any) => <tr key={s.id} className="border-t border-border align-top"><td className="p-1">{s.label}</td><td className="p-1">{s.cadence} · catch-up {s.catch_up_hours} h · {s.retries} retries</td>
               <td className="p-1 font-mono">{s.current_slot}</td><td className="p-1">{when(s.last_success)}</td><td className="p-1">{when(s.next_due)}</td><td className="p-1">{s.missed}</td>
-              <td className="p-1">{s.history.slice(0, 3).map((h: any) => <p key={h.slot + h.attempt + h.state}>{h.slot} · {h.state}{h.reason ? ` — ${h.reason}` : ''}</p>)}{!s.history.length && <span className="text-text-tertiary">none recorded</span>}</td></tr>)}</tbody></table></>}
+              <td className="p-1">{s.history.slice(0, 3).map((h: any) => <p key={h.slot + h.attempt + h.state}>{h.slot} · {h.state}{h.reason ? ` — ${h.reason}` : ''}</p>)}{!s.history.length && <span className="text-text-tertiary">none recorded</span>}
+                <CollectionDetail s={s} /></td></tr>)}</tbody></table></>}
       </details>
       <details className="mt-3 text-xs"><summary>Reliability measurements</summary>
         {rel.isError ? <Failed what="reliability" error={rel.error} /> : !rel.data ? <p className="text-text-tertiary">Loading…</p> : !rel.data.observation ? <p className="mt-1 text-text-tertiary">No job recorded yet.</p> : <>
@@ -95,4 +96,17 @@ export function ReadinessPanel() {
       </div>}
     </Panel>
   );
+}
+
+/** Receipt collection only: the current / last wait for refreshed inputs and how recent runs turned out. */
+export function CollectionDetail({ s }: { s: any }) {
+  if (s.id !== 'data_receipts') return null;
+  const w = s.waiting, waiting = w && !w.resolved_at;
+  return <div className="mt-1 space-y-0.5">
+    {waiting && <p className="text-amber">Waiting since {when(w.since)} for refreshed inputs: {w.pending.join(', ')}. Latest permitted submission {when(w.latest_permitted)} UTC; after that it runs with the copies available.</p>}
+    {w && !waiting && <p className="text-text-tertiary">Last wait {when(w.since)} → {when(w.resolved_at)} ({w.resolution}).</p>}
+    {(s.outcomes ?? []).slice(0, 4).map((o: any, i: number) => <p key={(o.job ?? o.slot) + i} className={o.outcome === 'failed' || o.outcome === 'missed' ? 'text-red' : o.outcome === 'partial' ? 'text-amber' : ''}>
+      {o.label}{o.at ? ` · ${when(o.at)}` : o.slot ? ` · ${o.slot}` : ''}{o.new_receipts != null ? ` · ${o.new_receipts} new receipts, ${o.revisions ?? 0} revisions` : ''}{o.quality_failures ? ` · ${o.quality_failures} series failed quality checks` : ''}
+      {o.older_inputs?.length ? ` · older copy used for ${o.older_inputs.map((x: any) => `${x.source} (refresh failed${x.reason ? `: ${x.reason}` : ''})`).join(', ')}` : ''}{o.detail ? ` — ${o.detail}` : ''}</p>)}
+  </div>;
 }

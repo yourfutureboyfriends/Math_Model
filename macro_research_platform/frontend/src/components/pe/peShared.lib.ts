@@ -32,25 +32,93 @@ export function openLbo(symbol: string) {
 export function takePendingSymbol(): string | null {
   try { const s = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); return s; } catch { return null; }
 }
+export const PENDING_PRIVATE_KEY = 'pe_pending_private';
+export type PendingPrivate = { name: string; currency: string; identity: { jurisdiction: string; registry: string; number: string; key?: string };
+  revenue?: number | null; ebitda?: number | null; source_url?: string };
+/** Open a private company in the LBO workbench: no ticker, no market price, no take-private premium. */
+export function openPrivateLbo(p: PendingPrivate) {
+  try { sessionStorage.setItem(PENDING_PRIVATE_KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
+  setPeTab('workbench');
+}
+export function takePendingPrivate(): PendingPrivate | null {
+  try { const s = sessionStorage.getItem(PENDING_PRIVATE_KEY); sessionStorage.removeItem(PENDING_PRIVATE_KEY); return s ? JSON.parse(s) : null; } catch { return null; }
+}
 export function onOpenDeal(fn: (id: number) => void) {
   const h = (e: Event) => fn(Number((e as CustomEvent).detail));
   window.addEventListener(OPEN_EVT, h);
   return () => window.removeEventListener(OPEN_EVT, h);
 }
-export async function api<T = any>(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
-  const r = await fetch(url, {
-    method, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `HTTP ${r.status}`);
-  return j as T;
+/** A failed PE request. `uncertain` = a write whose outcome is unknown (timeout / connection lost after sending):
+ *  the server may have applied it, so reconcile before retrying. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number | null, readonly code: string | null = null,
+              readonly body: any = null, readonly uncertain = false) { super(message); this.name = 'ApiError'; }
 }
+export const PE_TIMEOUT_MS = 20_000;
+const READ_RETRY_DELAYS = [1000, 3000];               // reads only: two bounded retries for transient failures
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => {
+  const t = setTimeout(res, ms); signal?.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Aborted', 'AbortError')); }, { once: true });
+});
+
+function failure(status: number, j: any): ApiError {
+  const detail = typeof j?.detail === 'string' ? j.detail : null;
+  const code = typeof j?.code === 'string' ? j.code : null;
+  const msg = status === 401 ? 'Your session has expired or you are signed out — sign in again.'
+    : status === 403 ? `Your role cannot do this${detail ? `: ${detail}` : '.'}`
+    : status === 429 ? `Rate limited by the data source — try again shortly.${detail ? ` (${detail})` : ''}`
+    : detail ?? `HTTP ${status}`;
+  return new ApiError(msg, status, code, j);
+}
+
+/** JSON request with a timeout, cancellation (pass `signal`), explicit malformed-response errors and bounded retries
+ *  for reads (GET) on network errors, timeouts, 429 and 5xx. Writes are never retried automatically. */
+export async function api<T = any>(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST',
+                                   opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
+  const read = method === 'GET';
+  for (let attempt = 0; ; attempt++) {
+    const ctl = new AbortController();
+    const onAbort = () => ctl.abort();
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, opts.timeoutMs ?? PE_TIMEOUT_MS);
+    let r: Response;
+    try {
+      r = await fetch(url, { method, signal: ctl.signal, headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+                             body: body === undefined ? undefined : JSON.stringify(body) });
+    } catch (e) {
+      clearTimeout(timer); opts.signal?.removeEventListener('abort', onAbort);
+      if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');      // the caller navigated away
+      const why = timedOut ? `No answer within ${(opts.timeoutMs ?? PE_TIMEOUT_MS) / 1000}s` : 'Connection to the server failed';
+      if (read && attempt < READ_RETRY_DELAYS.length) { await sleep(READ_RETRY_DELAYS[attempt], opts.signal); continue; }
+      if (!read) throw new ApiError(`${why}. The server may or may not have saved this — check before trying again.`, null, 'uncertain', null, true);
+      throw new ApiError(`${why}.`, null, timedOut ? 'timeout' : 'network');
+    }
+    clearTimeout(timer); opts.signal?.removeEventListener('abort', onAbort);
+    const text = await r.text().catch(() => '');
+    let j: any = null, parsed = true;
+    try { j = text ? JSON.parse(text) : null; } catch { parsed = false; }
+    if (!r.ok) {
+      if (read && (r.status === 429 || r.status >= 500) && r.status !== 501 && attempt < READ_RETRY_DELAYS.length) {
+        await sleep(READ_RETRY_DELAYS[attempt], opts.signal); continue;
+      }
+      throw failure(r.status, parsed ? j : null);
+    }
+    if (!parsed || j === null) throw new ApiError(`Invalid response from the server (HTTP ${r.status}, not JSON).`, r.status, 'malformed_response');
+    return j as T;
+  }
+}
+export const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError';
+/** A fresh id for one logical create; reuse it when retrying that same save so the server can de-duplicate. */
+export const newRequestId = () => `req-${(globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`).replace(/[^A-Za-z0-9-]/g, '').slice(0, 40)}`;
 /** POST and save the response as a file (the Excel model). */
 
 export async function download(url: string, body: unknown, filename: string) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 60_000);
+  let r: Response;
+  try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal }); }
+  catch { throw new ApiError('The file was not produced within 60s or the connection failed.', null, 'timeout'); }
+  finally { clearTimeout(timer); }
+  if (!r.ok) throw failure(r.status, await r.json().catch(() => null));
   const blob = await r.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

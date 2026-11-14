@@ -208,10 +208,16 @@ async def _risk_snapshot(raw: list) -> dict:
         return {"var_available": False, "reason": reason,
                 "summary": enr.get("summary", {}), "concentration": conc}
     pnl = portfolio_pnl_series(data["market_values"], data["R"])
+    pv, hv = parametric_var(pnl, 0.95), historical_var(pnl, 0.95)
+    if pv is None or hv is None:
+        return {"var_available": False, "observations": int(len(pnl)),
+                "reason": f"Only {len(pnl)} daily observations of the book's P&L; VaR needs at least 20.",
+                "summary": enr.get("summary", {}), "concentration": conc}
     return {
         "var_available": True,
-        "var_95_1d": parametric_var(pnl, 0.95),
-        "var_95_1d_hist": historical_var(pnl, 0.95),
+        "var_95_1d": pv,
+        "var_95_1d_hist": hv,
+        "observations": int(len(pnl)),
         "summary": data["enriched"]["summary"],
         "concentration": conc,
     }
@@ -609,6 +615,11 @@ async def risk_var_v1(book: Optional[str] = None):
         return {"available": False, "reason": reason, "methods": {}}
     mvs, R, symbols = data["market_values"], data["R"], data["symbols"]
     pnl = portfolio_pnl_series(mvs, R)
+    from api.calculations.var_model import MIN_OBS_HISTORICAL
+    if len(pnl) < MIN_OBS_HISTORICAL:
+        # Too short a history is "unavailable", never a zero-risk estimate.
+        return {"available": False, "observations": int(len(pnl)), "methods": {},
+                "reason": f"Only {len(pnl)} common daily returns for the book's positions; VaR needs at least {MIN_OBS_HISTORICAL}."}
 
     def block(conf):
         h = historical_var(pnl, conf)
@@ -640,7 +651,16 @@ async def risk_var_v1(book: Optional[str] = None):
         "available": True,
         "book": book or "Firm",
         "observations": int(R.shape[0]),
-        "gross_exposure": data["enriched"]["summary"]["gross_exposure"],
+        "sample": {"from": str(data["dates"][1]) if len(data["dates"]) > 1 else None, "to": str(data["dates"][-1]) if data["dates"] else None,
+                   "positions": list(symbols)},
+        "method": {"measure": "potential loss in base currency, floored at zero (0 = no loss at this confidence)",
+                   "horizons": "1 day; 10 day by the square-root-of-time rule (assumes i.i.d. returns)",
+                   "confidence": [0.95, 0.99],
+                   "historical": "empirical percentile of daily P&L from today's positions held over the sample",
+                   "parametric": "z × sample σ of daily P&L (normal, zero mean)",
+                   "monte_carlo": "20,000 multivariate-normal draws from the sample covariance (seed 42)",
+                   "exclusions": "positions without a common daily price history are not in the matrix; see the book's coverage",
+                   "signed_tail_returns": "Risk Analytics (/api/risk/full) reports signed tail returns instead — different by design"},
         "var": {"95": block(0.95), "99": block(0.99)},
         "tail_risk": tail,
         "component_var_95_1d": component_var_by_position(symbols, mvs, R, total_1d_param),

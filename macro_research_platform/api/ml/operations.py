@@ -65,6 +65,8 @@ def connect():
     c.execute('CREATE TABLE IF NOT EXISTS incident_events (id INTEGER PRIMARY KEY, key TEXT, at TEXT, event TEXT, by TEXT, detail TEXT)')
     c.execute("CREATE TRIGGER IF NOT EXISTS incident_events_append_only BEFORE UPDATE ON incident_events BEGIN SELECT RAISE(ABORT,'append-only'); END")
     c.execute('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)')
+    c.execute('''CREATE TABLE IF NOT EXISTS slot_waits (schedule TEXT, slot TEXT, since TEXT, pending TEXT, latest TEXT,
+                 updated_at TEXT, resolved_at TEXT, resolution TEXT, PRIMARY KEY(schedule, slot))''')
     try:
         yield c
     finally:
@@ -193,10 +195,23 @@ def tick(now=None, submit=True):
             # Receipts record what the inputs say now; run them after the supervisor has refreshed those inputs
             # (seen 2026-11-14: a start-up catch-up ran a minute before the refresh and recorded nothing new).
             pending = receipt_inputs_pending(now)
+            latest = due + timedelta(hours=sched['catch_up_hours'] - RECEIPT_WAIT_GUARD_HOURS)
             if pending:
+                with connect() as c:                # the wait is recorded (first start kept) so the Schedules view can show it
+                    c.execute('INSERT INTO slot_waits(schedule,slot,since,pending,latest,updated_at) VALUES(?,?,?,?,?,?) '
+                              'ON CONFLICT(schedule,slot) DO UPDATE SET pending=excluded.pending, updated_at=excluded.updated_at',
+                              (sid, slot, _iso(now), json.dumps(pending), _iso(latest), _iso(now)))
                 out.append({'schedule': sid, 'slot': slot, 'decision': 'waiting_for_inputs',
                             'reason': 'Waiting for input refresh: ' + ', '.join(pending), 'job': None})
                 continue
+            if submit:
+                with connect() as c:
+                    c.execute("UPDATE slot_waits SET resolved_at=?, resolution='inputs refreshed' WHERE schedule=? AND slot=? AND resolved_at IS NULL",
+                              (_iso(now), sid, slot))
+        elif decision in ('submitted', 'catch_up', 'retry') and sid == 'data_receipts' and submit:
+            with connect() as c:
+                c.execute("UPDATE slot_waits SET resolved_at=?, resolution='latest permitted time reached; submitted with the inputs available' "
+                          "WHERE schedule=? AND slot=? AND resolved_at IS NULL", (_iso(now), sid, slot))
         if decision in ('submitted', 'catch_up', 'retry') and submit:
             if sched['kind'] == 'factor_discovery':
                 from api.ml.factor_discovery import request
@@ -215,6 +230,34 @@ def tick(now=None, submit=True):
     return out
 
 
+OUTCOME_LABELS = {'new_data': 'Collected — new data', 'unchanged': 'Collected — no new data', 'partial': 'Partial collection',
+                  'failed': 'Failed collection', 'running': 'In progress'}
+
+
+def collection_outcome(run):
+    """Classify one receipt run from its recorded result (no inference beyond what the job stored)."""
+    from api.ml import jobs
+    state = run.get('state')
+    base = {'job': run.get('id'), 'at': jobs.iso(run.get('finished_at') or run.get('created_at'))}
+    if state in ('queued', 'running', 'claimed'):
+        return {**base, 'outcome': 'running', 'label': OUTCOME_LABELS['running']}
+    if state != 'completed':
+        return {**base, 'outcome': 'failed', 'label': OUTCOME_LABELS['failed'], 'detail': run.get('error')}
+    try:
+        res = json.loads(run.get('result') or '{}')
+    except (TypeError, ValueError):
+        res = {}
+    stale = res.get('older_inputs') or []
+    if res.get('quality_failures') or stale:
+        kind = 'partial'
+    elif (res.get('new_receipts') or 0) + (res.get('revisions') or 0) > 0:
+        kind = 'new_data'
+    else:
+        kind = 'unchanged'
+    return {**base, 'outcome': kind, 'label': OUTCOME_LABELS[kind], 'new_receipts': res.get('new_receipts'),
+            'revisions': res.get('revisions'), 'quality_failures': res.get('quality_failures'), 'older_inputs': stale}
+
+
 def schedule_status(now=None):
     from api.ml import jobs
     now = _now(now)
@@ -225,12 +268,21 @@ def schedule_status(now=None):
             hist.setdefault(r['schedule'], []).append(dict(r))
     for sid, sched in SCHEDULES.items():
         with jobs.connect() as jc:
-            runs = [dict(r) for r in jc.execute("SELECT id,state,created_at,started_at,finished_at,error,source,idempotency_key FROM jobs "
+            runs = [dict(r) for r in jc.execute("SELECT id,state,created_at,started_at,finished_at,error,source,idempotency_key,result FROM jobs "
                                                 "WHERE kind=? AND source='schedule' ORDER BY created_at DESC LIMIT 30", (sched['kind'],))]
         success = next((r for r in runs if r['state'] == 'completed'), None)
         due, slot = last_due(sched, now)
         missed = [h for h in hist.get(sid, []) if h['state'] == 'missed']
-        out.append({'id': sid, 'label': sched['label'], 'kind': sched['kind'], 'cadence': sched['cadence'],
+        extra = {}
+        if sid == 'data_receipts':
+            with connect() as c:
+                w = c.execute('SELECT * FROM slot_waits WHERE schedule=? ORDER BY since DESC LIMIT 1', (sid,)).fetchone()
+            extra['waiting'] = ({'slot': w['slot'], 'since': w['since'], 'pending': json.loads(w['pending'] or '[]'),
+                                 'latest_permitted': w['latest'], 'resolved_at': w['resolved_at'], 'resolution': w['resolution']}
+                                if w else None)
+            extra['outcomes'] = [collection_outcome(r) for r in runs[:8]] + [
+                {'slot': h['slot'], 'outcome': 'missed', 'label': 'Missed collection', 'detail': h['reason']} for h in missed[:3]]
+        out.append({**extra, 'id': sid, 'label': sched['label'], 'kind': sched['kind'], 'cadence': sched['cadence'],
                     'timezone': 'UTC', 'last_due': _iso(due), 'next_due': _iso(next_due(sched, now)), 'current_slot': slot,
                     'last_success': jobs.iso(success['finished_at']) if success else None,
                     'last_success_job': success['id'] if success else None,
@@ -474,6 +526,15 @@ def job_receipts(config, progress, job):
     _, series = load_series()
     progress('recording', .5, f'Recording receipts for {len(series)} series')
     out = data_contracts.record(series, 'receipts:' + job['id'])
+    older = []
+    try:                                    # inputs collected from a last-good copy because their refresh failed
+        from api.ml import online
+        for name, rec in online.read().get('sources', {}).items():
+            if online.CONTRACTS.get(name, {}).get('cache') in RECEIPT_INPUT_CACHES and rec.get('status') == 'last_good_retained':
+                older.append({'source': name, 'last_success': rec.get('last_success'), 'reason': rec.get('error')})
+    except Exception:                       # noqa: BLE001 — the receipts themselves are already recorded
+        older = []
     return {'series': len(series), 'digest': out['digest'], 'quality_failures': len(out['quality_failures']),
+            'older_inputs': older,
             'new_receipts': sum(c['receipts']['new'] for c in out['contracts'].values()),
             'revisions': sum(c['receipts']['revisions'] for c in out['contracts'].values())}

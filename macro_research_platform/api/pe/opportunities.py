@@ -151,15 +151,77 @@ def analyse(kind,values,subtype='',as_of=None,nav_date=None,checks=None):
     return {'metrics':metrics,'cases':cases,'cashflows':flows,'breakdown':breakdown,'missing':missing,'warnings':warnings,'status':'Screen calculated' if metrics else 'More evidence required','reviewed':len(checks or []),'total_checks':len(CHECKS[kind])}
 
 
+class Conflict(ValueError):
+    """Duplicate identity or a stale version: the caller must reload (HTTP 409)."""
+
+    def __init__(self, message, existing_id=None, current_version=None):
+        super().__init__(message)
+        self.existing_id, self.current_version = existing_id, current_version
+
+
+DEAL_STATUSES=('identified','qualified','documented')
+DEAL_LABELS={'identified':'Private business identified','qualified':'Analyst-qualified opportunity',
+             'documented':'Documented sale / fundraising opportunity'}
+REGISTRIES=('companies_house','manual')
+
+
 def _conn():
     from api import funds
     c=sqlite3.connect(funds.db_path(),timeout=10);c.row_factory=sqlite3.Row
     c.execute('CREATE TABLE IF NOT EXISTS pe_opportunities(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL, analysis TEXT NOT NULL, owner TEXT, updated_at TEXT)')
+    cols={r[1] for r in c.execute('PRAGMA table_info(pe_opportunities)')}
+    # Additive migration: legacy rows keep their content; version starts at 1; identity/request id stay NULL.
+    for col in ('identity_key TEXT','request_id TEXT','version INTEGER NOT NULL DEFAULT 1'):
+        if col.split()[0] not in cols:c.execute(f'ALTER TABLE pe_opportunities ADD COLUMN {col}')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS pe_opp_identity ON pe_opportunities(identity_key) WHERE identity_key IS NOT NULL')
+    c.execute('CREATE UNIQUE INDEX IF NOT EXISTS pe_opp_request ON pe_opportunities(request_id) WHERE request_id IS NOT NULL')
     return c
 
 
-def save(owner,body,opportunity_id=None):
+def listing_class(body):
+    """How the record relates to public markets: a registry identity, a listed-company proxy, or an analyst record."""
+    ident=body.get('identity') or {}
+    if ident.get('registry') and ident.get('registry')!='manual':return 'private_registry'
+    if ident.get('registry')=='manual':return 'manual_record'
+    url=(body.get('source_url') or '').lower()
+    if 'finance.yahoo.com/quote' in url or body.get('symbol'):return 'listed_proxy'
+    return 'analyst_record'
+
+
+def _identity(body):
+    ident=body.get('identity')
+    if not ident:return None
+    import re
+    j=str(ident.get('jurisdiction','')).upper();reg=str(ident.get('registry',''));num=str(ident.get('number','')).strip().upper()
+    if not re.fullmatch(r'[A-Z]{2}',j) or reg not in REGISTRIES or not re.fullmatch(r'[A-Z0-9][A-Z0-9-]{0,29}',num):
+        raise ValueError('Company identity needs a 2-letter jurisdiction, a known registry and a registration number')
+    if reg=='companies_house':
+        from api.pe.registry.companies_house import normalise_number
+        num=normalise_number(num)
+    if reg=='manual' and not body.get('source_url'):
+        raise ValueError('A manual company record needs a source link for its registration details')
+    from api.pe.registry.base import identity_key
+    return {'jurisdiction':j,'registry':reg,'number':num,'key':identity_key(j,reg,num)}
+
+
+def _deal(body):
+    st=body.get('deal_status') or 'identified'
+    if st not in DEAL_STATUSES:raise ValueError('Unknown deal status')
+    ev=[e for e in body.get('deal_evidence') or [] if e]
+    for e in ev:
+        u=urlparse(str(e.get('url','')))
+        if u.scheme not in ('http','https') or not u.netloc:raise ValueError('Deal evidence needs a public http/https link')
+        date.fromisoformat(str(e.get('date','')))
+    if st=='documented' and not ev:raise ValueError('A documented opportunity needs dated evidence of the sale or fundraising')
+    return st,ev
+
+
+def save(owner,body,opportunity_id=None,expected_version=None,request_id=None):
     body=dict(body)
+    ident=_identity(body)
+    if ident:body['identity']=ident
+    body['deal_status'],body['deal_evidence']=_deal(body)
+    body['listing_class']=listing_class(body)
     if body['stage'] not in STAGES:raise ValueError('Unknown opportunity stage')
     if not body['name'].strip():raise ValueError('Opportunity name is required')
     if body.get('source_url'):
@@ -169,17 +231,68 @@ def save(owner,body,opportunity_id=None):
     if set(body.get('checks',[]))-set(allowed):raise ValueError('Unknown diligence check')
     result=analyse(body['kind'],body['values'],body.get('subtype',''),body.get('as_of'),body.get('nav_date'),body.get('checks'))
     now=datetime.now(timezone.utc).isoformat(timespec='seconds')
-    with _conn() as c:
+    key=ident['key'] if ident else None
+    c=_conn()
+    try:
+        c.execute('BEGIN IMMEDIATE')
         if opportunity_id is None:
-            opportunity_id=c.execute('INSERT INTO pe_opportunities(kind,name,body,analysis,owner,updated_at) VALUES(?,?,?,?,?,?)',(body['kind'],body['name'],json.dumps(body,allow_nan=False),json.dumps(result,allow_nan=False),owner,now)).lastrowid
+            if request_id:
+                prior=c.execute('SELECT * FROM pe_opportunities WHERE request_id=?',(request_id,)).fetchone()
+                if prior:                                   # the same save arriving twice (e.g. a retry after a timeout)
+                    c.execute('ROLLBACK');return _row(prior)|{'replayed':True}
+            if key and (dup:=c.execute('SELECT id,version FROM pe_opportunities WHERE identity_key=?',(key,)).fetchone()):
+                raise Conflict('This company is already on the shortlist; open it instead of saving a duplicate.',dup['id'],dup['version'])
+            body['registry_evidence']=[e for e in [body.get('registry_snapshot')] if e]
+            body.pop('registry_snapshot',None)
+            opportunity_id=c.execute('INSERT INTO pe_opportunities(kind,name,body,analysis,owner,updated_at,identity_key,request_id,version) VALUES(?,?,?,?,?,?,?,?,1)',
+                                     (body['kind'],body['name'],json.dumps(body,allow_nan=False),json.dumps(result,allow_nan=False),owner,now,key,request_id)).lastrowid
+            version=1
         else:
-            if not c.execute('SELECT id FROM pe_opportunities WHERE id=?',(opportunity_id,)).fetchone():raise LookupError('Opportunity not found')
-            c.execute('UPDATE pe_opportunities SET kind=?,name=?,body=?,analysis=?,owner=?,updated_at=? WHERE id=?',(body['kind'],body['name'],json.dumps(body,allow_nan=False),json.dumps(result,allow_nan=False),owner,now,opportunity_id))
-    return {'id':opportunity_id,**body,'analysis':result,'owner':owner,'updated_at':now}
+            row=c.execute('SELECT * FROM pe_opportunities WHERE id=?',(opportunity_id,)).fetchone()
+            if not row:raise LookupError('Opportunity not found')
+            if expected_version is not None and expected_version!=row['version']:
+                raise Conflict('This opportunity changed elsewhere. Reload it before saving.',opportunity_id,row['version'])
+            old=json.loads(row['body'])
+            if old.get('identity') and ident and old['identity']['key']!=ident['key']:
+                raise ValueError('A saved company identity cannot be changed; save the other company separately')
+            # Original registry captures are preserved; a newer capture is appended, never overwrites.
+            captures=list(old.get('registry_evidence') or [])
+            snap=body.pop('registry_snapshot',None)
+            if snap and all(x.get('retrieved_at')!=snap.get('retrieved_at') for x in captures):captures.append(snap)
+            body['registry_evidence']=captures
+            if old.get('identity') and not ident:body['identity'],key=old['identity'],old['identity']['key']
+            version=row['version']+1
+            c.execute('UPDATE pe_opportunities SET kind=?,name=?,body=?,analysis=?,owner=?,updated_at=?,identity_key=?,version=? WHERE id=?',
+                      (body['kind'],body['name'],json.dumps(body,allow_nan=False),json.dumps(result,allow_nan=False),owner,now,key,version,opportunity_id))
+        c.execute('COMMIT')
+    except sqlite3.IntegrityError:
+        c.execute('ROLLBACK')
+        dup=c.execute('SELECT id,version FROM pe_opportunities WHERE identity_key=?',(key,)).fetchone() if key else None
+        raise Conflict('This company is already on the shortlist; open it instead of saving a duplicate.',dup and dup['id'],dup and dup['version'])
+    except BaseException:
+        if c.in_transaction:c.execute('ROLLBACK')
+        raise
+    finally:
+        c.close()
+    return {'id':opportunity_id,**body,'analysis':result,'owner':owner,'updated_at':now,'version':version}
+
+
+def _row(r):
+    body=json.loads(r['body'])
+    body.setdefault('listing_class',listing_class(body))
+    body.setdefault('deal_status','identified')
+    return {'id':r['id'],**body,'analysis':json.loads(r['analysis']),'owner':r['owner'],'updated_at':r['updated_at'],'version':r['version']}
+
+
+def by_request(request_id):
+    with _conn() as c:
+        r=c.execute('SELECT * FROM pe_opportunities WHERE request_id=?',(request_id,)).fetchone()
+    if not r:raise LookupError('No save with this request id reached the server')
+    return _row(r)
 
 
 def list_opportunities(kind):
     if kind not in KINDS:raise ValueError('Unknown opportunity type')
     with _conn() as c:
         rows=c.execute('SELECT * FROM pe_opportunities WHERE kind=? ORDER BY updated_at DESC',(kind,)).fetchall()
-    return [{'id':r['id'],**json.loads(r['body']),'analysis':json.loads(r['analysis']),'owner':r['owner'],'updated_at':r['updated_at']} for r in rows]
+    return [_row(r) for r in rows]

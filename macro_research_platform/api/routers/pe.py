@@ -13,6 +13,13 @@ READ = {"pm", "quant", "analyst", "risk", "viewer", "trader"}
 WRITE = {"pm", "quant", "analyst", "trader"}
 
 
+class _Respond(Exception):
+    """Carries a ready response (structured error body) out of _run; converted in the route wrapper below."""
+
+    def __init__(self, response):
+        self.response = response
+
+
 def _user(request: Request, roles=READ) -> str:
     from api.core.access import require_roles
     return require_roles(request, roles)["username"]
@@ -20,8 +27,19 @@ def _user(request: Request, roles=READ) -> str:
 
 async def _run(fn, *a, **kw):
     from api.pe.lbo import LboError
+    from api.pe.opportunities import Conflict
+    from api.pe.registry.base import RegistryError
     try:
         return await asyncio.to_thread(fn, *a, **kw)
+    except Conflict as e:
+        from fastapi.responses import JSONResponse
+        raise _Respond(JSONResponse({"detail": str(e), "code": "conflict", "existing_id": e.existing_id,
+                                     "current_version": e.current_version}, status_code=409))
+    except RegistryError as e:
+        from fastapi.responses import JSONResponse
+        headers = {"Retry-After": "60"} if e.code == "rate_limited" else None
+        raise _Respond(JSONResponse({"detail": str(e), "code": e.code, "retryable": e.retryable},
+                                    status_code=e.status, headers=headers))
     except LookupError as e:
         raise HTTPException(404, str(e))
     except (LboError, ValueError, KeyError, TypeError) as e:
@@ -285,6 +303,69 @@ class OpportunityIn(BaseModel):
     notes: str = Field('', max_length=8000)
     checks: List[str] = Field(default_factory=list, max_length=20)
     values: Dict[str, Optional[float]] = Field(default_factory=dict)
+    # Private-company identity (jurisdiction + registry + number; never a ticker) and its registry evidence.
+    identity: Optional[Dict[str, str]] = None
+    registry_snapshot: Optional[Dict[str, Any]] = None
+    deal_status: str = Field('identified', pattern='^(identified|qualified|documented)$')
+    deal_evidence: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
+    expected_version: Optional[int] = Field(None, ge=1)
+    request_id: Optional[str] = Field(None, pattern=r'^[A-Za-z0-9-]{8,64}$')
+
+
+def _bounded(snapshot):
+    import json as _json
+    if snapshot is not None and len(_json.dumps(snapshot)) > 200_000:
+        raise HTTPException(400, 'Registry evidence snapshot is too large (200 KB limit).')
+
+
+@router.get('/api/v1/pe/registry/coverage')
+async def pe_registry_coverage(request: Request):
+    """Jurisdictions with a registry adapter, whether each is configured, and the filters it supports."""
+    _user(request)
+    from api.pe.registry.base import COVERAGE
+    from api.pe.registry.companies_house import ADAPTER
+    return {"jurisdictions": COVERAGE, "adapters": {"GB": ADAPTER.setup()},
+            "unsupported_note": "No registry adapter for other jurisdictions yet. Add a manual company record with a "
+                                "source link to its official registration; nothing is scraped or inferred."}
+
+
+@router.get('/api/v1/pe/registry/{jurisdiction}/search')
+async def pe_registry_search(request: Request, jurisdiction: str, name: str = Query('', max_length=160),
+                             number: str = Query('', max_length=12), location: str = Query('', max_length=120),
+                             sic: str = Query('', max_length=120), status: str = Query('', max_length=200),
+                             types: str = Query('', max_length=400),
+                             incorporated_from: Optional[str] = Query(None, pattern=r'^\d{4}-\d{2}-\d{2}$'),
+                             incorporated_to: Optional[str] = Query(None, pattern=r'^\d{4}-\d{2}-\d{2}$'),
+                             start: int = Query(0, ge=0, le=5000), size: int = Query(20, ge=1, le=100)):
+    """Search an official company register (private-company discovery). Never falls back to a stock screener."""
+    _user(request)
+    adapter = _adapter(jurisdiction)
+    split = lambda v: [x.strip() for x in v.split(',') if x.strip()]
+    filters = {"name": name, "number": number, "location": location, "sic": split(sic), "status": split(status),
+               "types": split(types), "incorporated_from": incorporated_from, "incorporated_to": incorporated_to}
+    try:
+        return await _run(adapter.search, filters, start, size)
+    except _Respond as r:
+        return r.response
+
+
+@router.get('/api/v1/pe/registry/{jurisdiction}/company/{number}')
+async def pe_registry_company(request: Request, jurisdiction: str, number: str):
+    """A company profile with registry evidence: legal form, status, SIC, filings, control and charges."""
+    _user(request)
+    adapter = _adapter(jurisdiction)
+    try:
+        return await _run(adapter.profile, number)
+    except _Respond as r:
+        return r.response
+
+
+def _adapter(jurisdiction: str):
+    from api.pe.registry.companies_house import ADAPTER
+    if jurisdiction.upper() != ADAPTER.jurisdiction:
+        raise HTTPException(404, f"No registry adapter for {jurisdiction.upper()[:2]}. Add a manual company record "
+                                 "with a source link to its official registration.")
+    return ADAPTER
 
 
 @router.get('/api/v1/pe/sourcing/catalogue')
@@ -308,15 +389,39 @@ async def pe_opportunity_analyse(body: OpportunityIn, request: Request):
     return await _run(analyse,body.kind,body.values,body.subtype,body.as_of,body.nav_date,body.checks)
 
 
+def _save_args(body: OpportunityIn):
+    _bounded(body.registry_snapshot)
+    d = body.model_dump()
+    return d, d.pop('expected_version'), d.pop('request_id')
+
+
 @router.post('/api/v1/pe/opportunities')
 async def pe_opportunity_create(body: OpportunityIn, request: Request):
+    """Create. With a request_id the call is idempotent: a repeat returns the record the first call created."""
     who=_user(request,WRITE)
     from api.pe.opportunities import save
-    return await _run(save,who,body.model_dump())
+    d, _, rid = _save_args(body)
+    try:
+        return await _run(save,who,d,None,None,rid)
+    except _Respond as r:
+        return r.response
+
+
+@router.get('/api/v1/pe/opportunities/by-request/{request_id}')
+async def pe_opportunity_by_request(request_id: str, request: Request):
+    """Reconcile an uncertain save: did the create with this request id reach the server? 404 = it did not."""
+    _user(request)
+    from api.pe.opportunities import by_request
+    return await _run(by_request, request_id)
 
 
 @router.put('/api/v1/pe/opportunities/{opportunity_id}')
 async def pe_opportunity_update(opportunity_id: int, body: OpportunityIn, request: Request):
+    """Update with optimistic concurrency: send expected_version; a stale version gets 409 with the current one."""
     who=_user(request,WRITE)
     from api.pe.opportunities import save
-    return await _run(save,who,body.model_dump(),opportunity_id)
+    d, ver, _ = _save_args(body)
+    try:
+        return await _run(save,who,d,opportunity_id,ver)
+    except _Respond as r:
+        return r.response

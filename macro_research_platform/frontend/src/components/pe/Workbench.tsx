@@ -16,7 +16,7 @@ import { pct } from './peShared.lib';
 import { download } from './peShared.lib';
 import { api } from './peShared.lib';
 import { onOpenDeal } from './peShared.lib';
-import { takePendingSymbol } from './peShared.lib';
+import { takePendingPrivate, takePendingSymbol } from './peShared.lib';
 
 import { DealDevelopment, UnderwritingResults } from './DealDevelopment';
 import { Comparables, MacroBackdrop } from './Comparables';
@@ -61,6 +61,22 @@ export function Workbench() {
   useEffect(() => {
     const pending = takePendingSymbol();                // opened from a Markets security page's "LBO" button
     if (pending) { setSym(pending); loadCompany(pending); return; }
+    const priv = takePendingPrivate();                  // opened from private-company discovery / the shortlist
+    if (priv) {
+      // Structure assumptions come from the template; company facts do not. No ticker, no market price, no
+      // take-private premium, and revenue / EBITDA stay empty unless the analyst entered them with a source.
+      api('/api/v1/pe/defaults').then((j) => {
+        setInputs({ ...j.inputs, name: priv.name, currency: priv.currency || j.inputs.currency, symbol: null,
+                    revenue: priv.revenue ?? null, ebitda: priv.ebitda ?? null, cash: null, debt: null });
+        setSources({ company: `${priv.identity.jurisdiction} ${priv.identity.registry} ${priv.identity.number} (private; no market data)`,
+                     revenue: priv.revenue == null ? 'not entered — required' : 'analyst input from the shortlist',
+                     ebitda: priv.ebitda == null ? 'not entered — required' : 'analyst input from the shortlist',
+                     structure: 'template assumptions (entry multiple, leverage, rates) — replace with this deal’s terms' });
+        setMarket(null); setSym(''); setDeal({ name: priv.name });
+        setNote('Private company opened without market data. Enter sourced LTM revenue, EBITDA, cash and debt before relying on the model.');
+      }).catch((e) => setErr(errorMessage(e)));
+      return;
+    }
     api('/api/v1/pe/defaults').then((j) => setInputs(j.inputs)).catch((e) => setErr(e.message));
   }, []);                                                // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onOpenDeal(async (id) => {
