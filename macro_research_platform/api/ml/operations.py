@@ -129,6 +129,36 @@ def slot_key(sched_id, slot, attempt=1):
     return base if attempt == 1 else f'{base}:retry{attempt - 1}'
 
 
+# Caches `job_receipts` reads (via factor_discovery.load_series) that the provider supervisor (api.ml.online) refreshes.
+RECEIPT_INPUT_CACHES = {'ri_ml_fred', 'ri_ml_market', 'ri_ml_context', 'ri_ml_text', 'ri_ml_extended'}
+RECEIPT_WAIT_GUARD_HOURS = 1        # never hold the receipt slot inside the last hour of its catch-up window
+
+
+def receipt_inputs_pending(now=None):
+    """Supervisor sources feeding receipts that are due for refresh or refreshing right now ([] = inputs current).
+
+    A source in failure backoff is not due, so a failing provider never holds receipts; it is receipted as last-good.
+    """
+    from api.ml import online
+    if not online.status()['enabled']:
+        return []
+    t = _now(now).timestamp()
+    sources = online.read().get('sources', {})
+    pending = []
+    for name, c in online.CONTRACTS.items():
+        if c.get('cache') not in RECEIPT_INPUT_CACHES:
+            continue
+        rec = sources.get(name, {})
+        if t - rec.get('last_attempt', 0) >= max(c['seconds'], rec.get('backoff_seconds', 0)):
+            pending.append(name)
+        elif rec.get('status') == 'refreshing' and t - rec.get('last_attempt', 0) < c.get('timeout', 300) + 60:
+            pending.append(name + ' (refreshing)')     # persisted, so visible from the job worker's process;
+            # bounded by the source's timeout so a crashed refresh cannot hold receipts
+    if online._lock.locked():
+        pending.append('refresh in progress')
+    return pending
+
+
 def tick(now=None, submit=True):
     """Bounded, idempotent schedule reconciliation (see module docstring). Returns the decisions taken."""
     from api.ml import jobs
@@ -158,6 +188,15 @@ def tick(now=None, submit=True):
                     decision, reason = 'backoff', f"Retry after {sched['backoff_minutes'] * len(rows)} min backoff"
             elif last['state'] == 'failed':
                 decision, reason = 'retry_limit', f"{len(rows)} attempts failed; no further automatic retry"
+        if (decision in ('submitted', 'catch_up', 'retry') and sid == 'data_receipts'
+                and now - due < timedelta(hours=sched['catch_up_hours'] - RECEIPT_WAIT_GUARD_HOURS)):
+            # Receipts record what the inputs say now; run them after the supervisor has refreshed those inputs
+            # (seen 2026-11-14: a start-up catch-up ran a minute before the refresh and recorded nothing new).
+            pending = receipt_inputs_pending(now)
+            if pending:
+                out.append({'schedule': sid, 'slot': slot, 'decision': 'waiting_for_inputs',
+                            'reason': 'Waiting for input refresh: ' + ', '.join(pending), 'job': None})
+                continue
         if decision in ('submitted', 'catch_up', 'retry') and submit:
             if sched['kind'] == 'factor_discovery':
                 from api.ml.factor_discovery import request

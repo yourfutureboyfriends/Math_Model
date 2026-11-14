@@ -96,8 +96,11 @@ isolated in `test_user_isolation.py`), PE save-to-pipeline (would write to the s
 * Backups: 2 verified (2026-11-13 17:21, 2026-11-14 06:56 UTC; 79 files each).
 * Receipts: 38,155 observations, all recorded 2026-11-13. Both daily receipt runs recorded **0 new receipts, 0
   revisions, identical input digest**. Today's run (06:56:38) finished before its input caches were refreshed
-  (06:57–07:01), so any new values are only receipted next run: receipt times are late, never early. Recommendation
-  (not done — operations change): run receipts after the input refresh.
+  (06:57–07:01), so any new values are only receipted next run: receipt times are late, never early. **Fixed (R11,
+  on request):** the receipt slot now waits while any supervisor-refreshed input it reads is due or refreshing
+  (`operations.receipt_inputs_pending`; tick decision `waiting_for_inputs`). Bounded: a provider in failure backoff
+  is not waited for, a crashed refresh stops counting after its timeout, and it never waits inside the last hour of
+  the 18 h catch-up window. Schedule times, catch-up windows and all gates are unchanged.
 * Visibility: ops status shows the 2 missed schedules, 2 failing data contracts (`sent_d6`, `x_rrp`) and verified
   backups. The sentiment-dependent tasks (`spx_drawdown_6m`, `unemployment_up_6m`) remain blocked via the open
   `sent_d6` incident.
@@ -165,6 +168,5 @@ also modified in the working tree by the user and is not part of this round). No
   holds positions.
 * PE `api()` has no request timeout; PE save/reload and Excel export not re-exercised live this round.
 * Markets EXTH keeps polling every 60 s while open and each poll meets the same 401 (cheap, but needless).
-* The receipt job runs before the input refresh (§5).
 * Non-admin journeys verified only in isolated tests; live refresh under the real account not exercised.
 * Cold-load behaviour and multi-day reliability need observation, not more code.

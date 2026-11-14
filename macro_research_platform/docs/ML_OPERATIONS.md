@@ -185,6 +185,11 @@ re-executed on today's data). A failed slot is retried after `backoff × attempt
 (`<slot>:retryN`), until the limit (`retry_limit`). Restarting the API re-reads persisted slots and jobs, so a slot is
 never submitted twice. History: ML → Jobs & health → *Schedules*, or `GET /api/v1/ml/ops/schedules`.
 
+Receipt collection runs after its inputs are refreshed: while a provider-supervisor source it reads (`ri_ml_fred`,
+`ri_ml_market`, `ri_ml_context`, `ri_ml_text`, `ri_ml_extended`) is due or refreshing, the slot is held
+(`waiting_for_inputs`, nothing recorded) and submitted on a later tick. A source in failure backoff is not waited for,
+a crashed refresh stops counting after its timeout, and the hold never extends into the last hour of the window.
+
 **Incidents** (in-app only; nothing is sent outside the application): derived from recorded evidence — provider
 failures, missing/stale/failing data contracts, a job kind failing ≥ 3 times in 24 h, artifact corruption or overdue
 verification, serving fallback above the configured rate, storage near quota, overdue backup, missed schedules. One

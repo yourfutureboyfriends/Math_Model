@@ -288,3 +288,63 @@ def test_only_the_application_supervisor_reconciles_schedules(root, monkeypatch)
     assert calls == []
     jobs.Supervisor(max_running=0, schedules=True).tick()
     assert calls == ['tick', 'incidents']
+
+
+RECEIPTS = {'data_receipts': {'kind': 'data_receipts', 'cadence': 'daily', 'hour': 6, 'minute': 45, 'catch_up_hours': 18,
+                              'retries': 2, 'backoff_minutes': 60, 'label': 'Daily receipt collection'}}
+
+
+def _online_state(monkeypatch, sources, enabled=True):
+    from api.ml import online
+    monkeypatch.setattr(online, 'read', lambda: {'sources': sources})
+    monkeypatch.setattr(online, 'status', lambda: {'enabled': enabled})
+
+
+def test_receipts_wait_for_due_inputs_then_run(root, monkeypatch):
+    from api.ml import online, operations
+    monkeypatch.setattr(operations, 'SCHEDULES', dict(RECEIPTS))
+    t = utc(2026, 11, 14, 6, 56)                                  # a start-up catch-up, inputs last refreshed yesterday
+    stale = {n: {'last_attempt': (t - timedelta(hours=20)).timestamp()} for n in online.CONTRACTS}
+    _online_state(monkeypatch, stale)
+    out = operations.tick(t)[0]
+    assert out['decision'] == 'waiting_for_inputs' and 'macro_features' in out['reason']
+    assert jobs_for('data_receipts:') == [] and slots() == []          # nothing submitted or recorded yet
+    fresh = {n: {'last_attempt': (t + timedelta(minutes=5)).timestamp()} for n in online.CONTRACTS}
+    _online_state(monkeypatch, fresh)
+    assert operations.tick(t + timedelta(minutes=6))[0]['decision'] == 'catch_up'
+    assert len(jobs_for('data_receipts:')) == 1
+
+
+def test_a_failing_provider_in_backoff_does_not_hold_receipts(root, monkeypatch):
+    from api.ml import online, operations
+    monkeypatch.setattr(operations, 'SCHEDULES', dict(RECEIPTS))
+    t = utc(2026, 11, 14, 6, 46)
+    src = {n: {'last_attempt': (t - timedelta(minutes=30)).timestamp(), 'backoff_seconds': 3600 * 4} for n in online.CONTRACTS}
+    _online_state(monkeypatch, src)
+    assert operations.tick(t)[0]['decision'] == 'submitted'
+
+
+def test_receipts_never_wait_into_the_end_of_their_catch_up_window(root, monkeypatch):
+    from api.ml import online, operations
+    monkeypatch.setattr(operations, 'SCHEDULES', dict(RECEIPTS))
+    t = utc(2026, 11, 15, 0, 15)                                  # 17.5 h after due, window 18 h
+    _online_state(monkeypatch, {})                                # everything due
+    assert operations.tick(t)[0]['decision'] == 'catch_up'
+
+
+def test_receipts_do_not_wait_when_online_refresh_is_disabled(root, monkeypatch):
+    from api.ml import operations
+    monkeypatch.setattr(operations, 'SCHEDULES', dict(RECEIPTS))
+    _online_state(monkeypatch, {}, enabled=False)
+    assert operations.tick(utc(2026, 11, 14, 6, 46))[0]['decision'] == 'submitted'
+
+
+def test_receipts_wait_for_a_refresh_in_flight_but_not_a_crashed_one(root, monkeypatch):
+    from api.ml import online, operations
+    monkeypatch.setattr(operations, 'SCHEDULES', dict(RECEIPTS))
+    t = utc(2026, 11, 14, 6, 50)
+    fresh = {n: {'last_attempt': (t - timedelta(minutes=10)).timestamp()} for n in online.CONTRACTS}
+    _online_state(monkeypatch, {**fresh, 'context_features': {'last_attempt': (t - timedelta(minutes=2)).timestamp(), 'status': 'refreshing'}})
+    assert operations.tick(t)[0]['decision'] == 'waiting_for_inputs'
+    _online_state(monkeypatch, {**fresh, 'context_features': {'last_attempt': (t - timedelta(minutes=30)).timestamp(), 'status': 'refreshing'}})
+    assert operations.tick(t)[0]['decision'] == 'submitted'
