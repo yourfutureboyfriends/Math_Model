@@ -141,3 +141,104 @@ tests; TypeScript 0; ESLint 0; production build ok.
 ### Deferred until usage shows a need
 Unified data-state treatment for the older dashboard panels; structured research-note fields; chart export /
 expanded view everywhere; provider metadata for watchlist quotes; a watchlist-table export on the W page.
+
+## 7. Final acceptance close-out — 2026-11-14
+
+Three things are reported separately throughout:
+* **Verified software behaviour**: tested here, by the commands and browser checks below.
+* **Operational history still being collected**: ML reliability (well under the 30-day / 20-run requirement), reference
+  forecasts (none eligible yet; first possible cohort 2026-12 if fitted by 8 December), receipt vintages (0 months
+  recorded for revised-and-lagged inputs). Only time can supply these.
+* **Predictive performance: unproven.** No candidate has passed the multiplicity-corrected screen; nothing was
+  promoted; no gate, threshold, forecast-eligibility rule or blocked-task state was changed in this close-out.
+
+### Defects fixed in this close-out
+| # | Area | Defect | Fix | Evidence |
+|---|---|---|---|---|
+| 1 | Watchlist (W) | The page's main Export wrote the largest table on the page (the 100-field data-inspector dump), not the watchlist | Views can declare their primary export table, column labels with units, skipped decorative columns, raw cell values and limits; W declares its table. Missing quotes export empty, never "…" or 0 | `exportMainTable.test.ts` (3); live: `W_2026-11-14.csv`, 6 of 6 rows match the table (order, price, date, day %); 5 of 6 also equal the quotes API, BTC differs only by its live overlay between two calls |
+| 2 | Watchlist quotes | When Yahoo rate-limited every symbol, the API returned 200 with empty prices (cached 60 s) and the page showed bare dashes | All-empty provider answer → 503 "Quotes unavailable … may be rate-limiting", not cached; rows show "—" beside the error | `test_quotes_outage.py` (3) |
+| 3 | Positions | A refused add / remove / import (403) or failure was silent | Each write reports "not saved — not permitted for your role …" or the reason | `PanelStates.test.tsx`; isolated browser as analyst |
+| 4 | Positions | A failed load said "No positions yet" | Says the book's contents are unknown | `PanelStates.test.tsx`; isolated browser (503) |
+| 5 | VaR & stress | A failed load (503) showed "The book has no positions yet" | Failure shown with reason and Retry; last VaR kept on a failed refresh | `PanelStates.test.tsx`; isolated browser (503) |
+| 6 | Yield curve | Failure drew an empty chart after ~90 s of anonymous loading; no data dates shown | Says why while retrying and after; shows per-curve "data as of" and retrieval time (UK 10Y was 2026-09-01 while SONIA was 2026-11-11) | isolated browser (503, stale) |
+| 7 | Shared `useApiData` | Errors were reported only after ~90 s of retries, without the server's reason | Reports the latest error (with the server's `detail`) while retrying | all panels using the hook |
+| 8 | Event calendar | No empty-state message; a saved (stale) copy looked current | "No releases ahead for …" naming the filters; "Showing a saved copy from N h ago" | isolated browser (empty, stale) |
+| 9 | Top-bar data status | Refresh reconnects the price socket, whose connect set the status back to LIVE after a failed dashboard load; "error" displayed as "UNK" | A socket connect keeps "error"; label reads ERROR | `macroStore.test.ts` (opens a real store socket stub). **Not observable in the in-app browser**: the pane reported the tab hidden and the label did not repaint, so this one is verified by unit test only |
+| 10 | Data pipeline | A test refresh could only write the working `data/us_economic_data.csv` | `MACRO_PIPELINE_CSV` points the writer elsewhere (isolated instances and tests) | live CSV checksum unchanged after a real isolated refresh |
+
+### Exact commands and results (final code)
+```
+# backend offline suite
+MACRO_TEST_OFFLINE=1 ../.venv/bin/python -m pytest -q -p no:cacheprovider api/tests --ignore=api/tests/integration \
+  --ignore=api/tests/test_advanced_autonomous.py --ignore=api/tests/test_autonomous_application.py \
+  --ignore=api/tests/test_institutional_pipeline.py --ignore=api/tests/test_institutional_components.py -rfs
+# frontend
+npx tsc --noEmit -p . ; npx eslint src --quiet ; npx vitest run ; npx vite build --outDir <scratch>
+# previously skipped signed-in refresh, against the isolated instance (port 8040)
+MACRO_API_URL=http://127.0.0.1:8040 MACRO_TEST_USER=iso_pm MACRO_TEST_PASSWORD=<generated, scratch only> MACRO_LIVE_BACKEND=1 \
+  ../.venv/bin/python -m pytest -q tests/test_data_integrity.py::TestDataPipeline::test_refresh_endpoint_exists
+```
+| Check | Result |
+|---|---|
+| Backend offline suite | **2090 passed, 29 skipped, 0 failed** (9 m 30 s) |
+| Frontend | vitest 754 / 754 (112 files); TypeScript 0; ESLint 0; build ok |
+| Signed-in refresh test (previously skipped) | **1 passed** on the isolated instance; anonymous POST 401 |
+| Isolated real refresh | 36 fields fetched from the live free providers in 10.5 s, written to the scratch CSV only; `shasum -a 256 -c` on the working CSV: OK (unchanged) |
+| Duplicate refresh | analyst started one; a pm request during it got `refresh_already_running` |
+
+**Isolated instance**: `uvicorn api.main:socket_app` on 127.0.0.1:8040 with `DATABASE_URL` = scratch app DB,
+`ML_RESEARCH_ROOT` = empty scratch root, `MACRO_PIPELINE_CSV` = scratch copy, `MACRO_NO_BACKGROUND=1`,
+`ML_SCHEDULES=0`; disposable accounts `iso_analyst` (analyst) and `iso_pm` (pm) with generated passwords in a
+0600 scratch file; seeded default accounts in the scratch DB require a password change. A second Vite server
+(port 5180, `VITE_API_PORT=8040`) served the UI. Both stopped after the checks; no production credential was used.
+
+### Browser coverage (exact)
+**Signed in as `iso_analyst` (non-admin) on the isolated instance, real market data, empty book:**
+| Panel (priority) | Why selected | Loading | Empty | Stale | Failure (503) | Permission |
+|---|---|---|---|---|---|---|
+| VaR & stress (`var-stress`) | loss maths, holdings + prices | "Computing VaR…" | "The book has no positions yet" (real) | — (no as-of in this panel; holdings-based) | fixed: reason + Retry | reads allowed; writes via positions (below) |
+| Positions (`portfolio-positions`) | the book every risk panel reads | — | "No positions yet" (real) | — | fixed: "contents are unknown" + error | **fixed**: add refused 403 shown to the analyst; API: 403 naming admin/pm |
+| Risk analytics (`risk-analytics`) | ratios and VaR on the book | "Loading risk analytics..." | reference 60/40 portfolio, labelled, when the book is empty | — | loading during retries, then recovered when the outage ended | read allowed |
+| Yield curve (`yield-curve`) | daily use, unit risk (bp / %) | labelled skeleton | "No curve data for US" with dashes | fixed: data as-of and retrieval time shown | fixed: reason while retrying and after | read allowed |
+| Economic calendar (`economic-calendar`) | daily use, several sources | "Loading the calendar…" | fixed: "No releases ahead for …" | fixed: "Showing a saved copy from 72 h ago" | "Source unavailable (HTTP 503) — …" | read allowed |
+| Master signal (`master-signal`) | headline composite | lazy placeholder | — | keeps the last composite on a failed dashboard refresh (status: see defect 9) | as stale | read allowed |
+Simulated responses came from an interceptor installed only in the isolated tab, each labelled "ISOLATED TEST".
+Permission checks at the API as the analyst: positions, ML refit, job submit, incident acknowledge and campaign
+creation → **403**; reads → 200; anonymous → 401; nothing was written.
+
+**Signed in as admin on the live app:** watchlist export content check (above); earlier passes in §3 and §6.
+
+Not covered: the other ~84 dashboard panels' state handling individually; risk / quant roles in the browser
+(automated tests cover them); the live provider refresh under the real account (only the isolated instance).
+
+### Remaining limitations
+* Top-bar status fix (defect 9) is verified by unit test, not visually.
+* Yahoo Finance rate-limits this machine at times; quotes then show as unavailable (correctly) until it lifts.
+* Risk analytics labels VaR / CVaR of the reference portfolio with a "+" sign (a loss magnitude); wording only.
+* Operational history and predictive evidence: see the top of this section.
+
+### Daily-use checklist (bounded, about 5 minutes)
+1. Start `python3 scripts/dev_local.py`; sign in.
+2. Top bar shows LIVE (not STALE / ERROR). If not, press Refresh once; if it persists, check `logs/dev-api.log`.
+3. ML → Jobs & health: worker healthy; today's backup and receipt jobs completed; read new incidents.
+4. Open the two or three panels you will act on and read their "as of" dates; treat any "saved copy" / "unavailable"
+   note as a reason not to act on that number today.
+5. Before using a valuation, read its assumptions; the sensitivity grid's centre is the headline.
+6. Record anything that looks wrong in the defect log below; do not work around it silently.
+
+### Defect log template
+```
+ID:            YYYY-MM-DD-NN
+Found by / on: <name> / <date, time, timezone>
+Workspace / page / panel: <e.g. Markets › W, Trading › VaR & stress>
+Account role:  <admin / pm / analyst / risk / quant>
+Data as of:    <the panel's as-of / retrieval time, if shown>
+Steps:         1. … 2. … 3. …
+Expected:      <what should happen, with the number or state>
+Actual:        <what happened; paste the exact message>
+Evidence:      <screenshot / export file / job id / request id>
+Severity:      P0 wrong or misleading number · P1 workflow blocked · P2 polish
+Category:      calculation · provenance/freshness · permission · navigation · export · performance · ML evidence
+Workaround:    <none / describe>
+Status:        open · fixed in <commit> · won't fix (<reason>)
+```

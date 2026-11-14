@@ -399,10 +399,12 @@ export const useMacroStore = create<MacroState>()(
           ws.onopen = () => {
             devLog('[MacroStore] WebSocket connected');
             reconnectAttempts = 0;
+            // A live price connection does not make a failed dashboard load good: keep 'error' until the next
+            // successful fetch (Refresh reconnects the socket at the same moment it refetches the dashboard).
             set({
               wsConnected: true,
               wsError: null,
-              meta: { ...get().meta, dataStatus: 'live' },
+              meta: { ...get().meta, dataStatus: get().meta.dataStatus === 'error' ? 'error' : 'live' },
             });
           };
 

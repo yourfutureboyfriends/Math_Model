@@ -31,3 +31,24 @@ export function visibleTables(root:ParentNode):TableSnapshot[] {
 export function tableTSV(headers:string[],rows:string[][]) {
   return [headers,...rows].map(row=>row.map(v=>v.replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
 }
+
+/** The table the "Export" soft key writes. A view can declare its main table (`data-export-primary`), label columns
+ *  (`data-export-label`), skip decorative ones (`data-export-skip`), give a cell its underlying value
+ *  (`data-export-value`, so a missing quote is empty rather than "…") and attach limits (`data-export-notes`, joined
+ *  by "|", appended as "# " rows). Without a declared table the largest visible table is used, as before. */
+export function exportMainTable(root: ParentNode = document): { headers: string[]; rows: string[][]; notes: string[] } | null {
+  const tables = [...root.querySelectorAll<HTMLTableElement>('#mkt-fn-body table')].filter((t) => !t.closest('[hidden]'));
+  const table = tables.find((t) => t.hasAttribute('data-export-primary'))
+    ?? tables.sort((a, b) => b.querySelectorAll('tr').length - a.querySelectorAll('tr').length)[0];
+  if (!table) return null;
+  const head = table.tHead?.rows[0] ?? table.rows[0];
+  const cells = head ? [...head.cells] : [];
+  const keep = cells.map((c, i) => (c.hasAttribute('data-export-skip') ? -1 : i)).filter((i) => i >= 0);
+  const text = (c: Element) => ((c as HTMLElement).innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
+  const headers = keep.map((i) => cells[i].getAttribute('data-export-label') ?? text(cells[i]));
+  const body = [...table.rows].filter((r) => r !== head && !r.hidden && r.parentElement?.tagName !== 'THEAD');
+  const rows = body.map((r) => keep.map((i) => { const c = r.cells[i]; return c ? (c.getAttribute('data-export-value') ?? text(c)) : ''; }));
+  const notes = (table.getAttribute('data-export-notes') ?? '').split('|').map((x) => x.trim()).filter(Boolean);
+  return { headers, rows, notes };
+}
+

@@ -134,7 +134,7 @@ const SwapView = lazy(() => import('@/components/markets/FreeDataViews').then(m 
 const TranView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.TranView })));
 import { ViewTools } from '@/components/markets/ViewTools';
 import { useMarketDisplay } from '@/components/markets/ViewTools.lib';
-import { tableCSV } from '@/lib/tableData';
+import { exportMainTable, tableCSV } from '@/lib/tableData';
 import { AiChat, RightRail } from '@/components/markets/RightRail';
 
 import { goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
@@ -611,12 +611,13 @@ function LaunchpadGrid({ classic }: { classic: boolean }) {
 }
 
 // ── Soft keys on every function's title bar (Bloomberg: 96) … 99) …) ──────────
-function exportFirstTable(name: string):boolean {
-  const table=[...document.querySelectorAll('#mkt-fn-body table')].filter(t=>!t.closest('[hidden]')).sort((a,b)=>b.querySelectorAll('tr').length-a.querySelectorAll('tr').length)[0] as HTMLTableElement|undefined;
-  if(!table)return false;
-  const rows=[...table.rows].filter(r=>!r.hidden).map(r=>[...r.cells].map(c=>(c.innerText||c.textContent||'').replace(/\s+/g,' ').trim()));
-  const url=URL.createObjectURL(new Blob(['\uFEFF'+tableCSV(rows[0]??[],rows.slice(1))],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a');a.href=url;a.download=`${name}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return true;
+function exportFirstTable(name: string): string | null {
+  const t = exportMainTable();
+  if (!t) return null;
+  const csv = tableCSV(t.headers, [...t.rows, ...t.notes.map((n) => [`# ${n}`])]);
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = `${name}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return `CSV downloaded: ${t.rows.length} row${t.rows.length === 1 ? '' : 's'}, ${t.headers.length} columns${t.notes.length ? ' (limits noted at the end)' : ''}.`;
 }
 
 function SoftKeys({ fn, symbol, onHelp }: { fn: string; symbol?: string; onHelp?: () => void }) {
@@ -625,7 +626,7 @@ function SoftKeys({ fn, symbol, onHelp }: { fn: string; symbol?: string; onHelp?
   return (
     <span className="flex gap-2 normal-case tracking-normal text-[11px]">
       {fn !== 'LP' && <button className={k} onClick={() => popOutToLaunchpad(fn, symbol)} title="Open this function in a launchpad window">96) Pop out</button>}
-      <button className={k} onClick={()=>setNotice(exportFirstTable(`${fn}${symbol?`_${symbol}`:''}_${new Date().toISOString().slice(0,10)}`)?'CSV downloaded.':'No loaded table here. Use Tables to inspect available data.')} title="Download the main table as CSV">97) Export</button>
+      <button className={k} onClick={()=>setNotice(exportFirstTable(`${fn}${symbol?`_${symbol}`:''}_${new Date().toISOString().slice(0,10)}`)??'No loaded table here. Use Tables to inspect available data.')} title="Download the main table as CSV">97) Export</button>
       {onHelp && <button className={k} onClick={onHelp}>98) Help</button>}<span role="status" className="text-text-tertiary">{notice}</span>
     </span>
   );

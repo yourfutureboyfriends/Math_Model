@@ -326,12 +326,13 @@ export function Topbar({
   const statusDot =
     meta.dataStatus === 'live'    ? 'bg-green'     :
     meta.dataStatus === 'loading' ? 'bg-amber'     :
-    meta.dataStatus === 'stale'   ? 'bg-red'       : 'bg-text-tertiary';
+    meta.dataStatus === 'stale' || meta.dataStatus === 'error' ? 'bg-red' : 'bg-text-tertiary';
 
   const statusLabel =
     meta.dataStatus === 'live'    ? 'LIVE'     :
     meta.dataStatus === 'loading' ? 'LOADING'  :
-    meta.dataStatus === 'stale'   ? 'STALE'    : 'UNK';
+    meta.dataStatus === 'stale'   ? 'STALE'    :
+    meta.dataStatus === 'error'   ? 'ERROR'    : 'UNK';
 
   const timeStr = currentTime.toISOString().split('T')[1].split('.')[0];
   const dateStr = currentTime.toISOString().split('T')[0];

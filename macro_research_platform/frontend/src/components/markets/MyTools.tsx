@@ -62,13 +62,20 @@ export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
             <button className="px-3 py-1 text-xs bg-bloomberg text-text-inverse">Add</button>
           </form>}
           {list.symbols.length === 0 ? <div className="text-2xs text-text-tertiary">Empty — add tickers above, or use “+ Watch” on any instrument page.</div> : (
-            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><thead><tr className="text-2xs text-text-tertiary"><th className="text-left font-normal">Symbol</th><th className="text-right font-normal">Last</th>
-              <th className="text-right font-normal">Day</th><th className="text-right font-normal">1 month</th><th className="text-right font-normal hidden sm:table-cell">Trend</th><th /></tr></thead>
-              <tbody>{list.symbols.map((s: string) => { const q = quotes[s]; return (
+            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs" data-export-primary
+              data-export-notes={[`Watchlist: ${list.name}${list.read_only ? ` (shared by ${list.shared_by}, read-only)` : ''}; ${list.symbols.length} symbols, all exported in list order`,
+                'Last price: latest daily close in the instrument\'s own quote currency (not converted); exchange delays apply; empty = no quote returned',
+                'Day and 1-month changes: percent, unrounded; 1 month = first to last close of the returned window; empty = not available',
+                `Source: /api/v1/mkt/quotes (Yahoo Finance daily bars; crypto may be overlaid live); exported ${new Date().toISOString().slice(0, 19)}Z`].join('|')}>
+              <thead><tr className="text-2xs text-text-tertiary"><th className="text-left font-normal">Symbol</th><th className="text-right font-normal" data-export-label="Last price (quote currency)">Last</th>
+              <th className="hidden" data-export-label="Price date">Date</th>
+              <th className="text-right font-normal" data-export-label="Day change (%)">Day</th><th className="text-right font-normal" data-export-label="1-month change (%)">1 month</th><th className="text-right font-normal hidden sm:table-cell" data-export-skip>Trend</th><th data-export-skip /></tr></thead>
+              <tbody>{list.symbols.map((s: string) => { const q = quotes[s]; const pctv = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '' : String(v * 100)); return (
                 <tr key={s} className="border-t border-border-subtle hover:bg-surface-3">
                   <td className="py-1.5 font-mono text-text-primary cursor-pointer" onClick={() => onOpen(s)}>{s}</td>
-                  <td className="text-right font-mono">{q ? fmtPrice(q.price, symType(s)) : '…'}</td>
-                  <td className="text-right"><Chg v={q?.change_1d} /></td><td className="text-right"><Chg v={q?.change_1m} d={1} /></td>
+                  <td className="text-right font-mono" data-export-value={q?.price != null ? String(q.price) : ''}>{q ? (q.price != null ? fmtPrice(q.price, symType(s)) : '—') : liveQuotes.error ? '—' : '…'}</td>
+                  <td className="hidden" data-export-value={q?.date ?? ''} />
+                  <td className="text-right" data-export-value={pctv(q?.change_1d)}><Chg v={q?.change_1d} /></td><td className="text-right" data-export-value={pctv(q?.change_1m)}><Chg v={q?.change_1m} d={1} /></td>
                   <td className="text-right hidden sm:table-cell"><Spark values={q?.spark} /></td>
                   <td className="text-right">{!list.read_only && <button onClick={() => save(list.symbols.filter((x: string) => x !== s))} aria-label={`Remove ${s}`} className="p-1 text-text-tertiary hover:text-red"><X className="w-3 h-3" /></button>}</td>
                 </tr>); })}</tbody></table></div>

@@ -102,7 +102,7 @@ function CurveChart({ points, history }: { points: YieldPoint[]; history?: Recor
 }
 
 export function YieldCurveSection() {
-  const { data, loading } = useApiData<FixedIncomeData>('/api/rates');
+  const { data, loading, error, refetch } = useApiData<FixedIncomeData>('/api/rates');
   const [selectedCountry, setSelectedCountry] = useState('US');
 
   // Use macro store for loading state and regime context
@@ -111,8 +111,21 @@ export function YieldCurveSection() {
 
   const curve = data?.yieldCurves?.[selectedCountry];
 
-  if (loading || storeLoading) {
-    return <div className="h-64 bg-surface-1 border border-border animate-pulse" />;
+  if (!data && error && loading) {    // still retrying: say why, not just a skeleton
+    return (
+      <Card title="YIELD CURVE EXPLORER">
+        <div role="status" className="p-4 text-xs text-amber">Yield curves are not loading — {error.message}. Retrying…</div>
+      </Card>);
+  }
+  if ((loading || storeLoading) && !data && !error) {
+    return <div className="h-64 bg-surface-1 border border-border animate-pulse" role="status" aria-label="Loading yield curves" />;
+  }
+  if (error && !data) {     // a failed load is said, never drawn as an empty curve
+    return (
+      <Card title="YIELD CURVE EXPLORER">
+        <div role="alert" className="p-4 text-xs text-red flex items-start gap-2"><span className="flex-1">Yield curves could not be loaded — {error.message}. Retrying in the background.</span>
+          <button type="button" onClick={refetch} className="underline shrink-0">Retry now</button></div>
+      </Card>);
   }
 
   return (
@@ -141,7 +154,10 @@ export function YieldCurveSection() {
           {curve && curve.points.length >= 2
             ? <CurveChart points={curve.points} history={curve.history} />
             : <div className="h-40 flex items-center justify-center text-2xs text-text-tertiary">No curve data for {selectedCountry}</div>}
-          {curve && <div className="mt-1 text-[10px] text-text-tertiary">{(curve as any).source}</div>}
+          {curve && <div className="mt-1 text-[10px] text-text-tertiary">{(curve as any).source}
+            {(curve as any).asOf && typeof (curve as any).asOf === 'object' && <> · data as of {Object.entries((curve as any).asOf).map(([k, v]) => `${k} ${v}`).join(', ')}</>}
+            {(data as any)?.lastUpdated && <> · retrieved {String((data as any).lastUpdated).replace('T', ' ').slice(0, 16)}</>}
+            {error && <span className="text-amber"> · refresh failed, showing the last curve loaded</span>}</div>}
         </div>
 
         {/* Key Metrics - FIXED (BUG 2): Use != null check instead of truthy to allow 0 values */}

@@ -7,6 +7,7 @@
  * concentration}. Shows explicit "no positions" state when the book is empty.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { errorMessage } from '@/lib/errors';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarList } from '@/components/ui/BarList';
 import { RefreshCw, ShieldAlert } from 'lucide-react';
@@ -30,15 +31,22 @@ export function VaRStressSection() {
   const [custom, setCustom] = useState<any>(null);
 
   const [bt, setBt] = useState<any>(null);
+  const [failure, setFailure] = useState<string | null>(null);   // a failed load is not an empty book
   const load = useCallback(async () => {
     setLoading(true);
+    // An error answer (503, 403 …) is reported as such; only a successful answer can say the book is empty.
+    const get = (p: string) => fetch(p).then(async (r) => {
+      const j = await r.json().catch(() => null);
+      if (!r.ok) throw new Error(r.status === 403 ? `not permitted for your role (${typeof j?.detail === 'string' ? j.detail : 'HTTP 403'})`
+        : `${typeof j?.detail === 'string' ? j.detail : 'request failed'} (HTTP ${r.status})`);
+      return j;
+    });
     try {
-      const [v, s, c] = await Promise.all([
-        fetch('/api/v1/risk/var').then((r) => r.json()).catch(() => null),
-        fetch('/api/v1/risk/stress-test').then((r) => r.json()).catch(() => null),
-        fetch('/api/v1/risk/concentration').then((r) => r.json()).catch(() => null),
-      ]);
-      setVarData(v); setStress(s); setConc(c);
+      const [v, s, c] = await Promise.allSettled([get('/api/v1/risk/var'), get('/api/v1/risk/stress-test'), get('/api/v1/risk/concentration')]);
+      if (v.status === 'rejected') setFailure(`VaR could not be loaded — ${errorMessage(v.reason)}`);
+      else { setFailure(null); setVarData(v.value); }                 // a failed refresh keeps the last VaR shown
+      if (s.status === 'fulfilled') setStress(s.value);
+      if (c.status === 'fulfilled') setConc(c.value);
       fetch('/api/v1/risk/var/backtest').then((r) => r.json()).then(setBt).catch(() => setBt(null));
     } finally { setLoading(false); }
   }, []);
@@ -70,9 +78,12 @@ export function VaRStressSection() {
         </button>
       </div>
 
-      {loading && !varData && <div className="p-6 text-center text-sm text-text-secondary">Computing VaR…</div>}
+      {loading && !varData && !failure && <div className="p-6 text-center text-sm text-text-secondary">Computing VaR…</div>}
+      {failure && <div role="alert" className="p-3 mb-2 border border-red/35 bg-red/[0.06] text-xs text-red flex items-start gap-2">
+        <span className="flex-1">{failure}{varData ? ' Showing the last VaR loaded.' : ''}</span>
+        <button type="button" onClick={load} className="underline shrink-0">Retry</button></div>}
 
-      {varData && !available && (
+      {varData && !available && !failure && (
         <Unavailable reason={varData.reason} fallback="VaR unavailable — add positions first." measures="Value at risk" />
       )}
 

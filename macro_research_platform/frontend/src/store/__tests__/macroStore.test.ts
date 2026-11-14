@@ -1,7 +1,7 @@
 // Macro Store Unit Tests — Phase 4D
 // Tests for Zustand store actions and selectors
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMacroStore } from '../macroStore';
 
 // Reset store before each test
@@ -164,6 +164,23 @@ describe('macroStore', () => {
     it('tracks error messages', () => {
       useMacroStore.setState({ wsError: 'Connection failed' });
       expect(useMacroStore.getState().wsError).toBe('Connection failed');
+    });
+  });
+
+  describe('data status across a failed refresh', () => {
+    it('a price-socket connection does not turn a failed dashboard load back into LIVE', () => {
+      const sockets: any[] = [];
+      vi.stubGlobal('WebSocket', class { static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3; onopen: any; onmessage: any; onclose: any; onerror: any; readyState = 0; constructor() { sockets.push(this); } close() {} send() {} });
+      try {
+        useMacroStore.setState({ meta: { ...useMacroStore.getState().meta, dataStatus: 'error' } });
+        useMacroStore.getState().startWebSocket();
+        expect(sockets.length).toBe(1);                              // a socket really was opened
+        sockets.at(-1)?.onopen?.();
+        expect(useMacroStore.getState().meta.dataStatus).toBe('error');
+        useMacroStore.setState({ meta: { ...useMacroStore.getState().meta, dataStatus: 'loading' } });
+        sockets.at(-1)?.onopen?.();                                  // a healthy load in progress is marked live
+        expect(useMacroStore.getState().meta.dataStatus).toBe('live');
+      } finally { useMacroStore.getState().stopWebSocket(); vi.unstubAllGlobals(); }
     });
   });
 });

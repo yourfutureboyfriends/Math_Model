@@ -55,6 +55,7 @@ export function PositionsSection() {
   const [data, setData] = useState<PortfolioResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);   // a refused or failed add / remove / import
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [busy, setBusy] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -78,6 +79,15 @@ export function PositionsSection() {
 
   useEffect(() => { load(); }, [load]);
 
+  // A write the server refused is reported, not dropped: 403 names the role problem, other failures their reason.
+  const refused = async (r: Response, what: string) => {
+    if (r.ok) { setActionError(null); return false; }
+    const j = await r.json().catch(() => null);
+    const detail = typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`;
+    setActionError(r.status === 401 ? `${what} not saved — sign in again. ${detail}` : r.status === 403 ? `${what} not saved — not permitted for your role. ${detail}` : `${what} not saved — ${detail}`);
+    return true;
+  };
+
   const addPosition = async () => {
     if (!form.symbol || !form.quantity || !form.avg_cost) return;
     setBusy(true);
@@ -89,15 +99,15 @@ export function PositionsSection() {
           book: form.book || 'Macro', asset_class: form.asset_class || 'Equity',
         }),
       });
-      if (r.ok) { setForm({ ...EMPTY_FORM }); await load(); }
-    } finally { setBusy(false); }
+      if (!(await refused(r, 'Position'))) { setForm({ ...EMPTY_FORM }); await load(); }
+    } catch (e) { setActionError(`Position not saved — ${errorMessage(e)}`); } finally { setBusy(false); }
   };
 
   const remove = async (id: number, symbol: string) => {
     if (!(await ask({ title: `Remove ${symbol} from the book?`, body: 'This deletes the position record (use an order to trade out).', confirmLabel: 'Remove', danger: true }))) return;
     setBusy(true);
-    try { await fetch(`/api/v1/portfolio/positions/${id}`, { method: 'DELETE' }); await load(); }
-    finally { setBusy(false); }
+    try { const r = await fetch(`/api/v1/portfolio/positions/${id}`, { method: 'DELETE' }); await refused(r, `Removal of ${symbol}`); await load(); }
+    catch (e) { setActionError(`Removal of ${symbol} not saved — ${errorMessage(e)}`); } finally { setBusy(false); }
   };
 
   const onCsv = async (file: File) => {
@@ -119,13 +129,14 @@ export function PositionsSection() {
         };
       }).filter((p) => p.symbol && !isNaN(p.quantity) && !isNaN(p.avg_cost));
       if (positions.length) {
-        await fetch('/api/v1/portfolio/positions/bulk', {
+        const r = await fetch('/api/v1/portfolio/positions/bulk', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ positions }),
         });
+        await refused(r, `Import of ${positions.length} positions`);
         await load();
-      }
-    } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
+      } else setActionError('Import not saved — no valid rows (columns: symbol, quantity, avg_cost, book).');
+    } catch (e) { setActionError(`Import not saved — ${errorMessage(e)}`); } finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
   };
 
   const s = data?.summary;
@@ -327,7 +338,10 @@ export function PositionsSection() {
                   </td>
                 </tr>
               ))}
-              {!loading && (!data || data.positions.length === 0) && (
+              {!loading && !data && error && (
+                <tr><td colSpan={9} className="py-6 text-center text-sm text-red">Positions could not be loaded, so the book's contents are unknown — see the error below.</td></tr>
+              )}
+              {!loading && data && data.positions.length === 0 && (
                 <tr><td colSpan={9} className="py-6 text-center text-sm text-text-secondary">
                   No positions yet. Add one above or upload a CSV (columns: symbol, quantity, avg_cost, book).
                 </td></tr>
@@ -336,6 +350,7 @@ export function PositionsSection() {
           </table>
         </div>
 
+        {actionError && <div role="alert" className="text-2xs text-red">{actionError}</div>}
         {error && <div className="text-2xs text-red">Positions API error: {error}</div>}
         {data && <div className="text-2xs text-text-tertiary text-right">Priced {new Date(data.priced_at).toLocaleTimeString()}</div>}
       </div>

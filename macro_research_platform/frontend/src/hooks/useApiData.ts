@@ -52,7 +52,11 @@ export function useApiData<T>(
       try {
         const response = await fetch(endpoint, { signal: controller.signal });
         clearTimeout(timer);
-        if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        if (!response.ok) {                       // keep "HTTP <status>" first (4xx is final, below) and add the server's reason
+          const body = await response.json().catch(() => null);
+          const why = typeof body?.detail === 'string' ? body.detail : response.statusText;
+          throw new Error(`HTTP ${response.status}${why ? `: ${why}` : ''}`);
+        }
         const json = await response.json();
         if (!cancelled) { setData(json); setLoading(false); }
         return true;
@@ -75,8 +79,9 @@ export function useApiData<T>(
       setLoading(true);
       setError(null);
       for (let k = 0; k < 6; k++) {
-        if (await attempt()) return;
+        if (await attempt()) { if (!cancelled) setError(null); return; }
         if (cancelled || final()) break;
+        setError(lastError);   // say why while still retrying (loading stays true until the retries end)
         await new Promise((r) => setTimeout(r, Math.min(30_000, 2000 * 2 ** k)));
         if (cancelled) return;
       }

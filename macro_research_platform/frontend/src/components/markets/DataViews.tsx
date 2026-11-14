@@ -171,12 +171,15 @@ export function EcoGlobalView() {
       </div>
       {loading && !data && <Loading label="Loading the calendar…" />}
       {error && <ErrorBox msg={error} />}
+      {data?.stale && <div role="status" className="text-2xs text-amber">Showing a saved copy{data.stale_age_s ? ` from ${Math.round(data.stale_age_s / 3600)} h ago` : ''}; a fresh calendar has not been fetched yet.</div>}
       {data && (
         <div className="border border-border overflow-x-auto">
           <table className="w-full text-xs">
             <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left px-2 py-1 font-normal">Time</th><th className="text-left font-normal">Economy</th><th className="text-left font-normal">Release</th>
               <th className="text-right font-normal">Actual</th><th className="text-right font-normal">Consensus</th><th className="text-right font-normal">Previous</th><th className="text-right px-2 font-normal">Surprise</th></tr></thead>
-            <tbody>{shown.map(([day, evs]) => (
+            <tbody>{!shown.length && <tr><td colSpan={7} className="px-2 py-4 text-center text-text-secondary" role="status">
+              No releases {showPast ? 'in the past two weeks or ahead' : 'ahead'} for {impact === 'Low' ? 'any impact' : `${impact}+ impact`}{ccy ? ` in ${ccy}` : ''}{!showPast && pastCount ? ` — ${pastCount} past releases are available under “Past 2 weeks”` : ''}.</td></tr>}
+              {shown.map(([day, evs]) => (
               <Fragment key={day}>
                 <tr className="bg-surface-2"><td colSpan={7} className={cn('px-2 py-1 text-[11px] font-semibold', day === today ? 'text-bloomberg' : 'text-text-secondary')}>
                   {new Date(day + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}{day === today ? ' — today' : ''}</td></tr>
