@@ -298,7 +298,11 @@ def run(inp: Dict[str, Any], case: str = "base") -> Dict[str, Any]:
     ex = rows[H - 1]
     exit_ev = exit_mult * ex["ebitda"]
     exit_fees = float(p.get("exit_fee_pct") or 0) * exit_ev
-    equity_gross = exit_ev - ex["net_debt"] - exit_fees
+    # Limited liability: equity cannot be worth less than zero. When exit net debt and fees exceed the exit EV the
+    # lenders take the loss beyond the equity; the shortfall is reported, never passed to the sponsor as a payment.
+    equity_raw = exit_ev - ex["net_debt"] - exit_fees
+    equity_gross = max(0.0, equity_raw)
+    equity_shortfall = max(0.0, -equity_raw)
     gain = equity_gross - total_equity
     mip = float(p.get("mip_pct") or 0) * max(0.0, gain)
     equity_net = equity_gross - mip
@@ -307,11 +311,17 @@ def run(inp: Dict[str, Any], case: str = "base") -> Dict[str, Any]:
     flows = [-sponsor_equity] + [0.0] * (H - 1) + [sponsor_proceeds]
     sponsor_irr = irr(flows) if sponsor_proceeds > 0 else -1.0
     moic = sponsor_proceeds / sponsor_equity
+    irr_note = None
+    if sponsor_proceeds <= 0:
+        irr_note = ("No equity proceeds at exit, so the sponsor loses the whole cheque: IRR is -100% and MOIC 0.0x. "
+                    + (f"Exit net debt and fees exceed the exit EV by {equity_shortfall:,.1f}." if equity_shortfall > 0 else ""))
 
     # Value-creation bridge of the total equity (sums exactly to the gain net of MIP)
     net_debt_close = debt_raised + rv_close - min_cash
     bridge = {"ebitda_growth": (ex["ebitda"] - ebitda0) * entry_mult, "multiple": (exit_mult - entry_mult) * ex["ebitda"],
               "deleveraging": net_debt_close - ex["net_debt"], "fees_and_costs": -(txn_fees + fin_fees + exit_fees), "mip": -mip}
+    if equity_shortfall > 0:
+        bridge["limited_liability"] = equity_shortfall              # the loss borne by lenders, not the equity
     bridge["total"] = sum(bridge.values())
 
     # Covenants: net leverage step-downs from a headroom over closing leverage, and minimum interest cover
@@ -332,6 +342,9 @@ def run(inp: Dict[str, Any], case: str = "base") -> Dict[str, Any]:
 
     funded = all(r["liquidity_gap"] >= -1e-6 for r in rows[:H])
     warnings = _warnings(rows, tests, close_lev, H)
+    if equity_shortfall > 0:
+        warnings.append(f"Equity is wiped out at exit: net debt and exit fees exceed the exit EV by {equity_shortfall:,.1f}; "
+                        "proceeds are floored at zero (limited liability).")
     if not converged:
         warnings.append("Average-balance interest did not converge; review the financing before relying on returns.")
     return {
@@ -350,8 +363,12 @@ def run(inp: Dict[str, Any], case: str = "base") -> Dict[str, Any]:
                       "pik": bool(t.get("kind") == "mezz" and t.get("pik", True))} for t in tranches],
         "schedule": rows,
         "exit": {"year": H, "multiple": exit_mult, "ebitda": ex["ebitda"], "ev": exit_ev, "net_debt": ex["net_debt"],
-                 "fees": exit_fees, "equity_gross": equity_gross, "mip": mip, "equity_net": equity_net},
+                 "fees": exit_fees, "equity_gross": equity_gross, "equity_shortfall": equity_shortfall, "mip": mip,
+                 "equity_net": equity_net},
         "returns": {"sponsor_irr": sponsor_irr, "moic": moic, "sponsor_proceeds": sponsor_proceeds, "flows": flows,
+                    "irr_note": irr_note,
+                    "timing": f"Annual: the equity cheque at close (year 0), one exit distribution at the end of year {H}, "
+                              "no interim dividends; IRR solves NPV = 0 on those dated flows.",
                     "hurdle_irr": p.get("hurdle_irr"), "clears_hurdle": sponsor_irr is not None and p.get("hurdle_irr") is not None
                     and sponsor_irr >= float(p["hurdle_irr"]) and funded and converged},
         "bridge": bridge, "covenants": tests,

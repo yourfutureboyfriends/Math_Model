@@ -55,6 +55,19 @@ def price(coin: str) -> Dict[str, Any]:
         return {}
 
 
+_LAST_FETCHED_AT: Optional[str] = None
+
+
+def last_fetched_at() -> Optional[str]:
+    """UTC time (ISO, seconds) of the last successful all-coins fetch; None if none has succeeded."""
+    return _LAST_FETCHED_AT
+
+
+def _stamp() -> None:
+    global _LAST_FETCHED_AT
+    _LAST_FETCHED_AT = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+
+
 def prices() -> Dict[str, Any]:
     """{'coins': {COIN: usd_price}, 'source'} for every coin Coinbase quotes, in one request (Binance as fallback)."""
     from api.marketdata.core import _cached
@@ -66,6 +79,7 @@ def prices() -> Dict[str, Any]:
                 rates = (r.json().get("data") or {}).get("rates") or {}
                 coins = {k.upper(): float(f"{1 / float(v):.8g}") for k, v in rates.items() if v and float(v) > 0}   # 1/rate, without float noise
                 if coins:
+                    _stamp()
                     return {"coins": coins, "source": "Coinbase (real-time)"}
         except Exception as e:
             logger.debug("[crypto] coinbase rates: %s", e)
@@ -74,6 +88,7 @@ def prices() -> Dict[str, Any]:
             if r.status_code == 200:
                 coins = {x["symbol"][:-4]: float(x["price"]) for x in r.json() if x.get("symbol", "").endswith("USDT")}
                 if coins:
+                    _stamp()
                     return {"coins": coins, "source": "Binance (real-time, USDT)"}
         except Exception as e:
             logger.debug("[crypto] binance all: %s", e)

@@ -40,12 +40,30 @@ export const KNOWN_TASKS: { task: string; title: string }[] = [
   { task: 'unemployment_up_6m', title: 'Unemployment higher in 6 months' },
 ];
 
-async function getJSON(url: string): Promise<any> {
-  const r = await fetch(url);
-  const j = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(j?.detail ? String(j.detail) : r.status === 404 ? 'The server does not have the ML engine yet — restart the backend' : `HTTP ${r.status}`);
+export const ML_REQUEST_TIMEOUT_MS = 20_000;
+
+/** GET JSON with a bounded wait. The thrown Error carries `final` for answers retrying cannot change (4xx other
+ *  than 408/429, or a body that is not JSON), so callers stop and say why instead of spinning. */
+export async function getJSON(url: string): Promise<any> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ML_REQUEST_TIMEOUT_MS);
+  let r: Response;
+  try { r = await fetch(url, { signal: controller.signal }); }
+  catch (e) {
+    clearTimeout(timer);
+    if (e instanceof DOMException && e.name === 'AbortError') throw new Error(`No answer from the server after ${ML_REQUEST_TIMEOUT_MS / 1000}s`);
+    throw e;
+  }
+  clearTimeout(timer);
+  const j = await r.json().catch(() => undefined);
+  if (!r.ok) {
+    const msg = j?.detail ? String(j.detail) : r.status === 404 ? 'The server does not have the ML engine yet — restart the backend' : `HTTP ${r.status}`;
+    throw Object.assign(new Error(r.status === 401 ? `${msg} — sign in again` : msg), { status: r.status, final: r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429 });
+  }
+  if (j === undefined) throw Object.assign(new Error(`Invalid response from the server (HTTP ${r.status}, not JSON)`), { final: true });
   return j;
 }
+const isFinal = (e: unknown) => (e as { final?: boolean })?.final === true;
 
 /** All tasks (summary, no weights). Retries while the server is unreachable or restarting; refreshes every minute
  *  while any task is still training, so cards fill in as they finish. */
@@ -62,7 +80,7 @@ export function useTasks(tick = 0) {
     }).catch((e) => {
       if (!live) return;
       setError(e.message);
-      if (tries++ < 20) timer = window.setTimeout(load, 5_000);
+      if (!isFinal(e) && tries++ < 20) timer = window.setTimeout(load, 5_000);
     });
     load();
     return () => { live = false; clearTimeout(timer); };
@@ -85,7 +103,7 @@ export function useTask(name: string, tick = 0) {
       setD(j);
     }).catch((e) => {
       if (!live) return;
-      if (tries++ < 6) timer = window.setTimeout(load, 5_000);
+      if (!isFinal(e) && tries++ < 6) timer = window.setTimeout(load, 5_000);
       else setD({ available: false, reason: e.message });
     });
     load();
@@ -124,7 +142,7 @@ export function useJSON(url: string | null, tick = 0) {
     if (!url) return;
     let live = true, timer = 0, tries = 0;
     setD(undefined);
-    const load = () => getJSON(url).then((j) => live && setD(j)).catch((e) => { if (!live) return; if (tries++ < 4) timer = window.setTimeout(load, 4000); else setD({ error: e.message }); });
+    const load = () => getJSON(url).then((j) => live && setD(j)).catch((e) => { if (!live) return; if (!isFinal(e) && tries++ < 4) timer = window.setTimeout(load, 4000); else setD({ error: e.message }); });
     load();
     return () => { live = false; clearTimeout(timer); };
   }, [url, tick]);

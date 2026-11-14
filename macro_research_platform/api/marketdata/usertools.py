@@ -164,7 +164,8 @@ def delete_watchlist(owner: str, wid: int) -> None:
             raise LookupError("Watchlist not found.")
 
 
-QUOTE_SOURCE = "Yahoo Finance daily close"
+QUOTE_SOURCE = "Yahoo Finance daily bars (today's bar is a delayed, in-progress price until the close)"
+QUOTE_CACHE_SECONDS = 60
 
 
 def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
@@ -172,11 +173,13 @@ def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
     import pandas as pd
     import yfinance as yf
     from api.marketdata.core import _cached
-    syms = _clean_symbols(symbols)[:100]
+    syms = _clean_symbols(symbols)            # same cap as a watchlist (MAX_SYMBOLS), so no row is left unquoted
     if not syms:
         return []
 
     def fetch():
+        from datetime import datetime, timezone
+        fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         try:
             df = yf.download(syms, period="1mo", interval="1d", auto_adjust=False, group_by="ticker", progress=False, threads=True)
         except Exception as e:
@@ -190,14 +193,17 @@ def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
             if not s.endswith("-USD") and isinstance(c.index, pd.DatetimeIndex):   # weekend prints (junk on thin FX pairs); crypto trades 7 days
                 c = c[c.index.dayofweek < 5]
             if len(c) == 0:
-                out.append({"symbol": s, "price": None})
+                out.append({"symbol": s, "price": None, "feed": None, "fetched_at": fetched_at})
                 continue
             last, prev1 = float(c.iloc[-1]), (float(c.iloc[-2]) if len(c) > 1 else None)
             if s.endswith("=X"):                       # FX: previous close from the ECB fixing, level validated
                 from api.marketdata.core import fx_last_prev
                 if fx := fx_last_prev(s, c):
                     last, prev1 = fx[0], fx[1]
+            # feed: a daily bar carries a date only (no trade time); fetched_at is when we asked the provider, which
+            # with the cache can be up to QUOTE_CACHE_SECONDS before the response.
             out.append({"symbol": s, "price": last, "date": c.index[-1].strftime("%Y-%m-%d"), "source": QUOTE_SOURCE,
+                        "feed": "daily_bar", "price_time": None, "fetched_at": fetched_at,
                         "change_1d": last / prev1 - 1 if prev1 else None,
                         "change_1m": float(c.iloc[-1] / c.iloc[0] - 1) if len(c) > 1 else None,
                         "spark": [round(float(x), 6) for x in c]})
@@ -207,15 +213,23 @@ def quotes(symbols: List[str]) -> List[Dict[str, Any]]:
             raise RuntimeError("Quotes unavailable: the provider returned no data for any symbol (it may be rate-limiting); "
                                "try again shortly")
         return out
-    out = [dict(r) for r in _cached(f"quotes:{','.join(syms)}", 60, fetch)]
+    out = [dict(r) for r in _cached(f"quotes:{','.join(syms)}", QUOTE_CACHE_SECONDS, fetch)]
+    live_at = None
     try:
         from api.marketdata.core import crypto_overlay
+        from api.providers import crypto_live
         live_src = crypto_overlay(out)
+        live_at = crypto_live.last_fetched_at()
     except Exception:
         live_src = None
-    for r in out:                                   # say which rows are a live exchange print rather than the daily close
+    for r in out:                                   # say which rows are a live exchange price rather than the daily bar
         if r.get("live"):
-            r["source"] = live_src or "live exchange price"
+            r["source"] = (live_src or "live exchange price") + "; the provider gives no trade time, so the time shown is when it was fetched"
+            r["feed"] = "live_spot"
+            r["price_time"] = live_at
+            r["fetched_at"] = live_at or r.get("fetched_at")
+            if live_at:
+                r["date"] = live_at[:10]            # UTC date of the live fetch, not yesterday's bar
     return out
 
 

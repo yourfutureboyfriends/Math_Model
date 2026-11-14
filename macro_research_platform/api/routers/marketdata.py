@@ -26,6 +26,8 @@ async def _run(fn, *a, timeout: float = 45, **k):
     except HTTPException:
         raise
     except Exception as e:                         # a provider returned something unexpected: say so, don't 500 blank
+        if getattr(e, "permanent", False):         # the provider refused (plan / key): retrying cannot help
+            raise HTTPException(424, str(e))
         import logging
         logging.getLogger(__name__).exception("[mkt] %s failed", getattr(fn, "__name__", fn))
         raise HTTPException(502, f"The data provider returned something unexpected ({type(e).__name__}) — try again shortly.")
@@ -1252,7 +1254,7 @@ async def mkt_analyst_actions(days: int = Query(3, ge=1, le=30)):
     try:
         ratings, guidance = await asyncio.gather(asyncio.to_thread(bz.ratings, None, days, 500), asyncio.to_thread(bz.guidance, max(days, 14), 200))
     except bz.BenzingaError as e:
-        raise HTTPException(503, str(e))
+        raise HTTPException(424 if e.permanent else 503, str(e))
     return {"ratings": ratings, "guidance": guidance, "days": days,
             "counts": {"upgrades": sum(1 for r in ratings if (r["action"] or "").startswith("Upgrade")),
                        "downgrades": sum(1 for r in ratings if (r["action"] or "").startswith("Downgrade")),
@@ -1336,7 +1338,10 @@ async def mkt_quotes(symbols: str = Query(..., min_length=1)):
         rows = await asyncio.to_thread(usertools.quotes, symbols.split(","))
         from datetime import datetime, timezone
         return {"quotes": rows, "retrieved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "source": usertools.QUOTE_SOURCE + "; crypto rows marked live are a live exchange price"}
+                "source": usertools.QUOTE_SOURCE + "; crypto rows marked live are a live exchange price",
+                "cache_seconds": usertools.QUOTE_CACHE_SECONDS,
+                "freshness_rule": "Age rule, not an exchange holiday calendar: a daily bar is flagged old when it is "
+                                  "more than 4 calendar days before today (2 for crypto, which trades every day)."}
     except ValueError as e:
         raise HTTPException(400, str(e))
     except RuntimeError as e:

@@ -32,3 +32,10 @@ export function isQuoteStale(symbol: string, date: string | null | undefined, to
   const age = quoteAgeDays(date, today);
   return age != null && age > (symbol.endsWith('-USD') ? 2 : 4);
 }
+
+/** Local HH:MM for an ISO timestamp; '' when it is missing or unparseable (never a made-up time). */
+export function fmtLocalTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+}

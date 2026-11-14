@@ -309,6 +309,8 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: any; unit: num
     <div className={cn('space-y-3 transition-opacity', busy && 'opacity-70')}>
       <UnderwritingResults res={res} unit={unit} ccy={ccy}/>
       {b.warnings?.length > 0 && <div className="p-2.5 rounded-lg border border-amber/40 bg-amber/5 text-[11.5px] text-amber space-y-0.5">{b.warnings.map((w: string) => <div key={w}>⚠ {w}</div>)}</div>}
+      {b.returns?.irr_note && <div role="note" className="p-2.5 rounded-lg border border-red/40 bg-red/5 text-[11.5px] text-red">{b.returns.irr_note}</div>}
+      {b.returns?.timing && <div className="text-[10.5px] text-text-tertiary">Cash-flow timing: {b.returns.timing}</div>}
       {b.calculation_checks && <div className="text-[11px] text-text-secondary border border-border rounded-lg p-2.5">
         Calculation checks: interest {b.calculation_checks.interest_converged ? 'converged' : 'requires review'} ·
         {b.calculation_checks.funded_through_exit ? ' funded through exit' : ' funding shortfall before exit; hurdle not cleared'}.

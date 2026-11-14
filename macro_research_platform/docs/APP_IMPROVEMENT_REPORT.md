@@ -245,3 +245,9 @@ Status:        open · fixed in <commit> · won't fix (<reason>)
 
 ## 8. Next-stage audit — 2026-11-14
 See `docs/APP_AUDIT_NEXT_STAGE.md` (whole-app live sweep, five P1 fixes, top-bar ERROR verified on screen).
+
+## 9. Acceptance and reliability round — 2026-11-14
+
+See [ACCEPTANCE_RELIABILITY_ROUND.md](ACCEPTANCE_RELIABILITY_ROUND.md) (fixes R1–R10, exact test results, browser pass,
+ML evidence check, performance and the failure-state matrix) and the two-week pilot checklist and defect-log template
+in [DAILY_USE_PILOT.md](DAILY_USE_PILOT.md).

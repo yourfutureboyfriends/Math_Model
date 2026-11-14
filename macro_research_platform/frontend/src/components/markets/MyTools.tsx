@@ -9,7 +9,7 @@ import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
-import { call, isQuoteStale } from '@/components/markets/MyTools.lib';
+import { call, fmtLocalTime, isQuoteStale } from '@/components/markets/MyTools.lib';
 
 const inp = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary';
 
@@ -22,7 +22,7 @@ export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
   const load = useCallback(() => call('/api/v1/mkt/watchlists').then((j) => { setErr(null);setLists(j.watchlists); setActive((a) => a ?? j.watchlists[0]?.id ?? null); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
   const list = lists?.find((l) => l.id === active);
-  const liveQuotes=useJSON<{quotes:any[]; retrieved_at?: string; source?: string}>(list?.symbols?.length?`/api/v1/mkt/quotes?symbols=${encodeURIComponent(list.symbols.join(','))}`:null,60_000);
+  const liveQuotes=useJSON<{quotes:any[]; retrieved_at?: string; source?: string; freshness_rule?: string; cache_seconds?: number}>(list?.symbols?.length?`/api/v1/mkt/quotes?symbols=${encodeURIComponent(list.symbols.join(','))}`:null,60_000);
   const today = localToday();
   const quotes:Record<string,any>=Object.fromEntries((liveQuotes.data?.quotes??[]).map(q=>[q.symbol,q]));
   const save = async (symbols: string[], name?: string) => {
@@ -65,29 +65,30 @@ export function WatchlistsView({ onOpen }: { onOpen: (s: string) => void }) {
           {list.symbols.length === 0 ? <div className="text-2xs text-text-tertiary">Empty — add tickers above, or use “+ Watch” on any instrument page.</div> : (
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs" data-export-primary
               data-export-notes={[`Watchlist: ${list.name}${list.read_only ? ` (shared by ${list.shared_by}, read-only)` : ''}; ${list.symbols.length} symbols, all exported in list order`,
-                'Last price: latest daily close in the instrument\'s own quote currency (not converted); exchange delays apply; empty = no quote returned',
-                'Price date: date of the last daily bar; Source: per row (a live crypto print is marked live)',
+                'Last price: the last daily bar in the instrument\'s own quote currency (not converted); during trading hours today\'s bar is a delayed in-progress price, not a close; empty = no quote returned',
+                'Price date: date of the last daily bar (for a live crypto row, the UTC date it was fetched); Feed: daily_bar or live_spot; Fetched at: when the server asked the provider (UTC; cached up to 60 s)',
+                `Freshness: ${liveQuotes.data?.freshness_rule ?? 'age rule, not an exchange holiday calendar'}`,
                 'Day and 1-month changes: percent, unrounded; 1 month = first to last close of the returned window; empty = not available',
                 `Source: /api/v1/mkt/quotes (Yahoo Finance daily bars; crypto may be overlaid live); exported ${new Date().toISOString().slice(0, 19)}Z`].join('|')}>
               <thead><tr className="text-2xs text-text-tertiary"><th className="text-left font-normal">Symbol</th><th className="text-right font-normal" data-export-label="Last price (quote currency)">Last</th>
               <th className="text-right font-normal hidden sm:table-cell" data-export-label="Price date" title="Date of the last daily bar the provider returned">As of</th>
-              <th className="hidden" data-export-label="Source">Source</th>
+              <th className="hidden" data-export-label="Source">Source</th><th className="hidden" data-export-label="Feed">Feed</th><th className="hidden" data-export-label="Fetched at (UTC)">Fetched</th>
               <th className="text-right font-normal" data-export-label="Day change (%)">Day</th><th className="text-right font-normal" data-export-label="1-month change (%)">1 month</th><th className="text-right font-normal hidden sm:table-cell" data-export-skip>Trend</th><th data-export-skip /></tr></thead>
               <tbody>{list.symbols.map((s: string) => { const q = quotes[s]; const stale = q?.price != null && isQuoteStale(s, q?.date, today); const pctv = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '' : String(v * 100)); return (
                 <tr key={s} className="border-t border-border-subtle hover:bg-surface-3">
                   <td className="py-1.5 font-mono text-text-primary cursor-pointer" onClick={() => onOpen(s)}>{s}</td>
-                  <td className="text-right font-mono" data-export-value={q?.price != null ? String(q.price) : ''}>{q ? (q.price != null ? fmtPrice(q.price, symType(s)) : '—') : liveQuotes.error ? '—' : '…'}{q?.live && <span className="ml-1 text-[9px] text-green" title={q.source}>live</span>}{stale && <span className="sm:hidden ml-1 text-[9px] text-amber" title={`Last bar ${q?.date}; the provider returned nothing newer`}>old</span>}</td>
+                  <td className="text-right font-mono" data-export-value={q?.price != null ? String(q.price) : ''}>{q ? (q.price != null ? fmtPrice(q.price, symType(s)) : <span title="The provider returned no price for this symbol">—</span>) : (liveQuotes.error || liveQuotes.data) ? <span title="No quote returned for this symbol">—</span> : '…'}{q?.live && <span data-export-skip className="ml-1 text-[9px] text-green" title={q.source}>live</span>}{stale && <span data-export-skip className="sm:hidden ml-1 text-[9px] text-amber" title={`Last bar ${q?.date}; the provider returned nothing newer`}>old</span>}</td>
                   <td className={cn('text-right font-mono text-2xs hidden sm:table-cell', stale ? 'text-amber' : 'text-text-tertiary')} data-export-value={q?.date ?? ''}
-                    title={q?.source ? `${q.source}${stale ? ' — this is an old bar; the provider returned nothing newer' : ''}` : undefined}>
-                    {q?.date ? q.date.slice(5) : ''}{stale && <span className="ml-1">old</span>}</td>
-                  <td className="hidden" data-export-value={q?.source ?? ''} />
+                    title={q?.source ? `${q.source}${q?.live && q?.price_time ? ` · fetched ${q.price_time}` : ''}${stale ? ' — this is an old bar; the provider returned nothing newer' : ''}` : undefined}>
+                    {q?.live && q?.price_time ? fmtLocalTime(q.price_time) : q?.date ? q.date.slice(5) : ''}{stale && <span data-export-skip className="ml-1">old</span>}</td>
+                  <td className="hidden" data-export-value={q?.source ?? ''} /><td className="hidden" data-export-value={q?.feed ?? ''} /><td className="hidden" data-export-value={q?.fetched_at ?? ''} />
                   <td className="text-right" data-export-value={pctv(q?.change_1d)}><Chg v={q?.change_1d} /></td><td className="text-right" data-export-value={pctv(q?.change_1m)}><Chg v={q?.change_1m} d={1} /></td>
                   <td className="text-right hidden sm:table-cell"><Spark values={q?.spark} /></td>
                   <td className="text-right">{!list.read_only && <button onClick={() => save(list.symbols.filter((x: string) => x !== s))} aria-label={`Remove ${s}`} className="p-1 text-text-tertiary hover:text-red"><X className="w-3 h-3" /></button>}</td>
                 </tr>); })}</tbody></table></div>
           )}
           <div className="text-[10px] text-text-tertiary mt-2">
-            Source: {liveQuotes.data?.source ?? 'Yahoo Finance daily close'}{liveQuotes.data?.retrieved_at ? ` · retrieved ${new Date(liveQuotes.data.retrieved_at).toLocaleTimeString()}` : ''}. Refreshes every minute while this tab is open; exchange delays apply; “old” marks a last bar more than 4 days back (2 for crypto).</div>
+            Source: {liveQuotes.data?.source ?? 'Yahoo Finance daily bars'}{liveQuotes.data?.retrieved_at ? ` · response ${new Date(liveQuotes.data.retrieved_at).toLocaleTimeString()} (server cache up to ${liveQuotes.data.cache_seconds ?? 60} s)` : ''}. Refreshes every minute while this tab is open; exchange delays apply. “old”: {liveQuotes.data?.freshness_rule ?? 'a last bar more than 4 calendar days back (2 for crypto); an age rule, not an exchange holiday calendar.'}</div>
         </Panel>
       )}
     </div>

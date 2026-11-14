@@ -7,6 +7,8 @@ import { Table } from '@/components/ui/Table';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
+import { StaleNote } from '@/components/ui/StaleNote';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { useApiData } from '@/hooks/useApiData';
 import { fmtBps, fmtRate } from '@/utils/format';
 
@@ -38,12 +40,19 @@ interface FixedIncomeData {
 }
 
 export function FixedIncomeDashboardSection() {
-  const { data, loading } = useApiData<FixedIncomeData>('/api/rates', [], { refreshMs: 300_000 });
+  const { data, loading, error, refreshError, updatedAt, refetch } = useApiData<FixedIncomeData>('/api/rates', [], { refreshMs: 300_000 });
 
   const storeLoading = useMacroStore((state) => state.meta.dataStatus === 'loading');
 
-  if (loading || storeLoading) {
+  if (!data && (loading || storeLoading)) {
     return <div className="h-64 bg-surface-1 border border-border animate-pulse" />;
+  }
+  if (!data) {                    // never an empty table standing in for a failed load
+    return (
+      <Card title="Fixed income dashboard">
+        <div className="h-64"><ErrorState message={error?.message ?? 'No rates data received'} retry={refetch} /></div>
+      </Card>
+    );
   }
 
   // FRED-dated rows as served (each with its 1-month change). Swapping in live Yahoo yields
@@ -114,6 +123,7 @@ export function FixedIncomeDashboardSection() {
       title="Fixed income dashboard"
       headerRight={<SourceTag source="FRED · Yahoo" timestamp={(data as any)?.lastUpdated} staleAfterSeconds={900} />}
     >
+      <StaleNote error={refreshError} updatedAt={updatedAt} />
       <div className="grid grid-cols-2 gap-4">
         {/* Rates Table */}
         <div>

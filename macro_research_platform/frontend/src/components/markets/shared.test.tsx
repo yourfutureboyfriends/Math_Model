@@ -59,3 +59,10 @@ it('says why while it retries a failing source, then clears the reason when a re
  await act(async()=>{vi.advanceTimersByTime(4100);});
  expect(host.querySelector('output')?.textContent).toBe('ok');expect(host.querySelector('[data-error]')?.textContent).toBe('');
 });
+
+it('a provider refusal (HTTP 424) is shown at once and never retried', async()=>{
+ vi.useFakeTimers();const f=vi.fn().mockResolvedValue(response({detail:"Benzinga refused the request (401) — this endpoint is not in the key's plan."},424));vi.stubGlobal('fetch',f);
+ await act(async()=>root.render(<Probe url="/exth-refused"/>));
+ expect(host.querySelector('[data-error]')?.textContent).toContain("not in the key's plan");
+ await act(async()=>{await vi.advanceTimersByTimeAsync(20_000);});expect(f).toHaveBeenCalledTimes(1);
+});

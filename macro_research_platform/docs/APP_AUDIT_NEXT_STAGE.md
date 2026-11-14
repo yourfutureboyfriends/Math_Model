@@ -182,3 +182,11 @@ Development double requests are StrictMode-only (A6).
 
 **Daily-use checklist**: unchanged from `APP_IMPROVEMENT_REPORT.md` §7, plus: on Watchlists, an amber "old" next to
 a price means the provider returned nothing newer — check the symbol before acting on it.
+
+## 8. Follow-up round (2026-11-14)
+
+The acceptance and reliability round that followed this audit is recorded in
+[ACCEPTANCE_RELIABILITY_ROUND.md](ACCEPTANCE_RELIABILITY_ROUND.md). It re-opened A1 (navigation settled for only 1.5 s;
+fixed as R10), replaced A2's forced minus sign with data-signed VaR/CVaR (R1), extended A3 (R2–R4) and found that the
+EXTH delay was the app retrying a permanent provider refusal (R9). The 5e1cef81 backend pass/skip split could not be
+recovered; see §1 there.

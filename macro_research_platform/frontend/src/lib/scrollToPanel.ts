@@ -4,30 +4,33 @@
  * Panels mount lazily (WhenNear) and off-screen panels use content-visibility:auto, so the panels between here
  * and the target change height while a scroll is in flight. A single smooth scrollIntoView therefore often ended
  * on a different panel (seen live: Quant → "Signal Performance" landed on Model Agreement on the first click).
- * This scrolls without animation, then re-aligns the target for a short settling period, and stops as soon as
- * the reader scrolls or types themselves.
+ * This scrolls without animation, then keeps re-aligning the target until the layout has been quiet for `quietMs`
+ * (a panel above that finishes loading late — seen live after a backend restart, when Fund Overview grew to 1,139 px
+ * two seconds after the click — no longer pushes the target away), with a hard stop at `maxMs`. It stops at once
+ * when the reader scrolls, drags, touches or types.
  */
-export function scrollToPanel(id: string, { settleMs = 1500, stepMs = 120, tolerancePx = 8 } = {}): () => void {
+export function scrollToPanel(id: string, { quietMs = 1500, maxMs = 10_000, stepMs = 120, tolerancePx = 8 } = {}): () => void {
   let stopped = false;
   let firstTop: number | null = null;
+  let quietSince = Date.now();
+  const events = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
   const stop = () => {
     stopped = true;
-    window.removeEventListener('wheel', stop);
-    window.removeEventListener('touchstart', stop);
-    window.removeEventListener('keydown', stop);
+    clearInterval(timer);
+    clearTimeout(cap);
+    events.forEach((e) => window.removeEventListener(e, stop));
   };
   const align = () => {
+    if (stopped) return;
     const el = document.getElementById(id);
-    if (!el || stopped) return;
-    const top = el.getBoundingClientRect().top;
-    if (firstTop == null) { el.scrollIntoView({ block: 'start' }); firstTop = el.getBoundingClientRect().top; return; }
-    if (Math.abs(top - firstTop) > tolerancePx) el.scrollIntoView({ block: 'start' });
+    if (!el) { quietSince = Date.now(); return; }            // not mounted yet: keep waiting (until maxMs)
+    if (firstTop == null) { el.scrollIntoView({ block: 'start' }); firstTop = el.getBoundingClientRect().top; quietSince = Date.now(); return; }
+    if (Math.abs(el.getBoundingClientRect().top - firstTop) > tolerancePx) { el.scrollIntoView({ block: 'start' }); quietSince = Date.now(); return; }
+    if (Date.now() - quietSince >= quietMs) stop();          // settled
   };
-  window.addEventListener('wheel', stop, { passive: true });
-  window.addEventListener('touchstart', stop, { passive: true });
-  window.addEventListener('keydown', stop);
-  align();
+  events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
   const timer = setInterval(align, stepMs);
-  setTimeout(() => { clearInterval(timer); stop(); }, settleMs);
-  return () => { clearInterval(timer); stop(); };
+  const cap = setTimeout(stop, maxMs);
+  align();
+  return stop;
 }

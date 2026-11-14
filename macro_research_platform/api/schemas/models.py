@@ -1191,20 +1191,21 @@ class RiskMetrics(BaseModel):
 
 
 class FullRiskData(BaseModel):
-    """Full risk analytics data."""
-    sharpe: float
-    sortino: float
-    calmar: float
-    informationRatio: float
-    beta: float
-    var95: float
-    cvar95: float
-    maxDrawdown: float
+    """Full risk analytics data. Ratios and tail metrics are None when the sample is too
+    short or degenerate (zero volatility, no benchmark) - never a placeholder number."""
+    sharpe: Optional[float] = None
+    sortino: Optional[float] = None
+    calmar: Optional[float] = None
+    informationRatio: Optional[float] = None
+    beta: Optional[float] = None
+    var95: Optional[float] = None
+    cvar95: Optional[float] = None
+    maxDrawdown: Optional[float] = None
     status: str
     drawdown: Dict[str, Any]
     riskAdjustedReturns: Dict[str, Any]
     correlation: Dict[str, Any]
-    volatility: float
+    volatility: Optional[float] = None
     basis: Optional[str] = None          # which portfolio these numbers describe (book or labelled reference)
 
 

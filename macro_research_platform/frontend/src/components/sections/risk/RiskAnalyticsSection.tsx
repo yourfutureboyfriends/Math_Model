@@ -9,10 +9,11 @@ import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
 import { AlertTriangle, Target } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
-import { fmtChange, fmtPct, fmtPriceInt } from '@/utils/format';
+import { fmtChange, fmtPriceInt } from '@/utils/format';
 import { useApiData } from '@/hooks/useApiData';
 import { Beta, Correlation, Ratio } from '@/components/ui/FormattedNumber';
 import { fixedDp } from '@/lib/format';
+import { describeTail, tailSample } from './tailRisk.lib';
 
 interface DrawdownMetrics {
   currentDrawdown?: number;
@@ -29,8 +30,18 @@ interface RiskAdjustedReturns {
   calmarRatio?: number;
   informationRatio?: number;
   betaVsSpy?: number;
-  var95?: number;
-  cvar95?: number;
+  var95?: number | null;
+  cvar95?: number | null;
+  var95Return?: number | null;
+  cvar95Return?: number | null;
+  varConfidence?: number;
+  varHorizonDays?: number;
+  varTailObservations?: number | null;
+  observations?: number | null;
+  droppedObservations?: number;
+  varMethod?: string | null;
+  available?: boolean;
+  unavailableReason?: string | null;
   annualReturn?: number;
   annualVolatility?: number;
 }
@@ -194,29 +205,40 @@ export function RiskAnalyticsSection() {
               : ''}
           </div>
         </div>
-        <div className="p-3 border border-border-subtle bg-surface-2">
-          <div className="text-2xs text-text-tertiary uppercase" title="Historical, 1-day, shown as a loss">VaR 95% · 1-day loss</div>
-          <div className="font-mono text-lg text-red">
-            {(() => {
-              const val = data?.riskAdjustedReturns?.var95;
-              // FIXED (BUG 3): Handle null/undefined/NaN and format as percentage
-              if (val === null || val === undefined || isNaN(val)) return '--';
-              return `−${fmtPct(Math.abs(val), 2)}`;
-            })()}
-          </div>
-        </div>
-        <div className="p-3 border border-border-subtle bg-surface-2">
-          <div className="text-2xs text-text-tertiary uppercase" title="Historical, 1-day, shown as a loss">CVaR 95% · 1-day loss</div>
-          <div className="font-mono text-lg text-red">
-            {(() => {
-              const val = data?.riskAdjustedReturns?.cvar95;
-              // FIXED (BUG 3): Handle null/undefined/NaN and format as percentage
-              if (val === null || val === undefined || isNaN(val)) return '--';
-              return `−${fmtPct(Math.abs(val), 2)}`;
-            })()}
-          </div>
-        </div>
+        {(['var95', 'cvar95'] as const).map((key) => {
+          const rar = data?.riskAdjustedReturns;
+          const d = describeTail(rar?.[key]);
+          const conf = Math.round((rar?.varConfidence ?? 0.95) * 100);
+          const h = rar?.varHorizonDays ?? 1;
+          const label = key === 'var95' ? `VaR ${conf}%` : `CVaR ${conf}%`;
+          return (
+            <div key={key} className="p-3 border border-border-subtle bg-surface-2" title={rar?.varMethod ?? undefined}>
+              <div className="text-2xs text-text-tertiary uppercase">{label} · {h}-day · historical</div>
+              <div className={cn('font-mono text-lg', d.isLoss ? 'text-red' : d.isLoss === false ? 'text-green' : 'text-text-secondary')}>
+                {d.text}
+              </div>
+              <div className="text-2xs text-text-tertiary">
+                {d.note || (key === 'var95'
+                  ? tailSample(rar?.varTailObservations, rar?.observations) && `${tailSample(rar?.varTailObservations, rar?.observations)} · the cut-off`
+                  : tailSample(rar?.varTailObservations, rar?.observations) && `average of the ${tailSample(rar?.varTailObservations, rar?.observations)}`)}
+              </div>
+            </div>
+          );
+        })}
       </div>
+      <details className="text-2xs text-text-tertiary">
+        <summary className="cursor-pointer">How VaR and CVaR are measured</summary>
+        <p className="mt-1">
+          {data?.riskAdjustedReturns?.varMethod ?? 'Method not reported by the server.'}
+          {' '}Sample: {data?.riskAdjustedReturns?.observations ?? '?'} daily returns
+          {data?.riskAdjustedReturns?.droppedObservations ? ` (${data.riskAdjustedReturns.droppedObservations} missing days dropped, not zero-filled)` : ''}.
+          {' '}Limits: one year of history, today's weights held constant, no liquidity or intraday moves; a
+          historical tail only repeats losses that happened in the sample.
+        </p>
+        {data?.riskAdjustedReturns?.available === false && (
+          <p className="mt-1 text-amber">Unavailable: {data.riskAdjustedReturns.unavailableReason}</p>
+        )}
+      </details>
     </div>
   );
 

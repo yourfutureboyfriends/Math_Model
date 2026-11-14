@@ -10,6 +10,7 @@ import { CsvButton } from '@/components/ui/CsvButton';
 import { Badge } from '@/components/ui/Badge';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { StaleNote } from '@/components/ui/StaleNote';
 import { cn } from '@/lib/utils';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtChange, fmtPrice, fmtProbability } from '@/utils/format';
@@ -56,7 +57,7 @@ interface CommoditiesResponse {
 
 export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSection() {
   // REFACTORED: Use useApiData hook instead of direct fetch()
-  const { data, loading: apiLoading, error: apiError } = useApiData<CommoditiesResponse>('/api/commodities', [], { refreshMs: 300_000 });
+  const { data, loading: apiLoading, error: apiError, refreshError, updatedAt, refetch } = useApiData<CommoditiesResponse>('/api/commodities', [], { refreshMs: 300_000 });
 
   // Use macro store for GLD/WTI prices
   const prices = useMacroStore((state) => state.prices);
@@ -64,8 +65,10 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
   const storeLoading = useMacroStore((state) => state.meta.dataStatus === 'loading');
   const storeError = useMacroStore((state) => state.meta.dataStatus === 'error');
 
-  const loading = apiLoading || storeLoading;
-  const error = apiError?.message || (storeError ? 'Store data unavailable' : null);
+  // The panel's own data decides: a failure of the shared dashboard store only blanks this panel when it has
+  // nothing of its own to show (it used to replace good commodity data with an error).
+  const loading = !data && (apiLoading || storeLoading);
+  const error = data ? null : apiError?.message || (storeError ? 'Store data unavailable' : null);
 
   if (loading) {
     return (
@@ -81,7 +84,7 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
         <div className="h-64">
           <ErrorState
             message={error}
-            retry={() => window.location.reload()}
+            retry={refetch}
           />
         </div>
       </Card>
@@ -136,6 +139,7 @@ export const CommoditiesDashboardSection = memo(function CommoditiesDashboardSec
         </div>
       }
     >
+      <StaleNote error={refreshError} updatedAt={updatedAt} />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Commodities */}
         <div className="col-span-2 space-y-4">

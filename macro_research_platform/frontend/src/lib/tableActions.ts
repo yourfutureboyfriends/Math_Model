@@ -1,6 +1,6 @@
 // Hover any data table to copy it (pastes into Excel as columns) or download it as CSV. One floating control lives on
 // <body>, positioned at the hovered table's corner, so React-rendered tables are never modified.
-import { tableCSV, tableSnapshot, tableTSV } from './tableData';
+import { snapshotRows, tableCSV, tableSnapshot, tableTSV } from './tableData';
 
 let installed = false;
 
@@ -73,7 +73,7 @@ export function installTableActions(): void {
   csv.addEventListener('click', () => {
     if (!current) return;
     const s = tableSnapshot(current);
-    const url = URL.createObjectURL(new Blob(['﻿' + tableCSV(s.headers, s.rows)], { type: 'text/csv;charset=utf-8' }));
+    const url = URL.createObjectURL(new Blob(['﻿' + tableCSV(s.headers, snapshotRows(s))], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = `${s.title.replace(/[^\w -]/g, '').slice(0, 70) || 'table'}.csv`;

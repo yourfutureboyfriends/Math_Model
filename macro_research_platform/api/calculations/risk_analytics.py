@@ -27,13 +27,58 @@ def _r(v: Optional[float], d: int = 2) -> Optional[float]:
     return None if v is None or not math.isfinite(v) else round(v, d)
 
 
+MIN_OBSERVATIONS = 20
+
+VAR_METHOD = ("Historical simulation on simple daily returns, 1-day horizon, 95% confidence. "
+              "Sort the n returns ascending; k = floor(5% x n), minimum 1. VaR = minus the k-th "
+              "worst return; CVaR (expected shortfall) = minus the mean of the k worst returns. "
+              "Both are fractions of portfolio value: positive = a loss, negative = even the tail "
+              "days were gains. No scaling to longer horizons; no distribution assumed.")
+
+
+def _finite(v) -> bool:
+    try:
+        return v is not None and math.isfinite(float(v))
+    except (TypeError, ValueError):
+        return False
+
+
+def tail_risk(returns: Sequence[float], confidence: float = 0.95) -> Dict[str, float]:
+    """Historical 1-period VaR / CVaR from simple returns.
+
+    Returns the signed quantile return and tail mean (negative = loss) and the loss
+    magnitudes var = -quantile_return, cvar = -tail_mean_return. These are NOT clamped:
+    if even the k worst days were gains, var/cvar are negative, and callers must say so
+    rather than call them a loss. k = floor((1-confidence) * n) with a minimum of 1, which
+    is at or slightly beyond the type-1 empirical quantile (conservative by < 1 observation).
+    Ties need no special handling: the k worst values are taken by sorted position.
+    """
+    srt = sorted(float(r) for r in returns)
+    if not srt:
+        raise ValueError("tail_risk needs at least one return")
+    k = max(1, int(math.floor((1.0 - confidence) * len(srt) + 1e-9)))
+    q = srt[k - 1]
+    tm = sum(srt[:k]) / k
+    return {"quantile_return": q, "tail_mean_return": tm, "var": -q, "cvar": -tm, "tail_count": k}
+
+
 def performance_stats(port: Sequence[float], bench: Optional[Sequence[float]] = None,
                       rf_annual: float = 0.0) -> Dict[str, Optional[float]]:
     """Annualised return/vol, Sharpe & Sortino (excess of rf), Calmar, beta and
     information ratio vs the benchmark, 1-day historical VaR/CVaR 95% — all from data."""
+    # Missing or non-finite returns are dropped (pairwise with the benchmark), never zero-filled;
+    # the count dropped is reported so the sample behind every figure is visible.
+    raw_n = len(port)
+    aligned = bench is not None and len(bench) == raw_n
+    keep = [i for i in range(raw_n)
+            if _finite(port[i]) and (not aligned or _finite(bench[i]))]
+    port = [float(port[i]) for i in keep]
+    if aligned:
+        bench = [float(bench[i]) for i in keep]
     n = len(port)
-    if n < 20:
-        return {"available": False, "observations": n}
+    if n < MIN_OBSERVATIONS:
+        return {"available": False, "observations": n, "droppedObservations": raw_n - n,
+                "reason": f"needs at least {MIN_OBSERVATIONS} daily returns, has {n}"}
     growth = 1.0
     for r in port:
         growth *= 1 + r
@@ -42,17 +87,17 @@ def performance_stats(port: Sequence[float], bench: Optional[Sequence[float]] = 
     downside = [min(0.0, r - rf_annual / TRADING_DAYS) for r in port]
     dd_dev = math.sqrt(sum(d * d for d in downside) / n) * math.sqrt(TRADING_DAYS)
     mdd = drawdown_stats(port)["max_drawdown"]
-    srt = sorted(port)
-    k = max(1, int(0.05 * n))
-    var95 = -srt[k - 1] if srt[k - 1] < 0 else 0.0
-    cvar95 = -_mean(srt[:k]) if _mean(srt[:k]) < 0 else 0.0
+    tail = tail_risk(port, 0.95)
     out = {
         "available": True, "observations": n,
         "annualReturn": _r(ann_ret * 100, 1), "annualVolatility": _r(vol * 100, 1),
         "sharpeRatio": _r((ann_ret - rf_annual) / vol) if vol > 0 else None,
         "sortinoRatio": _r((ann_ret - rf_annual) / dd_dev) if dd_dev > 0 else None,
         "calmarRatio": _r(ann_ret / abs(mdd)) if mdd else None,
-        "var95": _r(var95, 4), "cvar95": _r(cvar95, 4),
+        "var95": _r(tail["var"], 4), "cvar95": _r(tail["cvar"], 4),
+        "var95Return": _r(tail["quantile_return"], 4), "cvar95Return": _r(tail["tail_mean_return"], 4),
+        "varTailObservations": tail["tail_count"], "droppedObservations": raw_n - n,
+        "varMethod": VAR_METHOD,
         "betaVsSpy": None, "informationRatio": None,
     }
     if bench and len(bench) == n:

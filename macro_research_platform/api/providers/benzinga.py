@@ -19,7 +19,12 @@ BASE = "https://api.benzinga.com/api"
 
 
 class BenzingaError(RuntimeError):
-    """The request failed or the key / plan does not allow it."""
+    """The request failed or the key / plan does not allow it. `permanent` marks answers retrying cannot change
+    (no key, or the plan refuses the endpoint), so the API reports them as such instead of "try again"."""
+
+    def __init__(self, message: str, permanent: bool = False):
+        super().__init__(message)
+        self.permanent = permanent
 
 
 def api_key() -> Optional[str]:
@@ -41,12 +46,13 @@ def _get(path: str, params: Dict[str, Any], ttl: float) -> Any:
     from api.marketdata.core import _cached
     key = api_key()
     if not key:
-        raise BenzingaError("BENZINGA_API_KEY is not set.")
+        raise BenzingaError("BENZINGA_API_KEY is not set.", permanent=True)
 
     def fetch():
         r = requests.get(f"{BASE}{path}", params={**params, "token": key}, headers={"accept": "application/json"}, timeout=25)
         if r.status_code in (401, 403):
-            raise BenzingaError(f"Benzinga refused the request ({r.status_code}) — not in this key's plan.")
+            raise BenzingaError(f"Benzinga refused the request ({r.status_code}) — this endpoint is not in the key's plan.",
+                                permanent=True)
         if r.status_code != 200:
             raise BenzingaError(f"Benzinga HTTP {r.status_code}")
         return r.json() if r.text.strip() else {}

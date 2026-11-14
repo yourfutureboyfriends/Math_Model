@@ -6,7 +6,10 @@ export function filteredRows(table:TableSnapshot, query:string) {
 /** Protect text beginning with spreadsheet formula operators when opened in Excel. */
 export function tableCSV(headers:string[],rows:string[][]) {
   const escape=(value:string)=>{
-    const safe=/^[\s]*[=+@-]/.test(value) && !/^\s*-?\d+(?:[.,]\d+)?%?\s*$/.test(value) ? `'${value}` : value;
+    // Formula injection: text starting (after optional whitespace) with = + - @, or with a tab / carriage return,
+    // gets a leading apostrophe. Plain signed numbers ("-3", "+1.03%", "1,234.5") are left as numbers.
+    const numeric=/^\s*[+-]?\d[\d,]*(?:\.\d+)?(?:e[+-]?\d+)?%?\s*$/i.test(value);
+    const safe=!numeric && (/^[\s]*[=+@-]/.test(value) || /^[\t\r]/.test(value)) ? `'${value}` : value;
     return '"'+safe.replace(/"/g,'""')+'"';
   };
   return [headers,...rows].map(row=>row.map(escape).join(',')).join('\r\n');
@@ -14,11 +17,19 @@ export function tableCSV(headers:string[],rows:string[][]) {
 /** One table as headers and visible rows of cell text (what a reader sees, not the underlying numbers). */
 export function tableSnapshot(table:HTMLTableElement,i=0):TableSnapshot{
   const sourceRows=Array.from(table.rows).filter(row=>!row.hidden && getComputedStyle(row).display!=='none');
-  const cells=(row:HTMLTableRowElement)=>Array.from(row.cells).map(cell=>(cell.innerText||cell.textContent||'').trim().replace(/\s+/g,' '));
+  // What a reader sees, as text: columns and decorations marked data-export-skip are left out, and a header's
+  // data-export-label names its column, so this CSV and the "Export" soft key agree on columns.
   const header=sourceRows.find(row=>row.closest('thead')??Array.from(row.cells).some(cell=>cell.tagName==='TH'));
+  const skip=new Set(header?Array.from(header.cells).flatMap((c,i)=>c.hasAttribute('data-export-skip')?[i]:[]):[]);
+  const cellText=(cell:HTMLTableCellElement)=>{
+    if(!cell.querySelector('[data-export-skip]'))return (cell.innerText||cell.textContent||'');
+    const copy=cell.cloneNode(true) as HTMLElement;copy.querySelectorAll('[data-export-skip]').forEach(n=>n.remove());
+    return copy.textContent||'';
+  };
+  const cells=(row:HTMLTableRowElement)=>Array.from(row.cells).filter((_,i)=>!skip.has(i)).map(cell=>cellText(cell).trim().replace(/\s+/g,' '));
   const rows=sourceRows.filter(row=>row!==header&&!row.closest('thead')).map(cells);
   const width=Math.max(0,...rows.map(row=>row.length));
-  const headers=header?cells(header):Array.from({length:width},(_,k)=>`Column ${k+1}`);
+  const headers=header?Array.from(header.cells).filter((_,i)=>!skip.has(i)).map(c=>c.getAttribute('data-export-label')??(c.textContent||'').trim().replace(/\s+/g,' ')):Array.from({length:width},(_,k)=>`Column ${k+1}`);
   const section=table.closest('section, .terminal-section, [data-panel-title]');
   const heading=section?.querySelector('h1,h2,h3,h4')?.textContent?.trim();
   return {title:table.caption?.textContent?.trim()||`${heading?heading+' · ':''}Table ${i+1}: ${headers.slice(0,3).join(' / ')}`, headers, rows:rows.slice(0,5000),truncated:rows.length>5000};
@@ -28,6 +39,10 @@ export function visibleTables(root:ParentNode):TableSnapshot[] {
     .map((table,i)=>tableSnapshot(table,i)).filter(table=>table.headers.length && table.rows.length);
 }
 /** Tab-separated text: pastes into Excel or Sheets as columns. */
+/** Rows for a CSV of a snapshot, ending with a "# " note when the 5,000-row cap cut it short. */
+export function snapshotRows(s:TableSnapshot, rows:string[][]=s.rows):string[][] {
+  return s.truncated?[...rows,[`# Truncated: only the first 5,000 rows of this table were exported`]]:rows;
+}
 export function tableTSV(headers:string[],rows:string[][]) {
   return [headers,...rows].map(row=>row.map(v=>v.replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n');
 }

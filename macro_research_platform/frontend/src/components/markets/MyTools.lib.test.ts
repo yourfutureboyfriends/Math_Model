@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isQuoteStale, quoteAgeDays } from './MyTools.lib';
+import { fmtLocalTime, isQuoteStale, quoteAgeDays } from './MyTools.lib';
 
 describe('watchlist quote freshness', () => {
   it('counts calendar days and tolerates missing dates', () => {
@@ -16,5 +16,13 @@ describe('watchlist quote freshness', () => {
   });
   it('no date is not called stale (it is shown as missing instead)', () => {
     expect(isQuoteStale('SPY', null, '2026-11-16')).toBe(false);
+  });
+});
+
+describe('fmtLocalTime', () => {
+  it('formats a real timestamp and leaves unknown times blank', () => {
+    expect(fmtLocalTime('2026-11-14T03:00:05+00:00')).toMatch(/\d{1,2}:\d{2}/);
+    expect(fmtLocalTime(null)).toBe('');
+    expect(fmtLocalTime('not a time')).toBe('');
   });
 });
