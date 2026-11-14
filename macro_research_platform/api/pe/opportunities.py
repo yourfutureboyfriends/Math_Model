@@ -154,15 +154,20 @@ def analyse(kind,values,subtype='',as_of=None,nav_date=None,checks=None):
 class Conflict(ValueError):
     """Duplicate identity or a stale version: the caller must reload (HTTP 409)."""
 
-    def __init__(self, message, existing_id=None, current_version=None):
+    def __init__(self, message, existing_id=None, current_version=None, code='conflict', suggestions=None):
         super().__init__(message)
         self.existing_id, self.current_version = existing_id, current_version
+        self.code, self.suggestions = code, suggestions or []
 
 
-DEAL_STATUSES=('identified','qualified','documented')
-DEAL_LABELS={'identified':'Private business identified','qualified':'Analyst-qualified opportunity',
-             'documented':'Documented sale / fundraising opportunity'}
-REGISTRIES=('companies_house','manual')
+DEAL_STATUSES=('identified','qualified','sale_process','fundraising','documented')
+DEAL_LABELS={'identified':'Identified company','qualified':'Qualified research target',
+             'sale_process':'Confirmed sale process','fundraising':'Confirmed fundraising opportunity',
+             'documented':'Documented opportunity (legacy record)'}
+REGISTRIES=('companies_house','manual','gleif','ie_cro','fr_sirene','no_brreg','fi_prh','cz_ares','sg_uen','ca_federal')
+QUALIFICATION=('investment_rationale','business_model','ownership_considerations','geographic_fit','evidence_completeness',
+               'diligence_questions','next_review_date')
+VALUE_BASES=('filed','company_claim','third_party_estimate','analyst_assumption')
 
 
 def _conn():
@@ -175,6 +180,8 @@ def _conn():
         if col.split()[0] not in cols:c.execute(f'ALTER TABLE pe_opportunities ADD COLUMN {col}')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS pe_opp_identity ON pe_opportunities(identity_key) WHERE identity_key IS NOT NULL')
     c.execute('CREATE UNIQUE INDEX IF NOT EXISTS pe_opp_request ON pe_opportunities(request_id) WHERE request_id IS NOT NULL')
+    c.execute('CREATE TABLE IF NOT EXISTS pe_identity_decisions(id INTEGER PRIMARY KEY, identity_key TEXT NOT NULL, other_id INTEGER NOT NULL, '
+              'decision TEXT NOT NULL, evidence TEXT, decided_by TEXT, decided_at TEXT)')
     return c
 
 
@@ -192,8 +199,10 @@ def _identity(body):
     ident=body.get('identity')
     if not ident:return None
     import re
-    j=str(ident.get('jurisdiction','')).upper();reg=str(ident.get('registry',''));num=str(ident.get('number','')).strip().upper()
-    if not re.fullmatch(r'[A-Z]{2}',j) or reg not in REGISTRIES or not re.fullmatch(r'[A-Z0-9][A-Z0-9-]{0,29}',num):
+    j=str(ident.get('jurisdiction','')).upper();reg=str(ident.get('registry',''))
+    num=str(ident.get('number','')).strip()            # kept as text: leading zeros and separators preserved
+    if reg in ('gleif','sg_uen','cz_ares','companies_house'):num=num.upper()
+    if not re.fullmatch(r'[A-Z]{2}',j) or reg not in REGISTRIES or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9./-]{0,39}',num):
         raise ValueError('Company identity needs a 2-letter jurisdiction, a known registry and a registration number')
     if reg=='companies_house':
         from api.pe.registry.companies_house import normalise_number
@@ -207,20 +216,102 @@ def _identity(body):
 def _deal(body):
     st=body.get('deal_status') or 'identified'
     if st not in DEAL_STATUSES:raise ValueError('Unknown deal status')
-    ev=[e for e in body.get('deal_evidence') or [] if e]
-    for e in ev:
+    ev=[]
+    for e in body.get('deal_evidence') or []:
+        if not e:continue
         u=urlparse(str(e.get('url','')))
         if u.scheme not in ('http','https') or not u.netloc:raise ValueError('Deal evidence needs a public http/https link')
         date.fromisoformat(str(e.get('date','')))
+        kind=e.get('kind') or ('sale' if st=='sale_process' else 'fundraising' if st=='fundraising' else 'other')
+        if kind not in ('sale','fundraising','other'):raise ValueError('Deal evidence kind must be sale, fundraising or other')
+        if e.get('valid_until'):date.fromisoformat(str(e['valid_until']))
+        ev.append({'url':e['url'],'date':str(e['date']),'kind':kind,'valid_until':e.get('valid_until') or None,
+                   'confirmed':bool(e.get('confirmed',False)),'note':str(e.get('note') or '')[:500]})
+    need={'sale_process':'sale','fundraising':'fundraising'}.get(st)
+    if need and not any(e['kind']==need for e in ev):raise ValueError(f'A {DEAL_LABELS[st].lower()} needs dated {need} evidence')
     if st=='documented' and not ev:raise ValueError('A documented opportunity needs dated evidence of the sale or fundraising')
+    if st=='qualified' and not ((body.get('qualification') or {}).get('investment_rationale') or '').strip():
+        raise ValueError('A qualified research target needs an investment rationale')
     return st,ev
 
 
-def save(owner,body,opportunity_id=None,expected_version=None,request_id=None):
+def deal_view(body,today=None):
+    """Label shown for the deal status: expired or unconfirmed evidence is said so, never shown as live."""
+    st=body.get('deal_status') or 'identified';today=today or date.today()
+    rel=[e for e in body.get('deal_evidence') or [] if e['kind']=={'sale_process':'sale','fundraising':'fundraising'}.get(st,e['kind'])]
+    label=DEAL_LABELS.get(st,st)
+    if st in ('sale_process','fundraising','documented') and rel:
+        if all(e.get('valid_until') and date.fromisoformat(e['valid_until'])<today for e in rel):label+=' — EXPIRED evidence'
+        elif not any(e.get('confirmed') for e in rel):label+=' — unconfirmed'
+    return label
+
+
+def _qualification(q):
+    q=dict(q or {})
+    if set(q)-set(QUALIFICATION):raise ValueError('Unknown qualification field')
+    for k,v in q.items():
+        if v is None:continue
+        if k=='next_review_date':date.fromisoformat(str(v))
+        elif k=='evidence_completeness' and v not in ('','low','partial','substantial'):raise ValueError('Evidence completeness is low, partial or substantial')
+        elif len(str(v))>4000:raise ValueError(f'{k} is too long')
+    return q
+
+
+def _value_sources(kind,vs):
+    vs=dict(vs or {})
+    allowed={x[0] for x in FIELDS[kind]}
+    for k,m in vs.items():
+        if k not in allowed:raise ValueError('Value source for an unknown field')
+        if (m or {}).get('basis') not in VALUE_BASES:raise ValueError('Each value source needs a basis: filed, company_claim, third_party_estimate or analyst_assumption')
+        if m.get('as_of'):date.fromisoformat(str(m['as_of']))
+    return vs
+
+
+def evidence_checklist(body):
+    """Transparent criteria (no score, no return prediction): what evidence the record holds."""
+    snap=(body.get('registry_evidence') or [None])[-1] or body.get('registry_snapshot') or {}
+    cls=(snap.get('classification') or {}) if isinstance(snap,dict) else {}
+    cat=(cls.get('category') or {}).get('value')
+    return [{'item':'Registry identity','met':bool(body.get('identity'))},
+            {'item':'Private legal form evidenced by the source','met':cat in ('private_evidence','private_subsidiary')},
+            {'item':'Independent of a corporate group (no parent recorded)','met':cat=='private_evidence'},
+            {'item':'Parent / group relationship checked','met':((cls.get('parent_relationship') or {}).get('value') not in (None,'unknown'))},
+            {'item':'Sourced financial evidence','met':bool(snap.get('financials')) or any((m or {}).get('basis')=='filed' for m in (body.get('value_sources') or {}).values())},
+            {'item':'Investment rationale written','met':bool(((body.get('qualification') or {}).get('investment_rationale') or '').strip())},
+            {'item':'Dated sale / fundraising evidence','met':bool(body.get('deal_evidence'))},
+            {'item':'Diligence areas reviewed','met':len(body.get('checks') or [])>=3}]
+
+
+def _duplicates(c,body,ident,owner,resolution):
+    """Possible duplicates (not exact identity) need an explicit decision; decisions are kept as history."""
+    if not ident:return
+    from api.pe.registry.service import suggest_matches
+    snap=body.get('registry_snapshot') or {}
+    cand={'name':body.get('name'),'identity':ident,'identifiers':snap.get('identifiers') or {}}
+    existing=[]
+    for r in c.execute('SELECT id,body FROM pe_opportunities WHERE identity_key IS NOT NULL'):
+        b=json.loads(r['body']);ev=(b.get('registry_evidence') or [{}])[-1] or {}
+        existing.append({'id':r['id'],'name':b.get('name'),'identity':b.get('identity') or {},'identifiers':ev.get('identifiers') or {}})
+    decided={(r['other_id']) for r in c.execute('SELECT other_id FROM pe_identity_decisions WHERE identity_key=?',(ident['key'],))}
+    blocking=[m for m in suggest_matches(cand,existing) if m['blocking'] and m['confidence']<1.0 and m['id'] not in decided]
+    if not blocking:return
+    if not resolution or resolution.get('other_id') not in {m['id'] for m in blocking}:
+        raise Conflict('This may be a company already on the shortlist. Decide whether it is the same company or a different one.',
+                       blocking[0]['id'],None,code='possible_duplicate',suggestions=blocking)
+    m=next(x for x in blocking if x['id']==resolution['other_id'])
+    c.execute('INSERT INTO pe_identity_decisions(identity_key,other_id,decision,evidence,decided_by,decided_at) VALUES(?,?,?,?,?,?)',
+              (ident['key'],m['id'],resolution['decision'],json.dumps(m['evidence']),owner,datetime.now(timezone.utc).isoformat(timespec='seconds')))
+    return m['id'] if resolution['decision']=='same' else None
+
+
+def save(owner,body,opportunity_id=None,expected_version=None,request_id=None,duplicate_resolution=None):
     body=dict(body)
     ident=_identity(body)
     if ident:body['identity']=ident
+    body['qualification']=_qualification(body.get('qualification'))
+    body['value_sources']=_value_sources(body['kind'],body.get('value_sources'))
     body['deal_status'],body['deal_evidence']=_deal(body)
+    if duplicate_resolution and duplicate_resolution.get('decision') not in ('same','separate'):raise ValueError('Duplicate decision must be same or separate')
     body['listing_class']=listing_class(body)
     if body['stage'] not in STAGES:raise ValueError('Unknown opportunity stage')
     if not body['name'].strip():raise ValueError('Opportunity name is required')
@@ -242,6 +333,11 @@ def save(owner,body,opportunity_id=None,expected_version=None,request_id=None):
                     c.execute('ROLLBACK');return _row(prior)|{'replayed':True}
             if key and (dup:=c.execute('SELECT id,version FROM pe_opportunities WHERE identity_key=?',(key,)).fetchone()):
                 raise Conflict('This company is already on the shortlist; open it instead of saving a duplicate.',dup['id'],dup['version'])
+            same=_duplicates(c,body,ident,owner,duplicate_resolution)
+            if same is not None:                          # keep the decision, do not save a second record
+                c.execute('COMMIT')
+                raise Conflict('Recorded as the same company as an existing record; open that record instead of saving a duplicate.',
+                               same,None,code='resolved_same')
             body['registry_evidence']=[e for e in [body.get('registry_snapshot')] if e]
             body.pop('registry_snapshot',None)
             opportunity_id=c.execute('INSERT INTO pe_opportunities(kind,name,body,analysis,owner,updated_at,identity_key,request_id,version) VALUES(?,?,?,?,?,?,?,?,1)',
@@ -281,6 +377,8 @@ def _row(r):
     body=json.loads(r['body'])
     body.setdefault('listing_class',listing_class(body))
     body.setdefault('deal_status','identified')
+    body['deal_label']=deal_view(body)
+    body['evidence_checklist']=evidence_checklist(body)
     return {'id':r['id'],**body,'analysis':json.loads(r['analysis']),'owner':r['owner'],'updated_at':r['updated_at'],'version':r['version']}
 
 

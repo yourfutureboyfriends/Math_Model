@@ -3,6 +3,44 @@
 Top-bar mode **PE**. Four tools; the backend is `api/pe/` and `api/routers/pe.py` (`/api/v1/pe/...`), tests in
 `api/tests/test_pe.py` (hand-built deals and closed forms). Modelled returns are analysis — never a fund track record.
 
+## Company opportunities — worldwide private-company discovery (14 November 2026)
+
+The default company search uses official registers and the global LEI index, country by country. It never
+falls back to listed-stock screening. Listed comparables and take-private analysis are in a separate, collapsed tool.
+
+* **Where discovery works**: Ireland, France, Norway, Finland, the Czech Republic and Singapore through national registers.
+  The UK also works once `COMPANIES_HOUSE_API_KEY` is set. GLEIF covers LEI holders in every country, which is a small and
+  skewed subset of companies.
+* **Lookup only**: Canada (federal corporation number).
+* **Manual sourced records**: every other jurisdiction, including mainland China and Hong Kong (no permitted free access).
+
+The full source table, licences and backlog are in [PRIVATE_COMPANY_SOURCES.md](PRIVATE_COMPANY_SOURCES.md).
+
+**Classification**: legal form, exchange listing, ownership / control, parent relationship, operating status and
+deal availability are kept as separate fields, each with its source and date. The result categories are:
+
+| Category | Meaning | Default |
+|---|---|---|
+| Private company | private legal form evidenced, no parent recorded | shown |
+| Private subsidiary | private legal form with a recorded parent (parent's listing not established) | opt-in |
+| Private company in a group | private form; group membership recorded, parent vs subsidiary role not stated (Norway) | opt-in |
+| Classification unknown | the source does not establish private status | opt-in |
+| Public company form | PLC / ASA / SA / OYJ / a.s. — listing not established | opt-in |
+| Listed | only on source evidence (no connected source records listings) | excluded |
+
+Nothing is inferred from a missing ticker, a name suffix, an LEI or the fact of registration.
+
+**Workflow**: search → profile → "Research this company" (identity + registry capture saved with the case; no ticker,
+price, market cap or premium) → qualification (rationale, business model, ownership, geography, evidence
+completeness, diligence questions, next review) → figures with their basis (filed / company claim / third-party estimate
+/ analyst assumption) → growth screen or "Model a buyout in the LBO workbench (private · no market data)" → research
+case (Markets → Research workspace, subject "Private company").
+
+**Deal status**: Identified → Qualified research target → Confirmed sale process / Confirmed fundraising. The last two
+require dated evidence of that kind. Evidence past its "valid until" date is shown as expired, and evidence not
+confirmed with the seller or company is shown as unconfirmed. There is no attractiveness score. The shortlist shows a
+transparent evidence checklist instead.
+
 ## LBO workbench (`api/pe/lbo.py`, `api/pe/market.py`)
 
 **Load a listed company** (`/pe/company/{symbol}`) or start from the illustrative case; every assumption is editable

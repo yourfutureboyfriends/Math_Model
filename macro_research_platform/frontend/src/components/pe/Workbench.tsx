@@ -16,7 +16,7 @@ import { pct } from './peShared.lib';
 import { download } from './peShared.lib';
 import { api } from './peShared.lib';
 import { onOpenDeal } from './peShared.lib';
-import { takePendingPrivate, takePendingSymbol } from './peShared.lib';
+import { clearPending, peekPendingPrivate, peekPendingSymbol, privateLboInputs } from './peShared.lib';
 
 import { DealDevelopment, UnderwritingResults } from './DealDevelopment';
 import { Comparables, MacroBackdrop } from './Comparables';
@@ -59,25 +59,30 @@ export function Workbench() {
   const runId = useRef(0);
 
   useEffect(() => {
-    const pending = takePendingSymbol();                // opened from a Markets security page's "LBO" button
-    if (pending) { setSym(pending); loadCompany(pending); return; }
-    const priv = takePendingPrivate();                  // opened from private-company discovery / the shortlist
-    if (priv) {
+    // Read pending hand-offs without consuming them and ignore a superseded run: in development the effect runs twice,
+    // and the second run must neither lose the pending company nor let the illustrative defaults overwrite it.
+    let cancelled = false;
+    const pending = peekPendingSymbol();               // opened from a Markets security page's "LBO" button
+    if (pending) { setSym(pending.toUpperCase()); void Promise.resolve(loadCompany(pending.toUpperCase())).finally(clearPending); return () => { cancelled = true; }; }
+    const priv = peekPendingPrivate();                 // opened from private-company discovery / the shortlist
+    api('/api/v1/pe/defaults').then((j) => {
+      if (cancelled) return;
+      if (!priv) { setInputs(j.inputs); return; }
+      clearPending();
       // Structure assumptions come from the template; company facts do not. No ticker, no market price, no
       // take-private premium, and revenue / EBITDA stay empty unless the analyst entered them with a source.
-      api('/api/v1/pe/defaults').then((j) => {
-        setInputs({ ...j.inputs, name: priv.name, currency: priv.currency || j.inputs.currency, symbol: null,
-                    revenue: priv.revenue ?? null, ebitda: priv.ebitda ?? null, cash: null, debt: null });
-        setSources({ company: `${priv.identity.jurisdiction} ${priv.identity.registry} ${priv.identity.number} (private; no market data)`,
-                     revenue: priv.revenue == null ? 'not entered — required' : 'analyst input from the shortlist',
-                     ebitda: priv.ebitda == null ? 'not entered — required' : 'analyst input from the shortlist',
-                     structure: 'template assumptions (entry multiple, leverage, rates) — replace with this deal’s terms' });
-        setMarket(null); setSym(''); setDeal({ name: priv.name });
-        setNote('Private company opened without market data. Enter sourced LTM revenue, EBITDA, cash and debt before relying on the model.');
-      }).catch((e) => setErr(errorMessage(e)));
-      return;
-    }
-    api('/api/v1/pe/defaults').then((j) => setInputs(j.inputs)).catch((e) => setErr(e.message));
+      const fig = privateLboInputs(priv);
+      setInputs({ ...j.inputs, name: priv.name, currency: priv.currency || j.inputs.currency, symbol: null,
+                  revenue: fig.revenue, ebitda: fig.ebitda, cash: null, debt: null });
+      setSources({ company: `${priv.identity.jurisdiction} ${priv.identity.registry} ${priv.identity.number} (private; no market data)`,
+                   ...fig.sources, cash: 'not entered — required', debt: 'not entered — required',
+                   structure: 'template assumptions (entry multiple, leverage, rates) — replace with this deal’s terms' });
+      setMarket(null); setSym(''); setDeal({ name: priv.name });
+      let kept = false; try { kept = !!sessionStorage.getItem(draftKey); } catch { /* storage unavailable */ }
+      setNote('Private company opened as a new, unsaved model without market data. Enter sourced LTM figures before relying on it.'
+              + (kept ? ' Your kept draft is unchanged — use Restore draft to return to it. Saved pipeline deals are not touched.' : ''));
+    }).catch((e) => { if (!cancelled) setErr(errorMessage(e)); });
+    return () => { cancelled = true; };
   }, []);                                                // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onOpenDeal(async (id) => {
     try {

@@ -352,13 +352,30 @@ data = price_cache.get(fetch_function)
 
 ### Private-company registries (PE)
 
-`api/pe/registry/base.py` defines the adapter interface (`search`, `profile`, `setup`) and the stable company identity
-`<jurisdiction>:<registry>:<number>` (never a ticker). Only the UK adapter exists. Other jurisdictions are "no adapter":
-the user records a manual company with a source link. Routes: `GET /api/v1/pe/registry/coverage`,
-`GET /api/v1/pe/registry/{jurisdiction}/search`, `GET /api/v1/pe/registry/{jurisdiction}/company/{number}`.
+`api/pe/registry/`: `providers.py` (one adapter per source behind a common search / lookup / profile / capabilities
+interface), `model.py` (common record: identity, names in original script plus transliterated / trading / former names,
+identifiers such as LEI, separately labelled addresses, original industry codes with a recorded NACE-section mapping,
+employees and financial facts with currency, period, scope, basis, kind and extraction, six separate classification
+fields with evidence, and a result category), `http.py` (per-provider rate limit, timeout, bounded read retries, error
+vocabulary — refused / rate_limited / unavailable / timeout / malformed / not found — and persisted health in
+`registry_provider_health`), `service.py` (per-provider search with classification filtering, coverage by country,
+duplicate suggestions) and the older UK-specific `companies_house.py`.
+
+Sources: GLEIF (worldwide LEI holders), Recherche d'entreprises (FR), Brønnøysund (NO), PRH (FI), CRO open data (IE),
+ARES (CZ), data.gov.sg UEN entities (SG), Corporations Canada (lookup only) and Companies House (UK, key required).
+Details and access terms: [docs/PRIVATE_COMPANY_SOURCES.md](docs/PRIVATE_COMPANY_SOURCES.md).
+
+Identity is `<jurisdiction>:<registry>:<number>` — unique within a registry, never a ticker; numbers are kept as text
+(leading zeros). Routes: `GET /api/v1/pe/registry/coverage`, `GET /api/v1/pe/registry/providers/{provider}/search`,
+`GET /api/v1/pe/registry/providers/{provider}/company/{number}` (the UK-specific `/api/v1/pe/registry/{jurisdiction}/…`
+routes remain). The browser runs one request per (country, source) with at most three in flight, shows results as they
+arrive, keeps each source's status and supports cancellation.
+
 The shortlist (`pe_opportunities` in each fund's database) stores identity, preserved registry captures, deal status
-(identified / qualified / documented), an optimistic `version`, and a `request_id` that makes creates idempotent
-(`GET /api/v1/pe/opportunities/by-request/{id}` reconciles an uncertain save).
+(identified / qualified / sale_process / fundraising, plus legacy documented) with dated evidence and expiry,
+qualification fields, the basis of each entered figure, an optimistic `version` and an idempotent `request_id`.
+Probable duplicates (same LEI, LEI local number = registry number, same name in the same jurisdiction) need an explicit
+same / separate decision, kept in `pe_identity_decisions`; names alone never merge records.
 
 ### Alerts
 

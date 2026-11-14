@@ -317,7 +317,9 @@ class CompaniesHouse(RegistryAdapter):
                                     for x in (f.get("items") or [])[:25]]}
         psc = sections["psc"]
         out["control"] = {"error": psc.get("error"), "not_published": psc.get("not_published", False),
-                          "items": [{"name": x.get("name"), "kind": x.get("kind"), "natures_of_control": x.get("natures_of_control") or [],
+                          # Individuals' names are not stored (no unnecessary personal data); corporate controllers are named.
+                          "items": [{"name": x.get("name") if ("corporate" in (x.get("kind") or "") or "legal-person" in (x.get("kind") or ""))
+                                     else "(individual — name not stored)", "kind": x.get("kind"), "natures_of_control": x.get("natures_of_control") or [],
                                      "notified_on": x.get("notified_on"), "ceased_on": x.get("ceased_on"),
                                      "registered_in": (x.get("identification") or {}).get("country_registered"),
                                      "registration_number": (x.get("identification") or {}).get("registration_number")}

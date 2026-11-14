@@ -33,15 +33,62 @@ export function takePendingSymbol(): string | null {
   try { const s = sessionStorage.getItem(PENDING_KEY); sessionStorage.removeItem(PENDING_KEY); return s; } catch { return null; }
 }
 export const PENDING_PRIVATE_KEY = 'pe_pending_private';
+export type FinancialFact = { metric: string; value: number; currency: string; units?: string; period: string; scope?: string; kind?: string; source: string; extraction?: string };
 export type PendingPrivate = { name: string; currency: string; identity: { jurisdiction: string; registry: string; number: string; key?: string };
-  revenue?: number | null; ebitda?: number | null; source_url?: string };
+  revenue?: number | null; ebitda?: number | null; source_url?: string;
+  /** analyst-entered figures' provenance from the shortlist (basis / source / as_of) */
+  value_sources?: Record<string, { basis: string; source?: string; as_of?: string }>;
+  /** facts captured from the company's source record (filed statements etc.) */
+  financial_evidence?: FinancialFact[] };
+
+/** Company figures for the LBO from a private hand-off. Analyst-entered shortlist figures first (with their stated
+ *  basis); otherwise the latest filed figure of the same metric, only when its currency equals the model currency
+ *  and its units are plain currency units. Anything else stays blank with the reason. No public-market input, no
+ *  template figure, no conversion, no estimate. */
+export function privateLboInputs(p: PendingPrivate): { revenue: number | null; ebitda: number | null; sources: Record<string, string> } {
+  const out: { revenue: number | null; ebitda: number | null; sources: Record<string, string> } = { revenue: null, ebitda: null, sources: {} };
+  for (const metric of ['revenue', 'ebitda'] as const) {
+    const entered = p[metric];
+    if (entered != null && Number.isFinite(entered)) {
+      const vs = p.value_sources?.[metric];
+      out[metric] = entered;
+      out.sources[metric] = vs ? `analyst-entered on the shortlist — basis: ${vs.basis.replace(/_/g, ' ')}${vs.source ? `; ${vs.source}` : ''}${vs.as_of ? `; as of ${vs.as_of}` : ''}`
+        : 'analyst-entered on the shortlist — basis not stated';
+      continue;
+    }
+    const facts = (p.financial_evidence ?? []).filter((f) => f.metric === metric).sort((a, b) => b.period.localeCompare(a.period));
+    const ok = facts.find((f) => f.currency === p.currency && (!f.units || f.units === 'currency units') && Number.isFinite(f.value));
+    if (ok) {
+      out[metric] = ok.value;
+      out.sources[metric] = `${ok.period} ${ok.currency}, ${(ok.kind ?? 'source figure').replace(/_/g, ' ')} — ${ok.source}${ok.extraction ? ` (${ok.extraction})` : ''}${ok.scope ? `; scope ${ok.scope}` : ''}. Annual figure, not LTM — confirm before relying on it.`;
+    } else if (facts.length) {
+      const f = facts[0];
+      out.sources[metric] = `not filled: the source figure is ${f.currency}${f.units && f.units !== 'currency units' ? ` in ${f.units}` : ''} (${f.period}) and this model is ${p.currency}; no conversion is applied`;
+    } else {
+      out.sources[metric] = metric === 'ebitda' && (p.financial_evidence ?? []).length
+        ? 'not filled: the source reports no EBITDA (e.g. only revenue and net income) — enter it with its basis'
+        : 'not entered — required';
+    }
+  }
+  return out;
+}
 /** Open a private company in the LBO workbench: no ticker, no market price, no take-private premium. */
 export function openPrivateLbo(p: PendingPrivate) {
   try { sessionStorage.setItem(PENDING_PRIVATE_KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
   setPeTab('workbench');
 }
 export function takePendingPrivate(): PendingPrivate | null {
-  try { const s = sessionStorage.getItem(PENDING_PRIVATE_KEY); sessionStorage.removeItem(PENDING_PRIVATE_KEY); return s ? JSON.parse(s) : null; } catch { return null; }
+  const p = peekPendingPrivate(); clearPending(); return p;
+}
+/** Read without consuming: a mount effect that runs twice (React StrictMode) must still see it; clear once applied. */
+export function peekPendingPrivate(): PendingPrivate | null {
+  try { const s = sessionStorage.getItem(PENDING_PRIVATE_KEY); return s ? JSON.parse(s) : null; } catch { return null; }
+}
+export function peekPendingSymbol(): string | null {
+  try { return sessionStorage.getItem(PENDING_KEY); } catch { return null; }
+}
+export function clearPending() {
+  try { sessionStorage.removeItem(PENDING_PRIVATE_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* storage unavailable */ }
 }
 export function onOpenDeal(fn: (id: number) => void) {
   const h = (e: Event) => fn(Number((e as CustomEvent).detail));

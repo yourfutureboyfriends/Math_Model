@@ -33,8 +33,8 @@ async def _run(fn, *a, **kw):
         return await asyncio.to_thread(fn, *a, **kw)
     except Conflict as e:
         from fastapi.responses import JSONResponse
-        raise _Respond(JSONResponse({"detail": str(e), "code": "conflict", "existing_id": e.existing_id,
-                                     "current_version": e.current_version}, status_code=409))
+        raise _Respond(JSONResponse({"detail": str(e), "code": e.code, "existing_id": e.existing_id,
+                                     "current_version": e.current_version, "suggestions": e.suggestions}, status_code=409))
     except RegistryError as e:
         from fastapi.responses import JSONResponse
         headers = {"Retry-After": "60"} if e.code == "rate_limited" else None
@@ -306,10 +306,13 @@ class OpportunityIn(BaseModel):
     # Private-company identity (jurisdiction + registry + number; never a ticker) and its registry evidence.
     identity: Optional[Dict[str, str]] = None
     registry_snapshot: Optional[Dict[str, Any]] = None
-    deal_status: str = Field('identified', pattern='^(identified|qualified|documented)$')
-    deal_evidence: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
+    deal_status: str = Field('identified', pattern='^(identified|qualified|sale_process|fundraising|documented)$')
+    deal_evidence: List[Dict[str, Any]] = Field(default_factory=list, max_length=20)
     expected_version: Optional[int] = Field(None, ge=1)
     request_id: Optional[str] = Field(None, pattern=r'^[A-Za-z0-9-]{8,64}$')
+    qualification: Dict[str, Optional[str]] = Field(default_factory=dict)
+    value_sources: Dict[str, Dict[str, Optional[str]]] = Field(default_factory=dict)
+    duplicate_resolution: Optional[Dict[str, Any]] = None
 
 
 def _bounded(snapshot):
@@ -320,13 +323,47 @@ def _bounded(snapshot):
 
 @router.get('/api/v1/pe/registry/coverage')
 async def pe_registry_coverage(request: Request):
-    """Jurisdictions with a registry adapter, whether each is configured, and the filters it supports."""
+    """Sources by jurisdiction: discovery vs lookup, filters, financial/ownership coverage, configuration and health."""
     _user(request)
-    from api.pe.registry.base import COVERAGE
+    from api.pe.registry import service
     from api.pe.registry.companies_house import ADAPTER
-    return {"jurisdictions": COVERAGE, "adapters": {"GB": ADAPTER.setup()},
-            "unsupported_note": "No registry adapter for other jurisdictions yet. Add a manual company record with a "
-                                "source link to its official registration; nothing is scraped or inferred."}
+    out = await _run(service.coverage)
+    out["adapters"] = {"GB": ADAPTER.setup()}            # kept for the UK-specific route's clients
+    return out
+
+
+@router.get('/api/v1/pe/registry/providers/{provider}/search')
+async def pe_registry_provider_search(request: Request, provider: str, country: str = Query(..., pattern=r'^([A-Za-z]{2}|\*)$'),
+                                      name: str = Query('', max_length=160), number: str = Query('', max_length=30),
+                                      location: str = Query('', max_length=120), industry: str = Query('', max_length=20),
+                                      status: str = Query('active', pattern='^(active|any)$'),
+                                      form: str = Query('private', pattern='^(private|any)$'),
+                                      incorporated_from: Optional[str] = Query(None, pattern=r'^\d{4}-\d{2}-\d{2}$'),
+                                      incorporated_to: Optional[str] = Query(None, pattern=r'^\d{4}-\d{2}-\d{2}$'),
+                                      employees_min: Optional[int] = Query(None, ge=0, le=1_000_000),
+                                      include: str = Query('private_evidence', max_length=120),
+                                      start: int = Query(0, ge=0, le=10000), size: int = Query(20, ge=1, le=100)):
+    """One source, one country: private-company discovery. Never falls back to listed-stock data."""
+    _user(request)
+    from api.pe.registry import service
+    inc = [x for x in include.split(',') if x in ('private_evidence', 'private_subsidiary', 'private_group_member', 'public_company', 'unknown')] or ['private_evidence']
+    filters = {"name": name, "number": number, "location": location, "industry": industry, "status": status, "form": form,
+               "incorporated_from": incorporated_from, "incorporated_to": incorporated_to, "employees_min": employees_min}
+    try:
+        return await _run(service.search, provider, country, filters, start, size, inc)
+    except _Respond as r:
+        return r.response
+
+
+@router.get('/api/v1/pe/registry/providers/{provider}/company/{number}')
+async def pe_registry_provider_company(request: Request, provider: str, number: str):
+    """A company profile in the common model, with each classification's evidence and the source's own fields."""
+    _user(request)
+    from api.pe.registry import service
+    try:
+        return await _run(service.profile, provider, number)
+    except _Respond as r:
+        return r.response
 
 
 @router.get('/api/v1/pe/registry/{jurisdiction}/search')
@@ -392,7 +429,7 @@ async def pe_opportunity_analyse(body: OpportunityIn, request: Request):
 def _save_args(body: OpportunityIn):
     _bounded(body.registry_snapshot)
     d = body.model_dump()
-    return d, d.pop('expected_version'), d.pop('request_id')
+    return d, d.pop('expected_version'), d.pop('request_id'), d.pop('duplicate_resolution')
 
 
 @router.post('/api/v1/pe/opportunities')
@@ -400,9 +437,9 @@ async def pe_opportunity_create(body: OpportunityIn, request: Request):
     """Create. With a request_id the call is idempotent: a repeat returns the record the first call created."""
     who=_user(request,WRITE)
     from api.pe.opportunities import save
-    d, _, rid = _save_args(body)
+    d, _, rid, dup = _save_args(body)
     try:
-        return await _run(save,who,d,None,None,rid)
+        return await _run(save,who,d,None,None,rid,dup)
     except _Respond as r:
         return r.response
 
@@ -420,7 +457,7 @@ async def pe_opportunity_update(opportunity_id: int, body: OpportunityIn, reques
     """Update with optimistic concurrency: send expected_version; a stale version gets 409 with the current one."""
     who=_user(request,WRITE)
     from api.pe.opportunities import save
-    d, ver, _ = _save_args(body)
+    d, ver, _, _ = _save_args(body)
     try:
         return await _run(save,who,d,opportunity_id,ver)
     except _Respond as r:

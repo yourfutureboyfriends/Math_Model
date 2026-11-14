@@ -67,3 +67,61 @@ def test_save_conflict_and_uncertain_save_reconciliation_over_http(env):
     again = c.put(f"/api/v1/pe/opportunities/{a.json()['id']}", json={**body, "request_id": None, "expected_version": 1}, headers=h["pm"])
     assert again.status_code == 409 and again.json()["current_version"] == 2
     assert c.post("/api/v1/pe/opportunities", json=body, headers=h["risk"]).status_code == 403      # read-only role
+
+
+def test_worldwide_routes_distinguish_setup_unsupported_and_unknown(env):
+    c, h, mp = env
+    from api.pe.registry import companies_house as m
+    mp.setattr(m, "api_key", lambda: None)
+    r = c.get("/api/v1/pe/registry/providers/gb_companies_house/search?country=GB&name=acme", headers=h["pm"])
+    assert r.status_code == 424 and r.json()["code"] == "missing_credentials"
+    r = c.get("/api/v1/pe/registry/providers/cz_ares/search?country=FR&name=x", headers=h["pm"])
+    assert r.status_code == 404 and "does not cover" in r.json()["detail"]
+    assert c.get("/api/v1/pe/registry/providers/nope/search?country=FR&name=x", headers=h["pm"]).status_code == 404
+    r = c.get("/api/v1/pe/registry/providers/ca_federal/search?country=CA&name=maple", headers=h["pm"])
+    assert r.status_code == 400 and "no name search" in r.json()["detail"]
+    assert c.get("/api/v1/pe/registry/providers/fr_recherche/search?country=FR&name=x").status_code == 401
+    cov = c.get("/api/v1/pe/registry/coverage", headers=h["pm"]).json()
+    assert any(x["id"] == "gleif" for x in cov["providers"]) and cov["adapters"]["GB"]["configured"] is False
+
+
+def test_duplicate_decision_round_trip_over_http(env):
+    c, h, _ = env
+    base = {"kind": "company", "subtype": "growth", "currency": "EUR", "source_url": "https://www.handelsregister.de/"}
+    a = c.post("/api/v1/pe/opportunities", json={**base, "name": "Muster GmbH", "identity": {"jurisdiction": "DE", "registry": "manual", "number": "HRB777"}}, headers=h["pm"])
+    assert a.status_code == 200, a.text
+    lei = {**base, "name": "MUSTER GMBH", "identity": {"jurisdiction": "DE", "registry": "gleif", "number": "5299000MUSTER0000001"},
+           "registry_snapshot": {"identifiers": {"lei": "5299000MUSTER0000001", "local_registration_number": "HRB777"}}}
+    r = c.post("/api/v1/pe/opportunities", json=lei, headers=h["pm"])
+    assert r.status_code == 409 and r.json()["code"] == "possible_duplicate" and r.json()["suggestions"][0]["id"] == a.json()["id"]
+    ok = c.post("/api/v1/pe/opportunities", json={**lei, "duplicate_resolution": {"decision": "separate", "other_id": a.json()["id"]}}, headers=h["pm"])
+    assert ok.status_code == 200 and ok.json()["identity"]["registry"] == "gleif"
+
+
+def test_save_reload_update_keeps_identity_currency_and_sourced_financials(env):
+    """Isolated account + database: save a registry company with its captured financial evidence, reload it, update it,
+    reload again — identity, currency, evidence periods/units and earlier captures survive; nothing is invented."""
+    c, h, _ = env
+    snap1 = {"retrieved_at": "2026-11-14T13:39:00+00:00", "identity": {"jurisdiction": "FR", "registry": "fr_sirene", "number": "019666820"},
+             "classification": {"category": {"value": "private_evidence"}, "parent_relationship": {"value": "unknown"}},
+             "financials": [{"metric": "revenue", "value": 8858, "currency": "EUR", "units": "currency units", "period": "FY 2017",
+                             "kind": "filed_financial_statements", "source": "Recherche d'entreprises"}]}
+    body = {"kind": "company", "name": "SOLAR", "subtype": "growth", "currency": "EUR", "country": "FR",
+            "source_url": "https://annuaire-entreprises.data.gouv.fr/entreprise/019666820",
+            "identity": {"jurisdiction": "FR", "registry": "fr_sirene", "number": "019666820"}, "registry_snapshot": snap1,
+            "values": {"revenue": 12000.0}, "value_sources": {"revenue": {"basis": "analyst_assumption", "source": "management call"}},
+            "request_id": "req-reload-0000001"}
+    a = c.post("/api/v1/pe/opportunities", json=body, headers=h["pm"])
+    assert a.status_code == 200, a.text
+    listed = {r["id"]: r for r in c.get("/api/v1/pe/opportunities?kind=company", headers=h["pm"]).json()["opportunities"]}
+    r = listed[a.json()["id"]]
+    assert r["identity"]["number"] == "019666820" and r["currency"] == "EUR" and r["listing_class"] == "private_registry"
+    assert r["registry_evidence"][0]["financials"][0] == snap1["financials"][0]
+    assert r["values"]["revenue"] == 12000.0 and r["value_sources"]["revenue"]["basis"] == "analyst_assumption"
+    assert r["values"].get("ebitda") is None and "ebitda" in r["analysis"]["missing"]                  # missing stays missing
+    snap2 = {**snap1, "retrieved_at": "2026-11-15T09:00:00+00:00"}
+    u = c.put(f"/api/v1/pe/opportunities/{r['id']}", json={**body, "request_id": None, "registry_snapshot": snap2, "expected_version": 1}, headers=h["pm"])
+    assert u.status_code == 200 and u.json()["version"] == 2
+    again = {x["id"]: x for x in c.get("/api/v1/pe/opportunities?kind=company", headers=h["pm"]).json()["opportunities"]}[r["id"]]
+    assert [e["retrieved_at"] for e in again["registry_evidence"]] == ["2026-11-14T13:39:00+00:00", "2026-11-15T09:00:00+00:00"]
+    assert "symbol" not in again and again["identity"]["key"] == "FR:fr_sirene:019666820"
