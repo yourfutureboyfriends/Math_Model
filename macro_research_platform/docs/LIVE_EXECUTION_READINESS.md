@@ -5,6 +5,10 @@ resolves to `live_refused`; `mode: live` on an execute request → 409). **No br
 this code.** Every broker test below is **NOT RUN**. Fixture-broker and fake-broker results are not evidence of
 broker-paper behaviour.
 
+Integration round 2026-11-15 (TRADING_CAPABILITY_AUDIT.md §7): the plan below is unchanged and ready to be put forward for
+authorisation. It should be requested only on a revision whose repository gates pass: the lint gate currently fails on
+warnings, so local simulation is **not accepted** yet. The trial must run on the same revision it is authorised for.
+
 ## A. Alpaca paper trial — plan (NOT RUN; needs separate, explicit authorisation)
 
 ### A.1 Authorisation (all required before any request reaches Alpaca)

@@ -12,7 +12,8 @@
     "test:ui": "vitest --ui",
     "generate:types": "openapi-typescript http://localhost:8000/openapi.json --output src/types/api-generated.ts",
     "generate:types:file": "openapi-typescript ../openapi.json --output src/types/api-generated.ts",
-    "prebuild": "npm run generate:types"
+    "generate:types:isolated": "python3 ../scripts/export_openapi.py ../openapi.json && openapi-typescript ../openapi.json --output src/types/api-generated.ts",
+    "prebuild": "npm run generate:types:isolated"
   },
   "dependencies": {
     "@radix-ui/react-slider": "^1.6.1",

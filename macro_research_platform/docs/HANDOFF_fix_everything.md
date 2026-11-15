@@ -29,9 +29,12 @@ three files first; they will save you hours and stop you redoing finished work:*
    `git stash`, or `git reset`. Stage explicit paths only. The remote is public and the branch
    is deliberately unpushed. The working tree holds ~100 uncommitted files belonging to another
    agent; a broad add would commit their half-finished work.
-3. **Never run `npm run build`** in `frontend/`. Its `prebuild` regenerates the git-tracked
-   `src/types/api-generated.ts` from a live server on :8000 and has previously rewritten 11,000
-   lines. Use `npx tsc --noEmit` or `npx vite build` if you must verify frontend.
+3. `npm run build` in `frontend/` is safe to run since 2026-11-15: its `prebuild` now exports the
+   schema from the checked-out code (`scripts/export_openapi.py`: app imported, never started, scratch
+   database) instead of reading a live server on :8000. It still rewrites the git-tracked
+   `src/types/api-generated.ts` to match the routes in the working tree — including other agents'
+   uncommitted routes — so review that file's diff and do not stage it with someone else's routes in it.
+   (`npm run generate:types` still reads :8000 and is for manual use only.)
 4. **Never run the frontend test suite** (`cd frontend && npx vitest run`). It probes :8000 and
    can trigger ML retrains that rewrite git-tracked files under `data/`.
 5. **Never fabricate a value to make something work.** This is the single most important rule.

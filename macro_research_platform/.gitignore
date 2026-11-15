@@ -196,3 +196,6 @@ data/processed/screen_cache/
 # supersedes the per-subdirectory rules above, which only ever covered part of the tree
 # (quant/research panels alone were ~131 MB, and the untracked total reached ~5 GB).
 data/processed/
+
+# Exported by scripts/export_openapi.py during the frontend pre-build; regenerated from the code every build
+/openapi.json

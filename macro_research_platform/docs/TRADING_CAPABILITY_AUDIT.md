@@ -80,13 +80,19 @@ edited by hand are invisible to the bust replay; fees per Alpaca order are not r
 
 ## 4. Integration status with the typing branch
 
-`claude/hungry-gauss-cbb97f` (no-explicit-any typing; `no-explicit-any` → error; generic `apiCall`) is **not merged** into
-this branch. Checked: the trading files compile against that branch's `http.ts` (0 type errors in trading files) and pass
-with `no-explicit-any: error` (0 errors). This is a compatibility check, **not a merge**. Expected textual conflicts when
-it merges: `components/ui/PriceChart.tsx` (both typed the same lines; take this branch's file, which already uses the same
-types plus the new features), `sections/equity/BrokerLink.tsx`, `sections/risk/FundCockpitSection.tsx`,
-`sections/equity/TradeLifecycleSection.tsx` (keep the typing branch's types and re-apply this round's small behavioural
-edits: contract identity column + mapping panel; execute response handling; Workflow header and partial-fill marker).
+`claude/hungry-gauss-cbb97f` (no-explicit-any typing; `no-explicit-any` → error; generic `apiCall`) is **not merged and
+is excluded from this release** (decision 2026-11-15). Evidence: a trial merge onto HEAD in a scratch worktree produced
+**32 conflicted files** across Markets, ML, PE, rates, risk and Trading (incl. `PriceChart.tsx`, `BrokerLink.tsx`,
+`FundCockpitSection.tsx`, `TradeLifecycleSection.tsx`, `types/dashboard.ts`), and **7 of the branch's files carry
+uncommitted edits by the Quant and Macro sessions running in the shared checkout** (`AlphaLabView.tsx`,
+`QuantTrader.tsx`, `QuantLabSection.tsx`, `quant/CodeLab.tsx`, `quant/Runs.tsx`, `quant/shared.lib.ts`,
+`store/macroStore.ts`). Merging now would require stashing or overwriting that work, which this round may not do. The
+branch also predates 65 commits of `fix/macro-os-repair` whose new code adds `any`, which the branch's rule flip would
+turn into errors. Earlier (round 3) the Trading files were checked to compile against the branch's `http.ts`
+(compatibility check, **not a merge**). Resolution notes for when it merges: take the branch's `PriceChart.tsx` types and
+re-apply this round's link/drawings/confirm behaviour; keep its types in `BrokerLink.tsx`, `FundCockpitSection.tsx`,
+`TradeLifecycleSection.tsx` and re-apply the contract-identity column + mapping panel, execute-response handling,
+Workflow header and partial-fill marker.
 
 ## 5. Browser acceptance (isolated API :8030 on a scratch database, UI :5180, generated test accounts; TEST FIXTURE BROKER)
 
@@ -107,18 +113,85 @@ edits: contract identity column + mapping panel; execute response handling; Work
 | Console and network | PASS | one expected 409 (obsolete-approval check); no React key warnings; no server errors |
 | Broker paper | NOT RUN | requires §A authorisation in LIVE_EXECUTION_READINESS.md |
 
-## 6. Final baseline (2026-11-15, working tree of `fix/macro-os-repair` at HEAD 12a7755b plus uncommitted changes, including
-sibling sessions' Macro / Quant work in progress)
+## 6. Round-3 baseline (superseded by §7)
 
-| Check | Command | Result |
-|---|---|---|
-| Backend, full offline (as `make test-backend`) | `MACRO_TEST_OFFLINE=1 pytest api/tests --ignore=api/tests/integration` minus the 4 torch files | exit 1 — **2317 passed, 30 skipped, 2 failed**, 0 errors. Both failures in `test_account_currency.py` (`TypeError: … unexpected keyword argument 'engine_version'`) come from a sibling session's uncommitted `api/quant/store.py` / `trader.py`; no Trading code involved. All OMS, IBKR, accounting and desk tests passed. |
-| Frontend type check | `npx tsc --noEmit -p .` | exit 0, 0 errors |
-| Repository lint | `npm run lint` (`eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0`) | exit 1 — **5 errors, 2357 warnings**. All 5 errors are in sibling sessions' uncommitted files (`sections/macro/workspace/*`, `sections/model/quant/Runs.tsx`, `quant/compare.lib.test.ts`); this round's one error (import order in `chartIndicators.test.ts`) was fixed and lint re-run. Warnings are repository-wide `no-explicit-any` etc.; in Trading files only the pre-existing `react-hooks/exhaustive-deps` on an unchanged `PriceChart.tsx` line. **Lint is not clean.** |
-| Frontend tests | `npx vitest run` | exit 0 — **131 files, 859 tests passed** |
-| Production build | `npm run build --ignore-scripts` (= `tsc && vite build`; the `prebuild` type generation from the live :8000 API was skipped because it rewrites a tracked file) | exit 0 (chunk-size warning only) |
-| Torch suite (`make test-torch`) | not run | no change in this round touches the torch modules |
-| Live integration (`api/tests/integration`, network) | not run | needs the shared :8000 API; Trading has no live-integration tests |
+Round 3 ran on the shared working tree (HEAD 12a7755b plus sibling work in progress): backend 2317 passed / 30 skipped /
+2 failed (`test_account_currency.py`), tsc 0, lint exit 1 (5 errors, 2357 warnings), vitest 859, build only with
+`--ignore-scripts`. §7 re-traces each of these.
 
-Code state: no code changed after these runs except documentation; the frontend lint fix preceded the final lint, vitest
-and build runs.
+## 7. Integration and release-acceptance round (2026-11-15)
+
+### 7.1 Code states checked
+- **Snapshot (the release candidate):** a clean worktree at `f0b2e13f` plus exactly this round's committed changes
+  (`scripts/export_openapi.py`, `frontend/package.json`, `.gitignore`, regenerated `src/types/api-generated.ts`, docs).
+  Nothing else changes in it, so its results describe the commit.
+- **Shared working tree:** the same commit plus uncommitted Quant and Macro work by two sessions **still editing during
+  this round** (files changed at 10:27–10:28 UTC while checks ran). Its results are informational, not a release gate.
+
+### 7.2 Account-currency failures (reproduced and traced)
+Both `test_account_currency.py` failures reproduce only with the Quant session's uncommitted `api/quant/store.py` /
+`trader.py`, and both are **stale test doubles, not a currency defect**: `store.deploy` gained `engine_version`, and
+`_frozen_live` gained the run binding (`meta`, `decided`, `record_correction`), which the stubs did not accept; the
+fixture deployment also lacked `spec`, which every real deployment has. The currency contract is intact: a deployment's
+returns stay in its account currency, USD returns are derived at as-of FX and kept separately, and missing FX raises
+(`codeserver.usd_per`; covered by `test_missing_account_fx_is_an_error_not_a_silent_usd_account`) rather than assuming
+USD. The test was updated to the new interface, with new assertions that account and USD returns stay apart, each
+recorded day carries spec hash, engine version and decision date, a revision is logged once and never re-appended, and
+the engine version is bound at deployment. Result: 15/15; Quant + accounting files 169 passed, 1 skipped. **This edit is
+left uncommitted with the Quant work it depends on** (at HEAD the new interface does not exist).
+
+### 7.3 Lint
+`npm run lint` = `eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0`. `no-explicit-any` is
+configured as `warn`, but `--max-warnings 0` makes every warning fail the gate. The ~2,350 warnings are almost all
+`no-explicit-any` (2,359 of 2,364 in the shared tree; also 4 `react-refresh/only-export-components`, 1
+`react-hooks/exhaustive-deps`), concentrated in `components/sections/*` (~770), `components/markets/*` (~800), pages, ML,
+lib. They coexist with the zero limit because the cleanup that removes them is the unmerged typing branch (§4). The
+current errors (4: import member order in `quant/CodeLab.tsx`, `quant/Runs.tsx`, `quant/compare.lib.test.ts`, and an
+unused disable directive in `CodeLab.tsx`) are all in uncommitted Quant files; fixed with `eslint --fix` (import order
+only) plus a hand check that the one still-needed directive stays. No rule disabled, no allowance raised, no
+suppressions added. **The gate still fails on warnings.**
+
+### 7.4 Production build
+`prebuild` used to run `openapi-typescript http://localhost:8000/openapi.json`, so a build depended on whatever server
+was on :8000 and rewrote a tracked file from it. Now `prebuild` → `generate:types:isolated`: `scripts/export_openapi.py`
+imports the app without starting it (no lifespan, background loops or broker connections), against a throw-away sqlite
+database and ML root, writes `openapi.json` (ignored), then generates `src/types/api-generated.ts` from it. Two exports of
+the same code are byte-identical, and the system and venv interpreters give the same schema. Review of the regenerated
+file: 0 paths removed, 183 added (584 → 767; routes committed since 11 Nov); of the 9 schemas the frontend imports, 7 are
+unchanged, `RegimeData` (`duration` now optional; `inflationDirection`, `growthScore`, `carryZ`, `durationTilt`) and
+`RecessionData` (ensemble fields) follow already-committed backend commits (c0e190f1, b1fd9949). tsc passes against it.
+
+### 7.5 Final results
+| Check | Command | Snapshot (release candidate) | Shared working tree (informational) |
+|---|---|---|---|
+| Backend | `make test-backend` (needs the project venv `../.venv`) | **exit 0 — 2,263 passed, 30 skipped, 0 failed** (venv pytest; `data/processed` caches linked in) | not re-run in full; `test_account_currency.py` 15/15 |
+| Type check | `npx tsc --noEmit -p .` | exit 0 | exit 0 |
+| Lint | `npm run lint` | **exit 1 — 0 errors, 2,351 warnings** | **exit 1 — 0 errors, 2,365 warnings** |
+| Frontend tests | `npx vitest run` | exit 0 — 129 files, 836 tests | exit 0 — 133 files, 869 tests |
+| Normal production build | `npm run build` (prebuild + `tsc && vite build`) | **exit 0**; the build leaves the committed generated file unchanged | not run (it would write the siblings' uncommitted routes into the tracked file) |
+| Torch | `make test-torch` | not run: the integrated diff touches no torch module | — |
+| Live integration | `pytest api/tests/integration tests/` | not run: needs the shared live API; nothing in this diff calls a network source | — |
+
+Environment findings: `make test-backend` with the system `pytest` (no venv) gives 16 failures (`ib_async`, `torch`,
+`pyflakes` missing); the Makefile does not select the venv. In a fresh worktree, 3 tests
+(`regression/test_consistency_scan.py::test_spreads_same_date`, `test_marketdata.py::test_primary_only_…`,
+`test_sandbox_docker.py::test_ctypes_…`) fail without the ignored `data/processed/` caches and pass with them, so they
+are not hermetic.
+
+### 7.6 Browser
+No runtime frontend code changed in this round (the generated file is types only, erased at build), so the §5 Trading
+evidence still describes the shipped behaviour and was not re-run. The Quant account-currency and paper-record screens and
+the Macro workspace are **uncommitted sibling work, not part of this commit, and were not browser-checked here**.
+
+### 7.7 Decisions
+- **Local simulation: not accepted.** The repository lint gate fails (2,351 warnings against `--max-warnings 0`). The
+  Trading-scope evidence (§5, OMS/IBKR/accounting tests) passes.
+- **Simulation limits (unchanged by passing tests):** whole-order fills only; a stop crossed and recovered during an outage
+  is not detected; linked charts widen to a 10-bar minimum span; nested busts must be reversed latest-first; positions
+  edited by hand are invisible to bust replay.
+- **Broker-paper trial plan:** ready to request authorisation (LIVE_EXECUTION_READINESS.md §A), **not run**.
+- **Unverified broker capabilities:** every Alpaca paper behaviour in §A.4; Alpaca per-order fees; IBKR Web API `cOID` /
+  reply confirmations; IBKR TWS execution corrections and commission reports against a real gateway; broker-hosted
+  brackets.
+- **Typing branch:** not integrated (§4).
+- **Normal production build:** passes on the release candidate.
