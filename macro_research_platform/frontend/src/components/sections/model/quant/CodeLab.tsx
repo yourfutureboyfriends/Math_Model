@@ -23,6 +23,9 @@ import { num } from './shared.lib';
 import { spct } from './shared.lib';
 import { money } from './shared.lib';
 import { usd } from './shared.lib';
+import { JobWaitError, WAIT_LIMIT_MS, newIdempotencyKey, waitForJob } from './jobs.lib';
+import { loadUi, saveUi } from './drafts.lib';
+import { costSensitivity } from './costs.lib';
 import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
@@ -382,9 +385,10 @@ function CodeEditor({ value, onChange, onRun }: { value: string; onChange: (v: s
 }
 
 // ── Main ────────────────────────────────────────────────────────────────────
-export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyId, canSave, canDeploy, onSaved }: {
+export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyId, canSave, canDeploy, onSaved, scope }: {
   code: string; setCode: (c: string) => void; name: string; setName: (n: string) => void;
   strategyId: number | null; setStrategyId: (id: number | null) => void; canSave: boolean; canDeploy: boolean; onSaved: () => void;
+  scope: string;
 }) {
   const [costs, setCosts] = useState<Costs>(COST_DEFAULTS);
   const [mc, setMc] = useState(MC_DEFAULTS);
@@ -415,25 +419,56 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   // FX hedge: the code's FX_HEDGE unless overridden here (null = follow the code)
   const [hedge, setHedge] = useState<number | null>(null);
   const runCosts = useMemo(() => (hedge == null ? costs : { ...costs, fx_hedge: hedge }), [costs, hedge]);
+  const waitRef = useRef<AbortController | null>(null);
+  useEffect(() => () => waitRef.current?.abort(), []);
+  // a background job: accepted durably by the server, awaited with retries and a bound; its id is kept per account
+  // so a refresh reattaches instead of losing it
+  const runJob = async (url: string, body: any, kind: string) => {
+    const job = await api(url, { json: { ...body, idempotency_key: newIdempotencyKey() } });
+    setJobId(job.id); saveUi(scope, { activeJob: job.id });
+    if (job.duplicate) setNote('This submission was already accepted — following the existing job.');
+    waitRef.current?.abort();
+    const ac = new AbortController(); waitRef.current = ac;
+    try {
+      return await waitForJob(job.id, (id, signal) => api(`/api/v1/quant/code/jobs/${id}`, { signal }), {
+        signal: ac.signal, timeoutMs: WAIT_LIMIT_MS[kind] ?? 30 * 60_000,
+        onUpdate: (j) => setStatus(`${j.cancel_requested ? (j.cancel_acknowledged ? 'Cancellation acknowledged — stopping…' : 'Cancellation requested…') : j.message} (${Math.round(j.elapsed_s ?? 0)} s)${j.storage_warning ? ` · ${j.storage_warning}` : ''}`) });
+    } finally {
+      setJobId(null);
+      saveUi(scope, { activeJob: null });
+    }
+  };
   const runOnServer = async (chk: any) => {
     // TRADABLE_UNIVERSE or a long UNIVERSE list: run in the server sandbox as a background job (one cross-section)
-    const job = await api('/api/v1/quant/code/jobs', { json: { code, costs: runCosts } });
-    setJobId(job.id);
-    let j = job;
-    while (j.state === 'queued' || j.state === 'running') {
-      setStatus(`${j.message} (${Math.round(j.elapsed_s ?? 0)} s)`);
-      await new Promise((res) => setTimeout(res, 2000));
-      j = await api(`/api/v1/quant/code/jobs/${job.id}`);
-    }
-    setJobId(null);
-    if (j.state !== 'done') throw new Error(j.state === 'cancelled' ? 'Cancelled.' : (j.error || 'The job failed.'));
-    return { ...j.result, benchmark_label: chk.benchmark };
+    const j = await runJob('/api/v1/quant/code/jobs', { code, costs: runCosts }, 'code_run');
+    return { ...j.result, benchmark_label: chk.benchmark, runtime: 'server sandbox' };
   };
+  // reattach to a job that was running when the page was left
+  useEffect(() => {
+    const id = loadUi(scope).activeJob;
+    if (!id) return;
+    const ac = new AbortController(); waitRef.current = ac;
+    setJobId(id); setBusy(true); setStatus('Reattaching to the job that was running…');
+    waitForJob(id, (x, signal) => api(`/api/v1/quant/code/jobs/${x}`, { signal }), { signal: ac.signal,
+      onUpdate: (j) => setStatus(`${j.message} (${Math.round(j.elapsed_s ?? 0)} s)`) })
+      .then((j) => { if (j.result?.codelab) setLean(j.result); else if (j.result?.dates) setResult({ ...j.result, runtime: 'server sandbox' }); setNote(`Reattached to job ${id}; it finished. Its deep analysis was not re-run — run again for the full report.`); })
+      .catch((e) => { if (!(e instanceof JobWaitError && e.kind === 'aborted')) setErr(errorMessage(e)); })
+      .finally(() => { setJobId(null); setBusy(false); setStatus(null); saveUi(scope, { activeJob: null }); });
+    return () => ac.abort();
+  }, [scope]);
 
-  // every run is stored for reopening and comparison (Runs & compare tab); a failed save never blocks the result
+  // a cancelled job is an outcome the user asked for, not an error
+  const reportRunError = (e: unknown) => {
+    if (e instanceof JobWaitError && e.kind === 'cancelled') setNote('Cancelled — the job stopped and no result was stored.');
+    else if (e instanceof JobWaitError && e.kind === 'interrupted') setErr(`${e.message} It is listed in the run queue (Runs & compare) with a Resubmit button.`);
+    else setErr(errorMessage(e));
+  };
+  // every run is stored for reopening and comparison (Runs & compare tab); a failed save is reported, never silent
+  const [lastRunId, setLastRunId] = useState<number | null>(null);
   const storeRun = (r: any, a: any) => {
     api('/api/v1/quant/code/runs', { json: { label: name || 'Strategy', result: r, analysis: a, code } })
-      .then((j) => setNote(`Stored as run #${j.id} — reopen or compare it in Runs & compare.`)).catch(() => {});
+      .then((j) => { setLastRunId(j.id); setNote(`Stored as run #${j.id} (${j.evidence === 'historical_oos' ? 'historical out-of-sample' : 'in-sample'} evidence) — reopen or compare it in Runs & compare.${j.pruned ? ` ${j.pruned} older unpinned run(s) were pruned by the retention policy.` : ''}`); })
+      .catch((e) => setErr(`The result is shown but was NOT stored: ${errorMessage(e)}. It will not appear in Runs & compare.`));
   };
 
   // QuantConnect algorithms on QuantConnect's own LEAN engine (unmodified; platform daily data) as a server job
@@ -443,33 +478,29 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   const runLean = async () => {
     setBusy(true); setErr(null); setNote(null); setLean(null); setResult(null); setAnalysis(null);
     try {
-      const job = await api('/api/v1/quant/lean/jobs', { json: { code } });
-      setJobId(job.id);
-      let j = job;
-      while (j.state === 'queued' || j.state === 'running') {
-        setStatus(`${j.message} (${Math.round(j.elapsed_s ?? 0)} s)`);
-        await new Promise((res) => setTimeout(res, 2000));
-        j = await api(`/api/v1/quant/code/jobs/${job.id}`);
-      }
-      setJobId(null);
-      if (j.state !== 'done') throw new Error(j.state === 'cancelled' ? 'Cancelled.' : (j.error || 'The LEAN run failed.'));
+      const j = await runJob('/api/v1/quant/lean/jobs', { code }, 'lean_run');
       setLean(j.result);
       const r = j.result?.codelab;
       if (r) {                     // LEAN's equity curve through the same results view, deep analysis and run store
+        r.runtime = 'QuantConnect LEAN (Docker)';
         setResult(r);
         setStatus('Monte Carlo and deep analysis of the LEAN result…');
         const a = await api('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: `${name || 'Strategy'} (LEAN)`, benchmark_label: r.benchmark_label, provenance: r.provenance, ...mc } });
         setAnalysis(a);
         storeRun(r, a);
       }
-    } catch (e) { setErr(errorMessage(e)); } finally { setStatus(null); setBusy(false); }
+    } catch (e) { reportRunError(e); } finally { setStatus(null); setBusy(false); }
   };
 
   const isQc = code.includes('QCAlgorithm');
   const leanFirst = isQc && !!leanOk?.available;     // QuantConnect algorithms run on real LEAN whenever it is installed
 
   const cancelJob = async () => {
-    if (jobId) await api(`/api/v1/quant/code/jobs/${jobId}`, { method: 'DELETE' }).catch(() => {});
+    if (!jobId) return;
+    try {
+      const c = await api(`/api/v1/quant/code/jobs/${jobId}`, { method: 'DELETE' });
+      setStatus(c.message ?? (c.accepted ? 'Cancellation requested…' : 'The job could not be cancelled.'));
+    } catch (e) { setErr(`Cancel failed: ${errorMessage(e)}`); }
   };
 
   const run = useCallback(async () => {
@@ -495,12 +526,13 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
       const data = await api(`/api/v1/quant/code/data?universe=${encodeURIComponent(header.universe.join(','))}&start=${header.start}&benchmark=${encodeURIComponent(header.benchmark)}&account=${encodeURIComponent(header.account || 'USD')}${header.options?.length ? `&options=${encodeURIComponent(JSON.stringify(header.options))}` : ''}${header.fundamentals?.length ? `&fundamentals=${encodeURIComponent(header.fundamentals.join(','))}` : ''}${header.custom?.length ? `&custom=${encodeURIComponent(header.custom.join(','))}` : ''}`);
       setStatus('Backtesting (net of costs)…');
       const { result: r } = await call(sh.worker, { type: 'run', code, data, costs: runCosts }, 'result', 600_000);
+      r.runtime = 'browser (Pyodide)';
       setResult({ ...r, benchmark_label: header.benchmark });
       setStatus('Monte Carlo and deep analysis…');
       const a = await api('/api/v1/quant/code/analyze', { json: { dates: r.dates, returns: r.returns, benchmark: r.benchmark, label: name || 'Strategy', benchmark_label: header.benchmark, provenance: r.provenance, ...mc } });
       setAnalysis(a);
       // the slower checks (look-ahead re-runs, capacity, factor risk, signal research) fill in after the result is shown
-      let full = { ...r, benchmark_label: header.benchmark };
+      let full = { ...r, benchmark_label: header.benchmark, runtime: 'browser (Pyodide)' };
       setStatus('Checking for look-ahead, capacity and factor risk…');
       try {
         const { checks } = await call(sh.worker, { type: 'checks' }, 'checked', 600_000);
@@ -511,7 +543,7 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
       }
       setStatus(null);
       storeRun(full, a);
-    } catch (e) { setErr(errorMessage(e)); setStatus(null); } finally { setBusy(false); }
+    } catch (e) { reportRunError(e); setStatus(null); } finally { setBusy(false); }
   }, [code, runCosts, mc, name]);   // eslint-disable-line react-hooks/exhaustive-deps
   const primaryRun = leanFirst ? runLean : run;
 
@@ -535,9 +567,9 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
     if (gov === null) return;
     setErr(null); setBusy(true); setStatus('Deploying…');
     try {
-      const d = await api('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'code', name: name || 'Code strategy', code, costs: runCosts }, capital, strategy_id: strategyId, ...gov } });
+      const d = await api('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'code', name: name || 'Code strategy', code, costs: runCosts }, capital, strategy_id: strategyId, ...(lastRunId ? { result_id: lastRunId } : {}), ...gov } });
       const label = ({ macro: 'Macro', fundamental: 'Fundamental', technical: 'Technical' } as Record<string, string>)[d.book] ?? 'Macro';
-      setNote(`Deployed “${d.name}” to the ${label} Quant Trader — live from the session after ${d.deployed_at}.${d.preparing ? ' Its backtest is being prepared in the background (a large universe can take a few minutes) — it already shows in the trader as preparing.' : ''}`);
+      setNote(`Deployed “${d.name}” (version ${d.version ?? 1}, spec ${d.spec_hash ?? '—'}) to the ${label} Quant Trader as a paper simulation — recorded from the session after ${d.deployed_at}; no broker orders.${lastRunId ? ` Based on run #${lastRunId} (now protected from pruning).` : ''}${d.preparing ? ' Its backtest is being prepared in the background (a large universe can take a few minutes) — it already shows in the trader as preparing.' : ''}`);
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); setStatus(null); }
   };
   const loadTemplate = async (id: string) => {
@@ -804,6 +836,7 @@ export function CodeResults({ r, a }: { r: any; a: any | null }) {
           <BarList title="Current allocation" fmt={(v) => `${fixedDp((v * 100), 1)}%`}
             data={Object.entries(r.weights_last).map(([k, v]) => ({ label: k, value: v as number }))} />)}
       </div>
+      <CostSensitivity r={r} />
       <RecordPanel r={r} prov={prov} ex={ex} reg={reg} />
         </>)}
       {tab === 'validation' && (
@@ -826,6 +859,24 @@ export function CodeResults({ r, a }: { r: any; a: any | null }) {
       {tab === 'signal' && <Signal s={r.signal} />}
       {tab === 'deep' && (a?.deep ? <DeepReport d={a.deep} />
         : <div className="flex items-center gap-2 text-2xs text-text-tertiary"><Loader2 className="w-3 h-3 animate-spin" />Deep analysis…</div>)}
+    </div>
+  );
+}
+
+/** Cost sensitivity — an approximation that scales the realised cost drag; it is not a re-run. */
+function CostSensitivity({ r }: { r: any }) {
+  const rows = useMemo(() => costSensitivity(r.dates ?? [], r.gross, r.returns ?? []), [r]);
+  if (!rows.length) return <div className="text-[10px] text-text-tertiary">Cost sensitivity: unavailable — this result has no before-cost return series.</div>;
+  return (
+    <div className="p-2 bg-surface-1 border border-border text-[11px]">
+      <div className="text-xs font-semibold text-text-primary">Cost sensitivity <span className="font-normal text-amber">(approximation, not a re-run)</span></div>
+      <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Cost sensitivity"><table className="w-full font-mono mt-1">
+        <thead className="text-text-tertiary"><tr><th className="text-left font-normal">Cost multiple</th>{rows.map((x) => <th key={x.multiple} className="text-right font-normal px-1">{x.multiple}×</th>)}</tr></thead>
+        <tbody>
+          <tr><td className="font-sans text-text-secondary">CAGR</td>{rows.map((x) => <td key={x.multiple} className="text-right px-1">{x.incomplete ? 'unknown' : spct(x.cagr)}</td>)}</tr>
+          <tr><td className="font-sans text-text-secondary">Return ÷ vol (raw)</td>{rows.map((x) => <td key={x.multiple} className="text-right px-1">{num(x.returnToVol)}</td>)}</tr>
+        </tbody></table></div>
+      <div className="text-[10px] text-text-tertiary mt-1">Each column subtracts the realised daily cost drag (before-cost minus net return) scaled by the multiple, over the same {rows[0].observations} observations. It does not re-run the strategy, so it ignores how higher costs would change fills, turnover, no-trade bands, participation limits and position sizes — change the cost settings and run again for that.</div>
     </div>
   );
 }
@@ -895,7 +946,7 @@ function RecordPanel({ r, prov, ex, reg }: { r: any; prov: any; ex: any; reg: an
       <div className="flex flex-wrap items-baseline gap-2">
         <div className="text-xs font-semibold text-text-primary">What this record is</div>
         <span className="px-1.5 border border-border text-text-secondary">{reg?.record_label || prov.record_type || 'backtest'}</span>
-        {reg && <span className="text-text-tertiary">trial {reg.distinct_trials} of this family ({reg.runs} runs) · deflated Sharpe {reg.deflated_sharpe != null ? pct(reg.deflated_sharpe, 0) : '—'} probability of real skill after all trials</span>}
+        {reg && <span className="text-text-tertiary" title={`${reg.family_definition ?? ''}. ${reg.completeness ?? ''}`}>trial {reg.distinct_trials} of this family ({reg.runs} runs) · deflated Sharpe {reg.deflated_sharpe != null ? pct(reg.deflated_sharpe, 0) : '—'} for the family{reg.account_distinct_trials ? `, ${reg.deflated_sharpe_account != null ? pct(reg.deflated_sharpe_account, 0) : '—'} against all ${reg.account_distinct_trials} specifications on this account (conservative)` : ''} · registry since {String(reg.registry_since ?? reg.first_run ?? '—').slice(0, 10)}; not a complete search history</span>}
       </div>
       {prov.rf_known === false && <div className="text-amber">{prov.cash_rate?.note || `The ${prov.account_currency || 'USD'} cash rate was unavailable`}: cash earned 0% and Sharpe is on raw returns.</div>}
       {prov.cash_rate?.kind === 'proxy' && <div className="text-text-secondary">{prov.cash_rate.note}.</div>}

@@ -1,12 +1,31 @@
 import { fixedDp } from '@/lib/format';
 
-export async function api(url: string, init?: RequestInit & { json?: unknown; }) {
-  const { json, ...rest } = init ?? {};
-  const r = await fetch(url, json !== undefined
-    ? { ...rest, method: rest.method ?? 'POST', headers: { 'Content-Type': 'application/json', ...(rest.headers ?? {}) }, body: JSON.stringify(json) }
-    : rest);
+/** JSON request for the Quant workspace. Errors are explicit: the server's `detail`, the HTTP status, or "could not
+ *  reach the server" — never a silent empty result. `timeoutMs` bounds the request (aborts and says so). */
+export async function api(url: string, init?: RequestInit & { json?: unknown; timeoutMs?: number; }) {
+  const { json, timeoutMs, ...rest } = init ?? {};
+  let signal = rest.signal ?? undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  if (timeoutMs) {
+    const ac = new AbortController();
+    rest.signal?.addEventListener('abort', () => ac.abort(), { once: true });
+    timer = setTimeout(() => ac.abort(), timeoutMs);
+    signal = ac.signal;
+  }
+  let r: Response;
+  try {
+    r = await fetch(url, json !== undefined
+      ? { ...rest, signal, method: rest.method ?? 'POST', headers: { 'Content-Type': 'application/json', ...(rest.headers ?? {}) }, body: JSON.stringify(json) }
+      : { ...rest, signal });
+  } catch (e) {
+    if (rest.signal?.aborted) throw e;
+    if (signal?.aborted) throw new Error(`The server did not answer within ${Math.round((timeoutMs ?? 0) / 1000)} s.`);
+    throw new Error('Could not reach the server — check the connection and try again.');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : j?.detail?.message || `HTTP ${r.status}`);
+  if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : j?.detail?.message || `HTTP ${r.status}${r.status === 503 ? ' — the service is temporarily unavailable' : ''}`);
   return j;
 }
 export const usd = (v: number | null | undefined, d = 0) => v == null ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d })}`;

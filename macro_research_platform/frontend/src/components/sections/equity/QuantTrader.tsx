@@ -218,6 +218,17 @@ const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: any; canM
           Record: {x.record.frozen_days} session{x.record.frozen_days === 1 ? '' : 's'} locked{x.record.provisional ? ` · ${x.record.provisional} provisional` : ''}
           {x.record.revised_days > 0 && <span className="text-amber"> · {x.record.revised_days} would read differently on today’s data (the record keeps what was recorded)</span>}
         </div>)}
+      {x.evidence && !x.evidence.error && (
+        <div className="text-[10px] text-text-tertiary" title={(x.evidence.limitations ?? []).join(' ')}>
+          Evidence: {x.evidence.prospective_observations} prospective day{x.evidence.prospective_observations === 1 ? '' : 's'} (decision recorded before the session)
+          {x.evidence.retrospective_observations > 0 && <span className="text-amber"> · {x.evidence.retrospective_observations} retrospective (no decision recorded before the session)</span>}
+          {x.evidence.late_results > 0 && <span> · {x.evidence.late_results} prospective with the return written late</span>}
+          {x.evidence.legacy_unbound > 0 && <span> · {x.evidence.legacy_unbound} recorded before decision logging</span>}
+          {x.evidence.missing_sessions > 0 && <span className="text-amber"> · {x.evidence.missing_sessions} session(s) unrecorded</span>}
+          {' '}· {x.evidence.elapsed_days ?? '—'} days since deployment · last record {x.evidence.days_since_last_record ?? '—'} day(s) ago
+          {x.evidence.corrections > 0 && <span> · {x.evidence.corrections} logged correction(s)</span>}
+          {x.version ? ` · version ${x.version}` : ''} · paper simulation, no broker orders
+        </div>)}
       {band.p5 != null && (
         <div className="text-[10px] text-text-tertiary">
           Expected range for {x.live_days} sessions: {spct(band.p5)} to {spct(band.p95)}.

@@ -125,3 +125,55 @@ def test_classify_by_universe_and_fundamentals():
     assert trader.classify({"universe": {"preset": "us_megacaps"}, "signal": "rank(book_to_price)"}) == "fundamental"
     assert trader.classify({"universe": {"preset": "cross_asset"}, "signal": "close / sma(close, 200) - 1"}) == "macro"
     assert trader.classify({"universe": {"preset": "us_sectors"}, "signal": "rank(earnings_yield)"}) == "fundamental"
+
+
+def test_only_the_owner_stops_a_deployment_and_handoff_is_frozen(client):
+    from api.core import accounts
+    accounts.set_password("pm", "Pm-Test-Pass-2026!")
+    pm = {"Authorization": f"Bearer {accounts.issue_token(accounts.get_user('pm'))}"}
+    d = client.post("/api/v1/quant/trader/deploy", json={"spec": SPEC, "capital": 100000})
+    assert d.status_code == 200, d.text
+    h = d.json()["handoff"]
+    assert h["mode"] == "paper_simulation" and h["live_execution"] == "disabled" and h["broker_orders"] == "none"
+    assert h["strategy"]["spec_hash"] and h["strategy"]["version"] == 1
+    assert client.delete(f"/api/v1/quant/trader/deployments/{d.json()['id']}", headers=pm).status_code == 403
+    assert client.delete(f"/api/v1/quant/trader/deployments/{d.json()['id']}").status_code == 200
+    # a result id that is not yours is refused before anything is deployed
+    bad = client.post("/api/v1/quant/trader/deploy", json={"spec": SPEC, "capital": 100000, "result_id": 999})
+    assert bad.status_code == 404
+
+
+def test_run_store_pin_protect_bundle_and_retention(client):
+    res = {"dates": ["2024-01-02", "2024-01-03"], "returns": [0.01, -0.005], "metrics": {"sharpe": 1.0},
+           "provenance": {"code_hash": __import__("hashlib").sha256(b"print(1)").hexdigest()[:16], "engine_version": "x",
+                          "record_type": "walk-forward (selection out-of-sample)"}}
+    rid = client.post("/api/v1/quant/code/runs", json={"label": "A", "result": res, "code": "print(1)"}).json()["id"]
+    lst = client.get("/api/v1/quant/code/runs").json()
+    assert lst["retention"]["keep_latest"] >= 1 and "pinned results" in lst["retention"]["never_pruned"]
+    assert lst["runs"][0]["evidence"] == "historical_oos"
+    assert client.put(f"/api/v1/quant/code/runs/{rid}/pin", json={"pinned": True}).status_code == 200
+    assert client.delete(f"/api/v1/quant/code/runs/{rid}").status_code == 409          # pinned: refused
+    b = client.get(f"/api/v1/quant/code/runs/{rid}/bundle").json()
+    assert b["code_hash"]["matches"] and b["data"]["snapshot_stored"] is False and b["evidence"]["category"] == "historical_oos"
+    chk = client.post(f"/api/v1/quant/code/runs/{rid}/reproduce-check").json()
+    assert chk["status"] == "cannot_verify"                                             # no component hashes recorded
+    assert client.get(f"/api/v1/quant/code/runs/{rid}/bundle", headers=client.analyst).status_code == 404   # other account
+    client.put(f"/api/v1/quant/code/runs/{rid}/pin", json={"pinned": False})
+    assert client.delete(f"/api/v1/quant/code/runs/{rid}").json() == {"deleted": True}
+
+
+def test_job_queue_endpoints(client):
+    q = client.get("/api/v1/quant/code/jobs").json()
+    assert isinstance(q["jobs"], list) and q["worker_model"]["per_user_active"] == 2
+    assert client.post("/api/v1/quant/code/jobs/nope/resubmit", json={}).status_code == 404
+    assert client.delete("/api/v1/quant/code/jobs/nope").json()["cancelled"] is False
+
+
+def test_capabilities_matrix(client, monkeypatch):
+    from api.quant import leanrun
+    monkeypatch.setattr(leanrun, "status", lambda refresh=False: {"available": False, "reason": "no Docker"})
+    m = client.get("/api/v1/quant/capabilities").json()
+    ids = {e["id"]: e for e in m["engines"]}
+    assert ids["lean"]["status"] == "unsupported" and "no Docker" in ids["lean"]["detail"]
+    assert ids["broker"]["status"] == "unsupported"
+    assert any(d["capability"] == "Options" and d["status"] == "modelled" for d in m["data"])

@@ -30,7 +30,7 @@ export function quantTiles(p: Proof | null | undefined, d: Decay | null | undefi
       sub: 'deflated Sharpe adjusts for these', tone: 'neutral' },
     { key: 'signals', label: 'Signals holding up', value: total == null ? '—' : `${dc['holding up'] ?? 0}/${total}`, target: 'ALPHA',
       sub: total == null ? 'information-coefficient decay' : `${fading} fading · ${gone} gone`, tone: gone > 0 ? 'warn' : total ? 'good' : 'neutral' },
-    { key: 'forward', label: 'Live since frozen', value: fwd.length ? `${ahead}/${fwd.length}` : '—', target: 'PROOF',
-      sub: fwd.length ? 'ahead of their benchmark' : 'no forward record yet', tone: !fwd.length ? 'neutral' : ahead * 2 >= fwd.length ? 'good' : 'warn' },
+    { key: 'forward', label: 'Post-freeze (retrospective)', value: fwd.length ? `${ahead}/${fwd.length}` : '—', target: 'PROOF',
+      sub: fwd.length ? 'ahead of benchmark in re-runs, not a track record' : 'no post-freeze data yet', tone: !fwd.length ? 'neutral' : ahead * 2 >= fwd.length ? 'good' : 'warn' },
   ];
 }

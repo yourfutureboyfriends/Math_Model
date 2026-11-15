@@ -23,69 +23,166 @@ from typing import Any, Dict, Optional, Sequence
 import numpy as np
 
 PPY = 252
+MIN_OBS = 20                      # fewer observations: dispersion-based statistics are reported as unavailable
+EPS = 1e-12                       # a standard deviation below this is treated as zero (a constant series)
+CONVENTION = "quant-stats-2026-11"   # docs/QUANT_STATISTICS.md
 
 
 def _years(dates: Sequence[str]) -> float:
     from datetime import date
-    return max((date.fromisoformat(dates[-1]) - date.fromisoformat(dates[0])).days / 365.25, 1 / 365.25)
+    return max((date.fromisoformat(str(dates[-1])[:10]) - date.fromisoformat(str(dates[0])[:10])).days / 365.25, 1 / 365.25)
 
 
-def sharpe(r: np.ndarray, dates: Optional[Sequence[str]] = None) -> Optional[float]:
-    """Annualised Sharpe ratio of returns above the T-bill rate (when dates are given)."""
-    from api.quant import rates
+def periods_per_year(dates: Optional[Sequence[str]]) -> float:
+    """Observations a year: 252 unless the observed calendar differs from it by more than 5% (crypto: ~365, a global
+    union calendar: ~260) — the same rule as the Code Lab engine's `periods_per_year`."""
+    if not dates or len(dates) < 2:
+        return float(PPY)
+    actual = (len(dates) - 1) / _years(dates)
+    return actual if abs(actual / PPY - 1) > 0.05 else float(PPY)
+
+
+def observed(r: np.ndarray, dates: Optional[Sequence[str]] = None):
+    """Drop missing and non-finite returns (never zero-fill them). Returns (returns, dates or None, missing count)."""
     r = np.asarray(r, float)
-    if dates is not None and len(dates) == len(r):
-        r = rates.excess(r, dates)
-    r = r[np.isfinite(r)]
-    if r.size < 20 or r.std(ddof=1) == 0:
+    ok = np.isfinite(r)
+    d = [dates[i] for i in np.flatnonzero(ok)] if dates is not None and len(dates) == len(r) else None
+    return r[ok], d, int((~ok).sum())
+
+
+def irregular_intervals(dates: Optional[Sequence[str]]) -> Optional[int]:
+    """How many returns span an unusually long interval (more than 2.5× the median gap and more than 4 calendar days):
+    multi-period returns inside a series treated as single-period (e.g. a week of missing sessions folded into one
+    return). Reported, not corrected."""
+    if not dates or len(dates) < 3:
         return None
-    return float(r.mean() / r.std(ddof=1) * math.sqrt(PPY))
+    from datetime import date
+    ds = [date.fromisoformat(str(x)[:10]) for x in dates]
+    gaps = np.array([(b - a).days for a, b in zip(ds[:-1], ds[1:])], float)
+    med = float(np.median(gaps))
+    return int(((gaps > 2.5 * med) & (gaps > 4)).sum())
 
 
-def metrics(r: np.ndarray, dates: Sequence[str]) -> Dict[str, Any]:
-    """Headline statistics. Sharpe and Sortino use returns above the T-bill rate — at 4–5% bill yields, a
-    raw-return Sharpe flatters every strategy, most of all low-risk ones."""
+def downside_deviation(ex: np.ndarray) -> float:
+    """√ mean(min(x, 0)²) over ALL observations (target = the cash rate, i.e. 0 excess) — not the standard deviation
+    of the negative observations alone."""
+    ex = np.asarray(ex, float)
+    return float(math.sqrt(np.mean(np.minimum(ex, 0.0) ** 2))) if ex.size else 0.0
+
+
+def sharpe(r: np.ndarray, dates: Optional[Sequence[str]] = None, ccy: str = "USD") -> Optional[float]:
+    """Annualised Sharpe ratio of returns above the account currency's cash rate (when dates are given; pass
+    already-excess returns without dates). Missing values are dropped; None for fewer than MIN_OBS observations or
+    a constant series."""
     from api.quant import rates
-    r = np.nan_to_num(np.asarray(r, float))
-    ex = rates.excess(r, dates) if len(dates) == len(r) else r
+    r, d, _ = observed(r, dates)
+    if d is not None:
+        r = r - rates.daily(d, ccy).to_numpy()
+    if r.size < MIN_OBS:
+        return None
+    sd = r.std(ddof=1)
+    if not sd > EPS:
+        return None
+    return float(r.mean() / sd * math.sqrt(periods_per_year(d)))
+
+
+def _r(v: Optional[float], dp: int) -> Optional[float]:
+    return None if v is None or not math.isfinite(v) else round(float(v), dp)
+
+
+def metrics(r: np.ndarray, dates: Sequence[str], ccy: str = "USD") -> Dict[str, Any]:
+    """Headline statistics under one convention (docs/QUANT_STATISTICS.md):
+
+    * missing / non-finite returns are dropped and counted (`missing`), never treated as 0%;
+    * annualisation by the observed calendar (`periods_per_year`);
+    * Sharpe, Sortino and the t-statistic use returns in excess of the account currency's cash rate, aligned by
+      date (as-of, never a later value); Sortino uses the downside deviation over all observations;
+    * CAGR uses calendar years between the first and last observation; drawdowns include the starting capital;
+    * fewer than MIN_OBS observations or a constant series: dispersion statistics are None, with `reason`.
+    Values are rounded for display only; every derived value is computed from unrounded inputs."""
+    from api.quant import rates
+    raw = np.asarray(r, float)
+    fin = np.flatnonzero(np.isfinite(raw))
+    if fin.size:                                  # leading / trailing gaps are outside the record, not missing returns
+        raw = raw[fin[0]:fin[-1] + 1]
+        dates = list(dates)[fin[0]:fin[-1] + 1] if dates is not None and len(dates) == len(r) else dates
+    r, d, missing = observed(raw, dates)
+    n = int(r.size)
+    keys = ("total_return", "cagr", "vol", "sharpe", "cash_rate", "sortino", "max_drawdown", "calmar",
+            "longest_underwater_days", "hit_rate_days", "t_stat", "years", "skew", "worst_day", "best_day")
+    out: Dict[str, Any] = {k: None for k in keys}
+    out.update(observations=n, missing=missing, convention=CONVENTION, chained_observed_return=None, irregular_intervals=None)
+    if n < 2:
+        out["reason"] = "fewer than two observed returns"
+        return out
+    ppy = periods_per_year(d)
+    rf = rates.daily(d, ccy).to_numpy() if d is not None else np.zeros(n)
+    ex = r - rf
     eq = np.cumprod(1 + r)
-    yrs = _years(dates)
+    yrs = _years(d) if d is not None else n / ppy
     cagr = float(eq[-1] ** (1 / yrs) - 1) if eq[-1] > 0 else -1.0
-    vol = float(r.std(ddof=1) * math.sqrt(PPY)) if r.size > 2 else 0.0
     peak = np.maximum.accumulate(np.concatenate([[1.0], eq]))[1:]
     dd = eq / peak - 1
-    # longest time under water (days)
     under, longest, cur = dd < 0, 0, 0
     for u in under:
         cur = cur + 1 if u else 0
         longest = max(longest, cur)
-    down = ex[ex < 0]
-    sortino = float(ex.mean() * PPY / (down.std(ddof=1) * math.sqrt(PPY))) if down.size > 2 and down.std() > 0 else None
-    ex_vol = float(ex.std(ddof=1) * math.sqrt(PPY)) if ex.size > 2 else 0.0
-    mdd = float(dd.min()) if dd.size else 0.0
-    t_stat = float(r.mean() / (r.std(ddof=1) / math.sqrt(r.size))) if r.size > 2 and r.std() > 0 else None
-    return {"total_return": round(float(eq[-1] - 1), 4), "cagr": round(cagr, 4), "vol": round(vol, 4),
-            "sharpe": None if ex_vol == 0 else round(float(ex.mean() * PPY / ex_vol), 3),
-            "cash_rate": round(float((r - ex).mean() * PPY), 4),
-            "sortino": round(sortino, 3) if sortino is not None else None,
-            "max_drawdown": round(mdd, 4), "calmar": round(cagr / abs(mdd), 3) if mdd < 0 else None,
-            "longest_underwater_days": int(longest), "hit_rate_days": round(float((r[r != 0] > 0).mean()), 3) if (r != 0).any() else None,
-            "t_stat": round(t_stat, 2) if t_stat is not None else None, "years": round(yrs, 1),
-            "skew": round(float(_skew(r)), 2), "worst_day": round(float(r.min()), 4), "best_day": round(float(r.max()), 4)}
+    mdd = float(dd.min())
+    out.update(irregular_intervals=irregular_intervals(d), chained_observed_return=_r(eq[-1] - 1, 4))
+    if missing:
+        # an unknown return inside the record: wealth after it, CAGR and drawdowns are unknown — dropping it would
+        # treat it as 0% and make the record look continuous
+        out["reason"] = (f"{missing} unknown return(s) inside the record: total return, CAGR and drawdowns are not "
+                         "computed; chained_observed_return compounds the observed returns only")
+        out.update(hit_rate_days=_r(float((r > 0).mean()), 3), years=_r(yrs, 1), cash_rate=_r(float(rf.mean() * ppy), 4),
+                   worst_day=_r(float(r.min()), 4), best_day=_r(float(r.max()), 4), periods_per_year=_r(ppy, 1))
+        if n >= MIN_OBS:
+            sd_r, sd_ex = float(r.std(ddof=1)), float(ex.std(ddof=1))
+            out["vol"] = _r(sd_r * math.sqrt(ppy), 4)
+            if sd_ex > EPS:
+                out["sharpe"] = _r(ex.mean() / sd_ex * math.sqrt(ppy), 3)
+                out["t_stat"] = _r(ex.mean() / (sd_ex / math.sqrt(n)), 2)
+            ddv = downside_deviation(ex)
+            out["sortino"] = _r(ex.mean() / ddv * math.sqrt(ppy), 3) if ddv > EPS else None
+            out["skew"] = _r(_skew(r), 2) if sd_r > EPS else None
+        return out
+    out.update(total_return=_r(eq[-1] - 1, 4), cagr=_r(cagr, 4), max_drawdown=_r(mdd, 4),
+               calmar=_r(cagr / abs(mdd), 3) if mdd < 0 else None, longest_underwater_days=int(longest),
+               hit_rate_days=_r(float((r > 0).mean()), 3), years=_r(yrs, 1), cash_rate=_r(float(rf.mean() * ppy), 4),
+               worst_day=_r(float(r.min()), 4), best_day=_r(float(r.max()), 4), periods_per_year=_r(ppy, 1))
+    if n < MIN_OBS:
+        out["reason"] = f"{n} observations — at least {MIN_OBS} are needed for volatility, Sharpe and Sortino"
+        return out
+    sd_r, sd_ex = float(r.std(ddof=1)), float(ex.std(ddof=1))
+    out["vol"] = _r(sd_r * math.sqrt(ppy), 4)
+    if sd_ex > EPS:
+        out["sharpe"] = _r(ex.mean() / sd_ex * math.sqrt(ppy), 3)
+        out["t_stat"] = _r(ex.mean() / (sd_ex / math.sqrt(n)), 2)
+    else:
+        out["reason"] = "constant series — dispersion statistics are undefined"
+    ddv = downside_deviation(ex)
+    out["sortino"] = _r(ex.mean() / ddv * math.sqrt(ppy), 3) if ddv > EPS else None
+    out["skew"] = _r(_skew(r), 2) if sd_r > EPS else None
+    return out
 
 
 def _skew(r):
+    """Population skewness (the moment form used by the PSR / DSR formulas)."""
     s = r.std()
-    return float(((r - r.mean()) ** 3).mean() / s ** 3) if s > 0 else 0.0
+    return float(((r - r.mean()) ** 3).mean() / s ** 3) if s > EPS else 0.0
 
 
 def _kurt(r):
+    """Population (non-excess) kurtosis, 3 for a normal distribution."""
     s = r.std()
-    return float(((r - r.mean()) ** 4).mean() / s ** 4) if s > 0 else 3.0
+    return float(((r - r.mean()) ** 4).mean() / s ** 4) if s > EPS else 3.0
 
 
 def monthly_table(r: np.ndarray, dates: Sequence[str]) -> Dict[str, Any]:
-    """Monthly and yearly compounded returns from daily returns."""
+    """Monthly and yearly compounded returns from daily returns (missing days are dropped, not zero-filled;
+    `observations` counts the days each month is built from)."""
+    r, dates, _ = observed(r, dates)
+    dates = dates or []
     by: Dict[str, Dict[str, float]] = {}
     keys = [d[:7] for d in dates]
     out_m: Dict[str, float] = {}
@@ -108,24 +205,32 @@ def monthly_table(r: np.ndarray, dates: Sequence[str]) -> Dict[str, Any]:
             "monthly": out_m}
 
 
-def vs_benchmark(r: np.ndarray, b: np.ndarray, monthly_r: Dict[str, float], monthly_b: Dict[str, float]) -> Dict[str, Any]:
-    """Beta, alpha, correlation, tracking error and information ratio vs a benchmark."""
-    ok = np.isfinite(r) & np.isfinite(b)
-    r, b = r[ok], b[ok]
-    if r.size < 60 or b.std() == 0:
+def vs_benchmark(r: np.ndarray, b: np.ndarray, monthly_r: Dict[str, float], monthly_b: Dict[str, float],
+                 dates: Optional[Sequence[str]] = None) -> Dict[str, Any]:
+    """Beta, alpha, correlation, tracking error and information ratio vs a benchmark, on the days BOTH are observed.
+    A return-space regression (r = α + β·b): alpha is the annualised intercept, not a CAPM excess-return alpha."""
+    r, b = np.asarray(r, float), np.asarray(b, float)
+    if r.size != b.size:
         return {}
+    ok = np.isfinite(r) & np.isfinite(b)
+    d = [dates[i] for i in np.flatnonzero(ok)] if dates is not None and len(dates) == len(ok) else None
+    r, b = r[ok], b[ok]
+    if r.size < 60 or not b.std() > EPS:
+        return {}
+    ppy = periods_per_year(d)
     beta = float(np.cov(r, b)[0, 1] / b.var(ddof=1))
-    alpha = float((r.mean() - beta * b.mean()) * PPY)
+    alpha = float((r.mean() - beta * b.mean()) * ppy)
     active = r - b
-    te = float(active.std(ddof=1) * math.sqrt(PPY))
+    te = float(active.std(ddof=1) * math.sqrt(ppy))
     ks = [k for k in monthly_r if k in monthly_b]
     mr, mb = np.array([monthly_r[k] for k in ks]), np.array([monthly_b[k] for k in ks])
     up, dn = mb > 0, mb < 0
     return {"beta": round(beta, 3), "alpha_annual": round(alpha, 4), "correlation": round(float(np.corrcoef(r, b)[0, 1]), 3),
-            "tracking_error": round(te, 4), "information_ratio": round(float(active.mean() * PPY / te), 3) if te > 0 else None,
+            "tracking_error": round(te, 4), "information_ratio": round(float(active.mean() * ppy / te), 3) if te > 0 else None,
             "up_capture": round(float(mr[up].mean() / mb[up].mean()), 3) if up.any() and mb[up].mean() != 0 else None,
             "down_capture": round(float(mr[dn].mean() / mb[dn].mean()), 3) if dn.any() and mb[dn].mean() != 0 else None,
-            "return_in_benchmark_down_months": round(float(mr[dn].mean()), 4) if dn.any() else None}
+            "return_in_benchmark_down_months": round(float(mr[dn].mean()), 4) if dn.any() else None,
+            "observations": int(r.size), "alpha_basis": "return-space regression intercept, annualised"}
 
 
 def psr(r: np.ndarray, sr_benchmark: float = 0.0) -> Optional[float]:
@@ -159,10 +264,16 @@ def deflated_sharpe(r: np.ndarray, n_trials: int, trial_sharpes: Optional[Sequen
     return {"dsr": psr(r, e_max), "trials": n_trials, "sr0_annual": round(e_max * math.sqrt(PPY), 3)}
 
 
-def block_bootstrap(r: np.ndarray, n: int = 600, block: int = 21, seed: int = 7) -> Dict[str, Any]:
+def block_bootstrap(r: np.ndarray, n: int = 600, block: int = 21, seed: int = 7,
+                    dates: Optional[Sequence[str]] = None, ccy: str = "USD") -> Dict[str, Any]:
     """Stationary block bootstrap (Politis & Romano 1994): 5–95% ranges of Sharpe and CAGR.
-    Vectorised: each path restarts at a random day with probability 1/block, else continues."""
-    r = np.nan_to_num(np.asarray(r, float))
+    Vectorised: each path restarts at a random day with probability 1/block, else continues.
+    Missing returns are dropped (not resampled as 0%). With `dates` the Sharpe is on returns above the cash rate
+    (the headline convention); without, the Sharpe is of the series as given (`sharpe_basis` says which)."""
+    from api.quant import rates
+    r, d, _ = observed(r, dates)
+    ex = r - rates.daily(d, ccy).to_numpy() if d is not None else r
+    ppy = periods_per_year(d)
     T = r.size
     if T < 120:
         return {}
@@ -176,26 +287,31 @@ def block_bootstrap(r: np.ndarray, n: int = 600, block: int = 21, seed: int = 7)
         starts = rng.integers(0, T, size=(k, T))
         last = np.maximum.accumulate(np.where(restart, ar, 0), axis=1)
         idx = (np.take_along_axis(starts, last, axis=1) + (ar - last)) % T
-        x = r[idx]
-        s = x.std(axis=1, ddof=1)
-        sh.append(np.where(s > 0, x.mean(axis=1) / np.where(s > 0, s, 1) * math.sqrt(PPY), 0.0))
+        x, xe = r[idx], ex[idx]
+        s = xe.std(axis=1, ddof=1)
+        sh.append(np.where(s > EPS, xe.mean(axis=1) / np.where(s > EPS, s, 1) * math.sqrt(ppy), 0.0))
         g = np.exp(np.log1p(np.clip(x, -0.999999, None)).sum(axis=1))
-        cg.append(np.where(g > 0, g ** (PPY / T) - 1, -1.0))
+        cg.append(np.where(g > 0, g ** (ppy / T) - 1, -1.0))
     sh, cg = np.concatenate(sh), np.concatenate(cg)
     return {"sharpe_p05": round(float(np.percentile(sh, 5)), 3), "sharpe_p95": round(float(np.percentile(sh, 95)), 3),
             "cagr_p05": round(float(np.percentile(cg, 5)), 4), "cagr_p95": round(float(np.percentile(cg, 95)), 4),
-            "prob_sharpe_negative": round(float((sh < 0).mean()), 3), "samples": n, "block_days": block}
+            "prob_sharpe_negative": round(float((sh < 0).mean()), 3), "samples": n, "block_days": block,
+            "sharpe_basis": "excess of the cash rate" if d is not None else "as given"}
 
 
-def is_oos(r: np.ndarray, dates: Sequence[str], split: float = 0.7) -> Dict[str, Any]:
-    """In-sample vs out-of-sample Sharpe at a split (default 70 / 30)."""
+def is_oos(r: np.ndarray, dates: Sequence[str], split: float = 0.7, ccy: str = "USD") -> Dict[str, Any]:
+    """In-sample vs out-of-sample Sharpe at a split (default 70 / 30 of the observed returns), both on returns above
+    the cash rate — the same basis as the headline Sharpe."""
+    r, dates, _ = observed(r, dates)
+    dates = dates or []
     k = int(len(r) * split)
-    if k < 250 or len(r) - k < 120:
+    if k < 250 or len(r) - k < 120 or len(dates) != len(r):
         return {}
-    a, b = sharpe(r[:k]), sharpe(r[k:])
+    a, b = sharpe(r[:k], dates[:k], ccy), sharpe(r[k:], dates[k:], ccy)
     return {"split_date": dates[k], "is_sharpe": round(a, 3) if a is not None else None,
             "oos_sharpe": round(b, 3) if b is not None else None,
-            "decay": round(1 - b / a, 3) if a and b is not None and a > 0 else None}
+            "decay": round(1 - b / a, 3) if a and b is not None and a > 0 else None,
+            "basis": "chronological split of one backtest: the later segment is out-of-sample only if nothing was tuned on it"}
 
 
 def pbo_cscv(matrix: np.ndarray, s: int = 10) -> Dict[str, Any]:

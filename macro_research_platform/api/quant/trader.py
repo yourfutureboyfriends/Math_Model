@@ -152,8 +152,27 @@ def _compute(dep: Dict[str, Any]) -> Dict[str, Any]:
         raw = {"daily_dates": res["daily_dates"], "daily_returns": list(map(float, res["daily_returns"])),
                "positions": [{"symbol": p["symbol"], "target_weight": p["target_weight"], "signal": p.get("signal")}
                              for p in res["positions"]], "currency": "USD"}
+    raw.setdefault("engine_version", _engine_version(spec))
+    raw["data_last"] = raw["daily_dates"][-1] if raw.get("daily_dates") else None
     _save_raw(dep, raw)
     return raw
+
+
+def _engine_version(spec: Dict[str, Any]) -> str:
+    from api.quant.codelab import ENGINE_VERSION
+    if spec.get("engine") == "lean":
+        return "lean:" + ENGINE_VERSION
+    return ("codelab:" if spec.get("kind") in ("code", "library") else "builder:") + ENGINE_VERSION
+
+
+_EXEC = {0: "next session open", 1: "next session VWAP proxy (OHLC average)", 2: "next session close"}
+
+
+def _execution(spec: Dict[str, Any]) -> str:
+    if spec.get("kind") in ("code", "library"):
+        return _EXEC.get(int((spec.get("costs") or {}).get("exec_price", 0) or 0), "next session open") + \
+            "; modelled costs; paper simulation, no broker orders"
+    return str(spec.get("execution") or "next_open").replace("_", " ") + "; modelled costs; paper simulation, no broker orders"
 
 
 def _raw_from_code(cres: Dict[str, Any]) -> Dict[str, Any]:
@@ -240,7 +259,8 @@ def deploy(owner: str, spec_in: Dict[str, Any], capital: float, strategy_id: Opt
     if book and book != natural:                                # the traders are kept strictly apart
         raise engine.SpecError(f"This strategy trades {BOOK_TRADES[natural]}, so it belongs in the {BOOK_LABEL[natural]} Quant Trader.")
     # Live from the next session after the latest close in the data.
-    d = store.deploy(owner, spec["name"], spec, res["period"]["last_close"], float(capital), strategy_id, summary, natural)
+    d = store.deploy(owner, spec["name"], spec, res["period"]["last_close"], float(capital), strategy_id, summary, natural,
+                     engine_version=_engine_version(spec))
     if d:                                                       # the trader page opens instantly with it
         _save_raw(d, {"daily_dates": res["daily_dates"], "daily_returns": list(map(float, res["daily_returns"])),
                       "positions": [{"symbol": x["symbol"], "target_weight": x["target_weight"], "signal": x.get("signal")}
@@ -287,7 +307,7 @@ def _deploy_code(owner: str, spec_in: Dict[str, Any], capital: float, strategy_i
     spy = codeserver._index_series("SPY", time.strftime("%Y-%m-%d", time.gmtime(time.time() - 30 * 86400)))
     last_close = str(spy.dropna().index[-1].date()) if spy is not None and len(spy.dropna()) else time.strftime("%Y-%m-%d")
     d = store.deploy(owner, spec["name"], spec, last_close, float(capital), strategy_id,
-                     {"pending": True, "currency": ccy}, natural)
+                     {"pending": True, "currency": ccy}, natural, engine_version=_engine_version(spec))
     threading.Thread(target=_prepare_deployment, args=(d,), daemon=True, name=f"deploy-{d['id']}").start()
     invalidate()
     return {**d, "preparing": True}
@@ -341,7 +361,8 @@ def _one(dep: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str,
         r_usd, cap_usd = r, dep["capital"]
     live_mask = np.array([d > dep["deployed_at"] for d in dates])
     pre = r[~live_mask]
-    live_dates, live, live_usd, revised, provisional = _frozen_live(dep, dates, r, r_usd, live_mask)
+    live_dates, live, live_usd, revised, provisional = _frozen_live(dep, dates, r, r_usd, live_mask, res)
+    _log_decision(dep, dates, res)
     cum = float(np.prod(1 + live) - 1) if live.size else 0.0
     nav = dep["capital"] * (1 + cum)
     nav_usd = cap_usd * float(np.prod(1 + live_usd)) if live_usd.size else cap_usd
@@ -365,6 +386,8 @@ def _one(dep: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str,
             "live_days": int(live.size), "live_return": round(cum, 4),
             "record": {"frozen_days": int(live.size) - (1 if provisional else 0), "provisional": provisional,
                        "revised_days": revised},
+            "evidence": _paper_evidence(dep, dates),
+            "version": dep.get("version"), "spec_hash": dep.get("spec_hash"), "supersedes": dep.get("supersedes"),
             "live_max_drawdown": round(float((eq / peak - 1).min()), 4) if eq.size else None,
             "live_sharpe": robust.sharpe(live, live_dates) if live.size >= 20 else None,
             "expected_range": band, "status": status, "backtest": dep.get("backtest"),
@@ -377,7 +400,34 @@ def _one(dep: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str,
 FREEZE = True
 
 
-def _frozen_live(dep: Dict[str, Any], dates: List[str], r: np.ndarray, r_usd: np.ndarray, live_mask: np.ndarray):
+def _log_decision(dep: Dict[str, Any], dates: List[str], res: Dict[str, Any]) -> None:
+    """Record, at the moment it is computed, the decision for the session after the latest data date. Only a decision
+    recorded this way (before its session starts) can make that session's paper day prospective; days reconstructed
+    later never get one."""
+    if not dates:
+        return
+    try:
+        weights = {p["symbol"]: float(p["target_weight"] or 0.0) for p in res.get("positions") or []}
+        store.log_decision(dep["id"], dates[-1], weights, dep.get("spec_hash") or store.spec_hash(dep["spec"]),
+                           res.get("engine_version"))
+    except Exception as e:                                       # noqa: BLE001 — never breaks the book; logged
+        logger.warning("[quant-trader] decision for deployment %s not recorded: %s", dep.get("id"), e)
+
+
+def _paper_evidence(dep: Dict[str, Any], dates: List[str]) -> Dict[str, Any]:
+    """The deployment's recorded paper days as evidence (api/quant/evidence.paper), with logged corrections."""
+    from api.quant import evidence
+    try:
+        rows = store.live_rows(dep["id"])
+        out = evidence.paper(dep["deployed_at"], rows, [d for d in dates[:-1] if d > dep["deployed_at"]])
+        out["corrections"] = len(store.corrections(dep["id"]))
+        return out
+    except Exception as e:                                   # noqa: BLE001 — the book still renders
+        return {"category": "prospective_paper", "error": str(e)[:200]}
+
+
+def _frozen_live(dep: Dict[str, Any], dates: List[str], r: np.ndarray, r_usd: np.ndarray, live_mask: np.ndarray,
+                 res_meta: Optional[Dict[str, Any]] = None):
     """The live record is append-only: every session after deployment except the latest (which the data source can
     still revise) is written once and from then on read back, never recomputed — so a data revision or an engine
     change cannot rewrite past paper results. Returns (dates, returns, USD returns, revised days, provisional date)."""
@@ -386,11 +436,19 @@ def _frozen_live(dep: Dict[str, Any], dates: List[str], r: np.ndarray, r_usd: np
         return [dates[i] for i in idx], r[idx], r_usd[idx], 0, None
     frozen = store.live_returns(dep["id"])
     final = idx[:-1]                                             # the last session stays provisional
+    meta = {"spec_hash": dep.get("spec_hash") or store.spec_hash(dep["spec"]), "engine_version": (res_meta or {}).get("engine_version"),
+            "data_last": (res_meta or {}).get("data_last") or dates[-1], "execution": _execution(dep["spec"]),
+            "deployed_created_at": dep.get("created_at")}
     new = [(dates[i], float(r[i]), float(r_usd[i])) for i in final if dates[i] not in frozen]
     if new:
-        store.append_live(dep["id"], new)
+        decided = {dates[i]: dates[i - 1] for i in final if i > 0 and dates[i] not in frozen}
+        store.append_live(dep["id"], new, meta, decided)
         frozen.update({d: (a, b) for d, a, b in new})
-    revised = sum(1 for i in final if dates[i] in frozen and abs(frozen[dates[i]][0] - float(r[i])) > 1e-6)
+    revised = 0
+    for i in final:                                              # a later recomputation never rewrites the record:
+        if dates[i] in frozen and abs(frozen[dates[i]][0] - float(r[i])) > 1e-6:   # it is logged as a correction
+            revised += 1
+            store.record_correction(dep["id"], dates[i], frozen[dates[i]][0], float(r[i]), meta)
     out_d = sorted(frozen)
     out_r = [frozen[d][0] for d in out_d]
     out_u = [frozen[d][1] for d in out_d]

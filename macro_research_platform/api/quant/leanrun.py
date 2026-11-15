@@ -944,8 +944,8 @@ def as_codelab(out: Dict[str, Any], label: str = "LEAN") -> Optional[Dict[str, A
                                            "(daily returns above T-bills); LEAN's own statistics are listed with the "
                                            "LEAN result"}
     if bm.notna().sum() > 2:
-        br = bm.pct_change().reindex(rets.index).fillna(0.0)
-        res["benchmark"] = [round(float(x), 10) for x in br]
+        br = bm.pct_change().reindex(rets.index)                 # a missing benchmark day stays missing, not 0%
+        res["benchmark"] = [round(float(x), 10) if np.isfinite(x) else None for x in br]
         res["benchmark_label"] = "SPY (LEAN benchmark)"
         res["benchmark_metrics"] = robust.metrics(br.to_numpy(), dates)
     st = out.get("statistics") or {}

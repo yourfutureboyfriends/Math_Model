@@ -18,6 +18,9 @@ import { Runs } from './quant/Runs';
 import { ErrorNote } from './quant/shared';
 import { api } from './quant/shared.lib';
 import { errorMessage } from '@/lib/errors';
+import { currentFund } from '@/lib/fund';
+import { dismissLegacy, importLegacy, isUnsaved, legacyOffer, loadDraft, loadUi, saveDraft, saveUi, scopeKey } from './quant/drafts.lib';
+import { CapabilityMatrix } from './quant/Capabilities';
 
 const TABS = [
   ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
@@ -25,32 +28,49 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-function loadDraft(): { code: string; name: string; id: number | null } {
-  try {
-    const d = JSON.parse(localStorage.getItem('quantlab.code') || 'null');
-    if (d?.code) return { code: d.code, name: d.name ?? '', id: d.id ?? null };
-  } catch { /* storage unavailable */ }
-  return { code: STARTER, name: 'Universal equity momentum with stress control', id: null };
-}
+const STARTER_NAME = 'Universal equity momentum with stress control';
+const TAB_IDS = TABS.map(([k]) => k) as readonly string[];
+// Research → Run → Diagnose → Compare → Validate → Paper track: where each step lives
+const WORKFLOW: [string, string, Tab | null][] = [['Research', 'Strategy library and research notes', 'library'], ['Run', 'Write and run code', 'code'],
+  ['Diagnose', 'Results, validation and deep analysis below each run', 'code'], ['Compare', 'Stored runs on a common period', 'runs'],
+  ['Validate', 'Markets → What actually works (historical vs prospective evidence)', null], ['Paper track', 'Deploy → Portfolios → Quant Trader (paper simulation)', null]];
 
 export function QuantLabSection() {
   const { user } = useAuth();
+  const scope = scopeKey(user?.username, currentFund());
+  // remount per account / fund: editor state of one account can never carry over into another's session
+  return <QuantLab key={scope} scope={scope} />;
+}
+
+function QuantLab({ scope }: { scope: string }) {
+  const { user } = useAuth();
   const canSave = ['admin', 'pm', 'quant', 'analyst'].includes(user?.role ?? '');
   const canDeploy = ['admin', 'pm', 'quant'].includes(user?.role ?? '');
-  const [tab, setTab] = useState<Tab>('code');
-  const [draft] = useState(loadDraft);
-  const [code, setCode] = useState(draft.code);
-  const [name, setName] = useState(draft.name);
-  const [strategyId, setStrategyId] = useState<number | null>(draft.id);
+  const [boot] = useState(() => ({ ...loadDraft(scope), ui: loadUi(scope) }));
+  const [offer, setOffer] = useState(() => legacyOffer(scope));
+  const [tab, setTabState] = useState<Tab>(() => (TAB_IDS.includes(boot.ui.tab ?? '') ? boot.ui.tab : 'code') as Tab);
+  const setTab = (t: Tab) => { setTabState(t); saveUi(scope, { tab: t }); };
+  const [code, setCode] = useState(boot.draft?.code ?? STARTER);
+  const [name, setName] = useState(boot.draft?.name ?? STARTER_NAME);
+  const [strategyId, setStrategyId] = useState<number | null>(boot.draft?.id ?? null);
+  const [savedCode, setSavedCode] = useState<string | null>(boot.draft?.savedCode ?? (boot.draft ? null : STARTER));
+  const [kept, setKept] = useState(true);
   const [mine, setMine] = useState<any[]>([]);
+  const [mineErr, setMineErr] = useState<string | null>(null);
   const [meta, setMeta] = useState<any>(null);
+  const [metaErr, setMetaErr] = useState<string | null>(null);
 
-  useEffect(() => { try { localStorage.setItem('quantlab.code', JSON.stringify({ code, name, id: strategyId })); } catch { /* storage unavailable */ } }, [code, name, strategyId]);
-  const loadMine = useCallback(() => { api('/api/v1/quant/strategies').then((j) => setMine(j.strategies)).catch(() => {}); }, []);
+  useEffect(() => { setKept(saveDraft(scope, { code, name, id: strategyId, savedCode })); }, [scope, code, name, strategyId, savedCode]);
+  const unsaved = isUnsaved({ code, savedCode });
+  const loadMine = useCallback(() => { setMineErr(null); api('/api/v1/quant/strategies').then((j) => setMine(j.strategies)).catch((e) => setMineErr(errorMessage(e))); }, []);
   useEffect(loadMine, [loadMine]);
-  useEffect(() => { if (tab === 'relval' && !meta) api('/api/v1/quant/meta').then(setMeta).catch(() => {}); }, [tab, meta]);
+  useEffect(() => { if (tab === 'relval' && !meta && !metaErr) api('/api/v1/quant/meta').then(setMeta).catch((e) => setMetaErr(errorMessage(e))); }, [tab, meta, metaErr]);
 
-  const openCode = (c: string, n: string, id: number | null = null) => { setCode(c); setName(n); setStrategyId(id); setTab('code'); };
+  const [dialog, ask] = useConfirm();
+  const openCode = async (c: string, n: string, id: number | null = null) => {
+    if (unsaved && c !== code && !(await ask({ title: 'Replace unsaved code?', body: `“${name || 'The editor'}” has changes that are not saved to a strategy. They are replaced by “${n}”.`, confirmLabel: 'Replace' }))) return;
+    setCode(c); setName(n); setStrategyId(id); setSavedCode(id != null ? c : null); setTab('code');
+  };
 
   return (
     <div className="terminal-section">
@@ -61,6 +81,23 @@ export function QuantLabSection() {
           <span className="text-2xs text-text-tertiary">write it in Python · test net of every cost · Monte Carlo · deploy</span>
         </div>
       </div>
+      {dialog}
+      <ol className="flex flex-wrap gap-1 mb-2 text-[10px]" aria-label="Quant research workflow">
+        {WORKFLOW.map(([step, hint, t], i) => (
+          <li key={step}>{t ? <button type="button" onClick={() => setTab(t)} title={hint} className={cn('px-2 py-0.5 border', tab === t ? 'border-bloomberg text-bloomberg' : 'border-border text-text-tertiary hover:text-text-primary')}>{i + 1}. {step}</button>
+            : <span title={hint} className="px-2 py-0.5 border border-border-subtle text-text-tertiary inline-block">{i + 1}. {step}</span>}</li>))}
+      </ol>
+      {offer && (
+        <div className="mb-2 px-2 py-1 border border-amber/40 text-2xs flex flex-wrap items-center gap-2" role="region" aria-label="Draft from before per-account drafts">
+          <span className="text-amber">This browser holds a Quant Lab draft from before drafts were kept per account (“{offer.name}”, {offer.chars.toLocaleString()} characters). Its owner is not recorded — import it only if it is yours.</span>
+          <button className="px-2 py-0.5 border border-border hover:border-bloomberg" onClick={async () => {
+            if (unsaved && !(await ask({ title: 'Replace the editor with the old draft?', body: 'Your current editor content is not saved as a strategy and will be replaced.', confirmLabel: 'Import' }))) return;
+            const d = importLegacy(scope, offer.key);
+            if (d) { setCode(d.code); setName(d.name); setStrategyId(null); setSavedCode(null); setTab('code'); }
+            setOffer(null);
+          }}>Import into my draft</button>
+          <button className="px-2 py-0.5 border border-border" onClick={() => { dismissLegacy(scope); setOffer(null); }}>Not mine — don't show again</button>
+        </div>)}
       <div className="workspace-controls flex flex-wrap border border-border mb-3 w-fit" role="tablist" aria-label="Quant Lab" data-workspace-tabs>
         {TABS.map(([k, l, Icon]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
@@ -69,12 +106,18 @@ export function QuantLabSection() {
           </button>
         ))}
       </div>
+      {tab === 'code' && (
+        <div className="text-[10px] mb-1" role="status" aria-live="polite">
+          {unsaved ? <span className="text-amber">● Unsaved changes{strategyId ? ' (differs from the saved strategy)' : ' (not saved as a strategy)'}</span> : <span className="text-text-tertiary">Saved</span>}
+          <span className="text-text-tertiary"> · {kept ? `draft kept in this browser for ${user?.username ?? 'this account'}` : 'browser storage unavailable — the draft is not kept if you leave'}</span>
+        </div>)}
       {tab === 'code' && <CodeLab code={code} setCode={setCode} name={name} setName={setName} strategyId={strategyId} setStrategyId={setStrategyId}
-        canSave={canSave} canDeploy={canDeploy} onSaved={loadMine} />}
-      {tab === 'runs' && <Runs onOpenCode={(c, n) => openCode(c, n)} />}
+        canSave={canSave} canDeploy={canDeploy} onSaved={() => { setSavedCode(code); loadMine(); }} scope={scope} />}
+      {tab === 'runs' && <Runs onOpenCode={(c, n) => openCode(c, n)} scope={scope} />}
       {tab === 'library' && <Library onOpenCode={(c, n) => openCode(c, n)} canDeploy={canDeploy} />}
+      {tab === 'mine' && <ErrorNote msg={mineErr} />}
       {tab === 'mine' && <Mine rows={mine} me={user?.username} isAdmin={user?.role === 'admin'} onOpen={(s) => openCode(s.spec.code, s.name, s.id)} onChanged={loadMine} />}
-      {tab === 'relval' && (meta ? <RelValue meta={meta} /> : <div className="text-2xs text-text-tertiary">Loading…</div>)}
+      {tab === 'relval' && (meta ? <RelValue meta={meta} /> : metaErr ? <ErrorNote msg={`Could not load the market data catalogue: ${metaErr}`} /> : <div className="text-2xs text-text-tertiary">Loading…</div>)}
       {tab === 'research' && <Research />}
       {tab === 'options' && <OptionsResearch />}
       {tab === 'engine' && <OptionsEngine />}
@@ -127,15 +170,18 @@ function Research() {
     ['Two Sigma, D. E. Shaw, AQR — factors and diversification', 'Two Sigma publishes its Factor Lens: every portfolio decomposed into core macro (equity, rates, credit, commodities), secondary macro and style factors — every result here shows that lens, so you can see whether a "strategy" is just market beta. AQR publishes its trend, value/momentum, low-risk and trading-cost research; D. E. Shaw and Two Sigma run broad, diversified systematic books.'],
     ['Following the 13F filings', 'All of these firms file US long holdings quarterly (up to 45 days late). Goldman\'s Hedge Fund VIP basket (fundamental funds\' most common top-10 holdings) beat the S&P 500 in ~60% of quarters since 2001; Cohen, Polk & Silli find managers\' best ideas beat the market by ~3–4% a year. The library tests both point-in-time from the filing date, and also tests whether the quant firms\' buying can be followed at all.'],
     ['What the institutions publish','Trend (AQR: positive in every decade since 1880; Man AHL: EWMA crossovers for ~30 years), risk parity (Bridgewater All Weather; AQR leverage aversion), low risk (Robeco Conservative Formula; AQR Betting Against Beta), volatility management (Moreira & Muir 2017), seasonality (McConnell & Xu 2008). Their real edge is mostly breadth (hundreds of futures and stocks), execution and cost control — ETF-only versions are weaker by construction.'],
-    ['Biases that remain', 'Today\'s large caps (survivorship), Yahoo adjusted prices (small errors around corporate actions), signals at the close traded at the next open (no intraday), no taxes, and publication decay — published anomalies lose about half their return afterwards (McLean & Pontiff 2016).'],
+    ['Remaining biases', 'Signals at the close traded at the next session (no intraday), no taxes, and publication decay — published anomalies lose about half their return afterwards (McLean & Pontiff 2016). Universe, delisting, corporate-action and option-price limitations are listed per run and in the capability matrix above.'],
   ];
   return (
+    <div className="space-y-3">
+    <CapabilityMatrix />
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
       {notes.map(([t, x]) => (
         <div key={t} className="p-3 bg-surface-1 border border-border">
           <div className="text-xs font-semibold text-text-primary mb-1">{t}</div>
           <div className="text-2xs text-text-secondary leading-relaxed">{x}</div>
         </div>))}
+    </div>
     </div>
   );
 }

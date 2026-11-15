@@ -98,6 +98,8 @@ async def run(body: RunIn, request: Request):
     try:
         j = jobs.submit(u["username"], f"options_research_{body.stage}",
                         lambda job: runner.run_in_subprocess(body.stage, u["username"], job, body.strategies))
+    except jobs.JobStorageError as e:
+        raise HTTPException(503, str(e))
     except ValueError as e:
         raise HTTPException(429, str(e))
     return j.view(False)
@@ -108,7 +110,10 @@ async def job(job_id: str, request: Request):
     """A research job's status and result (your own jobs; administrators see all)."""
     from api.quant import jobs
     u = _user(request)
-    j = jobs.get(job_id, u["username"], u["role"] == "admin")
+    try:
+        j = jobs.get(job_id, u["username"], u["role"] == "admin")
+    except jobs.JobStorageError as e:
+        raise HTTPException(503, str(e))
     if not j:
         raise HTTPException(404, "Unknown job.")
     return j.view()
@@ -119,7 +124,8 @@ async def job_cancel(job_id: str, request: Request):
     """Cancel a running research job."""
     from api.quant import jobs
     u = _user(request)
-    return {"cancelled": jobs.cancel(job_id, u["username"], u["role"] == "admin")}
+    out = jobs.cancel(job_id, u["username"], u["role"] == "admin")
+    return {**out, "cancelled": out["accepted"]}
 
 
 @router.get(f"{BASE}/experiments/{{eid}}")

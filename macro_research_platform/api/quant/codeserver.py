@@ -301,10 +301,54 @@ def load_data(universe: Sequence[str], start: str, end: Optional[str] = None,
                                   "survivor-selected — names that failed or were delisted earlier are absent)",
             "first_observation": {c: str(marks[c].first_valid_index().date()) for c in cols if marks[c].first_valid_index() is not None},
             "market_rules": micro.pop("info"), "option_expansion": option_expansion}
-    return codelab.Data(marks, pan["open"][cols], pan["high"][cols].ffill(), pan["low"][cols].ffill(),
+    data = codelab.Data(marks, pan["open"][cols], pan["high"][cols].ffill(), pan["low"][cols].ffill(),
                         pan["volume"][cols], rf=rf, vix=vix, observed=observed, rf_known=rf is not None, provenance=prov,
                         instruments=inst, account_currency=account, usd_per_unit=usd_per_unit, settle=settle,
                         options=opt_frames or None, fundamentals=fund or None, **micro)
+    data.provenance["data_inputs"] = input_hashes(data)
+    data.provenance["data_request"] = {"universe": list(universe), "start": start, "end": end, "account": account,
+                                       "options": options, "fundamentals": list(fundamentals) if fundamentals else None}
+    return data
+
+
+HASH_SCHEME = "inputs-2"
+
+
+def hash_frame(x: Any) -> Optional[str]:
+    """Content hash of a DataFrame / Series / array at float64 precision; missing values hash differently from 0."""
+    import hashlib
+    if x is None:
+        return None
+    h = hashlib.sha256()
+    if isinstance(x, (pd.DataFrame, pd.Series)):
+        h.update(",".join(map(str, x.columns if isinstance(x, pd.DataFrame) else [x.name])).encode())
+        h.update(",".join(d.strftime("%Y-%m-%d") for d in pd.DatetimeIndex(x.index)).encode())
+        arr = x.to_numpy(dtype=float, na_value=np.nan)
+    else:
+        arr = np.asarray(x, float)
+    h.update(np.ascontiguousarray(np.where(np.isfinite(arr), np.round(arr, 10), -9.87654321e300)).tobytes())
+    return h.hexdigest()[:16]
+
+
+def input_hashes(data: codelab.Data) -> Dict[str, Any]:
+    """Component hashes of every input that changes a Code Lab result, computed on the server's float64 data before
+    any transport (scheme `inputs-2`): prices (close / open / high / low), volume, the observed mask (calendar and
+    gaps), the cash rate, FX conversion, market-rule and corporate-action frames, fundamentals and options."""
+    out: Dict[str, Any] = {"scheme": HASH_SCHEME,
+                           "close": hash_frame(data.close), "open": hash_frame(data.open), "high": hash_frame(data.high),
+                           "low": hash_frame(data.low), "volume": hash_frame(data.volume),
+                           "calendar": hash_frame(data.observed.astype(float)), "rates": hash_frame(data.rf),
+                           "fx": hash_frame(getattr(data, "usd_per_unit", None)),
+                           "universe": hash_frame(np.frombuffer(",".join(data.tickers).encode(), dtype=np.uint8).astype(float))}
+    for k in ("share_px", "div_yield", "tick_bps", "lot_value", "settle"):
+        v = getattr(data, k, None)
+        if v is not None:
+            out[f"rules_{k}"] = hash_frame(v)
+    for k, v in (getattr(data, "fund", None) or {}).items():
+        out[f"fund_{k}"] = hash_frame(v)
+    for k, v in (getattr(data, "opt", None) or {}).items():
+        out[f"opt_{k}"] = hash_frame(v.astype(float))
+    return out
 
 
 def _fx_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str, start: str, end: Optional[str]) -> Dict[str, Any]:
@@ -617,6 +661,7 @@ def attach_custom(d, names: Optional[Sequence[str]]) -> None:
     if names:
         from api.quant import customdata
         d.custom = customdata.frames(names, d.close.index)
+        d.provenance.setdefault("data_inputs", {}).update({f"custom_{k}": hash_frame(v) for k, v in d.custom.items()})
         d.provenance["custom_data"] = {n: {k: v for k, v in m.items() if k != "owner"}
                                        for m in customdata.catalog() for n in names if m.get("name") == n}
 
@@ -696,6 +741,10 @@ def analyze(dates: List[str], returns: List[float], benchmark: Optional[List[flo
         n = max(reg["distinct_trials"], 1)
         dsr = robust.deflated_sharpe(ex, n, [s / math.sqrt(252) for s in reg["trial_sharpes"]] if len(reg["trial_sharpes"]) >= 2 else None)
         reg["deflated_sharpe"] = dsr.get("dsr")
+        na = max(reg["account_distinct_trials"], n)
+        ash = reg.pop("account_trial_sharpes", [])
+        dsa = robust.deflated_sharpe(ex, na, [s / math.sqrt(252) for s in ash] if len(ash) >= 2 else None)
+        reg["deflated_sharpe_account"] = dsa.get("dsr")
         # `ex` is already net of the account-currency rate, so pass no dates: robust.sharpe would
         # subtract a second rate on top of it, and its internal rates.excess defaults to USD
         # regardless of the account currency. See the same fix in api/quant/backtest.py.

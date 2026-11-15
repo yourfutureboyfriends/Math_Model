@@ -478,3 +478,20 @@ in-process with periodic SQLite snapshots. OpenTelemetry remains an optional int
 
 **Last Updated:** 2026-11-14
 **Version:** 8.0.0
+
+## Quant research evidence, jobs and retention (2026-11-15)
+
+* Evidence categories (`api/quant/evidence.py`): in-sample, historical out-of-sample, retrospective post-freeze,
+  prospectively recorded paper, broker execution (none in the Quant workspace). The scorecard (`proof.py`) labels
+  every row; prospective evidence comes only from versioned deployments' `paper_daily` rows, which carry spec hash,
+  engine version, data, decision / information times and recording lag; revisions go to `paper_corrections`.
+* Statistics: one convention (`docs/QUANT_STATISTICS.md`) in `robust.py` and the engine's `metrics`.
+* Jobs (`api/quant/jobs.py`, `docs/QUANT_JOBS.md`): durable acceptance, per-process leases, persisted cancellation,
+  fenced transitions, explicit resubmit.
+* Results (`store.code_results`): pinned / protected results are never pruned; research bundles and reproduction
+  checks (`api/quant/bundle.py`) compare component input hashes recorded by `codeserver.load_data`.
+* Capabilities (`api/quant/capabilities.py`): per-run engine / data card and a workspace matrix.
+* Deployments carry a frozen hand-off record (paper simulation only); OMS routing stays unavailable until the
+  contract in `docs/QUANT_OMS_HANDOFF_CONTRACT.md` is met.
+* Prospective paper days require a decision recorded before the session (`paper_decisions`,
+  `evidence.classify_day`); catch-up and legacy days are retrospective.

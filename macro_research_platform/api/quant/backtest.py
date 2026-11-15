@@ -61,7 +61,7 @@ def run(spec_in: Dict[str, Any], n_trials: int = 1, trial_sharpes: Optional[Sequ
         "spec": spec, "hash": engine.spec_hash(spec),
         "period": {"start": dates[0], "end": dates[-1], "years": years, "last_close": sim["last_close_date"]},
         "metrics": m_net, "metrics_gross": m_gross, "benchmark": {"symbol": spec["benchmark"], "metrics": m_bench},
-        "vs_benchmark": robust.vs_benchmark(net, bench, mt["monthly"], mb["monthly"]),
+        "vs_benchmark": robust.vs_benchmark(net, bench, mt["monthly"], mb["monthly"], dates),
         "trading": {"turnover_annual": _r(sim["turnover_total"] / years, 2),
                     "cost_drag_annual": _r(m_gross["cagr"] - m_net["cagr"]),
                     "avg_gross_exposure": _r(float(np.mean(sim["gross_exp"][sl])), 3),
@@ -114,7 +114,7 @@ def run(spec_in: Dict[str, Any], n_trials: int = 1, trial_sharpes: Optional[Sequ
     rb["min_backtest_length"] = robust.min_backtest_length(sr_ann, n_trials)
     rb["break_even_cost"] = robust.break_even_cost(gross, cost, spec["costs"]["bps"])
     rb["is_oos"] = robust.is_oos(net, dates)
-    rb["bootstrap"] = robust.block_bootstrap(net)
+    rb["bootstrap"] = robust.block_bootstrap(net, dates=dates)
     rb["cost_sensitivity"] = []
     for k in (0, 1, 2, 3):
         rk = gross - k * cost if k != 1 else net

@@ -219,19 +219,30 @@ def test_trader_serves_cached_results_and_refreshes_in_the_background(monkeypatc
 
 def test_live_record_is_append_only_and_revisions_are_counted(monkeypatch):
     from api.quant import store, trader
-    mem = {}
+    mem, bound, fixes = {}, [], []
     monkeypatch.setattr(store, "live_returns", lambda did: dict(mem.get(did, {})))
-    monkeypatch.setattr(store, "append_live", lambda did, rows: mem.setdefault(did, {}).update({d: (a, b) for d, a, b in rows}))
+
+    def append_live(did, rows, meta=None, decided=None):
+        bound.append((meta, decided))
+        mem.setdefault(did, {}).update({d: (a, b) for d, a, b in rows})
+    monkeypatch.setattr(store, "append_live", append_live)
+    monkeypatch.setattr(store, "record_correction", lambda did, day, rec, recomp, meta=None: fixes.append((did, day, rec, recomp)) or True)
     dates = [d.strftime("%Y-%m-%d") for d in pd.bdate_range("2024-01-01", periods=10)]
-    dep = {"id": 77, "deployed_at": dates[2]}
+    dep = {"id": 77, "deployed_at": dates[2], "spec_hash": "h77", "spec": {"kind": "code", "costs": {"exec_price": 0}}}
     mask = np.array([d > dep["deployed_at"] for d in dates])
     r1 = np.full(10, 0.01)
-    d1, live1, _, rev1, prov1 = trader._frozen_live(dep, dates, r1, r1, mask)
+    r1_usd = np.full(10, 0.012)                                                  # account currency ≠ USD: kept apart
+    d1, live1, usd1, rev1, prov1 = trader._frozen_live(dep, dates, r1, r1_usd, mask, {"engine_version": "codelab:x"})
     assert prov1 == dates[-1] and len(mem[77]) == 6 and rev1 == 0              # 7 live days: 6 final + 1 provisional
+    assert usd1[0] == pytest.approx(0.012) and live1[0] == pytest.approx(0.01)
+    meta, decided = bound[0]                                                     # each recorded day carries its binding
+    assert meta["spec_hash"] == "h77" and meta["engine_version"] == "codelab:x" and decided[dates[3]] == dates[2]
     r2 = r1.copy()
     r2[4] = -0.05                                                                # a data revision of a recorded day
-    d2, live2, _, rev2, _ = trader._frozen_live(dep, dates, r2, r2, mask)
+    d2, live2, _, rev2, _ = trader._frozen_live(dep, dates, r2, r1_usd, mask)
     assert live2[1] == pytest.approx(0.01) and rev2 == 1                         # the record keeps what was recorded
+    assert fixes == [(77, dates[4], pytest.approx(0.01), pytest.approx(-0.05))]  # and the difference is logged
+    assert len(bound) == 1                                                       # nothing re-appended
 
 
 def test_code_deploy_returns_at_once_and_prepares_in_the_background(monkeypatch):
@@ -245,7 +256,8 @@ def test_code_deploy_returns_at_once_and_prepares_in_the_background(monkeypatch)
         return {"daily_dates": ["2024-01-02", "2024-01-03"], "daily_returns": [0.0, 0.01], "positions": [],
                 "currency": "USD", "metrics": {"cagr": 0.1, "vol": 0.2, "sharpe": 0.5, "max_drawdown": -0.1}}
     monkeypatch.setattr(trader, "_compute", slow_compute)
-    monkeypatch.setattr(store, "deploy", lambda owner, name, spec, at, cap, sid, summary, book: saved.update(
+    monkeypatch.setattr(store, "deploy", lambda owner, name, spec, at, cap, sid, summary, book, engine_version=None: saved.update(
+        engine_version=engine_version) or saved.update(
         id=501, name=name, spec=spec, deployed_at=at, backtest=summary, book=book) or dict(saved))
     monkeypatch.setattr(store, "update_backtest", lambda did, s: updated.update({did: s}))
     monkeypatch.setattr(codeserver, "usd_per", lambda ccy, ds: pd.Series([1.0]))
@@ -255,6 +267,7 @@ def test_code_deploy_returns_at_once_and_prepares_in_the_background(monkeypatch)
     t0 = _t.time()
     d = trader.deploy("me", {"kind": "code", "name": "fast", "code": code}, 100000)
     assert _t.time() - t0 < 2 and d["preparing"] and d["backtest"]["pending"] and d["deployed_at"] == "2024-01-03"
+    assert saved["engine_version"].startswith("codelab:")                         # the engine is bound at deployment
     gate.set()
     for _ in range(100):
         if 501 in updated:

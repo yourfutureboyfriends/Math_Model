@@ -25,6 +25,8 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
+from api.quant import evidence
+
 ROOT = Path(__file__).resolve().parent.parent.parent / "data" / "processed"
 
 
@@ -38,18 +40,18 @@ def _norm_ppf(p: float) -> float:
 
 
 def deflated_sharpe(r: np.ndarray, n_trials: int, sr_var: float) -> Optional[float]:
-    """Probability that the true (per-period) Sharpe ratio exceeds the best one expected from n_trials of luck."""
+    """Probability that the true (per-period) Sharpe ratio exceeds the best one expected from n_trials of luck.
+    Delegates to robust.psr (one PSR implementation, ddof = 1, population skew / kurtosis); the variance of the
+    trials' per-period Sharpe ratios is supplied by the caller (a robust MAD estimate here)."""
+    from api.quant import robust
+    r = np.asarray(r, float)
     r = r[np.isfinite(r)]
-    if len(r) < 60 or r.std() == 0:
+    if len(r) < 60 or not r.std(ddof=1) > robust.EPS:
         return None
-    sr = r.mean() / r.std()
-    from scipy.stats import kurtosis, skew
-    g3, g4 = float(skew(r)), float(kurtosis(r, fisher=False))
     emc = 0.5772156649
     n = max(2, n_trials)
     sr0 = math.sqrt(max(sr_var, 1e-12)) * ((1 - emc) * _norm_ppf(1 - 1 / n) + emc * _norm_ppf(1 - 1 / (n * math.e)))
-    denom = math.sqrt(max(1e-12, 1 - g3 * sr + (g4 - 1) / 4 * sr * sr))
-    return _norm_cdf((sr - sr0) * math.sqrt(len(r) - 1) / denom)
+    return robust.psr(r, sr0)
 
 
 def _capm(r: np.ndarray, b: np.ndarray) -> Dict[str, Optional[float]]:
@@ -80,7 +82,8 @@ def _verdict(alpha: Optional[float], t: Optional[float], dsr: Optional[float], e
     return "no edge"
 
 
-VERDICT_TEXT = {"alpha": "Real alpha after costs and multiple testing.",
+VERDICT_TEXT = {"alpha": "Meets the historical alpha criteria after modelled costs and the catalogue's multiple-testing "
+                         "correction — a simulated result, not proof of future returns.",
                 "promising": "Positive alpha but not yet statistically proven — candidate for a small, monitored allocation.",
                 "beta": "Mostly market exposure: an index fund delivers the same return far more cheaply.",
                 "no edge": "No measurable edge after costs."}
@@ -93,7 +96,10 @@ def _crisis(r: np.ndarray, b: np.ndarray, dates: List[str]) -> Dict[str, Any]:
     if len(b) != len(r) or len(dates) != len(r) or len(r) < 250:
         return {}
     idx = pd.to_datetime(dates)
-    m = pd.DataFrame({"s": r, "b": b}, index=idx).fillna(0).groupby(pd.Grouper(freq="ME")).apply(lambda g: (1 + g).prod() - 1)
+    # months compound the days on which BOTH series are observed — a missing day is not a 0% day
+    both = pd.DataFrame({"s": r, "b": b}, index=idx).dropna()
+    g = both.groupby(pd.Grouper(freq="ME"))
+    m = g.apply(lambda x: (1 + x).prod() - 1)[g.size() > 0]
     if len(m) < 36:
         return {}
     cut = m["b"].quantile(0.10)
@@ -128,7 +134,8 @@ def scorecard() -> Dict[str, Any]:
     stamp = _inputs_stamp()
     if _memo["stamp"] != stamp or _memo["value"] is None:
         _memo.update(stamp=stamp, value=_scorecard())
-    return _memo["value"]
+    # the paper record lives in the database, not in the stamped files: always read it fresh
+    return {**_memo["value"], "prospective": prospective_record()}
 
 
 def _scorecard() -> Dict[str, Any]:
@@ -144,7 +151,7 @@ def _scorecard() -> Dict[str, Any]:
         if len(r) < 60:
             continue
         loaded.append((f.stem, d, r))
-    srs = [np.nanmean(r) / np.nanstd(r) for _, _, r in loaded if np.nanstd(r) > 0]
+    srs = [float(np.nanmean(r) / np.nanstd(r, ddof=1)) for _, _, r in loaded if np.isfinite(r).sum() > 2 and np.nanstd(r, ddof=1) > 0]
     # trials: every library strategy plus every stock signal and composite the Signal Lab scores
     labs = []
     for fname in ("result.json", "result_sp1000.json"):
@@ -173,7 +180,7 @@ def _scorecard() -> Dict[str, Any]:
         alpha, t = fl.get("alpha"), fl.get("alpha_t")
         v = _verdict(alpha, t, dsr, eq.get("beta"))
         cr = _crisis(r, b, d.get("dates") or [])
-        rows.append({**cr, "id": sid, "kind": "strategy", "name": (names.get(sid) or {}).get("name", sid),
+        rows.append({**cr, "evidence": evidence.of_backtest(d.get("provenance")), "id": sid, "kind": "strategy", "name": (names.get(sid) or {}).get("name", sid),
                      "family": (names.get(sid) or {}).get("family"), "cagr": m.get("cagr"), "sharpe": m.get("sharpe"),
                      "max_drawdown": m.get("max_drawdown"), "alpha": alpha, "alpha_t": t, "r2": fl.get("r2"),
                      "equity_beta": eq.get("beta"), "capm_alpha": capm["alpha"], "capm_t": capm["alpha_t"], "capm_beta": capm["beta"],
@@ -192,7 +199,7 @@ def _scorecard() -> Dict[str, Any]:
             ex, t = s.get("excess_vs_universe_ann"), s.get("ic_t")
             v = ("alpha" if (t or 0) >= 2.5 and (ex or 0) >= MIN_ALPHA else
                  "promising" if (t or 0) >= 1.2 and (ex or 0) >= MIN_ALPHA else "no edge")
-            rows.append({"id": f"signal:{alpha_lab.get('universe_id', 'sp500')}:{s['id']}", "kind": "stock signal", "name": s["name"],
+            rows.append({"evidence": "in_sample", "id": f"signal:{alpha_lab.get('universe_id', 'sp500')}:{s['id']}", "kind": "stock signal", "name": s["name"],
                          "family": f"Stock Signal Lab · {uni}",
                          "cagr": (s.get("top_quintile_net") or {}).get("ann_return"), "sharpe": (s.get("long_short") or {}).get("sharpe"),
                          "alpha": ex, "alpha_t": t, "alpha_basis": "top fifth vs equal-weight index; t is the rank-IC t-statistic",
@@ -204,7 +211,7 @@ def _scorecard() -> Dict[str, Any]:
         tv = bt.get("tactical_vs_strategic") or {}
         t = tv.get("t_stat")
         v = "alpha" if (t or 0) >= 2 else "promising" if (t or 0) >= 1.2 and (tv.get("annualised_diff") or 0) > 0 else "no edge"
-        macro = {"id": "macro_tactical", "kind": "macro model", "name": "Macro model tactical tilt (vs its strategic portfolio)",
+        macro = {"evidence": "in_sample", "id": "macro_tactical", "kind": "macro model", "name": "Macro model tactical tilt (vs its strategic portfolio)",
                  "family": "Macro model", "alpha": tv.get("annualised_diff"), "alpha_t": t, "information_ratio": tv.get("information_ratio"),
                  "alpha_basis": "tactical minus strategic, a year, net of costs", "verdict": v, "verdict_text": VERDICT_TEXT[v]}
         rows.append(macro)
@@ -213,11 +220,14 @@ def _scorecard() -> Dict[str, Any]:
     order = {"alpha": 0, "promising": 1, "beta": 2, "no edge": 3}
     rows.sort(key=lambda x: (order[x["verdict"]], -(x.get("alpha_t") or -9)))
     counts = {k: sum(1 for x in rows if x["verdict"] == k) for k in order}
-    headline = (f"{counts['alpha']} meeting historical alpha criteria, {counts['promising']} promising, {counts['beta']} mostly market beta and "
+    headline = (f"Historical backtests: {counts['alpha']} meeting historical alpha criteria, {counts['promising']} promising, {counts['beta']} mostly market beta and "
                 f"{counts['no edge']} without an edge, out of {len(rows)} tested.")
     names_by_id = {x["id"]: x["name"] for x in rows}
     forward = [{**f, "name": names_by_id.get(f["id"], f.get("name"))} for f in forward_record()]
     return {"rows": rows, "counts": counts, "n_trials": n_trials, "headline": headline, "forward": forward,
+            "forward_evidence": evidence.describe("retrospective_post_freeze"),
+            "prospective": prospective_record(),
+            "evidence_categories": {k: evidence.describe(k) for k in evidence.CATEGORIES},
             "trial_count_basis":"Current loaded strategy/signal catalogue; not the complete historical search ledger. Historical criteria do not prove future alpha.",
             "takeaways": _takeaways(rows, counts),
             "method": __doc__.strip().split("\n\n", 1)[1],
@@ -227,12 +237,12 @@ def _scorecard() -> Dict[str, Any]:
 def _takeaways(rows: List[Dict[str, Any]], counts: Dict[str, int]) -> List[str]:
     out = []
     if counts["alpha"] == 0:
-        out.append("Nothing tested so far clears the bar for proven alpha once multiple testing is allowed for — so no strategy "
+        out.append("Nothing tested so far meets the historical alpha criteria once multiple testing is allowed for — so no strategy "
                    "deserves a large, levered allocation on the evidence alone.")
     prom = [x for x in rows if x["verdict"] == "promising"]
     if prom:
         out.append("Closest to an edge: " + "; ".join(f"{x['name']} ({x['alpha']:+.1%} a year, t = {x['alpha_t']:.1f})" for x in prom[:4])
-                   + ". Run these small and track them live before sizing up.")
+                   + ". Track these prospectively (paper deployments) before sizing up; a backtest is not a track record.")
     beta = [x for x in rows if x["verdict"] == "beta"]
     if beta:
         out.append(f"{len(beta)} strategies mostly repackage equity beta — their returns are available from an index fund at a fraction of "
@@ -266,12 +276,15 @@ def watch_add(sid: str, since: str, reason: str, governed_model: Optional[int] =
 
 
 def forward_record() -> List[Dict[str, Any]]:
-    """Each tracked strategy's return since it was frozen, against its benchmark, from the library's latest re-run
-    (its decisions are causal, so days after the freeze are genuinely out-of-sample)."""
+    """Each watched strategy's return since its watch date, against its benchmark, cut from the library's LATEST
+    re-run. Category `retrospective_post_freeze`: the days after the freeze are not in the selection, but they are
+    recomputed by every re-run (current code, engine and data) — this is NOT a prospective record. Prospective
+    evidence comes only from paper deployments (`prospective_record`)."""
     out = []
     for w in watchlist():
         f = ROOT / "quant" / "library" / f"{w['id']}.json"
-        rec = {**w, "days": 0, "return": None, "benchmark": None, "excess": None, "evaluated_at": None}
+        rec = {**w, "days": 0, "return": None, "benchmark": None, "excess": None, "evaluated_at": None,
+               "evidence": evidence.describe("retrospective_post_freeze")}
         try:
             d = json.loads(f.read_text())
             dates = d.get("dates") or []
@@ -280,13 +293,41 @@ def forward_record() -> List[Dict[str, Any]]:
             keep = np.array([str(x)[:10] > w["since"] for x in dates])
             rec["evaluated_at"] = d.get("evaluated_at")
             rec["name"] = d.get("name") or w["id"]
+            rec["evidence"] = evidence.retrospective(w["since"], [str(x)[:10] for x in dates], d.get("evaluated_at"))
             if keep.any():
                 rec["days"] = int(keep.sum())
-                rec["return"] = float(np.nanprod(1 + r[keep]) - 1)
-                if len(b) == len(r):
-                    rec["benchmark"] = float(np.nanprod(1 + b[keep]) - 1)
-                    rec["excess"] = rec["return"] - rec["benchmark"]
+                both = keep & np.isfinite(r) & (np.isfinite(b) if len(b) == len(r) else True)
+                rec["missing_returns"] = int((keep & ~np.isfinite(r)).sum())
+                rec["return"] = float(np.prod(1 + r[keep & np.isfinite(r)]) - 1)
+                if len(b) == len(r):                          # excess over the days both are observed
+                    rec["benchmark"] = float(np.prod(1 + b[both]) - 1)
+                    rec["excess"] = float(np.prod(1 + r[both]) - 1) - rec["benchmark"]
         except Exception:                                       # noqa: BLE001 — shown as not yet evaluated
             pass
         out.append(rec)
+    return out
+
+
+def prospective_record() -> List[Dict[str, Any]]:
+    """Paper deployments' recorded days as evidence (api/quant/evidence.paper) — never recomputed from a later backtest.
+    `prospective_return` compounds only days classified prospective when recorded (decision logged before the
+    session); it is the product of those days alone, not a continuous record when other days are retrospective."""
+    from api.quant import store
+    out = []
+    try:
+        deps = store.list_deployments(active_only=False)
+    except Exception:                                           # noqa: BLE001 — no store: nothing to show
+        return out
+    for d in deps:
+        try:
+            rows = store.live_rows(d["id"])
+        except Exception:                                       # noqa: BLE001
+            continue
+        ev = evidence.paper(d["deployed_at"], rows)
+        pros = [r for r in rows if r.get("evidence") == "prospective_paper"]
+        out.append({"deployment_id": d["id"], "name": d["name"], "owner": d["owner"], "deployed_at": d["deployed_at"],
+                    "active": bool(d["active"]), "version": d.get("version"), "spec_hash": d.get("spec_hash"),
+                    "engine_version": d.get("engine_version"),
+                    "prospective_return": float(np.prod([1 + r["ret"] for r in pros]) - 1) if pros else None,
+                    "corrections": len(store.corrections(d["id"])), "evidence": ev})
     return out

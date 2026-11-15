@@ -50,6 +50,7 @@ class DeployIn(BaseModel):
     capital: float = 1_000_000.0
     book: Optional[str] = None          # macro | fundamental | technical — checked against what the strategy trades
     model_id: Optional[int] = None      # governed fund: the model (G2+) this paper deployment shadow-trades
+    result_id: Optional[int] = None     # the stored Code Lab result the decision to deploy was based on (protected)
 
 
 class ExprIn(BaseModel):
@@ -329,16 +330,45 @@ async def custom_data_delete(name: str, request: Request):
 
 
 class JobIn(BaseModel):
-    """A Code Lab / LEAN job: code and settings."""
+    """A Code Lab / LEAN job: code and settings. `idempotency_key` (client-generated, per submission) makes a
+    retried request return the job it already started instead of starting a second one."""
     code: str
     costs: Optional[Dict[str, float]] = None
+    idempotency_key: Optional[str] = None
+
+
+def _submit(u: Dict[str, Any], kind: str, fn, request: Dict[str, Any], key: Optional[str], resubmitted_from: Optional[str] = None):
+    """Accept a job durably or explain why not: 429 at the per-user limit, 503 when it could not be recorded."""
+    from api.quant import jobs
+    try:
+        j = jobs.submit(u["username"], kind, fn, request=request, idempotency_key=key, resubmitted_from=resubmitted_from)
+    except jobs.JobStorageError as e:
+        raise HTTPException(503, str(e))
+    except ValueError as e:
+        raise HTTPException(429, str(e))
+    return j.view(False)
+
+
+def _code_job_fn(code: str, costs: Optional[Dict[str, float]]):
+    from api.quant import sandbox
+    return lambda job: sandbox.run(code, costs, job)
+
+
+def _lean_job_fn(code: str):
+    from api.quant import leanrun
+    return lambda job: leanrun.run(code, job)
+
+
+def _lean_opt_fn(code: str, grid: Dict[str, List[Any]], split: Optional[str], objective: str):
+    from api.quant import leanrun
+    return lambda job: leanrun.optimize(code, grid, split, objective, job)
 
 
 @router.post("/api/v1/quant/code/jobs")
 async def code_job_submit(body: JobIn, request: Request):
     """Run a strategy that needs the server (TRADABLE_UNIVERSE: hundreds of tickers) as a background job in the
     sandbox. Poll GET …/jobs/{id}; DELETE cancels."""
-    from api.quant import jobs, sandbox
+    from api.quant import sandbox
     u = _user(request)
     try:
         head = sandbox.check(body.code)
@@ -348,11 +378,8 @@ async def code_job_submit(body: JobIn, request: Request):
     if not head.get("tradable") and len(head["universe"]) <= UNIVERSE_LIMIT and head.get("mode") != "event":
         raise HTTPException(400, f"Only TRADABLE_UNIVERSE strategies, UNIVERSE lists over {UNIVERSE_LIMIT} tickers or "
                                  "event-driven strategies run as server jobs — others run in your browser.")
-    try:
-        j = jobs.submit(u["username"], "code_run", lambda job: sandbox.run(body.code, body.costs, job))
-    except ValueError as e:
-        raise HTTPException(429, str(e))
-    return j.view(False)
+    return await asyncio.to_thread(_submit, u, "code_run", _code_job_fn(body.code, body.costs),
+                                   {"code": body.code, "costs": body.costs}, body.idempotency_key)
 
 
 @router.get("/api/v1/quant/lean/status")
@@ -367,17 +394,13 @@ async def lean_status(request: Request):
 async def lean_job_submit(body: JobIn, request: Request):
     """Backtest a QuantConnect algorithm on real LEAN (unmodified engine, platform daily data) as a background job;
     poll GET /api/v1/quant/code/jobs/{id}."""
-    from api.quant import jobs, leanrun, sandbox
+    from api.quant import sandbox
     u = _user(request)
     try:
         await asyncio.to_thread(sandbox.check, body.code, False)     # custom data comes from the algorithm's get_source
     except sandbox.SandboxError as e:
         _spec_error(e)
-    try:
-        j = jobs.submit(u["username"], "lean_run", lambda job: leanrun.run(body.code, job))
-    except ValueError as e:
-        raise HTTPException(429, str(e))
-    return j.view(False)
+    return await asyncio.to_thread(_submit, u, "lean_run", _lean_job_fn(body.code), {"code": body.code}, body.idempotency_key)
 
 
 class LeanParamsIn(BaseModel):
@@ -391,6 +414,7 @@ class LeanOptimizeIn(BaseModel):
     grid: Dict[str, List[Union[float, int, str]]]
     split: Optional[str] = None                 # hold-out start (YYYY-MM-DD): in-sample before it, best re-run after
     objective: str = "sharpe"
+    idempotency_key: Optional[str] = None
 
 
 @router.post("/api/v1/quant/lean/parameters")
@@ -416,12 +440,21 @@ async def lean_optimize_submit(body: LeanOptimizeIn, request: Request):
     except sandbox.SandboxError as e:
         _spec_error(e)
     grid = {k: list(dict.fromkeys(v))[:20] for k, v in body.grid.items() if v}
+    return await asyncio.to_thread(_submit, u, "lean_optimize", _lean_opt_fn(body.code, grid, body.split, body.objective),
+                                   {"code": body.code, "grid": grid, "split": body.split, "objective": body.objective},
+                                   body.idempotency_key)
+
+
+@router.get("/api/v1/quant/code/jobs")
+async def code_jobs_list(request: Request, limit: int = Query(30, ge=1, le=100)):
+    """The run queue: your recent background jobs (state, progress, elapsed time, recovery) without result bodies."""
+    from api.quant import jobs
+    u = _user(request)
     try:
-        j = jobs.submit(u["username"], "lean_optimize",
-                        lambda job: leanrun.optimize(body.code, grid, body.split, body.objective, job))
-    except ValueError as e:
-        raise HTTPException(429, str(e))
-    return j.view(False)
+        rows = await asyncio.to_thread(jobs.list_jobs, u["username"], u["role"] == "admin", limit)
+    except jobs.JobStorageError as e:
+        raise HTTPException(503, str(e))
+    return {"jobs": rows, "worker_model": jobs.health()}
 
 
 @router.get("/api/v1/quant/code/jobs/{job_id}")
@@ -429,18 +462,60 @@ async def code_job_status(job_id: str, request: Request):
     """A Code Lab job's status and result."""
     from api.quant import jobs
     u = _user(request)
-    j = jobs.get(job_id, u["username"], u["role"] == "admin")
+    try:
+        j = await asyncio.to_thread(jobs.get, job_id, u["username"], u["role"] == "admin")
+    except jobs.JobStorageError as e:
+        raise HTTPException(503, str(e))
     if not j:
-        raise HTTPException(404, "Unknown job (finished jobs are kept for an hour; a server restart clears them).")
+        raise HTTPException(404, f"Unknown job (finished jobs are kept for {jobs.KEEP_DAYS} days).")
     return j.view()
 
 
 @router.delete("/api/v1/quant/code/jobs/{job_id}")
 async def code_job_cancel(job_id: str, request: Request):
-    """Cancel a running Code Lab job."""
+    """Request cancellation; the answer says whether it was accepted and acknowledged by the worker."""
     from api.quant import jobs
     u = _user(request)
-    return {"cancelled": jobs.cancel(job_id, u["username"], u["role"] == "admin")}
+    try:
+        out = await asyncio.to_thread(jobs.cancel, job_id, u["username"], u["role"] == "admin")
+    except jobs.JobStorageError as e:
+        raise HTTPException(503, str(e))
+    return {**out, "cancelled": out["accepted"]}
+
+
+_RESUBMIT = {"code_run": lambda q: _code_job_fn(q["code"], q.get("costs")),
+             "lean_run": lambda q: _lean_job_fn(q["code"]),
+             "lean_optimize": lambda q: _lean_opt_fn(q["code"], q["grid"], q.get("split"), q.get("objective") or "sharpe")}
+
+
+class ResubmitIn(BaseModel):
+    """An explicit resubmission of a stopped job."""
+    idempotency_key: Optional[str] = None
+
+
+@router.post("/api/v1/quant/code/jobs/{job_id}/resubmit")
+async def code_job_resubmit(job_id: str, body: ResubmitIn, request: Request):
+    """Run an interrupted, failed or cancelled job again from its stored request — only on an explicit request
+    (jobs are never re-run automatically). The new job records which job it replaces."""
+    from api.quant import jobs, sandbox
+    u = _user(request)
+    try:
+        st = await asyncio.to_thread(jobs.stored_request, job_id, u["username"], u["role"] == "admin")
+    except jobs.JobStorageError as e:
+        raise HTTPException(503, str(e))
+    if not st:
+        raise HTTPException(404, "No stored request for this job (unknown, not yours, or too large to keep).")
+    if st["state"] not in ("failed", "cancelled", "interrupted"):
+        raise HTTPException(409, f"The job is {st['state']}; only failed, cancelled or interrupted jobs are resubmitted.")
+    if st["kind"] not in _RESUBMIT:
+        raise HTTPException(400, f"{st['kind']} jobs are resubmitted from their own page.")
+    q = st["request"]
+    try:
+        await asyncio.to_thread(sandbox.check, q["code"], st["kind"] == "code_run")
+    except sandbox.SandboxError as e:
+        _spec_error(e)
+    return await asyncio.to_thread(_submit, u, st["kind"], _RESUBMIT[st["kind"]](q), q,
+                                   body.idempotency_key or f"resubmit:{job_id}", job_id)
 
 
 class RunIn(BaseModel):
@@ -453,7 +528,8 @@ class RunIn(BaseModel):
 
 @router.post("/api/v1/quant/code/runs")
 async def code_run_save(body: RunIn, request: Request):
-    """Store a Code Lab result for reopening and comparison (newest 50 per user kept)."""
+    """Store a Code Lab result for reopening and comparison (see the retention policy: pinned and protected results
+    are never pruned)."""
     from api.quant import store
     u = _user(request)
     try:
@@ -464,29 +540,85 @@ async def code_run_save(body: RunIn, request: Request):
 
 @router.get("/api/v1/quant/code/runs")
 async def code_runs_list(request: Request):
-    """Your saved Code Lab results."""
+    """Your saved Code Lab results, with pin / protection state and the retention policy."""
     from api.quant import store
     u = _user(request)
-    return {"runs": await asyncio.to_thread(store.list_results, u["username"])}
+    return {"runs": await asyncio.to_thread(store.list_results, u["username"]), "retention": store.retention_policy()}
 
 
 @router.get("/api/v1/quant/code/runs/{rid}")
 async def code_run_get(rid: int, request: Request):
-    """One saved Code Lab result."""
-    from api.quant import store
+    """One saved Code Lab result, with its capability card."""
+    from api.quant import capabilities, store
     u = _user(request)
     r = await asyncio.to_thread(store.get_result, u["username"], rid)
     if not r:
         raise HTTPException(404, "Unknown run.")
-    return r
+    return {**r, "capabilities": capabilities.for_result(r.get("result"))}
+
+
+class PinIn(BaseModel):
+    """Pin or unpin a stored result."""
+    pinned: bool = True
+
+
+@router.put("/api/v1/quant/code/runs/{rid}/pin")
+async def code_run_pin(rid: int, body: PinIn, request: Request):
+    """Pin a result (never pruned) or unpin it."""
+    from api.quant import store
+    u = _user(request)
+    if not await asyncio.to_thread(store.pin_result, u["username"], rid, body.pinned):
+        raise HTTPException(404, "Unknown run.")
+    return {"id": rid, "pinned": body.pinned}
+
+
+@router.get("/api/v1/quant/code/runs/{rid}/bundle")
+async def code_run_bundle(rid: int, request: Request):
+    """The research bundle: code, configuration, hashes, engine, metrics, assumptions and data references."""
+    from api.quant import bundle
+    u = _user(request)
+    b = await asyncio.to_thread(bundle.bundle, u["username"], rid)
+    if not b:
+        raise HTTPException(404, "Unknown run.")
+    return b
+
+
+@router.post("/api/v1/quant/code/runs/{rid}/reproduce-check")
+async def code_run_reproduce_check(rid: int, request: Request):
+    """Re-load the result's data request and compare input hashes (no code is run): identical inputs, inputs changed,
+    or cannot verify."""
+    from api.quant import bundle
+    u = _user(request)
+    try:
+        out = await _bt(bundle.reproduce_check, u["username"], rid, _timeout=300)
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "Re-loading the data took too long — try again shortly.")
+    if not out:
+        raise HTTPException(404, "Unknown run.")
+    return out
 
 
 @router.delete("/api/v1/quant/code/runs/{rid}")
 async def code_run_delete(rid: int, request: Request):
-    """Delete a saved Code Lab result."""
+    """Delete a saved Code Lab result (its trial-registry row is kept). Pinned or protected results are refused (409)."""
     from api.quant import store
     u = _user(request)
-    return {"deleted": await asyncio.to_thread(store.delete_result, u["username"], rid)}
+    try:
+        return {"deleted": await asyncio.to_thread(store.delete_result, u["username"], rid)}
+    except PermissionError as e:
+        raise HTTPException(409, str(e))
+
+
+@router.get("/api/v1/quant/capabilities")
+async def quant_capabilities(request: Request):
+    """What each engine and data path supports here (tied to implementing modules; real LEAN's live availability)."""
+    from api.quant import capabilities, leanrun
+    _user(request)
+    try:
+        lean = await asyncio.wait_for(asyncio.to_thread(leanrun.status, False), timeout=20)
+    except Exception as e:                                       # noqa: BLE001 — reported as unavailable
+        lean = {"available": False, "reason": f"status check failed: {str(e)[:120]}"}
+    return capabilities.matrix(lean)
 
 
 @router.get("/api/v1/quant/code/universes")
@@ -633,6 +765,10 @@ async def quant_deploy(body: DeployIn, request: Request):
     if refusal:
         raise HTTPException(409, refusal)
     spec = body.spec or _member_spec({"strategy_id": body.strategy_id, "template": body.template})
+    if body.result_id is not None:
+        from api.quant import store as _st
+        if not await asyncio.to_thread(_st.get_result, u["username"], int(body.result_id)):
+            raise HTTPException(404, f"Result #{body.result_id} not found among your stored runs.")
     try:
         d = await _bt(trader.deploy, u["username"], spec, body.capital, body.strategy_id, body.book, _timeout=900)
     except engine.SpecError as e:
@@ -646,7 +782,42 @@ async def quant_deploy(body: DeployIn, request: Request):
     await asyncio.to_thread(_store.link_deployment, d["id"], funds.current(), body.model_id)
     if body.model_id is not None:
         await asyncio.to_thread(gov.record_deployment, body.model_id, d["id"], u["username"])
-    return {**d, "fund": funds.current(), "model_id": body.model_id}
+    handoff = await asyncio.to_thread(_handoff_record, u["username"], d, body, funds.current())
+    await asyncio.to_thread(_store.set_handoff, d["id"], handoff, (handoff.get("result") or {}).get("id"))
+    return {**d, "fund": funds.current(), "model_id": body.model_id, "handoff": handoff}
+
+
+def _handoff_record(owner: str, d: Dict[str, Any], body: "DeployIn", fund: Optional[str]) -> Dict[str, Any]:
+    """The frozen research → paper hand-off: strategy version, instrument identity, account and mode, the evidence
+    the decision rested on and the approval. Paper simulation only — nothing here can reach a broker."""
+    from api.quant import capabilities, evidence, store
+    spec = d.get("spec") or {}
+    res = None
+    if body.result_id is not None:
+        r = store.get_result(owner, int(body.result_id))
+        res = (r or {}).get("result")
+    prov = (res or {}).get("provenance") or {}
+    inst = ((res or {}).get("instruments") or {})
+    universe = prov.get("universe") or []
+    return {"mode": "paper_simulation", "live_execution": "disabled", "broker_orders": "none",
+            "strategy": {"deployment_id": d["id"], "version": d.get("version"), "supersedes": d.get("supersedes"),
+                         "spec_hash": d.get("spec_hash"), "engine_version": d.get("engine_version"),
+                         "code_hash": prov.get("code_hash"), "strategy_id": d.get("strategy_id"), "name": d.get("name")},
+            "account": {"owner": owner, "fund": fund, "currency": prov.get("account_currency") or (d.get("backtest") or {}).get("currency"),
+                        "book": d.get("book"), "capital": d.get("capital")},
+            "instruments": [{"symbol": t, **{k: (inst.get(t) or {}).get(k) for k in ("currency", "country", "market_class")}}
+                            for t in universe[:500]],
+            "instrument_count": len(universe),
+            "result": ({"id": int(body.result_id), "evidence": evidence.of_backtest(prov), "data_hash": prov.get("data_hash"),
+                        "period": [prov.get("data_first"), prov.get("data_last")],
+                        "sharpe": ((res or {}).get("metrics") or {}).get("sharpe"),
+                        "observations": len((res or {}).get("dates") or [])} if res else None),
+            "capabilities": capabilities.for_result(res) if res else None,
+            "approval": {"model_id": body.model_id, "governed": body.model_id is not None},
+            "frozen_at": d.get("created_at"), "live_from": d.get("deployed_at"),
+            "oms": {"available": False,
+                    "reason": "deployments are paper simulations in the Quant Trader; the research → OMS contract "
+                              "(docs/QUANT_OMS_HANDOFF_CONTRACT.md) is not yet satisfied, so nothing is routed to the OMS"}}
 
 
 @router.get("/api/v1/quant/trader/live")
@@ -672,6 +843,8 @@ async def quant_undeploy(did: int, request: Request):
     d = await asyncio.to_thread(store.get_deployment, did)
     if not d:
         raise HTTPException(404, "deployment not found")
+    if d["owner"] != u["username"] and u["role"] != "admin":
+        raise HTTPException(403, "only the owner (or an administrator) can stop this deployment")
     await asyncio.to_thread(store.stop_deployment, did)
     trader.forget(did)                                    # its cached result; the locked daily record stays
     trader.invalidate()

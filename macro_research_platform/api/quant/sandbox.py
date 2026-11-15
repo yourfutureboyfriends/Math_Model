@@ -516,6 +516,7 @@ def _prepare(code: str, head: Dict[str, Any], costs: Optional[Dict[str, float]],
             f"since {head['start']}); data.members says who was a member each day. {len(dropped)} former members have "
             "no free price history and are absent — a smaller, reported survivorship effect.")
         data.provenance["membership"] = minfo
+        data.provenance.setdefault("data_inputs", {})["membership"] = codeserver.hash_frame(members.astype(float))
         cpu = TIMEOUT_S * 4
     elif head.get("tradable"):
         names = codeserver.tradable_universe(head["tradable"])

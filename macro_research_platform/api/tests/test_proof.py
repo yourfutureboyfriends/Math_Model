@@ -42,13 +42,17 @@ def test_scorecard_is_recomputed_only_when_an_input_file_changes(tmp_path, monke
     calls = []
     monkeypatch.setattr(proof, "ROOT", tmp_path)
     monkeypatch.setattr(proof, "_scorecard", lambda: calls.append(1) or {"n": len(calls)})
+    paper = []
+    monkeypatch.setattr(proof, "prospective_record", lambda: list(paper))      # the paper record is read fresh every time
     proof._memo.update(stamp=None, value=None)
     f = tmp_path / "quant" / "library" / "s.json"
     f.write_text(json.dumps({"returns": [0.01] * 80}))
-    assert proof.scorecard() == {"n": 1} and proof.scorecard() == {"n": 1}       # unchanged inputs: one computation
+    assert proof.scorecard() == {"n": 1, "prospective": []} and proof.scorecard()["n"] == 1   # unchanged inputs: one computation
+    paper.append({"deployment_id": 1})
+    assert proof.scorecard() == {"n": 1, "prospective": [{"deployment_id": 1}]}            # …but new paper days show at once
     f.write_text(json.dumps({"returns": [0.02] * 81}))
     os.utime(f, ns=(f.stat().st_atime_ns, f.stat().st_mtime_ns + 10**9))
-    assert proof.scorecard() == {"n": 2}                                        # a changed file recomputes
+    assert proof.scorecard()["n"] == 2                                          # a changed file recomputes
     (tmp_path / "quant" / "library" / "t.json").write_text("{}")
-    assert proof.scorecard() == {"n": 3}                                        # so does a new strategy
+    assert proof.scorecard()["n"] == 3                                          # so does a new strategy
     proof._memo.update(stamp=None, value=None)

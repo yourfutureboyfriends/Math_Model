@@ -1248,11 +1248,17 @@ def years_between(first: pd.Timestamp, last: pd.Timestamp) -> float:
 
 
 def metrics(ret: pd.Series, rf: Optional[pd.Series] = None) -> Dict[str, Optional[float]]:
-    """Return statistics. Sharpe and Sortino use returns above the reference rate (`rf`, daily, decimal);
-    std with ddof=1, annualised by √(periods a year) — 252, or the calendar's own count when it differs by more than 5%
-    (crypto trades every day; a global union calendar has ~260 sessions). Max drawdown includes the starting capital.
-    CAGR uses calendar years."""
-    r = ret.dropna()
+    """Return statistics (convention quant-stats-2026-11, docs/QUANT_STATISTICS.md — api/quant/robust.metrics is the
+    server-side twin). Missing returns are dropped, never zero-filled. Sharpe and Sortino use returns above the
+    reference rate (`rf`, daily, decimal); std with ddof=1, annualised by √(periods a year) — 252, or the calendar's
+    own count when it differs by more than 5% (crypto trades every day; a global union calendar has ~260 sessions).
+    Sortino divides by the downside deviation √mean(min(excess, 0)²) over all days. Max drawdown includes the
+    starting capital. CAGR uses calendar years."""
+    span = ret.replace([np.inf, -np.inf], np.nan)
+    fv, lv = span.first_valid_index(), span.last_valid_index()
+    span = span.loc[fv:lv] if fv is not None else span.iloc[:0]     # leading / trailing gaps are outside the record
+    r = span.dropna()
+    internal_missing = int(len(span) - len(r))
     if len(r) < 20:
         return {}
     eq = (1 + r).cumprod()
@@ -1262,18 +1268,23 @@ def metrics(ret: pd.Series, rf: Optional[pd.Series] = None) -> Dict[str, Optiona
     sd = float(ex.std(ddof=1))
     peak = np.maximum.accumulate(np.r_[1.0, eq.to_numpy()])[1:]
     dd = eq.to_numpy() / peak - 1
-    down = ex[ex < 0]
+    ddv = float(np.sqrt(np.mean(np.minimum(ex.to_numpy(float), 0.0) ** 2)))   # downside deviation over ALL days
     mdd = float(dd.min())
     cagr = float(eq.iloc[-1] ** (1 / yrs) - 1) if eq.iloc[-1] > 0 else -1.0
-    return {"cagr": round(cagr, 4), "vol": round(float(r.std(ddof=1) * math.sqrt(ppy)), 4),
-            "sharpe": round(float(ex.mean() / sd * math.sqrt(ppy)), 3) if sd > 0 else None,
-            "sortino": round(float(ex.mean() / down.std(ddof=1) * math.sqrt(ppy)), 3) if len(down) > 5 and down.std(ddof=1) > 0 else None,
+    out = {"cagr": round(cagr, 4), "vol": round(float(r.std(ddof=1) * math.sqrt(ppy)), 4),
+            "sharpe": round(float(ex.mean() / sd * math.sqrt(ppy)), 3) if sd > 1e-12 else None,
+            "sortino": round(float(ex.mean() / ddv * math.sqrt(ppy)), 3) if ddv > 1e-12 else None,
             "max_drawdown": round(mdd, 4),
             "calmar": round(cagr / abs(mdd), 3) if mdd < 0 else None,
             "log_growth": round(float(np.log1p(r.clip(lower=-0.999)).mean() * ppy), 4),
             "hit_rate": round(float((r > 0).mean()), 3), "years": round(yrs, 1),
             "total_return": round(float(eq.iloc[-1] - 1), 4),
-            "cash_rate": round(float((r - ex).mean() * ppy), 4)}
+            "cash_rate": round(float((r - ex).mean() * ppy), 4),
+            "observations": int(len(r)), "missing": internal_missing, "convention": "quant-stats-2026-11"}
+    out["chained_observed_return"] = out["total_return"]
+    if internal_missing:              # unknown returns inside the record: compounded figures are unknown, not 0%-filled
+        out.update(cagr=None, total_return=None, max_drawdown=None, calmar=None)
+    return out
 
 
 def periods_per_year(index: pd.DatetimeIndex) -> float:
