@@ -242,6 +242,20 @@ def _store(mode: str, data: "DashboardData") -> None:
     _DASHBOARD_CACHE[mode] = (ts, data)
     if getattr(getattr(data, "recession", None), "logisticProb", 0) is not None:   # not a degraded build
         _save_snapshot(mode, _dash_time.time(), data)
+        if mode == "live":
+            _capture_macro_snapshot(data)
+
+
+def _capture_macro_snapshot(data: "DashboardData") -> None:
+    """Prospective Macro snapshot (api/macro_workspace.py) of a successful live build. Uses the freshness report
+    already in memory (never triggers a FRED check here). Failures are logged, never raised into the build."""
+    try:
+        import json as _json
+        from api import data_freshness, macro_workspace
+        fr = data_freshness._FRESHNESS_CACHE.get("data")
+        macro_workspace.capture(_json.loads(data.model_dump_json()), fr if isinstance(fr, dict) else None)
+    except Exception as e:                                  # noqa: BLE001
+        logger.warning("[dashboard_handler] macro snapshot capture failed: %s", e)
 
 
 async def get_dashboard_data(mode: str = "live") -> DashboardData:

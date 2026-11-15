@@ -7,15 +7,18 @@
  * behind its release calendar. Replaces the old regional table, whose FRED/OECD series had
  * stopped updating in early 2025.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarList } from '@/components/ui/BarList';
+import { CsvButton } from '@/components/ui/CsvButton';
+import { Sparkline } from '@/components/ui/Sparkline';
 import { useApiData } from '@/hooks/useApiData';
 import { Globe, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import { useStickyState } from '@/lib/stickyState';
+import { Drawer } from './workspace/shared';
+import { type Cell, type Common, type Field, type Mode, type Point, commonPeriod, commonStatusText, definitionNotes, display, exportTable } from './RegionalMacroSection.lib';
 
-type Cell = { value: number | null; period: string | null; source: string; state: string; status: string;
-              next_expected_release?: string | null; qoq?: number | null };
 interface Economy {
   code: string; name: string; region: string; cb: string; target: number | null; ccy: string; note?: string;
   policy: { available: boolean; rate?: number; as_of?: string; change_12m_bp?: number | null; stance?: string;
@@ -24,6 +27,9 @@ interface Economy {
   ten_year_live?: { value: number; date: string };
   real_policy_rate: number | null; policy_vs_fed_bp: number | null; inflation_gap: number | null;
   ten_year_vs_us_bp: number | null; curve_bp: number | null; quadrant: string | null; trend_growth: number | null;
+  history?: Partial<Record<Field | 'policy', Point[]>>;
+  history_window?: { monthly_from: string; quarterly_from: string; note: string };
+  real_policy_rate_basis?: string | null;
   equity: { index: string; level: number | null; as_of: string | null; change_1d: number | null;
             return_1m: number | null; return_ytd: number | null; return_ytd_usd: number | null };
   fx: { pair: string; spot: number | null; as_of: string | null; ccy_vs_usd_1m: number | null; ccy_vs_usd_ytd: number | null } | null;
@@ -31,8 +37,11 @@ interface Economy {
 interface GlobalMacro {
   available: boolean; as_of: string; regions: string[]; economies: Economy[];
   recent_policy_moves: { economy: string; date: string; from: number; to: number; bp: number }[];
-  sources: Record<string, { source_status: string }>; notes: string[];
+  sources: Record<string, { source_status: string; fetched_at?: number; error?: string }>; notes: string[];
+  definitions?: Record<string, string>;
+  coverage?: { economies: number; indicators: string[]; missing: Record<string, string[]>; unsupported_note: string };
 }
+type Shown = ReturnType<typeof display>;
 
 type Tab = 'macro' | 'rates' | 'markets';
 const QUAD_TONE: Record<string, string> = {
@@ -46,15 +55,20 @@ const signed = (v: number | null | undefined, d = 1, suffix = '%') =>
   v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, d)}${suffix}`;
 const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
 
-function V({ c, d = 1, suffix = '%' }: { c: Cell; d?: number; suffix?: string }) {
-  const title = c.value == null ? 'Not available for this economy'
-    : `${c.source} · period ${c.period}${c.state !== 'CURRENT' ? ` · ${c.state.toLowerCase().replace('_', ' ')}` : ''}`
+const STATE_GLYPH: Record<string, string> = { LATE: '▲', MISSING_PERIODS: '▲▲', DUE: '◐' };
+
+function V({ c, d = 1, suffix = '%', shown }: { c: Cell; d?: number; suffix?: string; shown?: Shown }) {
+  const value = shown ? shown.value : c.value;
+  const period = shown ? shown.period : c.period;
+  const unit = c.unit ? ` · ${c.unit.label}${c.unit.measure ? ` (${c.unit.measure})` : ''}${c.unit.adjustment && c.unit.adjustment !== 'n/a' ? `, ${c.unit.adjustment.toUpperCase()}` : ''}` : '';
+  const title = value == null ? (shown?.reason ?? 'Not available for this economy')
+    : `${c.source}${unit} · period ${period}${c.state !== 'CURRENT' ? ` · ${c.state.toLowerCase().replace('_', ' ')}` : ''}`
       + (c.next_expected_release ? ` · next ~${c.next_expected_release}` : '');
   return (
-    <span title={title} className="inline-flex items-center justify-end gap-1">
-      {STALE_DOT[c.state] && <span className={`w-1.5 h-1.5 rounded-full ${STALE_DOT[c.state]}`} />}
-      <span className={c.value == null ? 'text-text-tertiary' : ''}>{num(c.value, d, c.value == null ? '' : suffix)}</span>
-      {c.period && c.value != null && <span className="text-text-tertiary text-[10px]">{shortPeriod(c.period)}</span>}
+    <span title={title} aria-label={title} className="inline-flex items-center justify-end gap-1">
+      {STALE_DOT[c.state] && value != null && <span className={`text-[9px] ${STALE_DOT[c.state].replace('bg-', 'text-')}`} aria-hidden>{STATE_GLYPH[c.state]}</span>}
+      <span className={value == null ? 'text-text-tertiary' : ''}>{num(value, d, value == null ? '' : suffix)}</span>
+      {period && value != null && <span className="text-text-tertiary text-[10px]">{shortPeriod(period)}</span>}
     </span>
   );
 }
@@ -69,23 +83,43 @@ export function RegionalMacroSection() {
   const [data, setData] = useState<GlobalMacro | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('macro');
-  const [region, setRegion] = useState<string>('All');
+  const [receivedAt, setReceivedAt] = useState<string | null>(null);
+  // Filters and selection persist in this browser (view.* keys).
+  const [tab, setTab] = useStickyState<Tab>('globalMacro.tab', 'macro');
+  const [region, setRegion] = useStickyState<string>('globalMacro.region', 'All');
+  const [selected, setSelected] = useStickyState<string[]>('globalMacro.selected', []);
+  const [onlySelected, setOnlySelected] = useStickyState<boolean>('globalMacro.onlySelected', false);
+  const [mode, setMode] = useStickyState<Mode>('globalMacro.mode', 'latest');
+  const inflight = useRef<AbortController | null>(null);
 
+  // One request at a time: a refresh cancels the one in flight; a failed refresh keeps the last good data on screen.
   const load = useCallback(async () => {
+    inflight.current?.abort();
+    const controller = new AbortController();
+    inflight.current = controller;
     setLoading(true); setError(null);
+    const timer = setTimeout(() => controller.abort(), 90_000);
     try {
-      const r = await fetch('/api/v1/global-macro');
+      const r = await fetch('/api/v1/global-macro', { signal: controller.signal });
       const j = await r.json();
       if (!r.ok) throw new Error(j?.detail || `HTTP ${r.status}`);
-      setData(j);
-    } catch (e) { setError(errorMessage(e) || 'Failed to load'); }
-    finally { setLoading(false); }
+      if (inflight.current !== controller) return;
+      setData(j); setReceivedAt(new Date().toISOString());
+    } catch (e) {
+      if (inflight.current !== controller) return;            // superseded
+      setError(controller.signal.aborted ? 'Request timed out after 90 s' : (errorMessage(e) || 'Failed to load'));
+    } finally { clearTimeout(timer); if (inflight.current === controller) setLoading(false); }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); return () => inflight.current?.abort(); }, [load]);
 
-  const rows = useMemo(() => (data?.economies ?? []).filter((e) => region === 'All' || e.region === region), [data, region]);
+  const toggle = useCallback((code: string) => setSelected(selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code]), [selected, setSelected]);
+  const rows = useMemo(() => (data?.economies ?? []).filter((e) => (region === 'All' || e.region === region)
+    && (!onlySelected || !selected.length || selected.includes(e.code))), [data, region, onlySelected, selected]);
+  const fields: Field[] = tab === 'rates' ? ['three_month', 'ten_year'] : ['cpi', 'unemployment', 'gdp'];
+  const commons = useMemo(() => Object.fromEntries((['cpi', 'unemployment', 'gdp', 'ten_year', 'three_month'] as Field[])
+    .map((f) => [f, commonPeriod(rows, f)])) as Record<Field, Common>, [rows]);
   const degraded = data ? Object.entries(data.sources).filter(([, s]) => s.source_status !== 'ok') : [];
+  const multiples = (selected.length ? rows.filter((r) => selected.includes(r.code)) : rows).slice(0, 12);
 
   return (
     <div id="regional-macro" className="terminal-section">
@@ -101,7 +135,8 @@ export function RegionalMacroSection() {
       </div>
 
       {loading && !data && <div className="p-3 text-2xs text-text-tertiary">Loading developed-markets data…</div>}
-      {error && !data && <div className="p-3 text-xs text-amber border border-amber/30 bg-amber-dim">Unavailable — {error}</div>}
+      {error && !data && <div role="alert" className="p-3 text-xs text-amber border border-amber/30 bg-amber-dim">Unavailable — {error} <button type="button" className="underline ml-2" onClick={load}>Retry</button></div>}
+      {error && data && <div role="status" className="mb-2 p-1.5 text-2xs font-mono text-amber border border-amber/30 bg-amber-dim">⟲ Refresh failed — showing the data received {receivedAt?.slice(0, 16).replace('T', ' ')} UTC. {error} <button type="button" className="underline ml-2" onClick={load}>Retry</button></div>}
 
       {data && (
         <div className="space-y-3">
@@ -129,9 +164,24 @@ export function RegionalMacroSection() {
                 </button>
               ))}
             </div>
+            <div className="flex gap-1 items-center text-2xs" role="radiogroup" aria-label="Comparison mode">
+              {(['latest', 'common'] as Mode[]).map((m) => (
+                <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}
+                  title={m === 'latest' ? 'Each economy\'s newest value, whatever its period' : 'Only values for the same reference period across the compared economies'}
+                  className={`px-2 py-0.5 border ${mode === m ? 'border-bloomberg text-bloomberg' : 'border-border-subtle text-text-tertiary'}`}>
+                  {m === 'latest' ? 'Latest available' : 'Common period'}
+                </button>
+              ))}
+              <label className="flex items-center gap-1 ml-2 text-text-tertiary">
+                <input type="checkbox" checked={onlySelected} onChange={(e) => setOnlySelected(e.target.checked)} />
+                only selected ({selected.length})
+              </label>
+              {selected.length > 0 && <button type="button" className="underline text-text-tertiary" onClick={() => setSelected([])}>clear</button>}
+              <CsvButton filename={`global-macro-${tab}-${mode}`} getData={() => exportTable(rows, fields, mode)} />
+            </div>
             <div className="flex gap-1 ml-auto">
               {['All', ...data.regions].map((r) => (
-                <button key={r} onClick={() => setRegion(r)}
+                <button key={r} onClick={() => setRegion(r)} aria-pressed={region === r}
                   className={`px-2 py-0.5 text-2xs border ${region === r ? 'border-bloomberg text-bloomberg' : 'border-border-subtle text-text-tertiary hover:text-text-primary'}`}>
                   {r}
                 </button>
@@ -142,8 +192,8 @@ export function RegionalMacroSection() {
           {tab === 'macro' && rows.some((e) => e.real_policy_rate != null) && (
             <div className="grid gap-2 lg:grid-cols-2">
               <div className="p-3 bg-surface-1 border border-border">
-                <BarList title="Real policy rate (policy − CPI): positive = restrictive" diverging labelWidth="7.5rem"
-                  fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}%`}
+                <BarList title="Real policy rate (policy − latest CPI y/y, pp): positive = restrictive" diverging labelWidth="7.5rem"
+                  fmt={(v) => `${v >= 0 ? '+' : ''}${fixedDp(v, 2)}pp`}
                   data={rows.filter((e) => e.real_policy_rate != null).sort((a, b) => (b.real_policy_rate ?? 0) - (a.real_policy_rate ?? 0))
                     .map((e) => ({ label: e.name, value: e.real_policy_rate, sub: e.cb }))} />
               </div>
@@ -164,11 +214,11 @@ export function RegionalMacroSection() {
                   {tab === 'macro' && <>
                     <th className="text-right font-normal pb-1 px-1.5">Policy</th>
                     <th className="text-left font-normal pb-1 px-1.5">Stance</th>
-                    <th className="text-right font-normal pb-1 px-1.5">CPI y/y</th>
+                    <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.cpi}>CPI % y/y</th>
                     <th className="text-right font-normal pb-1 px-1.5" title="CPI minus the central bank's target">vs tgt</th>
-                    <th className="text-right font-normal pb-1 px-1.5" title="Policy rate minus CPI y/y">Real rate</th>
-                    <th className="text-right font-normal pb-1 px-1.5">Unemp.</th>
-                    <th className="text-right font-normal pb-1 px-1.5">GDP y/y</th>
+                    <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.real_policy_rate}>Real rate pp</th>
+                    <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.unemployment}>Unemp. %</th>
+                    <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.gdp}>Real GDP % y/y</th>
                     <th className="text-left font-normal pb-1 px-1.5" title="GDP vs assumed trend, CPI vs target">Quadrant</th>
                   </>}
                   {tab === 'rates' && <>
@@ -194,11 +244,52 @@ export function RegionalMacroSection() {
               </thead>
               <tbody>
                 {data.regions.filter((r) => region === 'All' || r === region).map((reg) => (
-                  <RegionRows key={reg} region={reg} rows={rows.filter((e) => e.region === reg)} tab={tab} />
+                  <RegionRows key={reg} region={reg} rows={rows.filter((e) => e.region === reg)} tab={tab} mode={mode}
+                    commons={commons} selected={selected} toggle={toggle} />
                 ))}
               </tbody>
             </table>
           </div>
+
+          {mode === 'common' && (
+            <p className="text-2xs text-text-tertiary" role="status">
+              Common period — {fields.map((f) => `${f.replace('_', ' ')}: ${commonStatusText(commons[f])}${commons[f].excluded.length ? ` (excluded, different frequency: ${commons[f].excluded.join(', ')})` : ''}`).join(' · ')}.
+              Values from another period are blank, not moved.
+              {data.economies[0]?.history_window && ` History searched: monthly from ${data.economies[0].history_window.monthly_from}, quarterly from ${data.economies[0].history_window.quarterly_from}. Matching periods do not mean matching definitions.`}
+            </p>
+          )}
+          {fields.flatMap((f) => definitionNotes(rows, f).map((n) => `${f}: ${n}`)).length > 0 && (
+            <p className="text-2xs text-amber">Different definitions in this comparison — {fields.flatMap((f) => definitionNotes(rows, f).map((n) => `${f} ${n}`)).join(' · ')}</p>
+          )}
+
+          {multiples.length > 0 && (
+            <section aria-label="History by economy">
+              <h3 className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">History · {selected.length ? 'selected economies' : 'first 12 shown'} · CPI % y/y (monthly) and policy rate % (month-end)</h3>
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2">
+                {multiples.map((e) => {
+                  const cpi = e.history?.cpi ?? [], pol = e.history?.policy ?? [];
+                  return (
+                    <div key={e.code} className="border border-border bg-surface-1 p-1.5">
+                      <div className="text-2xs text-text-secondary">{e.name}</div>
+                      <div className="text-[10px] text-text-tertiary">CPI {cpi.length ? `${cpi[0].period}–${cpi[cpi.length - 1].period}` : 'no monthly history (quarterly or unavailable)'}</div>
+                      <Sparkline data={cpi.map((p) => p.value)} labels={cpi.map((p) => p.period)} height={28} format={(v: number) => `${fixedDp(v, 1)}%`} />
+                      <div className="text-[10px] text-text-tertiary">Policy {pol.length ? `${pol[0].period}–${pol[pol.length - 1].period}` : 'no BIS series'}</div>
+                      <Sparkline data={pol.map((p) => p.value)} labels={pol.map((p) => p.period)} height={22} format={(v: number) => `${fixedDp(v, 2)}%`} />
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <Drawer summary="Definitions, coverage and sources">
+            {Object.entries(data.definitions ?? {}).map(([k, v]) => <p key={k}><b>{k.replace('_', ' ')}</b>: {v}</p>)}
+            {data.coverage && <>
+              <p><b>Coverage</b>: {data.coverage.economies} economies. Missing indicators — {Object.entries(data.coverage.missing).map(([c, m]) => `${c}: ${m.join(', ')}`).join('; ') || 'none'}.</p>
+              <p>{data.coverage.unsupported_note}</p>
+            </>}
+            <p><b>Sources</b>: {Object.entries(data.sources).map(([k, s]) => `${k} ${s.source_status}${s.fetched_at ? ` (fetched ${new Date(s.fetched_at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC)` : ''}`).join('; ')}</p>
+          </Drawer>
 
           <div className="text-2xs text-text-tertiary space-y-0.5">
             {data.economies.find((e) => e.code === 'US')?.ten_year_live && (
@@ -217,15 +308,21 @@ export function RegionalMacroSection() {
   );
 }
 
-function RegionRows({ region, rows, tab }: { region: string; rows: Economy[]; tab: Tab }) {
+function RegionRows({ region, rows, tab, mode, commons, selected, toggle }: {
+  region: string; rows: Economy[]; tab: Tab; mode: Mode; commons: Record<Field, Common>;
+  selected: string[]; toggle: (code: string) => void;
+}) {
   if (!rows.length) return null;
   const span = tab === 'macro' ? 9 : 8;
+  const sh = (e: Economy, f: Field) => display(e, f, mode, commons[f]);
   return (
     <>
       <tr><td colSpan={span} className="pt-2 pb-0.5 text-2xs text-bloomberg uppercase tracking-wider font-sans">{region}</td></tr>
       {rows.map((e) => (
         <tr key={e.code} className="border-t border-border-subtle">
           <td className="py-1 pr-2 font-sans text-text-primary whitespace-nowrap" title={e.note ?? `${e.cb} · ${e.ccy}`}>
+            <input type="checkbox" className="mr-1 align-middle" checked={selected.includes(e.code)} onChange={() => toggle(e.code)}
+              aria-label={`Select ${e.name} for comparison`} />
             {e.name} <span className="text-text-tertiary text-2xs">{e.cb}</span>
           </td>
           {tab === 'macro' && e.note && e.cpi?.value == null && e.unemployment?.value == null && (
@@ -241,11 +338,11 @@ function RegionRows({ region, rows, tab }: { region: string; rows: Economy[]; ta
               title={e.policy.last_move ? `Last move ${e.policy.last_move.date}: ${e.policy.last_move.from}% → ${e.policy.last_move.to}%` : undefined}>
               {e.policy.available ? `${e.policy.stance}${e.policy.last_move ? ` ${e.policy.last_move.date.slice(2, 7)}` : ''}` : '—'}
             </td>
-            <td className="text-right px-1.5"><V c={e.cpi} /></td>
+            <td className="text-right px-1.5"><V c={e.cpi} shown={sh(e, 'cpi')} /></td>
             <td className={`text-right px-1.5 ${e.inflation_gap == null ? 'text-text-tertiary' : e.inflation_gap > 0.5 ? 'text-red' : e.inflation_gap < -0.5 ? 'text-blue' : ''}`}>{signed(e.inflation_gap, 1, 'pp')}</td>
-            <td className={`text-right px-1.5 ${tone(e.real_policy_rate)}`}>{signed(e.real_policy_rate, 2, '%')}</td>
-            <td className="text-right px-1.5"><V c={e.unemployment} /></td>
-            <td className="text-right px-1.5"><V c={e.gdp} /></td>
+            <td className={`text-right px-1.5 ${tone(e.real_policy_rate)}`} title={e.real_policy_rate_basis ?? undefined}>{signed(e.real_policy_rate, 2, 'pp')}</td>
+            <td className="text-right px-1.5"><V c={e.unemployment} shown={sh(e, 'unemployment')} /></td>
+            <td className="text-right px-1.5"><V c={e.gdp} shown={sh(e, 'gdp')} /></td>
             <td className={`px-1.5 font-sans text-2xs ${QUAD_TONE[e.quadrant ?? ''] ?? 'text-text-tertiary'}`}
               title={e.trend_growth != null ? `trend growth assumed ${e.trend_growth}%` : undefined}>{e.quadrant ?? '—'}</td>
           </>}
@@ -253,8 +350,8 @@ function RegionRows({ region, rows, tab }: { region: string; rows: Economy[]; ta
             <td className="text-right px-1.5">{num(e.policy.rate, 2, e.policy.rate != null ? '%' : '')}</td>
             <td className={`text-right px-1.5 ${tone(e.policy.change_12m_bp ?? null)}`}>{signed(e.policy.change_12m_bp ?? null, 0, 'bp')}</td>
             <td className="text-right px-1.5">{e.code === 'US' ? '·' : signed(e.policy_vs_fed_bp, 0, 'bp')}</td>
-            <td className="text-right px-1.5"><V c={e.three_month} d={2} /></td>
-            <td className="text-right px-1.5"><V c={e.ten_year} d={2} /></td>
+            <td className="text-right px-1.5"><V c={e.three_month} d={2} shown={sh(e, 'three_month')} /></td>
+            <td className="text-right px-1.5"><V c={e.ten_year} d={2} shown={sh(e, 'ten_year')} /></td>
             <td className="text-right px-1.5">{e.code === 'US' ? '·' : signed(e.ten_year_vs_us_bp, 0, 'bp')}</td>
             <td className={`text-right px-1.5 ${e.curve_bp != null && e.curve_bp < 0 ? 'text-red' : ''}`}>{signed(e.curve_bp, 0, 'bp')}</td>
           </>}

@@ -38,6 +38,10 @@ export const navigation: NavSection[] = [
       { id: 'global-markets', label: 'Global Markets', icon: '◆', permission: 'master_signal' },
       { id: 'global-correlation', label: 'Global Correlations', icon: '◆', permission: 'master_signal' },
       { id: 'regional-macro', label: 'Global Macro', icon: '◈', permission: 'master_signal', highlight: true },
+      { id: 'macro-releases', label: 'Release Ledger', icon: '◈', permission: 'master_signal' },
+      { id: 'macro-monitor', label: 'Macro Monitoring', icon: '◈', permission: 'master_signal' },
+      { id: 'macro-models', label: 'Models & Uncertainty', icon: '◈', permission: 'master_signal' },
+      { id: 'macro-scenarios', label: 'Macro Scenarios', icon: '◈', permission: 'master_signal' },
     ],
   },
   {
@@ -159,14 +163,17 @@ export type AreaId = 'macro' | 'trading' | 'quant';
 
 export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: string; ids: string[] }[] }[] = [
   { id: 'macro', label: 'Macro', desc: 'The macro model, regimes, signals, forecasts and the cycle', groups: [
-    { title: 'OVERVIEW', ids: ['macro-glance', 'macro-model', 'morning-brief', 'economic-calendar', 'master-signal', 'key-metrics', 'event-dataset',
-      'anomalies', 'regime', 'regime-playbook', 'market-clock', 'global-markets', 'global-correlation', 'regional-macro'] },
-    { title: 'SIGNALS', ids: ['ensemble', 'signal-stack', 'signal-story', 'signals', 'alt-data', 'stream-agreement', 'sector-allocation',
-      'factor-rotation', 'cot-positioning', 'cta-trend', 'news-sentiment'] },
-    { title: 'FORECASTS', ids: ['valuation', 'nowcast', 'yield-curve', 'liquidity', 'sentiment', 'expected-returns', 'gmo-forecasts',
-      'regime-transition', 'regime-outlook', 'quadrants', 'event-vol'] },
-    { title: 'CYCLE & CROSS-ASSET', ids: ['cycle-risk', 'risk-indicators', 'debt-cycle', 'correlation', 'correlation-matrix', 'advanced',
-      'fx-monitor', 'commodities-dashboard', 'fixed-income-dashboard', 'international', 'reflexivity', 'transmission'] },
+    // Overview → Releases → Economies → Models → Cross-asset implications → Scenarios. Ids are unchanged, so every
+    // existing deep link, desk focus list and saved layout still resolves.
+    { title: 'OVERVIEW', ids: ['macro-glance', 'morning-brief', 'key-metrics', 'master-signal', 'anomalies', 'market-clock'] },
+    { title: 'RELEASES', ids: ['economic-calendar', 'macro-releases', 'event-dataset', 'macro-monitor'] },
+    { title: 'ECONOMIES', ids: ['regional-macro', 'international', 'global-markets', 'global-correlation', 'liquidity', 'debt-cycle'] },
+    { title: 'MODELS', ids: ['macro-models', 'macro-model', 'regime', 'regime-playbook', 'regime-transition', 'regime-outlook', 'quadrants', 'nowcast',
+      'ensemble', 'signal-stack', 'signal-story', 'signals', 'alt-data', 'stream-agreement', 'valuation', 'expected-returns', 'gmo-forecasts', 'sentiment'] },
+    { title: 'CROSS-ASSET', ids: ['yield-curve', 'fx-monitor', 'commodities-dashboard', 'fixed-income-dashboard', 'cycle-risk', 'risk-indicators',
+      'correlation', 'correlation-matrix', 'advanced', 'reflexivity', 'transmission', 'sector-allocation', 'factor-rotation', 'cot-positioning',
+      'cta-trend', 'news-sentiment', 'event-vol'] },
+    { title: 'SCENARIOS', ids: ['macro-scenarios'] },
   ] },
   { id: 'trading', label: 'Trading', desc: 'Ideas, pre-trade checks, positions, risk and governance', groups: [
     { title: 'DECIDE', ids: ['trading-workstation', 'trade-ideas', 'trade-recommendations', 'stock-ideas', 'stock-timing', 'pretrade-desk', 'pitch-review',

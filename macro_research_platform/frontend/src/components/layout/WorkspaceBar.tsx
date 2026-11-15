@@ -23,6 +23,10 @@ export function WorkspaceBar({ onCollapseAll, visibleCount }: Props) {
   useLayoutEffect(() => {
     const measure = () => {
       const el = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+      // Keep the active tab visible in the scrolling strip (narrow screens), without moving the page vertically.
+      if (el && list.current && (el.offsetLeft < list.current.scrollLeft || el.offsetLeft + el.offsetWidth > list.current.scrollLeft + list.current.clientWidth)) {
+        list.current.scrollLeft = Math.max(0, el.offsetLeft - 16);
+      }
       if (el && list.current) setBar({ left: el.offsetLeft - list.current.scrollLeft + 10, width: el.offsetWidth - 20 });
     };
     measure();
@@ -49,7 +53,8 @@ export function WorkspaceBar({ onCollapseAll, visibleCount }: Props) {
   return (
     <div className="workspace-group-bar sticky top-16 z-30 bg-bg/85 backdrop-blur-md border-b border-border-subtle/70 px-4">
       <div className="flex items-center gap-1 h-9">
-        <div className="relative min-w-0 flex-1 h-9">
+        {/* overflow-hidden: the sliding indicator of an off-screen tab must not widen the whole page */}
+        <div className="relative min-w-0 flex-1 h-9 overflow-hidden">
         {bar && <span className="ws-indicator" style={{ left: bar.left, width: bar.width }} aria-hidden />}
         <div ref={list} role="tablist" aria-label="Workspaces" className="flex items-center gap-0.5 h-9 overflow-x-auto [scrollbar-width:none]">
           {WORKSPACES.map((w) => {

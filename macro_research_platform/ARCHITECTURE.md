@@ -479,6 +479,13 @@ in-process with periodic SQLite snapshots. OpenTelemetry remains an optional int
 **Last Updated:** 2026-11-14
 **Version:** 8.0.0
 
+## Macro workspace (2026-11-15)
+
+Prospective macro snapshots (`api/macro_workspace.py`, table `macro_snapshots`) are captured after each successful live
+dashboard build and power "What changed", nowcast evidence and monitoring rules (fund+owner scoped, alerts into
+`workflow_events`). Unit contracts live in `api/macro_units.py`. The frontend store separates connection, request and
+data freshness (`frontend/src/lib/macroFreshness.ts`). See `docs/MACRO_WORKSPACE.md` and `docs/MACRO_UPGRADE_AUDIT.md`.
+
 ## Quant research evidence, jobs and retention (2026-11-15)
 
 * Evidence categories (`api/quant/evidence.py`): in-sample, historical out-of-sample, retrospective post-freeze,

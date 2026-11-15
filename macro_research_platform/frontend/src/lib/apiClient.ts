@@ -54,8 +54,8 @@ export const api = {
    * Dashboard endpoints
    */
   dashboard: {
-    get: async (mode: 'live' | 'sample' = 'live'): Promise<DashboardData> => {
-      const response = await fetch(getEndpointUrl(`/api/dashboard?mode=${mode}`));
+    get: async (mode: 'live' | 'sample' = 'live', signal?: AbortSignal): Promise<DashboardData> => {
+      const response = await fetch(getEndpointUrl(`/api/dashboard?mode=${mode}`), signal ? { signal } : undefined);
       const raw = await handleResponse<DashboardData>(response);
 
       // Validate and normalize

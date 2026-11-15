@@ -214,21 +214,90 @@ def _grade(kind: str, period: Optional[str], today: date) -> Dict:
     return {"state": a["state"], "status": a["status"], "next_expected_release": a["next_expected_release"]}
 
 
+# Unit contract of every cell (api/macro_units.py). OECD CPI is not seasonally adjusted; the US FRED CPI is.
+_DESC = {
+    "cpi": ("pct_change", "yoy", "nsa"), "cpi_us": ("pct_change", "yoy", "sa"),
+    "unemp": ("pct", "level", "sa"), "gdp": ("pct_change", "yoy", "sa"), "rate": ("pct", "level", "n/a"),
+}
+
+
+def _desc(key: str, measure: Optional[str] = None) -> Dict:
+    from api.macro_units import descriptor
+    units, transformation, adjustment = _DESC[key]
+    return descriptor(units, transformation, adjustment, basis="real" if key == "gdp" else "nominal", measure=measure)
+
+
 def _cell(value: Optional[float], period: Optional[str], kind: str, today: date, source: str,
-          digits: int = 2, **extra) -> Dict:
-    return {"value": None if value is None else round(value, digits), "period": period, "source": source,
-            **_grade(kind, period, today), **extra}
+          digits: int = 2, desc: Optional[Dict] = None, **extra) -> Dict:
+    from api.macro_units import finite
+    v = finite(value)
+    return {"value": None if v is None else round(v, digits), "period": period, "source": source,
+            **({"unit": desc} if desc else {}), **_grade(kind, period, today), **extra}
 
 
 # ── Build the monitor ────────────────────────────────────────────────────────
-def _cpi_index(rows18, rows99):
+def _cpi_index(rows18, rows99, measures: Optional[Dict[str, str]] = None):
+    """{area: (period, value)} of headline CPI y/y. `measures` (if given) is filled with the measure each value
+    came from: national CPI (METHODOLOGY N) or the EU-harmonised HICP — they are not the same index."""
     prefer = {e["oecd"]: [("METHODOLOGY", "N"), ("METHODOLOGY", "HICP")] for e in ECONOMIES if e.get("oecd")}
     tot = [r for r in (rows18 or []) if r.get("EXPENDITURE") in ("_T", "CP00", "TOTAL")]
     out = latest_by_area(tot, prefer=prefer)
+    if measures is not None:
+        for area, (p, v) in out.items():
+            row = next((r for r in tot if r.get("REF_AREA") == area and r.get("TIME_PERIOD") == p
+                        and _same(r.get("OBS_VALUE"), v)), {})
+            measures[area] = "HICP" if row.get("METHODOLOGY") == "HICP" else "National CPI"
     for area, pv in latest_by_area(rows99 or []).items():        # GBR / AUS / KOR / NZL / USA
         if area not in out or period_date(pv[0]) > period_date(out[area][0]):
             out[area] = pv
+            if measures is not None:
+                measures[area] = "National CPI"
     return out
+
+
+def month_end_history(points, months: int = 24) -> List[Dict[str, Any]]:
+    """Last value of each calendar month from a dated daily series: [{"period": "YYYY-MM", "value"}], oldest first."""
+    from api.macro_units import finite
+    last: Dict[str, float] = {}
+    for d, v in sorted(points or []):
+        fv = finite(v)
+        if fv is not None:
+            last[str(d)[:7]] = fv
+    return [{"period": k, "value": last[k]} for k in sorted(last)[-months:]]
+
+
+def area_history(rows, area: str, methodology: Optional[str] = None, monthly_only: bool = True) -> List[Dict[str, Any]]:
+    """Monthly observations of one OECD area (optionally one METHODOLOGY), oldest first; quarterly rows excluded so a
+    history never mixes frequencies."""
+    from api.macro_units import finite
+    out: Dict[str, float] = {}
+    for r in rows or []:
+        if r.get("REF_AREA") != area or (methodology and r.get("METHODOLOGY") not in (None, methodology)):
+            continue
+        p = r.get("TIME_PERIOD") or ""
+        if monthly_only and "-Q" in p:
+            continue
+        v = finite(r.get("OBS_VALUE"))
+        if v is not None:
+            out[p] = v
+    return [{"period": k, "value": out[k]} for k in sorted(out)]
+
+
+def history_like(rows, area: str, latest_period: Optional[str], months: int = 24) -> List[Dict[str, Any]]:
+    """Bounded history of one area from the SAME already-filtered rows as its latest value, in the latest value's
+    frequency only (monthly rows for a monthly latest, quarterly for a quarterly one) — never a mixed series."""
+    if not latest_period:
+        return []
+    quarterly = "-Q" in latest_period
+    h = [x for x in area_history(rows, area, monthly_only=False) if ("-Q" in x["period"]) == quarterly]
+    return h[-months:]
+
+
+def _same(raw, v: float) -> bool:
+    try:
+        return abs(float(raw) - v) < 1e-12
+    except (TypeError, ValueError):
+        return False
 
 
 async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
@@ -246,7 +315,8 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
     closes = dict(zip(tickers, await asyncio.gather(*[_fetch_dated_closes_literal(t) for t in tickers])))
 
     policy_series = data["policy"] or {}
-    cpi = _cpi_index(data["cpi18"], data["cpi99"])
+    cpi_measures: Dict[str, str] = {}
+    cpi = _cpi_index(data["cpi18"], data["cpi99"], cpi_measures)
     unemp = latest_by_area(data["unemp"] or [])
     gdp_rows = data["gdp"] or []
     gdp_yy = latest_by_area([r for r in gdp_rows if r.get("TRANSFORMATION") == "GY"])
@@ -268,6 +338,8 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
         pol = policy_stats(policy_series.get(e["bis"], []), today) if e["bis"] else {"available": False}
         row["policy"] = ({**pol, **_grade("policy", pol["as_of"], today), "source": "BIS"} if pol.get("available")
                          else {"available": False, "reason": e.get("note") or "no policy-rate series"})
+        row["history"] = {"policy": month_end_history(policy_series.get(e["bis"], [])) if e["bis"] else [],
+                          "policy_unit": "% (level, month-end)", "cpi": [], "cpi_unit": "% y/y"}
 
         # CPI y/y
         if e["code"] == "US" and fred.get("CPIAUCSL"):
@@ -278,44 +350,74 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
             prior = f"{int(last[:4]) - 1}{last[4:]}"
             base = dict(zip(s.dates, s.values)).get(prior)
             yoy = (s.latest / base - 1) * 100 if base else None
-            row["cpi"] = _cell(yoy, s.latest_date[:7], "cpi", today, "FRED CPIAUCSL (SA)")
+            from api.macro_units import yoy_by_date
+            lv = {d[:7]: v for d, v in zip(s.dates, s.values)}
+            row["history"]["cpi"] = [{"period": k, "value": round(y, 2)} for k in sorted(lv)[-24:]
+                                     if (y := yoy_by_date(lv, k)) is not None]
+            row["cpi"] = _cell(yoy, s.latest_date[:7], "cpi", today, "FRED CPIAUCSL (SA)",
+                              desc=_desc("cpi_us", "National CPI (CPI-U)"))
         elif o and o in cpi:
             p, v = cpi[o]
-            row["cpi"] = _cell(v, p, "cpi_q" if "-Q" in p else "cpi", today, "OECD")
+            meas = cpi_measures.get(o, "National CPI")
+            tot = [r for r in (data["cpi18"] or []) if r.get("EXPENDITURE") in ("_T", "CP00", "TOTAL")]
+            hist = area_history(tot, o, "HICP" if meas == "HICP" else "N") or area_history(data["cpi99"] or [], o)
+            row["history"]["cpi"] = hist
+            row["cpi"] = _cell(v, p, "cpi_q" if "-Q" in p else "cpi", today, "OECD",
+                              desc=_desc("cpi", cpi_measures.get(o, "National CPI")))
         else:
-            row["cpi"] = _cell(None, None, "cpi", today, "—")
+            row["cpi"] = _cell(None, None, "cpi", today, "—", desc=_desc("cpi"))
 
         # Unemployment
         if e["code"] == "US" and fred.get("UNRATE"):
             s_ = fred["UNRATE"]
-            row["unemployment"] = _cell(s_.latest, s_.latest_date[:7], "unemp", today, "FRED UNRATE", 1)
+            row["unemployment"] = _cell(s_.latest, s_.latest_date[:7], "unemp", today, "FRED UNRATE", 1,
+                                       desc=_desc("unemp", "National definition (BLS CPS, 16+)"))
+            row["history"]["unemployment"] = [{"period": d[:7], "value": v} for d, v in zip(s_.dates, s_.values)
+                                              if v is not None and v == v][-24:]
         elif o and o in unemp:
             p, v = unemp[o]
-            row["unemployment"] = _cell(v, p, "unemp_q" if "-Q" in p else "unemp", today, "OECD harmonised", 1)
+            row["unemployment"] = _cell(v, p, "unemp_q" if "-Q" in p else "unemp", today, "OECD harmonised", 1,
+                                       desc=_desc("unemp", "OECD harmonised (ILO, 15+)"))
+            row["history"]["unemployment"] = history_like(data["unemp"], o, p)
         else:
-            row["unemployment"] = _cell(None, None, "unemp", today, "—")
+            row["unemployment"] = _cell(None, None, "unemp", today, "—", desc=_desc("unemp"))
 
         # Real GDP growth
         if e["code"] == "EA" and ea.get("GY"):
             p = max(ea["GY"])
-            row["gdp"] = _cell(ea["GY"][p], p, "gdp", today, "Eurostat", 1, qoq=ea.get("G1", {}).get(p))
+            row["gdp"] = _cell(ea["GY"][p], p, "gdp", today, "Eurostat", 1, qoq=ea.get("G1", {}).get(p),
+                              desc=_desc("gdp", "Real GDP, chain-linked volumes (EA20)"))
+            row["history"]["gdp"] = [{"period": k, "value": ea["GY"][k]} for k in sorted(ea["GY"])][-8:]
         elif o and o in gdp_yy:
             p, v = gdp_yy[o]
-            row["gdp"] = _cell(v, p, "gdp", today, "OECD", 1, qoq=round(gdp_qq[o][1], 2) if o in gdp_qq else None)
+            row["gdp"] = _cell(v, p, "gdp", today, "OECD", 1, qoq=round(gdp_qq[o][1], 2) if o in gdp_qq else None,
+                              desc=_desc("gdp", "Real GDP (OECD quarterly national accounts)"))
+            row["history"]["gdp"] = history_like([r for r in gdp_rows if r.get("TRANSFORMATION") == "GY"], o, p, 8)
         else:
-            row["gdp"] = _cell(None, None, "gdp", today, "—")
+            row["gdp"] = _cell(None, None, "gdp", today, "—", desc=_desc("gdp"))
 
         # 10Y and 3M (monthly averages, comparable across countries); US also live daily.
-        row["ten_year"] = _cell(ten[of][1], ten[of][0], "rate_m", today, "OECD monthly avg") if of in ten \
-            else _cell(None, None, "rate_m", today, "—")
-        row["three_month"] = _cell(three[of][1], three[of][0], "rate_m", today, "OECD monthly avg") if of in three \
-            else _cell(None, None, "rate_m", today, "—")
+        row["ten_year"] = _cell(ten[of][1], ten[of][0], "rate_m", today, "OECD monthly avg",
+                                desc=_desc("rate", "Long-term government bond yield, monthly average")) if of in ten \
+            else _cell(None, None, "rate_m", today, "—", desc=_desc("rate"))
+        row["three_month"] = _cell(three[of][1], three[of][0], "rate_m", today, "OECD monthly avg",
+                                   desc=_desc("rate", "3-month interbank rate, monthly average")) if of in three \
+            else _cell(None, None, "rate_m", today, "—", desc=_desc("rate"))
+        row["history"]["ten_year"] = history_like([r for r in rate_rows if r.get("MEASURE") == "IRLT"], of, row["ten_year"]["period"])
+        row["history"]["three_month"] = history_like([r for r in rate_rows if r.get("MEASURE") == "IR3TIB"], of, row["three_month"]["period"])
+        row["history_window"] = {"monthly_from": f"{today.year - 1}-{today.month:02d}", "quarterly_from": f"{today.year - 2}-Q1",
+                                 "note": "Bounded history from the same source query (same definition, units and adjustment) "
+                                         "as the latest value; FRED for US unemployment."}
         if e["code"] == "US" and fred.get("DGS10"):
             row["ten_year_live"] = {"value": fred["DGS10"].latest, "date": fred["DGS10"].latest_date, "source": "FRED DGS10"}
 
         # Derived
         pv, cv = row["policy"].get("rate"), row["cpi"]["value"]
         row["real_policy_rate"] = None if pv is None or cv is None else round(pv - cv, 2)
+        # Ex-post real rate: today's policy rate less the LATEST published CPI y/y (a past period), not expected
+        # inflation over the policy horizon.
+        row["real_policy_rate_basis"] = (None if row["real_policy_rate"] is None else
+                                         f"policy rate as of {row['policy'].get('as_of')} minus CPI y/y for {row['cpi']['period']}")
         row["policy_vs_fed_bp"] = (None if pv is None or not us_policy.get("available")
                                    else round((pv - us_policy["rate"]) * 100))
         row["inflation_gap"] = None if cv is None or e.get("target") is None else round(cv - e["target"], 2)
@@ -358,6 +460,8 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
         "economies": rows,
         "recent_policy_moves": moves,
         "sources": sources,
+        "definitions": DEFINITIONS,
+        "coverage": _coverage(rows),
         "notes": ["10Y/3M are OECD monthly averages so cross-country spreads compare the same month; "
                   "the US latest daily 10Y close is shown separately.",
                   "Quadrant = real GDP growth vs an assumed trend rate (shown) and CPI vs the "
@@ -365,6 +469,37 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
                   "Equity USD returns combine the local index with the currency's move vs USD.",
                   "Each value is graded against its release calendar (CURRENT / DUE / LATE / MISSING)."],
     }
+
+
+# What each column measures and why cross-country comparisons need care.
+DEFINITIONS = {
+    "cpi": "Headline CPI, % y/y. OECD values are not seasonally adjusted; the US value is FRED CPI-U (SA). Euro-area "
+           "members report the EU-harmonised HICP where no national CPI is published — HICP and national CPI differ "
+           "in coverage (e.g. owner-occupied housing). Australia and New Zealand publish quarterly.",
+    "unemployment": "Unemployment rate, % of labour force. OECD harmonised (ILO definition, 15+) except the US "
+                    "(BLS CPS, 16+). Some economies publish quarterly.",
+    "gdp": "Real GDP growth, % y/y (same quarter a year earlier), seasonally adjusted. The q/q figure in the tooltip "
+           "is NOT annualised; the US GDP nowcast elsewhere in the app IS annualised (q/q saar) — do not compare them.",
+    "policy": "Central-bank policy rate (BIS WS_CBPOL, daily). Definitions differ (target range midpoint/upper bound, "
+              "deposit facility, repo rate). Rates in % level; moves in basis points.",
+    "ten_year": "Long-term (10-year) government bond yield, OECD monthly average, % level.",
+    "three_month": "3-month interbank / money-market rate, OECD monthly average, % level.",
+    "real_policy_rate": "Ex-post: policy rate minus the latest published CPI y/y (a past period), in percentage points.",
+    "equity_usd": "Common-currency return = (1 + local return)(1 + currency return vs USD) − 1.",
+}
+
+
+def _coverage(rows: List[Dict]) -> Dict[str, Any]:
+    """Which economies lack which indicators — shown, never filled from another source."""
+    fields = ("policy", "cpi", "unemployment", "gdp", "ten_year", "three_month")
+    missing = {}
+    for r in rows:
+        gaps = [f for f in fields if not (r[f].get("available") if f == "policy" else r[f].get("value") is not None)]
+        if gaps:
+            missing[r["code"]] = gaps
+    return {"economies": len(rows), "indicators": list(fields), "missing": missing,
+            "unsupported_note": "Economies outside this list (e.g. Russia, Saudi Arabia, Argentina) are not covered by "
+                                "the free official sources used here."}
 
 
 def _pct(x: Optional[float]) -> Optional[float]:

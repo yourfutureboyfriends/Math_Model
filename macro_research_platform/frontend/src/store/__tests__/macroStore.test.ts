@@ -178,8 +178,9 @@ describe('macroStore', () => {
         sockets.at(-1)?.onopen?.();
         expect(useMacroStore.getState().meta.dataStatus).toBe('error');
         useMacroStore.setState({ meta: { ...useMacroStore.getState().meta, dataStatus: 'loading' } });
-        sockets.at(-1)?.onopen?.();                                  // a healthy load in progress is marked live
-        expect(useMacroStore.getState().meta.dataStatus).toBe('live');
+        sockets.at(-1)?.onopen?.();                                  // nor does it mark a load in progress live:
+        expect(useMacroStore.getState().meta.dataStatus).toBe('loading');  // only a current server response does
+        expect(useMacroStore.getState().health.connection).toBe('connected');
       } finally { useMacroStore.getState().stopWebSocket(); vi.unstubAllGlobals(); }
     });
   });

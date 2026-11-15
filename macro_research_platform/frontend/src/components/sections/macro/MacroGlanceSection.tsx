@@ -5,12 +5,17 @@ import { GlanceStrip } from '@/components/ui/GlanceStrip';
 import { openPanel } from '@/lib/commands';
 import { useMacroStore } from '@/store/macroStore';
 import { type Dash, glanceTiles } from './MacroGlanceSection.lib';
+import { WhatChanged } from './workspace/WhatChanged';
 
 export function MacroGlanceSection() {
   const dash = useMacroStore((s) => s.fullDashboard) as Dash | null;
   const tiles = glanceTiles(dash);
   return (
-    <GlanceStrip tiles={tiles.map((t) => ({ ...t, open: () => openPanel(t.panel) }))} note={tiles[0].note}
-      asOf={dash?.timestamp ? dash.timestamp.slice(0, 16).replace('T', ' ') : null} />
+    <>
+      <GlanceStrip tiles={tiles.map((t) => ({ ...t, open: () => openPanel(t.panel) }))} note={tiles[0].note}
+        asOf={dash?.timestamp ? dash.timestamp.slice(0, 16).replace('T', ' ') : null} />
+      {/* What changed since a stored snapshot: releases, revisions, model moves, gaps, disagreements, upcoming. */}
+      <WhatChanged />
+    </>
   );
 }

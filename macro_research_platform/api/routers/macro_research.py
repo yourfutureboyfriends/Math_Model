@@ -20,10 +20,14 @@ class Release(EvidenceURLModel):
     units:str=Field(min_length=1,max_length=80)
     transformation:str=Field(min_length=1,max_length=80)
     seasonal_adjustment:str=Field(min_length=1,max_length=80)
-    entry_type:Literal['forecast','actual','revision']
+    entry_type:Literal['forecast','actual','revision','schedule']
     forecast_basis:Literal['analyst','model','consensus']='analyst'
-    value:float=Field(allow_inf_nan=False)
+    value:float|None=Field(None,allow_inf_nan=False)
     scheduled_at:str=Field(max_length=64)
+    timezone:str=Field('America/New_York',min_length=1,max_length=64)
+    time_known:bool=True
+    schedule_status:Literal['verified','estimated','user_supplied']='user_supplied'
+    event_status:Literal['scheduled','rescheduled','cancelled']='scheduled'
     published_at:str|None=Field(None,max_length=64)
     source:str=Field(min_length=2,max_length=160)
     source_url:str=Field(max_length=2000)
@@ -47,10 +51,18 @@ async def release_save(body:Release,request:Request):
 
 
 @router.get('/releases')
-async def releases(request:Request,available_at:str|None=Query(None,max_length=64)):
+async def releases(request:Request,available_at:str|None=Query(None,max_length=64),limit:int=Query(500,ge=1,le=2000)):
     fund,owner=scope(request)
     from api.workflows.macro_releases import ledger
-    return await call(ledger,fund,owner,available_at)
+    return await call(ledger,fund,owner,available_at,limit)
+
+
+@router.get('/releases/events/{event_id}')
+async def release_event(event_id:str,request:Request,available_at:str|None=Query(None,max_length=64)):
+    """One event with every entry, schedule history, first recorded actual, revisions and standardised surprise."""
+    fund,owner=scope(request)
+    from api.workflows.macro_releases import event_detail
+    return await call(event_detail,fund,owner,event_id,available_at)
 
 
 @router.get('/conditions')
