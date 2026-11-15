@@ -1,7 +1,9 @@
+import type { MlTaskRow } from '@/types/ml';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SignalBoard, TaskHero, fitStateText } from './SignalBoard';
+import { SignalBoard, TaskHero } from './SignalBoard';
+import { fitStateText } from './SignalBoard.lib';
 import { WIDE, sceneLayout } from './ResearchGraphCanvas.lib';
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
@@ -14,7 +16,7 @@ it('shows served signals and says which tasks are being fitted or waiting', asyn
     { task: 'b', title: 'Fitting task', ready: false, training: true },
     { task: 'c', title: 'Waiting task', ready: false, queued: true },
   ];
-  await act(async () => root.render(<SignalBoard tasks={tasks} />));
+  await act(async () => root.render(<SignalBoard tasks={tasks as MlTaskRow[]} />));
   const cards = host.querySelectorAll('.ml-card');
   expect(cards).toHaveLength(3);
   expect(cards[0].textContent).toContain('25.0%');
@@ -39,7 +41,7 @@ it('shows the dashboard headline a challenger task is measured against', async (
   const tasks = [{ task: 'recession_12m', title: 'US recession within 12 months', ready: true, flags: [], base_rate: 0.17,
     signal: { probability: 0.079, model: 'champion', skill_vs_base_rate: 0.23 },
     headline: { label: 'Dashboard headline', probability: 0.0495, model: 'Ensemble', relation: 'Challenger' } }];
-  await act(async () => root.render(<SignalBoard tasks={tasks} />));
+  await act(async () => root.render(<SignalBoard tasks={tasks as unknown as MlTaskRow[]} />));
   const card = host.querySelector('.ml-card')!;
   expect(card.textContent).toContain('7.9%');
   expect(card.textContent).toContain('Dashboard headline 5.0%');

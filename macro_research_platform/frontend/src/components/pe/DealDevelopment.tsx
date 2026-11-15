@@ -1,19 +1,20 @@
+import type { EbitdaAdjustment, LboDraft, LboResult } from '@/types/pe';
 import { Card, NumField } from './peShared';
 import { amt } from './peShared.lib';
 const CHECKS: Record<string, string> = {earnings:'Quality of earnings',cash:'Working capital and cash conversion',debt:'Debt, leases and lender terms',tax:'Tax structure and loss utilization',commercial:'Commercial plan and exit comparables',legal:'Legal and execution diligence'};
-export function DealDevelopment({inputs, set, unit, ccy}: {inputs:any;set:(patch:any)=>void;unit:number;ccy:string}) {
+export function DealDevelopment({inputs, set, unit, ccy}: {inputs:LboDraft;set:(patch:Partial<LboDraft>)=>void;unit:number;ccy:string}) {
   const kind = unit === 1e6 ? 'm' : 'num';
   const adjustments = inputs.ebitda_adjustments ?? [];
-  const patch = (i:number, value:any) => set({ebitda_adjustments:adjustments.map((a:any,j:number)=>i===j?{...a,...value}:a)});
-  const accepted = adjustments.filter((a:any)=>a.approved).reduce((sum:number,a:any)=>sum+Number(a.amount||0),0);
+  const patch = (i:number, value:Partial<EbitdaAdjustment>) => set({ebitda_adjustments:adjustments.map((a,j)=>i===j?{...a,...value}:a)});
+  const accepted = adjustments.filter((a)=>a.approved).reduce((sum:number,a)=>sum+Number(a.amount||0),0);
   return <div className="space-y-3">
     <Card title="Quality of earnings" right={<button className="text-xs text-bloomberg" onClick={()=>set({ebitda_adjustments:[...adjustments,{label:'',amount:0,source:'',approved:false}]})}>+ Adjustment</button>}>
       <p className="text-[11px] text-text-tertiary mb-2">Only accepted adjustments with an evidence source enter the valuation. Negative adjustments reduce EBITDA.</p>
-      {adjustments.map((a:any,i:number)=><div key={i} className="border border-border rounded p-2 mb-2 space-y-2">
+      {adjustments.map((a,i)=><div key={i} className="border border-border rounded p-2 mb-2 space-y-2">
         <input aria-label={`Adjustment ${i+1} description`} placeholder="Description (e.g. nonrecurring legal cost)" value={a.label} onChange={e=>patch(i,{label:e.target.value})} className="w-full bg-bg border border-border rounded p-1.5 text-xs" />
         <NumField label={`Adjustment (${ccy}${unit===1e6?'m':''})`} kind={kind} value={a.amount} onChange={v=>patch(i,{amount:v??0})}/>
         <input aria-label={`Adjustment ${i+1} evidence`} placeholder="Evidence: filing, period and page / diligence note" value={a.source} onChange={e=>patch(i,{source:e.target.value})} className="w-full bg-bg border border-border rounded p-1.5 text-xs" />
-        <div className="flex justify-between text-xs"><label><input type="checkbox" checked={!!a.approved} onChange={e=>patch(i,{approved:e.target.checked})}/> Accept in model</label><button onClick={()=>set({ebitda_adjustments:adjustments.filter((_:any,j:number)=>i!==j)})} className="text-red">Remove</button></div>
+        <div className="flex justify-between text-xs"><label><input type="checkbox" checked={!!a.approved} onChange={e=>patch(i,{approved:e.target.checked})}/> Accept in model</label><button onClick={()=>set({ebitda_adjustments:adjustments.filter((_,j)=>i!==j)})} className="text-red">Remove</button></div>
       </div>)}
       <div className="grid grid-cols-3 gap-1 text-[11px] tabular-nums"><span>Reported<br/>{amt(inputs.ebitda,ccy,unit)}</span><span>Accepted<br/>{amt(accepted,ccy,unit)}</span><span>Underwritten<br/>{amt(Number(inputs.ebitda)+accepted,ccy,unit)}</span></div>
       <label className="flex items-start gap-2 text-[11px] mt-3"><input type="checkbox" checked={!!inputs.apply_adjustments_to_plan} onChange={e=>set({apply_adjustments_to_plan:e.target.checked})}/>Also lift forecast margins by accepted adjustments / base revenue. Leave off when the plan already includes normalization.</label>
@@ -53,8 +54,8 @@ export function DealDevelopment({inputs, set, unit, ccy}: {inputs:any;set:(patch
     </Card>
   </div>;
 }
-export function UnderwritingResults({res,unit,ccy}:{res:any;unit:number;ccy:string}) {
-  const d=res.diligence, l=res.liquidity; if(!d||!l)return null;
+export function UnderwritingResults({res,unit,ccy}:{res:LboResult|null;unit:number;ccy:string}) {
+  const d=res?.diligence, l=res?.liquidity; if(!d||!l)return null;
   return <Card title="Underwriting review" right={<span className="text-xs text-text-secondary">{d.completed}/{d.total} diligence areas</span>}>
     <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs mb-3">
       <div className="p-2 bg-bg rounded border border-border">Diligence<br/><strong className={d.reasons.length?'text-amber':'text-green'}>{d.reasons.length?'Review required':'Screening checks complete'}</strong></div>
@@ -62,7 +63,7 @@ export function UnderwritingResults({res,unit,ccy}:{res:any;unit:number;ccy:stri
       <div className="p-2 bg-bg rounded border border-border">First reserve shortfall<br/><strong className={l.first_shortfall?'text-red':'text-green'}>{l.first_shortfall??'None modeled'}</strong></div>
     </div>
     {d.reasons.map((r:string)=><p key={r} className="text-[11px] text-amber mb-1">{r}</p>)}
-    <details className="mt-3"><summary className="cursor-pointer text-xs text-text-secondary">Quarterly cash timing · {l.quarters.length} periods</summary><div className="overflow-auto max-h-72 mt-2"><table className="w-full text-[11px] tabular-nums"><thead className="sticky top-0 bg-surface-1"><tr>{['Period','FCF','Debt due','Cash','Revolver','Reserve gap'].map(x=><th key={x} className="text-right p-1">{x}</th>)}</tr></thead><tbody>{l.quarters.map((r:any)=><tr key={`${r.year}-${r.quarter}`} className={r.gap>0?'text-red':'text-text-secondary'}><td className="p-1">Y{r.year} Q{r.quarter}</td>{['fcf','mandatory','cash','revolver','gap'].map(k=><td key={k} className="text-right p-1">{amt(r[k],ccy,unit)}</td>)}</tr>)}</tbody></table></div></details>
+    <details className="mt-3"><summary className="cursor-pointer text-xs text-text-secondary">Quarterly cash timing · {l.quarters.length} periods</summary><div className="overflow-auto max-h-72 mt-2"><table className="w-full text-[11px] tabular-nums"><thead className="sticky top-0 bg-surface-1"><tr>{['Period','FCF','Debt due','Cash','Revolver','Reserve gap'].map(x=><th key={x} className="text-right p-1">{x}</th>)}</tr></thead><tbody>{l.quarters.map((r)=><tr key={`${r.year}-${r.quarter}`} className={r.gap>0?'text-red':'text-text-secondary'}><td className="p-1">Y{r.year} Q{r.quarter}</td>{(['fcf','mandatory','cash','revolver','gap'] as const).map(k=><td key={k} className="text-right p-1">{amt(r[k],ccy,unit)}</td>)}</tr>)}</tbody></table></div></details>
     <p className="text-[10px] text-text-tertiary mt-2">{l.note}</p>
   </Card>;
 }

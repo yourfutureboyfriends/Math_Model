@@ -22,23 +22,24 @@ import { usd } from './shared.lib';
 import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { JobCancelResult, QueueJob, ReproCheck, RunRetention, RunSummary, RunsResponse, SavedRun } from '@/types/quant/codelab';
 
 export function Runs({ onOpenCode, scope }: { onOpenCode: (code: string, name: string) => void; scope: string }) {
   const ui = useMemo(() => loadUi(scope), [scope]);
-  const [rows, setRows] = useState<any[] | null>(null);
-  const [retention, setRetention] = useState<any>(null);
+  const [rows, setRows] = useState<RunSummary[] | null>(null);
+  const [retention, setRetention] = useState<RunRetention | null>(null);
   const [sel, setSelState] = useState<number[]>(ui.compare ?? []);
   const setSel = (f: (s: number[]) => number[]) => setSelState((s) => { const n = f(s); saveUi(scope, { compare: n }); return n; });
-  const [open, setOpen] = useState<any>(null);
-  const [cmp, setCmp] = useState<any[] | null>(null);
+  const [open, setOpen] = useState<SavedRun | null>(null);
+  const [cmp, setCmp] = useState<SavedRun[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [repro, setRepro] = useState<any>(null);
+  const [repro, setRepro] = useState<ReproCheck | null>(null);
   const [dialog, ask] = useConfirm();
   const load = useCallback(() => {
     setLoadErr(null);
-    api('/api/v1/quant/code/runs', { timeoutMs: 30_000 }).then((j) => { setRows(j.runs); setRetention(j.retention); })
+    api<RunsResponse>('/api/v1/quant/code/runs', { timeoutMs: 30_000 }).then((j) => { setRows(j.runs); setRetention(j.retention ?? null); })
       .catch((e) => { setLoadErr(errorMessage(e)); setRows((r) => r ?? null); });
   }, []);
   useEffect(load, [load]);
@@ -46,12 +47,12 @@ export function Runs({ onOpenCode, scope }: { onOpenCode: (code: string, name: s
   const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? s : [...s, id]));
   const view = async (id: number) => {
     setCmp(null); setErr(null); setRepro(null); setBusy(`Opening run #${id}…`);
-    try { setOpen(await api(`/api/v1/quant/code/runs/${id}`, { timeoutMs: 60_000 })); saveUi(scope, { openRun: id }); }
+    try { setOpen(await api<SavedRun>(`/api/v1/quant/code/runs/${id}`, { timeoutMs: 60_000 })); saveUi(scope, { openRun: id }); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   const compare = async (ids = sel) => {
     setOpen(null); setErr(null); setBusy(`Loading ${ids.length} runs…`);
-    try { setCmp(await Promise.all(ids.map((id) => api(`/api/v1/quant/code/runs/${id}`, { timeoutMs: 60_000 })))); }
+    try { setCmp(await Promise.all(ids.map((id) => api<SavedRun>(`/api/v1/quant/code/runs/${id}`, { timeoutMs: 60_000 })))); }
     catch (e) { setErr(`Comparison not loaded: ${errorMessage(e)}`); } finally { setBusy(null); }
   };
   // restore the last opened run or comparison once the list is known (ids that were pruned or deleted are dropped)
@@ -66,11 +67,11 @@ export function Runs({ onOpenCode, scope }: { onOpenCode: (code: string, name: s
     else if (ui.openRun && ids.has(ui.openRun)) view(ui.openRun);
   }, [rows]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const del = async (r: any) => {
+  const del = async (r: RunSummary) => {
     if (!(await ask({ title: `Delete run “${r.label}”?`, body: `${retention?.delete_removes ?? 'The stored result is removed'}. Kept: ${retention?.delete_keeps ?? 'the trial registry row'}.`, confirmLabel: 'Delete', danger: true }))) return;
     try { await api(`/api/v1/quant/code/runs/${r.id}`, { method: 'DELETE' }); setSel((s) => s.filter((x) => x !== r.id)); load(); } catch (e) { setErr(errorMessage(e)); }
   };
-  const pin = async (r: any) => {
+  const pin = async (r: RunSummary) => {
     try { await api(`/api/v1/quant/code/runs/${r.id}/pin`, { method: 'PUT', json: { pinned: !r.pinned } }); load(); } catch (e) { setErr(errorMessage(e)); }
   };
   const exportBundle = async (id: number) => {
@@ -79,7 +80,7 @@ export function Runs({ onOpenCode, scope }: { onOpenCode: (code: string, name: s
   };
   const reproduce = async (id: number) => {
     setRepro({ status: 'checking' });
-    try { setRepro(await api(`/api/v1/quant/code/runs/${id}/reproduce-check`, { method: 'POST', timeoutMs: 330_000 })); }
+    try { setRepro(await api<ReproCheck>(`/api/v1/quant/code/runs/${id}/reproduce-check`, { method: 'POST', timeoutMs: 330_000 })); }
     catch (e) { setRepro({ status: 'cannot_verify', reason: errorMessage(e) }); }
   };
 
@@ -101,7 +102,7 @@ export function Runs({ onOpenCode, scope }: { onOpenCode: (code: string, name: s
           <table className="w-full text-[11px] font-mono">
             <thead className="text-text-tertiary"><tr>{['', 'Run', 'When', 'Period', 'Evidence', 'CAGR', 'Sharpe', 'Max DD', 'Costs /yr', 'Look-ahead', 'PBO', 'Keep', ''].map((h, i) => <th key={i} className="text-left font-normal px-1.5 py-1">{h}</th>)}</tr></thead>
             <tbody>{rows.map((r) => {
-              const s = r.summary ?? {};
+              const s: RunSummary['summary'] = r.summary ?? {};
               return (
                 <tr key={r.id} className={cn('border-t border-border-subtle', sel.includes(r.id) && 'bg-bloomberg/5')}>
                   <td className="px-1.5"><input type="checkbox" checked={sel.includes(r.id)} onChange={() => toggle(r.id)} aria-label={`Select ${r.label}`} /></td>
@@ -112,7 +113,7 @@ export function Runs({ onOpenCode, scope }: { onOpenCode: (code: string, name: s
                   <td className="px-1.5">{spct(s.cagr)}</td><td className="px-1.5">{num(s.sharpe)}</td><td className="px-1.5">{pct(s.max_drawdown, 0)}</td>
                   <td className="px-1.5">{pct(s.trading_costs, 2)}</td>
                   <td className={cn('px-1.5', s.causality === false ? 'text-red' : s.causality ? 'text-green' : 'text-text-tertiary')}>{s.causality === false ? 'FAILED' : s.causality ? 'passed' : '—'}</td>
-                  <td className={cn('px-1.5', s.pbo >= 0.5 && 'text-red')}>{s.pbo == null ? '—' : pct(s.pbo, 0)}</td>
+                  <td className={cn('px-1.5', s.pbo != null && s.pbo >= 0.5 && 'text-red')}>{s.pbo == null ? '—' : pct(s.pbo, 0)}</td>
                   <td className="px-1.5 font-sans whitespace-nowrap">
                     <button onClick={() => pin(r)} aria-pressed={!!r.pinned} aria-label={`${r.pinned ? 'Unpin' : 'Pin'} ${r.label}`} className={cn('px-1 border', r.pinned ? 'border-bloomberg text-bloomberg' : 'border-border text-text-tertiary')}>{r.pinned ? 'pinned' : 'pin'}</button>
                     {r.protected && <span className="ml-1 text-amber" title={`Protected: ${r.protected}`}>protected</span>}</td>
@@ -129,7 +130,7 @@ export function Runs({ onOpenCode, scope }: { onOpenCode: (code: string, name: s
             <span className="text-text-tertiary">{String(open.ts).slice(0, 16).replace('T', ' ')}</span>
             <button onClick={() => exportBundle(open.id)} className="ml-auto px-2 py-0.5 border border-border hover:border-bloomberg">Export research bundle</button>
             <button onClick={() => reproduce(open.id)} disabled={repro?.status === 'checking'} className="px-2 py-0.5 border border-border hover:border-bloomberg disabled:opacity-40">Check reproducibility</button>
-            {open.code && <button onClick={() => onOpenCode(open.code, open.label)} className="px-2 py-0.5 border border-border hover:border-bloomberg">Open its code in the editor</button>}
+            {open.code && <button onClick={() => onOpenCode(open.code ?? '', open.label)} className="px-2 py-0.5 border border-border hover:border-bloomberg">Open its code in the editor</button>}
           </div>
           {repro && <div role="status" className={cn('px-2 py-1 border text-2xs', repro.status === 'identical_inputs' ? 'border-green/40 text-green' : repro.status === 'checking' ? 'border-border text-text-secondary' : 'border-amber/40 text-amber')}>
             {repro.status === 'checking' ? 'Re-loading the data request and comparing input hashes…' : <><b>{({ identical_inputs: 'Identical inputs', inputs_changed: 'Inputs changed', cannot_verify: 'Cannot verify' } as Record<string, string>)[repro.status] ?? repro.status}:</b> {repro.reason} No data snapshot is stored, so exact reproduction is only possible while the data still matches.</>}</div>}
@@ -144,10 +145,10 @@ const KIND: Record<string, string> = { code_run: 'Code Lab (server)', lean_run: 
 
 /** The run queue: background jobs with state, progress, elapsed time, cancel and explicit resubmit. */
 function RunQueue({ onOpenRuns }: { onOpenRuns: () => void }) {
-  const [jobs, setJobs] = useState<any[] | null>(null);
+  const [jobs, setJobs] = useState<QueueJob[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const load = useCallback((signal?: AbortSignal) => api('/api/v1/quant/code/jobs?limit=15', { signal, timeoutMs: 20_000 })
+  const load = useCallback((signal?: AbortSignal) => api<{ jobs: QueueJob[] }>('/api/v1/quant/code/jobs?limit=15', { signal, timeoutMs: 20_000 })
     .then((j) => { setJobs(j.jobs); setErr(null); }).catch((e) => { if (!signal?.aborted) setErr(errorMessage(e)); }), []);
   useEffect(() => {
     const ac = new AbortController();
@@ -156,10 +157,10 @@ function RunQueue({ onOpenRuns }: { onOpenRuns: () => void }) {
     return () => { ac.abort(); clearInterval(t); };
   }, [load]);
   const cancel = async (id: string) => {
-    try { const c = await api(`/api/v1/quant/code/jobs/${id}`, { method: 'DELETE' }); setNote(c.message); load(); } catch (e) { setErr(errorMessage(e)); }
+    try { const c = await api<JobCancelResult>(`/api/v1/quant/code/jobs/${id}`, { method: 'DELETE' }); setNote(c.message ?? null); load(); } catch (e) { setErr(errorMessage(e)); }
   };
   const resubmit = async (id: string) => {
-    try { const j = await api(`/api/v1/quant/code/jobs/${id}/resubmit`, { json: { idempotency_key: newIdempotencyKey() } }); setNote(`Resubmitted as job ${j.id}. Its result appears here; open Code & test to analyse it.`); load(); onOpenRuns(); }
+    try { const j = await api<QueueJob>(`/api/v1/quant/code/jobs/${id}/resubmit`, { json: { idempotency_key: newIdempotencyKey() } }); setNote(`Resubmitted as job ${j.id}. Its result appears here; open Code & test to analyse it.`); load(); onOpenRuns(); }
     catch (e) { setErr(errorMessage(e)); }
   };
   if (!jobs && !err) return null;
@@ -193,7 +194,7 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function Compare({ runs, scope }: { runs: any[]; scope: string }) {
+function Compare({ runs, scope }: { runs: SavedRun[]; scope: string }) {
   // explicit periods: common (recomputed over the shared window) or native (each run's own period, stored metrics);
   // the choice and the sub-period persist per account. One Comparison object feeds the charts, the table and exports.
   const [mode, setModeState] = useState<Mode>(() => (loadUi(scope).compareMode === 'native' ? 'native' : 'common'));
@@ -206,10 +207,10 @@ function Compare({ runs, scope }: { runs: any[]; scope: string }) {
   const rows = cmpr.chart;
   const st = (k: number) => cmpr.stats[k];
   const common = mode === 'common';
-  const stat = (f: (r: any) => any) => runs.map(f);
-  const idx = (r: any) => runs.indexOf(r);
+  const stat = <T,>(f: (r: SavedRun) => T) => runs.map(f);
+  const idx = (r: SavedRun) => runs.indexOf(r);
   const unknown = (k: number, v: string) => (st(k)?.incomplete ? `unknown (${st(k).missing} missing)` : v);
-  const metricRows: [string, (r: any) => string][] = [
+  const metricRows: [string, (r: SavedRun) => string][] = [
     ['Compared period', (r) => { const s = st(idx(r)); return s ? `${s.first ?? '—'} → ${s.last ?? '—'}` : '—'; }],
     ['Observations / missing / calendar gaps', (r) => { const s = st(idx(r)); return s ? `${s.observations} / ${s.missing} / ${s.calendarDifferences}` : '—'; }],
     ['Total return', (r) => unknown(idx(r), spct(st(idx(r))?.totalReturn))],
@@ -221,7 +222,7 @@ function Compare({ runs, scope }: { runs: any[]; scope: string }) {
     ['Stored Sharpe (own full period)', (r) => num(r.result.metrics?.sharpe)], ['Trading costs /yr', (r) => pct(r.result.costs?.total_trading, 2)],
     ['Turnover /yr', (r) => num(r.result.costs?.turnover, 1)], ['Equal-weight baseline CAGR', (r) => spct(r.result.baseline_equal_weight?.cagr)],
     ['Look-ahead check', (r) => { const p = r.result.validation?.causality?.passed; return p === false ? 'FAILED' : p ? 'passed' : '—'; }],
-    ['PBO', (r) => (r.result.validation?.pbo?.pbo == null ? '—' : pct(r.result.validation.pbo.pbo, 0))],
+    ['PBO', (r) => (r.result.validation?.pbo?.pbo == null ? '—' : pct(r.result.validation.pbo?.pbo, 0))],
     ['CPCV Sharpe (mean / min)', (r) => { const c = r.result.validation?.cpcv; return c ? `${num(c.sharpe_mean)} / ${num(c.sharpe_min)}` : '—'; }],
     ['Capacity', (r) => (r.result.capacity?.capacity ? usd(r.result.capacity.capacity) : '—')],
     ['Ex-ante volatility', (r) => pct(r.result.risk?.vol)], ['Account', (r) => r.result.account_currency ?? 'USD'],

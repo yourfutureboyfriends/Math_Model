@@ -29,6 +29,7 @@ interface CreditSpread {
 }
 
 interface FixedIncomeData {
+  lastUpdated?: string;
   ratesTable: RatesTableItem[];
   creditSpreads: CreditSpread[];
   breakevenInflation: {
@@ -121,7 +122,7 @@ export function FixedIncomeDashboardSection() {
   return (
     <Card
       title="Fixed income dashboard"
-      headerRight={<SourceTag source="FRED · Yahoo" timestamp={(data as any)?.lastUpdated} staleAfterSeconds={900} />}
+      headerRight={<SourceTag source="FRED · Yahoo" timestamp={data?.lastUpdated} staleAfterSeconds={900} />}
     >
       <StaleNote error={refreshError} updatedAt={updatedAt} />
       <div className="grid grid-cols-2 gap-4">

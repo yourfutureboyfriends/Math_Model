@@ -8,6 +8,7 @@ import { fmtProbability } from '@/utils/format';
 import { api } from '@/lib/apiClient';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { BriefDeliveryStatus, MorningBriefResponse } from '@/types/macro';
 
 interface Priority {
   type: string;
@@ -47,7 +48,7 @@ interface MorningBriefSectionData {
   conviction_trades: ConvictionTrade[];
   position_modifier: number | null;
   model_caution: boolean;
-  raw: any;
+  raw: MorningBriefResponse;
 }
 
 export function MorningBriefSection() {
@@ -59,27 +60,26 @@ export function MorningBriefSection() {
     const fetchMorningBrief = async () => {
       try {
         setLoading(true);
-        const response = await api.business.getMorningBrief();
+        // MorningBriefData is not generated from the backend schema yet; this is the shape it sends.
+        const response = (await api.business.getMorningBrief()) as MorningBriefResponse;
         // Transform API response to component format
         const transformed: MorningBriefSectionData = {
-          date: (response as any).date || new Date().toISOString().split('T')[0],
-          regime: (response as any).regime ?? 'Unknown',
-          duration_months: (response as any).duration_months ?? null,
-          confidence: (response as any).confidence ?? null,
-          priorities: ((response as any).priorities || []).map((p: any, i: number) => ({
+          date: response.date || new Date().toISOString().split('T')[0],
+          regime: response.regime ?? 'Unknown',
+          duration_months: response.duration_months ?? null,
+          confidence: response.confidence ?? null,
+          priorities: (response.priorities ?? []).map((p, i) => ({
             type: typeof p === 'string' ? 'signal' : (p.type ?? 'signal'),
             severity: typeof p === 'string' ? undefined : p.severity,
             priority: i + 1,
             title: typeof p === 'string' ? p : p.title,
             implication: typeof p === 'string' ? '' : p.implication
           })),
-          risks: ((response as any).risks || []).map((r: any) => ({
-            type: r.type || 'market',
-            text: r.text || r,
-            severity: r.severity || 'INFO'
-          })),
-          conviction_trades: ((response as any).conviction_trades || []).map((t: any) => ({
-            ticker: t.ticker || t.asset,
+          risks: (response.risks ?? []).map((r) => (typeof r === 'string'
+            ? { type: 'market', text: r, severity: 'INFO' as const }
+            : { type: r.type || 'market', text: r.text || '', severity: r.severity ?? 'INFO' })),
+          conviction_trades: (response.conviction_trades ?? []).map((t) => ({
+            ticker: t.ticker ?? t.asset ?? '',
             direction: t.direction,
             conviction: t.conviction,
             entry: t.entry,
@@ -87,8 +87,8 @@ export function MorningBriefSection() {
             stop: t.stop,
             thesis: t.thesis || t.rationale
           })),
-          position_modifier: (response as any).position_modifier ?? null,
-          model_caution: (response as any).model_caution ?? false,
+          position_modifier: response.position_modifier ?? null,
+          model_caution: response.model_caution ?? false,
           raw: response,
         };
         setData(transformed);
@@ -331,13 +331,13 @@ export function MorningBriefSection() {
 
 
 // Overnight moves, changes since the previous brief, today's releases, earnings and positioning (all from data).
-function BriefFacts({ raw }: { raw: any }) {
+function BriefFacts({ raw }: { raw: MorningBriefResponse | null }) {
   if (!raw) return null;
-  const moves: any[] = raw.overnight ?? [];
+  const moves = raw.overnight ?? [];
   const diff = raw.sinceLastBrief;
-  const rel: any[] = raw.todaysReleases ?? [];
+  const rel = raw.todaysReleases ?? [];
   const earn = raw.earnings;
-  const pos = raw.positioning ?? {};
+  const pos: NonNullable<MorningBriefResponse['positioning']> = raw.positioning ?? {};
   const tone = (v: number) => (v > 0 ? 'text-green' : v < 0 ? 'text-red' : 'text-text-secondary');
   return (
     <div className="mb-4 grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
@@ -357,7 +357,7 @@ function BriefFacts({ raw }: { raw: any }) {
       <div className="p-2 bg-surface-1 rounded space-y-2">
         <div>
           <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Since the last brief{diff?.since ? ` (${diff.since})` : ''}</div>
-          {diff?.changes?.length ? diff.changes.map((c: any) => <div key={c.item} className="text-text-secondary">{c.text}</div>)
+          {diff?.changes?.length ? diff.changes.map((c) => <div key={c.item} className="text-text-secondary">{c.text}</div>)
             : <div className="text-text-tertiary">{diff?.note ?? 'No material change in the model readings.'}</div>}
         </div>
         <div>
@@ -371,8 +371,8 @@ function BriefFacts({ raw }: { raw: any }) {
           <div>
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Earnings this week</div>
             <div className="text-text-secondary">
-              {earn.holdings?.length ? <span className="text-amber">Holdings: {earn.holdings.map((e: any) => `${e.symbol} ${String(e.datetime).slice(5, 10)}`).join(', ')}. </span> : 'No holdings report. '}
-              Largest: {(earn.large_caps ?? []).slice(0, 6).map((e: any) => `${e.symbol} ${String(e.datetime).slice(5, 10)}`).join(', ') || '—'}
+              {earn.holdings?.length ? <span className="text-amber">Holdings: {earn.holdings.map((e) => `${e.symbol} ${String(e.datetime).slice(5, 10)}`).join(', ')}. </span> : 'No holdings report. '}
+              Largest: {(earn.large_caps ?? []).slice(0, 6).map((e) => `${e.symbol} ${String(e.datetime).slice(5, 10)}`).join(', ') || '—'}
             </div>
           </div>
         )}
@@ -381,7 +381,7 @@ function BriefFacts({ raw }: { raw: any }) {
           <div className="text-text-secondary">
             {pos.aaii?.latest ? `AAII bull−bear ${pos.aaii.latest.spread > 0 ? '+' : ''}${pos.aaii.latest.spread} pts (${pos.aaii.spread_percentile}th pct). ` : ''}
             {pos.put_call?.latest ? `Equity put/call ${pos.put_call.latest.equity} (10d ${pos.put_call.equity_10d_avg}). ` : ''}
-            {pos.cot_extremes?.length ? `CFTC extremes: ${pos.cot_extremes.map((c: any) => `${c.market} (${c.cot_index})`).join(', ')}.` : 'No CFTC extremes.'}
+            {pos.cot_extremes?.length ? `CFTC extremes: ${pos.cot_extremes.map((c) => `${c.market} (${c.cot_index})`).join(', ')}.` : 'No CFTC extremes.'}
           </div>
         </div>
       </div>
@@ -392,7 +392,7 @@ function BriefFacts({ raw }: { raw: any }) {
 
 /** Scheduled delivery of the brief (webhook / e-mail, configured in .env) and a "send now" button for PMs. */
 function BriefDelivery() {
-  const [st, setSt] = useState<any>(null);
+  const [st, setSt] = useState<BriefDeliveryStatus | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   useEffect(() => { fetch('/api/v1/brief/delivery').then((r) => (r.ok ? r.json() : null)).then(setSt).catch(() => setSt(null)); }, []);

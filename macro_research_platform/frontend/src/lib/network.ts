@@ -18,7 +18,7 @@ const DEFAULT_API_PORT = 8000;
 function getDiscoveredPort(): number | null {
   // In a real app, this could read from a file or localStorage
   // For now, check if we have a global variable or fallback to null
-  const discovered = (window as any).__API_PORT__;
+  const discovered = window.__API_PORT__;
   if (discovered && typeof discovered === 'number') {
     return discovered;
   }

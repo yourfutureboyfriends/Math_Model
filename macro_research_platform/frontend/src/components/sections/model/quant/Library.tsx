@@ -11,6 +11,7 @@ import { tone } from './shared.lib';
 import { num } from './shared.lib';
 import { spct } from './shared.lib';
 import { api } from './shared.lib';
+import type { DeployResponse, LibraryCard, LibraryResult, SmartMoneyLatest } from '@/types/quant/codelab';
 import { CodeResults } from './CodeLab';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
@@ -19,9 +20,9 @@ const STYLE: Record<string, string> = { quant: 'Quant', multi: 'Multi-manager', 
 
 function Holdings() {
   const [open, setOpen] = useState(false);
-  const [d, setD] = useState<any>(null);
+  const [d, setD] = useState<SmartMoneyLatest | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (open && !d) api('/api/v1/quant/smartmoney/latest').then(setD).catch((e) => setErr(e.message)); }, [open, d]);
+  useEffect(() => { if (open && !d) api<SmartMoneyLatest>('/api/v1/quant/smartmoney/latest').then(setD).catch((e: Error) => setErr(e.message)); }, [open, d]);
   return (
     <div className="border border-border">
       <button onClick={() => setOpen(!open)} className="w-full text-left px-3 py-2 text-2xs hover:bg-surface-2">
@@ -34,12 +35,12 @@ function Holdings() {
           {!d && !err && <div className="flex items-center gap-2 text-2xs text-text-tertiary"><Loader2 className="w-3 h-3 animate-spin" />Reading filings…</div>}
           {d && (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-              {d.funds.map((f: any) => (
+              {d.funds.map((f) => (
                 <div key={f.cik} className="p-2 bg-surface-1 border border-border text-[11px]">
                   <div className="flex items-baseline gap-2"><span className="font-semibold text-text-primary">{f.name}</span>
                     <span className="text-[10px] px-1 border border-border text-text-tertiary">{STYLE[f.style] ?? f.style}</span></div>
                   <div className="text-[10px] text-text-tertiary mb-1">Q-end {f.period} · filed {f.filed} · {f.positions.toLocaleString()} stock positions · ${fixedDp((f.value / 1e9), 1)}bn</div>
-                  <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{f.top.map((r: any, i: number) => (
+                  <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{f.top.map((r, i) => (
                     <tr key={i}><td className="text-text-primary w-14">{r.ticker ?? '—'}</td><td className="font-sans text-text-secondary truncate max-w-[160px]">{r.issuer}</td>
                       <td className="text-right">{pct(r.weight, 1)}</td></tr>))}</tbody></table></div>
                 </div>))}
@@ -51,15 +52,15 @@ function Holdings() {
 }
 
 export function Library({ onOpenCode, canDeploy }: { onOpenCode: (code: string, name: string) => void; canDeploy: boolean }) {
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [rows, setRows] = useState<LibraryCard[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [res, setRes] = useState<Record<string, any>>({});
+  const [res, setRes] = useState<Record<string, LibraryResult>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [dialog, ask] = useConfirm();
 
-  const load = () => api('/api/v1/quant/library').then((j) => setRows(j.strategies)).catch((e) => setErr(e.message));
+  const load = () => api<{ strategies: LibraryCard[] }>('/api/v1/quant/library').then((j) => setRows(j.strategies)).catch((e: Error) => setErr(e.message));
   useEffect(() => { load(); }, []);
 
   const show = async (id: string) => {
@@ -68,12 +69,12 @@ export function Library({ onOpenCode, canDeploy }: { onOpenCode: (code: string, 
     if (res[id]) return;
     setBusy(id); setErr(null);
     try {
-      const r = await api(`/api/v1/quant/library/${id}`);
+      const r = await api<LibraryResult>(`/api/v1/quant/library/${id}`);
       setRes((x) => ({ ...x, [id]: r }));
       load();
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
-  const deploy = async (s: any) => {
+  const deploy = async (s: LibraryCard) => {
     const raw = await ask({ title: `Deploy “${s.name}”`, body: 'Paper trading only — no real orders.', confirmLabel: 'Deploy',
       input: { label: 'Paper capital (USD)', defaultValue: '1000000', type: 'number' } });
     const cap = Number(raw);
@@ -83,7 +84,7 @@ export function Library({ onOpenCode, canDeploy }: { onOpenCode: (code: string, 
     if (gov === null) return;
     setErr(null);
     try {
-      const d = await api('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'library', library: s.id, name: s.name }, capital: cap, ...gov } });
+      const d = await api<DeployResponse>('/api/v1/quant/trader/deploy', { json: { spec: { kind: 'library', library: s.id, name: s.name }, capital: cap, ...gov } });
       setNote(`Deployed “${d.name}” to the ${d.book} Quant Trader — live from the session after ${d.deployed_at}.${d.preparing ? ' Its backtest is being prepared in the background (a large universe can take a few minutes) — it already shows in the trader as preparing.' : ''}`);
     } catch (e) { setErr(errorMessage(e)); }
   };
@@ -131,7 +132,7 @@ export function Library({ onOpenCode, canDeploy }: { onOpenCode: (code: string, 
                 <div className="workspace-controls flex flex-wrap gap-1">
                   <button onClick={() => show(s.id)} className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs bg-bloomberg text-bg">
                     {busy === s.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <BarChart3 className="w-3 h-3" />}{open === s.id ? 'Hide results' : 'Results & Monte Carlo'}</button>
-                  {s.code && <button onClick={() => onOpenCode(s.code, s.name)} className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs border border-border hover:border-bloomberg"><Code2 className="w-3 h-3" />Open in editor</button>}
+                  {s.code && <button onClick={() => onOpenCode(s.code ?? "", s.name)} className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs border border-border hover:border-bloomberg"><Code2 className="w-3 h-3" />Open in editor</button>}
                   {canDeploy && <button onClick={() => deploy(s)} className="inline-flex items-center gap-1 px-2 py-0.5 text-2xs border border-border hover:border-bloomberg"><Rocket className="w-3 h-3" />Deploy</button>}
                 </div>
               </div>

@@ -8,6 +8,7 @@ import { useApiData } from '@/hooks/useApiData';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
 import { Unavailable as SharedUnavailable } from '@/components/ui/Unavailable';
+import type { BrinsonResponse, HoldingNewsResponse, IdeasPerformanceResponse, LiquidityResponse, LotsResponse, TcaResponse, TrackingErrorResponse } from '@/types/fund';
 
 type Tab = 'brinson' | 'te' | 'liquidity' | 'lots' | 'tca' | 'ideas' | 'news';
 const TABS: [Tab, string][] = [['brinson', 'Attribution vs benchmark'], ['te', 'Tracking error'], ['liquidity', 'Liquidity'],
@@ -21,7 +22,7 @@ const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the
 // A ratio already expressed as a fraction, shown as a magnitude with no sign — unlike pct(), which marks direction.
 const ratioPct = (v: number | null | undefined) => (v == null ? '—' : `${fixedDp(v * 100, 1)}%`);
 
-function Unavailable({ d, loading, error }: { d: any; loading?: boolean; error?: unknown }) {
+function Unavailable({ d, loading, error }: { d: { reason?: string | null } | null | undefined; loading?: boolean; error?: unknown }) {
   // A failed request must not read as "still loading" — that renders a permanent spinner-shaped lie.
   if (error) return <SharedUnavailable reason={String(error)} fallback="The request failed." measures="Book analytics" className="p-3 text-xs text-amber" />;
   if (loading || d == null) return <div className="p-3 text-xs text-text-tertiary">Loading…</div>;
@@ -29,7 +30,7 @@ function Unavailable({ d, loading, error }: { d: any; loading?: boolean; error?:
 }
 
 function Brinson() {
-  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/analytics/brinson');
+  const { data: d, loading, error } = useApiData<BrinsonResponse>('/api/v1/portfolio/analytics/brinson');
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2">
@@ -60,7 +61,7 @@ function Brinson() {
           <th className="text-left font-normal py-1">Segment</th><th className="text-right font-normal">Allocation</th>
           <th className="text-right font-normal">Selection</th><th className="text-right font-normal">Interaction</th><th className="text-right font-normal">Total (bps)</th></tr></thead>
         <tbody>
-          {d.by_sector.map((r: any) => (
+          {d.by_sector.map((r) => (
             <tr key={r.sector} className="border-b border-border-subtle last:border-0">
               <td className="py-1 text-text-secondary">{r.sector}</td>
               <td className={cn('text-right font-mono', tone(r.allocation))}>{bps(r.allocation)}</td>
@@ -88,7 +89,7 @@ function Brinson() {
 }
 
 function TrackingError() {
-  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/analytics/tracking-error');
+  const { data: d, loading, error } = useApiData<TrackingErrorResponse>('/api/v1/portfolio/analytics/tracking-error');
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   // The registered-benchmark path and the ad-hoc-ticker path have historically named these fields differently.
   // Accept either, and never call Object.entries on a field that may be absent — that threw and blanked the tab.
@@ -111,7 +112,7 @@ function TrackingError() {
 }
 
 function Liquidity() {
-  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/analytics/liquidity');
+  const { data: d, loading, error } = useApiData<LiquidityResponse>('/api/v1/portfolio/analytics/liquidity');
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   // LVaR arrives from the backend, scaled to the actual exit horizon. It used to be assembled here from a
   // separate 1-day VaR call, which paired a one-day market risk with a multi-day unwind and was untestable.
@@ -134,7 +135,7 @@ function Liquidity() {
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
         <th className="text-left font-normal py-1">Position</th><th className="text-right font-normal">Value</th><th className="text-right font-normal">% of ADV</th>
         <th className="text-right font-normal">Days to exit</th><th className="text-right font-normal">Spread (bps)</th><th className="text-right font-normal">Stressed (bps)</th><th className="text-right font-normal">Impact (bps)</th><th className="text-right font-normal">Spread cost</th></tr></thead>
-        <tbody>{d.positions.map((p: any) => (
+        <tbody>{d.positions.map((p) => (
           <tr key={`${p.symbol}-${p.book}`} className="border-b border-border-subtle last:border-0"><td className="py-1 font-mono">{p.symbol}</td>
             <td className="text-right font-mono">{usd(p.market_value)}</td><td className="text-right font-mono">{p.pct_of_adv != null ? `${p.pct_of_adv}%` : '—'}</td>
             <td className="text-right font-mono">{p.days_to_liquidate == null ? '—' : p.days_to_liquidate < 0.01 ? '< 0.01' : fixedDp(p.days_to_liquidate, 2)}</td>
@@ -146,14 +147,14 @@ function Liquidity() {
 }
 
 function Lots() {
-  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/lots');
+  const { data: d, loading, error } = useApiData<LotsResponse>('/api/v1/portfolio/lots');
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2 text-xs">
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
         <th className="text-left font-normal py-1">Symbol</th><th className="text-left font-normal">Opened</th><th className="text-right font-normal">Quantity</th>
         <th className="text-right font-normal">Cost</th><th className="text-right font-normal">Days held</th><th className="text-left font-normal pl-3">Term</th><th className="text-left font-normal">Source</th></tr></thead>
-        <tbody>{Object.entries(d.lots).flatMap(([s, ls]: any) => ls.map((l: any, i: number) => (
+        <tbody>{Object.entries(d.lots).flatMap(([s, ls]) => ls.map((l, i) => (
           <tr key={`${s}-${i}`} className="border-b border-border-subtle last:border-0"><td className="py-1 font-mono">{s}</td><td>{l.date}</td>
             <td className="text-right font-mono">{l.quantity}</td><td className="text-right font-mono">{l.price}</td>
             <td className="text-right font-mono">{l.holding_days ?? '—'}</td><td className="pl-3">{l.term ?? '—'}</td><td className="text-text-tertiary">{l.source}</td></tr>)))}</tbody></table></div>
@@ -163,12 +164,12 @@ function Lots() {
 }
 
 function Tca() {
-  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/tca');
+  const { data: d, loading, error } = useApiData<TcaResponse>('/api/v1/portfolio/tca');
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2 text-xs">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-        {Object.entries(d.by_book).map(([b, s]: any) => (
+        {Object.entries(d.by_book).map(([b, s]) => (
           <div key={b} className="p-2 bg-surface-2 border border-border-subtle">
             <div className="text-2xs text-text-tertiary uppercase">{b} · {s.fills} fills</div>
             <div className={cn('font-mono', tone(s.median_vs_arrival_bps, true))}>median {bps(s.median_vs_arrival_bps)} bps vs arrival</div>
@@ -184,7 +185,7 @@ function Tca() {
           <th className="text-left font-normal py-1">Fill</th><th className="text-left font-normal">Book</th><th className="text-left font-normal">Symbol</th>
           <th className="text-right font-normal">Price</th><th className="text-right font-normal">vs arrival</th><th className="text-right font-normal">vs VWAP proxy</th>
           <th className="text-right font-normal">vs close</th><th className="text-right font-normal">Shortfall $</th></tr></thead>
-          <tbody>{d.fills.map((f: any, i: number) => (
+          <tbody>{d.fills.map((f, i) => (
             <tr key={i} className="border-b border-border-subtle last:border-0"><td className="py-1">{f.fill_date}</td><td className="text-text-tertiary">{f.book}</td>
               <td className="font-mono">{f.side === 'SELL' ? '−' : ''}{f.symbol}</td><td className="text-right font-mono">{fixedDp(Number(f.fill_price), 2)} {f.currency}</td>
               <td className={cn('text-right font-mono', tone(f.vs_arrival_bps, true))}>{bps(f.vs_arrival_bps)}</td>
@@ -198,7 +199,7 @@ function Tca() {
 }
 
 function Ideas() {
-  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/ideas/performance');
+  const { data: d, loading, error } = useApiData<IdeasPerformanceResponse>('/api/v1/portfolio/ideas/performance');
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2 text-xs">
@@ -206,7 +207,7 @@ function Ideas() {
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
         <th className="text-left font-normal py-1">Idea</th><th className="text-left font-normal">Proposed</th><th className="text-right font-normal">Entry</th>
         <th className="text-right font-normal">Return</th><th className="text-left font-normal pl-3">Outcome</th><th className="text-right font-normal">Best / worst</th></tr></thead>
-        <tbody>{d.ideas.map((i: any) => (
+        <tbody>{d.ideas.map((i) => (
           <tr key={`${i.source}-${i.id}`} className="border-b border-border-subtle last:border-0" title={i.entry_adjusted ? `Stated entry ${i.entry} was ${i.entry_vs_market_pct}% from the market that day — measured from the close instead` : undefined}>
             <td className="py-1"><span className="font-mono">{i.direction === 'SHORT' ? '−' : ''}{i.symbol}</span> <span className="text-text-tertiary">{i.source}</span></td>
             <td>{i.created}</td>
@@ -220,11 +221,11 @@ function Ideas() {
 }
 
 function HoldingNews() {
-  const { data: d, loading, error } = useApiData<any>('/api/v1/portfolio/news');
+  const { data: d, loading, error } = useApiData<HoldingNewsResponse>('/api/v1/portfolio/news');
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-3 text-xs">
-      {Object.entries(d.holdings).map(([s, v]: any) => (
+      {Object.entries(d.holdings).map(([s, v]) => (
         <div key={s}>
           <div className="flex items-center gap-2 mb-0.5">
             <span className="font-mono text-text-primary">{v.side === 'short' ? '−' : ''}{s}</span>
@@ -232,14 +233,14 @@ function HoldingNews() {
             {v.average_tone != null && <span className={cn('text-2xs font-mono', tone(v.average_tone))}>tone {v.average_tone > 0 ? '+' : ''}{v.average_tone}</span>}
             {v.against_position && <span className="text-2xs text-amber">against the position</span>}
           </div>
-          {v.headlines.length === 0 ? <div className="text-text-tertiary">No recent headlines.</div> : v.headlines.map((h: any, i: number) => (
+          {v.headlines.length === 0 ? <div className="text-text-tertiary">No recent headlines.</div> : v.headlines.map((h, i) => (
             <div key={i} className="flex gap-2">
               <span className={cn('font-mono w-10 shrink-0 text-right', tone(h.tone))}>{h.tone > 0 ? '+' : ''}{h.tone}</span>
               {h.url ? <a href={h.url} target="_blank" rel="noopener noreferrer" className="text-text-secondary hover:text-bloomberg truncate">{h.title}</a>
                 : <span className="text-text-secondary truncate">{h.title}</span>}
               <span className="text-text-tertiary shrink-0">{h.publisher} {String(h.time ?? '').slice(0, 10)}</span>
             </div>))}
-          {v.filings?.length > 0 && <div className="text-2xs text-text-tertiary mt-0.5">SEC: {v.filings.map((f: any) => `${f.form ?? f.type ?? ''} ${f.date ?? f.filed ?? ''}`).join(' · ')}</div>}
+          {v.filings && v.filings.length > 0 && <div className="text-2xs text-text-tertiary mt-0.5">SEC: {v.filings.map((f) => `${f.form ?? f.type ?? ''} ${f.date ?? f.filed ?? ''}`).join(' · ')}</div>}
         </div>))}
       <div className="text-[10px] text-text-tertiary">{d.method}</div><a className="text-bloomberg text-xs" href="#mkt/rdesk">Research desk → Evidence tools → Execution evidence: evaluate actual timestamped prints</a>
     </div>

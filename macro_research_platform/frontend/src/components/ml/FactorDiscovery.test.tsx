@@ -3,11 +3,12 @@ import {createRoot} from 'react-dom/client';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {FactorDiscovery} from './FactorDiscovery';
 
+type QueryDouble={data:unknown;isError:boolean;error?:unknown;refetch:()=>void};
 const state=vi.hoisted(()=>({
- discovery:{data:undefined,isError:false,refetch:vi.fn()} as any,
- lifecycle:{data:undefined,isError:false,refetch:vi.fn()} as any,
+ discovery:{data:undefined,isError:false,refetch:vi.fn()} as QueryDouble,
+ lifecycle:{data:undefined,isError:false,refetch:vi.fn()} as QueryDouble,
  sent:[] as {url:string,method:string,body?:unknown}[],
- reply:{result:{decision:'hold',reason:'No attested paired serving-incumbent cohort'}} as any,
+ reply:{result:{decision:'hold',reason:'No attested paired serving-incumbent cohort'}} as unknown,
 }));
 
 vi.mock('./api',()=>({

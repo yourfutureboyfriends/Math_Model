@@ -9,6 +9,10 @@ import { useMacroStore } from '@/store/macroStore';
 import { fmtDuration, fmtProbabilityPrecise, fmtSignal } from '@/utils/format';
 import type { KeyMetrics } from '@/types';
 import { fixedDp } from '@/lib/format';
+import type { SignalsData } from '@/types/dashboard';
+import type { SignalAttributionResponse } from '@/types/signals';
+
+type SignalStory = SignalAttributionResponse['signals'][number];
 
 interface KeyMetricsSectionProps {
   data?: KeyMetrics;
@@ -16,14 +20,14 @@ interface KeyMetricsSectionProps {
 
 /** Fetch the Phase-2 signal explanations once and index them by signal name. */
 function useSignalStories() {
-  const [stories, setStories] = useState<Record<string, any>>({});
+  const [stories, setStories] = useState<Record<string, SignalStory>>({});
   const [meta, setMeta] = useState<{ source?: string; as_of?: string }>({});
   useEffect(() => {
     let alive = true;
-    fetch('/api/v1/signal-attribution').then((r) => r.json()).then((d) => {
+    fetch('/api/v1/signal-attribution').then((r) => r.json() as Promise<SignalAttributionResponse>).then((d) => {
       if (!alive || !d?.signals) return;
-      const map: Record<string, any> = {};
-      d.signals.forEach((s: any) => { map[s.signal] = s; });
+      const map: Record<string, SignalStory> = {};
+      d.signals.forEach((s) => { map[s.signal] = s; });
       setStories(map);
       setMeta({ source: d.source, as_of: d.as_of });
     }).catch(() => {});
@@ -56,7 +60,7 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
   // KeyMetricsSection is rendered without a `data` prop, so fall back to the raw
   // dashboard keyMetrics held in the store. Without this, recession/sparklines
   // defaulted to 0 and the card showed "0.0%" despite the API returning 13%.
-  const km = (data ?? (fullDashboard as any)?.keyMetrics) as KeyMetrics | undefined;
+  const km: KeyMetrics | undefined = data ?? fullDashboard?.keyMetrics;
 
 
   const getRecessionColor = (value: number) => {
@@ -74,9 +78,9 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
   // Sparklines on the SAME scale as the headline score: the signal histories (0–1). The
   // keyMetrics sparklines are 0–100 and, for risk, plot risk aversion (100 − appetite),
   // so the line moved opposite to the "Risk Appetite" number above it.
-  const sig = (fullDashboard as any)?.signals ?? {};
-  const hist = (k: string): number[] => (Array.isArray(sig[k]?.history) ? sig[k].history : []);
-  const histLabels = (k: string): string[] | undefined => sig[k]?.historyLabels;
+  const sig: Partial<SignalsData> = fullDashboard?.signals ?? {};
+  const hist = (k: keyof SignalsData): number[] => { const h = sig[k]?.history; return Array.isArray(h) ? h : []; };
+  const histLabels = (k: keyof SignalsData): string[] | undefined => sig[k]?.historyLabels;
   const growthSparkline = hist('growth');
   const inflationSparkline = hist('inflation');
   const liquiditySparkline = hist('liquidity');

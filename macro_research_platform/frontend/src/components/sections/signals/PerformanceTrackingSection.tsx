@@ -13,7 +13,7 @@ interface PerformanceTrackingSectionProps {
 export function PerformanceTrackingSection({ data: dataProp }: PerformanceTrackingSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.performanceTracking as any;
+  if (!data) data = _fullDash?.performanceTracking;
   if (!data) return null;
 
   const getAccuracyColor = (accuracy: number | null) => {

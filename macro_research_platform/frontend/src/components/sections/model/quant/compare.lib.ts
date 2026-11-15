@@ -1,3 +1,4 @@
+import type { PerfMetrics, SavedRun } from '@/types/quant/codelab';
 /**
  * Run comparison — pure functions behind Runs & compare (docs/QUANT_UPGRADE_AUDIT.md Q1, docs/QUANT_STATISTICS.md).
  *
@@ -33,7 +34,7 @@ export interface RunInput {
   priceBasis?: string | null;
   engine?: string | null;
   costs?: Record<string, unknown> | null;
-  storedMetrics?: Record<string, number | null> | null;
+  storedMetrics?: PerfMetrics | Record<string, number | null> | null;
   recordType?: string | null;
 }
 
@@ -104,7 +105,7 @@ function weekendShare(dates: string[]): number {
 }
 
 /** A stored Code Lab run (GET /api/v1/quant/code/runs/{id}) as comparison input. */
-export function fromStoredRun(run: any): RunInput {
+export function fromStoredRun(run: Pick<SavedRun, 'id' | 'label' | 'result' | 'capabilities'>): RunInput {
   const r = run?.result ?? {};
   const prov = r.provenance ?? {};
   return {

@@ -12,6 +12,7 @@ import { pct } from '@/lib/format';
 import { num } from './shared.lib';
 import { spct } from './shared.lib';
 import { usd } from './shared.lib';
+import type { AttributionReport, CapacityReport, CustomCharts, Optimisation, RiskReport, SignalReport, TradesReport, Validation as ValidationReport } from '@/types/quant/codelab';
 
 const Card = ({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) => (
   <div className="p-3 bg-surface-1 border border-border text-[11px] space-y-2">
@@ -26,10 +27,10 @@ const Card = ({ title, sub, children }: { title: string; sub?: string; children:
 const bars = (o: Record<string, number> | undefined, n = 8) =>
   Object.entries(o ?? {}).slice(0, n).map(([label, value]) => ({ label, value }));
 
-export function Validation({ v }: { v: any }) {
+export function Validation({ v }: { v: ValidationReport | null | undefined }) {
   const c = v?.causality, p = v?.pbo;
   if (!c && !p) return null;
-  const first = c?.cuts?.find((x: any) => x.first)?.first;
+  const first = c?.cuts?.find((x) => x.first)?.first;
   return (
     <Card title="Validation" sub="does any decision use the future · how likely is the parameter choice overfit">
       {c && (
@@ -38,7 +39,7 @@ export function Validation({ v }: { v: any }) {
           <div>
             <b>{c.passed === false ? 'Look-ahead detected.' : c.passed ? 'No look-ahead found.' : 'Look-ahead not checked.'}</b> {c.note}
             {first && <> First difference: {first.date} {first.ticker} — full history {first.full_history ?? 'blank'}, data to date {first.data_to_date ?? 'blank'}.</>}
-            {c.cuts?.length > 0 && <span className="text-text-tertiary"> Checked as of {c.cuts.map((x: any) => x.as_of).join(', ')}.</span>}
+            {(c.cuts?.length ?? 0) > 0 && <span className="text-text-tertiary"> Checked as of {c.cuts?.map((x) => x.as_of).join(', ')}.</span>}
           </div>
         </div>)}
       {p && (p.pbo == null ? <div className="text-text-tertiary">{p.note}</div> : (
@@ -57,13 +58,13 @@ export function Validation({ v }: { v: any }) {
   );
 }
 
-export function Capacity({ c }: { c: any }) {
+export function Capacity({ c }: { c: CapacityReport | null | undefined }) {
   if (!c?.levels?.length) return null;
   return (
     <Card title="Capacity" sub="the same decisions at larger account sizes — impact, volume limits and lots grow with size">
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono">
         <thead className="text-text-tertiary"><tr>{['Capital', 'CAGR', 'Sharpe', 'Trading costs /yr', 'of which impact', 'Volume-capped days', 'Lot shortfall'].map((h) => <th key={h} className="text-right first:text-left font-normal px-1.5">{h}</th>)}</tr></thead>
-        <tbody>{c.levels.map((x: any) => (
+        <tbody>{c.levels.map((x) => (
           <tr key={x.capital} className="border-t border-border-subtle">
             <td className="px-1.5">{usd(x.capital)}</td><td className="text-right px-1.5">{spct(x.cagr)}</td><td className="text-right px-1.5">{num(x.sharpe)}</td>
             <td className="text-right px-1.5">{pct(x.trading_costs, 2)}</td><td className="text-right px-1.5">{pct(x.impact, 2)}</td>
@@ -74,17 +75,17 @@ export function Capacity({ c }: { c: any }) {
   );
 }
 
-export function Attribution({ a }: { a: any }) {
+export function Attribution({ a }: { a: AttributionReport | null | undefined }) {
   if (!a?.per_year) return null;
   const y = a.per_year;
-  const rows = [['Securities', y.securities], ['  of which currency moves', y.of_which_currency], ['Trading costs', y.trading_costs], ['Stock borrow', y.borrow],
-    ['Cash interest (net)', y.cash_interest], ['Dividend withholding', y.dividend_tax], ['FX hedge', y.fx_hedge]].filter(([, v]) => v);
+  const rows = ([['Securities', y.securities], ['  of which currency moves', y.of_which_currency], ['Trading costs', y.trading_costs], ['Stock borrow', y.borrow],
+    ['Cash interest (net)', y.cash_interest], ['Dividend withholding', y.dividend_tax], ['FX hedge', y.fx_hedge]] as [string, number | undefined][]).filter(([, v]) => v);
   return (
     <Card title="Where the return came from" sub="per year, fraction of NAV">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-        <BarList title="Sources" diverging fmt={(v) => spct(v, 2)} data={rows.map(([label, value]) => ({ label: label as string, value: value as number }))} />
+        <BarList title="Sources" diverging fmt={(v) => spct(v, 2)} data={rows.map(([label, value]) => ({ label, value: value as number }))} />
         <BarList title="Best contributors" diverging fmt={(v) => spct(v, 2)}
-          data={[...(a.top ?? []).slice(0, 6), ...(a.bottom ?? []).slice(0, 4)].map((x: any) => ({ label: x.ticker, value: x.per_year, sub: x.currency_part ? `currency ${spct(x.currency_part, 2)}` : x.name ?? undefined }))} />
+          data={[...(a.top ?? []).slice(0, 6), ...(a.bottom ?? []).slice(0, 4)].map((x) => ({ label: x.ticker, value: x.per_year, sub: x.currency_part ? `currency ${spct(x.currency_part, 2)}` : x.name ?? undefined }))} />
         <BarList title="By sector" diverging fmt={(v) => spct(v, 2)} data={bars(a.by?.sector)} />
       </div>
       {(Object.keys(a.by?.country ?? {}).length > 1 || Object.keys(a.by?.currency ?? {}).length > 1) && (
@@ -98,7 +99,7 @@ export function Attribution({ a }: { a: any }) {
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono">
             <thead className="text-text-tertiary"><tr>{['', 'Allocation', 'Selection', 'Interaction', 'Total'].map((h) => <th key={h} className="text-right first:text-left font-normal px-1.5">{h}</th>)}</tr></thead>
             <tbody>
-              {a.brinson.rows.map((r: any) => (
+              {a.brinson.rows.map((r) => (
                 <tr key={r.group} className="border-t border-border-subtle"><td className="font-sans px-1.5">{r.group}</td>
                   <td className="text-right px-1.5">{spct(r.allocation, 2)}</td><td className="text-right px-1.5">{spct(r.selection, 2)}</td>
                   <td className="text-right px-1.5">{spct(r.interaction, 2)}</td><td className="text-right px-1.5">{spct(r.allocation + r.selection + r.interaction, 2)}</td></tr>))}
@@ -115,7 +116,7 @@ export function Attribution({ a }: { a: any }) {
   );
 }
 
-export function Risk({ r }: { r: any }) {
+export function Risk({ r }: { r: RiskReport | null | undefined }) {
   if (!r) return null;
   return (
     <Card title="Risk of today's book (ex-ante)" sub={`${r.lookback_days} days of returns, shrinkage covariance`}>
@@ -127,14 +128,14 @@ export function Risk({ r }: { r: any }) {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <BarList title="Largest risk contributors (share of risk)" diverging fmt={(v) => pct(v, 1)}
-          data={(r.positions ?? []).slice(0, 10).map((p: any) => ({ label: p.ticker, value: p.risk_share, sub: `weight ${pct(p.weight, 1)}` }))} />
+          data={(r.positions ?? []).slice(0, 10).map((p) => ({ label: p.ticker, value: p.risk_share, sub: `weight ${pct(p.weight, 1)}` }))} />
         <BarList title="Risk by sector" diverging fmt={(v) => pct(v, 1)} data={bars(r.risk_by?.sector)} />
         <div>
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Today's book through past crises</div>
-          <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{(r.stress ?? []).map((s: any) => (
+          <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono"><tbody>{(r.stress ?? []).map((s) => (
             <tr key={s.scenario} className="border-t border-border-subtle">
               <td className="font-sans pr-2">{s.scenario}</td>
-              <td className={cn('text-right', s.book < 0 && 'text-red')}>{spct(s.book)}</td>
+              <td className={cn('text-right', s.book != null && s.book < 0 && 'text-red')}>{spct(s.book)}</td>
               <td className="text-right text-text-tertiary">{s.benchmark != null ? `bench ${spct(s.benchmark)}` : ''}</td>
               <td className="text-right text-text-tertiary" title="share of the book with its own history in the episode">{pct(s.coverage, 0)}</td></tr>))}</tbody></table></div>
         </div>
@@ -154,7 +155,7 @@ export function Risk({ r }: { r: any }) {
   );
 }
 
-export function Signal({ s }: { s: any }) {
+export function Signal({ s }: { s: SignalReport | null | undefined }) {
   if (!s) return null;
   if (s.error) return <Card title="Signal research"><div className="text-amber">signal() failed: {s.error}</div></Card>;
   const q = s.quantiles;
@@ -162,23 +163,23 @@ export function Signal({ s }: { s: any }) {
     <Card title="Signal research (information coefficient)" sub={`your signal() scores · ${num(s.coverage, 0)} names scored a day on average`}>
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono">
         <thead className="text-text-tertiary"><tr>{['Horizon', 'Mean IC', 'IC IR (annual)', 't-stat', 'IC > 0', 'Days'].map((h) => <th key={h} className="text-right first:text-left font-normal px-1.5">{h}</th>)}</tr></thead>
-        <tbody>{(s.ic ?? []).map((x: any) => (
+        <tbody>{(s.ic ?? []).map((x) => (
           <tr key={x.horizon} className="border-t border-border-subtle">
-            <td className="px-1.5">{x.horizon}d</td><td className={cn('text-right px-1.5', x.mean_ic > 0 ? 'text-green' : 'text-red')}>{num(x.mean_ic, 4)}</td>
+            <td className="px-1.5">{x.horizon}d</td><td className={cn('text-right px-1.5', (x.mean_ic ?? 0) > 0 ? 'text-green' : 'text-red')}>{num(x.mean_ic, 4)}</td>
             <td className="text-right px-1.5">{num(x.ic_ir)}</td><td className={cn('text-right px-1.5', Math.abs(x.t_stat ?? 0) >= 2 && 'font-semibold')}>{num(x.t_stat)}</td>
             <td className="text-right px-1.5">{pct(x.positive, 0)}</td><td className="text-right px-1.5">{x.days}</td></tr>))}</tbody>
       </table></div>
-      {(s.ic_sector_neutral ?? []).length > 0 && (
+      {s.ic_sector_neutral && s.ic_sector_neutral.length > 0 && (
         <div>
           <div className="text-text-tertiary mb-0.5">Sector-neutral IC — stock selection within {s.sectors} sectors (a signal that only picks sectors scores ~0 here)</div>
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono">
-            <tbody>{s.ic_sector_neutral.map((x: any) => {
-              const raw = (s.ic ?? []).find((r: any) => r.horizon === x.horizon);
+            <tbody>{s.ic_sector_neutral.map((x) => {
+              const raw = (s.ic ?? []).find((r) => r.horizon === x.horizon);
               return (
                 <tr key={x.horizon} className="border-t border-border-subtle">
                   <td className="px-1.5">{x.horizon}d</td>
-                  <td className={cn('text-right px-1.5', x.mean_ic > 0 ? 'text-green' : 'text-red')}>{num(x.mean_ic, 4)}</td>
-                  <td className="text-right px-1.5 text-text-tertiary">{raw ? `${raw.mean_ic ? Math.round((x.mean_ic / raw.mean_ic) * 100) : 0}% of the raw IC` : ''}</td>
+                  <td className={cn('text-right px-1.5', (x.mean_ic ?? 0) > 0 ? 'text-green' : 'text-red')}>{num(x.mean_ic, 4)}</td>
+                  <td className="text-right px-1.5 text-text-tertiary">{raw ? `${raw.mean_ic ? Math.round(((x.mean_ic ?? 0) / raw.mean_ic) * 100) : 0}% of the raw IC` : ''}</td>
                   <td className={cn('text-right px-1.5', Math.abs(x.t_stat ?? 0) >= 2 && 'font-semibold')}>t {num(x.t_stat)}</td>
                   <td className="text-right px-1.5">{pct(x.positive, 0)} &gt; 0</td></tr>);
             })}</tbody>
@@ -186,7 +187,7 @@ export function Signal({ s }: { s: any }) {
         </div>)}
       {q && (
         <BarList title={`Quintile excess return, ${q.horizon}-day horizon (annualised, before costs) — Q1 lowest score`} diverging fmt={(v) => spct(v, 1)}
-          data={q.annualised_excess.map((v: number, i: number) => ({ label: `Q${i + 1}`, value: v }))} />)}
+          data={q.annualised_excess.map((v, i) => ({ label: `Q${i + 1}`, value: v }))} />)}
       <div className="text-text-tertiary">
         {q && <>Top minus bottom {spct(q.spread, 1)} a year{q.monotonic ? ', monotonic across quintiles' : ''}. </>}
         {s.top_quantile_turnover != null && <>Top quintile turnover {pct(s.top_quantile_turnover, 1)} a day. </>}
@@ -197,12 +198,12 @@ export function Signal({ s }: { s: any }) {
 }
 
 /** Order log and round-trip trade statistics, with a CSV download of the orders. */
-export function Trades({ t }: { t: any }) {
+export function Trades({ t }: { t: TradesReport | null | undefined }) {
   if (!t) return null;
-  const s = t.stats ?? {};
+  const s: NonNullable<TradesReport['stats']> = t.stats ?? {};
   const csv = () => {
     const head = ['date', 'ticker', 'side', 'quantity', 'price', 'value', 'costs', 'type'];
-    const rows = [head.join(','), ...(t.orders ?? []).map((o: any) => head.map((k) => o[k]).join(','))];
+    const rows = [head.join(','), ...(t.orders ?? []).map((o) => head.map((k) => o[k as keyof typeof o]).join(','))];
     const url = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
     const a = document.createElement('a');
     a.href = url; a.download = 'orders.csv'; a.click();
@@ -221,7 +222,7 @@ export function Trades({ t }: { t: any }) {
         <div className="overflow-auto max-h-72">
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Latest closed trades</div>
           <table className="w-full font-mono"><thead className="text-text-tertiary"><tr>{['Ticker', 'Side', 'Entry', 'Exit', 'Days', 'P&L', 'Return'].map((h) => <th key={h} className="text-left font-normal px-1">{h}</th>)}</tr></thead>
-            <tbody>{(t.closed ?? []).slice().reverse().slice(0, 100).map((x: any, i: number) => (
+            <tbody>{(t.closed ?? []).slice().reverse().slice(0, 100).map((x, i) => (
               <tr key={i} className="border-t border-border-subtle"><td className="px-1">{x.ticker}</td><td className="px-1">{x.side}</td><td className="px-1">{x.entry}</td>
                 <td className="px-1">{x.exit}</td><td className="px-1">{x.days}</td>
                 <td className={cn('px-1', x.pnl < 0 ? 'text-red' : 'text-green')}>{usd(x.pnl)}</td><td className="px-1">{spct(x.return, 1)}</td></tr>))}</tbody></table>
@@ -232,27 +233,27 @@ export function Trades({ t }: { t: any }) {
             <button onClick={csv} className="ml-auto text-[10px] underline text-text-tertiary">download CSV</button>
           </div>
           <table className="w-full font-mono"><thead className="text-text-tertiary"><tr>{['Date', 'Ticker', 'Side', 'Qty', 'Price', 'Value', 'Costs', 'Type'].map((h) => <th key={h} className="text-left font-normal px-1">{h}</th>)}</tr></thead>
-            <tbody>{(t.orders ?? []).slice().reverse().slice(0, 150).map((o: any, i: number) => (
+            <tbody>{(t.orders ?? []).slice().reverse().slice(0, 150).map((o, i) => (
               <tr key={i} className="border-t border-border-subtle"><td className="px-1">{o.date}</td><td className="px-1">{o.ticker}</td>
                 <td className={cn('px-1', o.side === 'buy' ? 'text-green' : 'text-red')}>{o.side}</td><td className="px-1">{num(o.quantity, 2)}</td>
                 <td className="px-1">{num(o.price, 4)}</td><td className="px-1">{usd(o.value)}</td><td className="px-1">{usd(o.costs, 2)}</td><td className="px-1">{o.type}</td></tr>))}</tbody></table>
         </div>
       </div>
-      {t.open?.length > 0 && <div className="text-text-secondary">Open: {t.open.slice(0, 12).map((x: any) => `${x.ticker} (${x.side}, since ${x.entry}, ${usd(x.unrealised)})`).join(' · ')}{t.open.length > 12 ? ` · +${t.open.length - 12} more` : ''}</div>}
+      {t.open && t.open.length > 0 && <div className="text-text-secondary">Open: {t.open.slice(0, 12).map((x) => `${x.ticker} (${x.side}, since ${x.entry}, ${usd(x.unrealised)})`).join(' · ')}{t.open.length > 12 ? ` · +${t.open.length - 12} more` : ''}</div>}
       <div className="text-text-tertiary">{t.note}</div>
     </Card>
   );
 }
 
 /** Custom charts from plot() / ctx.plot(). */
-export function Charts({ c }: { c: any }) {
-  const charts = Object.entries(c ?? {}) as [string, Record<string, [string, number][]>][];
+export function Charts({ c }: { c: CustomCharts | null | undefined }) {
+  const charts = Object.entries(c ?? {});
   if (!charts.length) return <div className="text-2xs text-text-tertiary">No custom charts — call plot("Chart", "series", values) in your code (or ctx.plot in on_bar).</div>;
   return (
     <div className="space-y-3">
       {charts.map(([name, series]) => {
         const keys = Object.keys(series);
-        const map = new Map<string, any>();
+        const map = new Map<string, Record<string, string | number>>();
         keys.forEach((k, i) => series[k].forEach(([d, v]) => { const row = map.get(d) ?? { date: d }; row[`s${i}`] = v; map.set(d, row); }));
         const rows = Array.from(map.values()).sort((a, b) => (a.date < b.date ? -1 : 1));
         return (
@@ -265,11 +266,11 @@ export function Charts({ c }: { c: any }) {
 }
 
 /** Parameter sensitivity: every PARAMS combination's out-of-sample result, as a heatmap for two parameters. */
-export function Heatmap({ opt }: { opt: any }) {
-  const grid = opt?.grid as any[] | undefined;
+export function Heatmap({ opt }: { opt: Optimisation | null | undefined }) {
+  const grid = opt?.grid;
   if (!grid || grid.length < 2) return null;
   const keys = Object.keys(grid[0].params ?? {});
-  const metric = (g: any) => g.sharpe as number | null;
+  const metric = (g: { sharpe: number | null }) => g.sharpe;
   const vals = grid.map(metric).filter((v): v is number => v != null && Number.isFinite(v));
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const color = (v: number | null) => {
@@ -277,11 +278,11 @@ export function Heatmap({ opt }: { opt: any }) {
     const x = hi > lo ? (v - lo) / (hi - lo) : 0.5;
     return `rgba(57, 135, 229, ${0.15 + 0.75 * x})`;
   };
-  const chosen = JSON.stringify(opt.in_sample_best?.params ?? {});
+  const chosen = JSON.stringify(opt?.in_sample_best?.params ?? {});
   if (keys.length === 2) {
     const xs = Array.from(new Set(grid.map((g) => JSON.stringify(g.params[keys[0]])))).map((x) => JSON.parse(x));
     const ys = Array.from(new Set(grid.map((g) => JSON.stringify(g.params[keys[1]])))).map((x) => JSON.parse(x));
-    const at = (a: any, b: any) => grid.find((g) => g.params[keys[0]] === a && g.params[keys[1]] === b);
+    const at = (a: unknown, b: unknown) => grid.find((g) => g.params[keys[0]] === a && g.params[keys[1]] === b);
     return (
       <Card title="Parameter sensitivity" sub={`Sharpe of each ${keys[0]} × ${keys[1]} combination over the out-of-sample years · outlined = best in hindsight`}>
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="font-mono">

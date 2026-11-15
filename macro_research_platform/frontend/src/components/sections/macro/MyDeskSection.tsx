@@ -216,7 +216,7 @@ function RoleBody({ d }: { d: Desk }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"><BookTiles d={d} /></div>
-      <BookPnl fund={d.fund as any} />
+      <BookPnl fund={d.fund} />
       <div>
         <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Limit headroom</div>
         <LimitBars rows={d.fund.limits?.top_utilization ?? []} />
@@ -230,10 +230,10 @@ function RoleBody({ d }: { d: Desk }) {
 }
 
 // P&L by book (fund) and by strategy (paper traders): latest session and unrealized.
-function BookPnl({ fund }: { fund: any }) {
-  const books: any[] = fund?.by_book ?? [];
+function BookPnl({ fund }: { fund: Desk['fund'] }) {
+  const books = fund?.by_book ?? [];
   const ccy = fund?.base_currency ?? 'USD';                  // fund books are in the base currency; paper strategies in USD
-  const strats: any[] = fund?.by_strategy ?? [];
+  const strats = fund?.by_strategy ?? [];
   if (!books.length && !strats.length) return null;
   const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : 'text-text-secondary');
   return (

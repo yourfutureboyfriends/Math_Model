@@ -31,9 +31,14 @@ interface YieldCurveData {
   shape: string;
   recessionProb?: number;
   history?: Record<string, { date: string; points: YieldPoint[] }> | null;
+  source?: string;
+  /** Observation dates of the inputs, e.g. { spreads: '2026-11-13' } (api/handlers/market_handler.py). */
+  asOf?: Record<string, string> | null;
 }
 
 interface FixedIncomeData {
+  /** When the payload was built (ISO). */
+  lastUpdated?: string;
   yieldCurves: Record<string, YieldCurveData>;
   creditSpreads: Array<{
     name: string;
@@ -78,7 +83,7 @@ function CurveChart({ points, history }: { points: YieldPoint[]; history?: Recor
       legend: { top: 0, right: 90, data: ['Today', ...past.map(([l]) => l)] },
       grid: { left: 8, right: 16, top: 34, bottom: 6, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.mutedText, type: 'dashed' } },
-        formatter: (ps: any[]) => {
+        formatter: (ps: { dataIndex: number }[]) => {
           const i = ps[0]?.dataIndex ?? 0, now = points[i].yield;
           const rows = past.map(([l, h]) => { const q = at(h.points)[i]; if (q == null) return '';
             const d = Math.round((now - q) * 100); return `<div>vs ${l}: <b style="color:${d >= 0 ? t.red : t.green}">${d >= 0 ? '+' : ''}${d}bp</b> <span style="opacity:.6">(${fixedDp(q, 2)}%)</span></div>`; }).join('');
@@ -94,7 +99,7 @@ function CurveChart({ points, history }: { points: YieldPoint[]; history?: Recor
           lineStyle: { color: today, width: 2.5 }, itemStyle: { color: today, borderColor: t.surface1, borderWidth: 2 },
           areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(today, 0.18) }, { offset: 1, color: alpha(today, 0) }] }, origin: 'start' },
           label: { show: true, position: 'top', fontSize: 10, fontFamily: t.mono, color: t.text,
-            formatter: (p: any) => (KEY_TENORS.has(points[p.dataIndex].tenor) || points.length <= 3 ? fixedDp(p.value, 2) : '') } },
+            formatter: (p: { dataIndex: number; value: number }) => (KEY_TENORS.has(points[p.dataIndex].tenor) || points.length <= 3 ? fixedDp(p.value, 2) : '') } },
       ],
     };
   }, [points, history, t]);
@@ -154,9 +159,9 @@ export function YieldCurveSection() {
           {curve && curve.points.length >= 2
             ? <CurveChart points={curve.points} history={curve.history} />
             : <div className="h-40 flex items-center justify-center text-2xs text-text-tertiary">No curve data for {selectedCountry}</div>}
-          {curve && <div className="mt-1 text-[10px] text-text-tertiary">{(curve as any).source}
-            {(curve as any).asOf && typeof (curve as any).asOf === 'object' && <> · data as of {Object.entries((curve as any).asOf).map(([k, v]) => `${k} ${v}`).join(', ')}</>}
-            {(data as any)?.lastUpdated && <> · retrieved {String((data as any).lastUpdated).replace('T', ' ').slice(0, 16)}</>}
+          {curve && <div className="mt-1 text-[10px] text-text-tertiary">{curve.source}
+            {curve.asOf && typeof curve.asOf === 'object' && <> · data as of {Object.entries(curve.asOf).map(([k, v]) => `${k} ${v}`).join(', ')}</>}
+            {data?.lastUpdated && <> · retrieved {String(data.lastUpdated).replace('T', ' ').slice(0, 16)}</>}
             {error && <span className="text-amber"> · refresh failed, showing the last curve loaded</span>}</div>}
         </div>
 

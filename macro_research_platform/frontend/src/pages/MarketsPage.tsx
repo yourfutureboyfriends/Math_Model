@@ -3,6 +3,7 @@ import { ResearchContextValue } from '@/components/markets/ResearchContext.lib';
 import '@/styles/markets-structure.css';
 import { MarketNavigation } from '@/components/markets/MarketNavigation';
 import { MARKET_AREAS, marketAreaFor, marketAreaFunctions } from '@/components/markets/MarketNavigation.lib';
+import type { MarketQuote } from '@/types/markets/quote';
 import { PageEvidence } from '@/components/markets/PageEvidence';
 import { ResearchDesk } from '@/components/markets/ResearchDesk';
 import { SavedLayouts } from '@/components/markets/SavedLayouts';
@@ -200,7 +201,7 @@ function Launchpad({ onGo }: { onGo: (fn: string, s?: string) => void }) {
   );
 }
 
-function TerminalQuoteHeader({ d, f, symbol, onGo, actions }: { d: any; f: MktFunction; symbol: string; onGo: (fn: string, s?: string) => void; actions: React.ReactNode }) {
+function TerminalQuoteHeader({ d, f, symbol, onGo, actions }: { d: MarketQuote; f: MktFunction; symbol: string; onGo: (fn: string, s?: string) => void; actions: React.ReactNode }) {
   const up = (d.change ?? 0) > 0, flat = !d.change;
   const state = d.market_state === 'REGULAR' ? 'OPEN' : d.market_state === 'PRE' ? 'PRE-MKT' : d.market_state === 'POST' || d.market_state === 'POSTPOST' ? 'AFTER HRS' : 'CLOSED';
   return (
@@ -225,7 +226,7 @@ function TerminalQuoteHeader({ d, f, symbol, onGo, actions }: { d: any; f: MktFu
 
 const TYPE_LABEL: Record<string, string> = { Stock: 'EQUITY', ETF: 'ETF', Index: 'INDEX', FX: 'CURNCY', Future: 'COMDTY', Crypto: 'CRYPTO', Fund: 'FUND' };
 
-export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { code: string; symbol: string; d: any; isFund: boolean; onGo: (fn: string, s?: string) => void;compact?:boolean }) {
+export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { code: string; symbol: string; d: MarketQuote; isFund: boolean; onGo: (fn: string, s?: string) => void;compact?:boolean }) {
   return (
     <Suspense fallback={<Loading label="Loading instrument analysis…"/>}><div className="mkt-page-canvas" data-market-page={code}><PageSections page={code} compact={compact}/>
         {code === 'DES' && <QuoteWorkstation q={d} onOpen={(s) => onGo('DES', s)} onGo={onGo} />}

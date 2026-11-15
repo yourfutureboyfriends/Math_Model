@@ -13,7 +13,7 @@ interface ReflexivitySectionProps {
 export function ReflexivitySection({ data: dataProp }: ReflexivitySectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.reflexivity as any;
+  if (!data) data = _fullDash?.reflexivity;
   if (!data) return null;
 
   const getStrengthIcon = (strength: number) => {

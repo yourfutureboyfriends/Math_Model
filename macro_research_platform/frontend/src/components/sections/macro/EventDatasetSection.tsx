@@ -9,15 +9,16 @@ import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { EventDatasetResponse, EventSummaryResponse } from '@/types/macro';
 
 const f = (v: number | null | undefined, d = 2) => (v == null ? '—' : fixedDp(v, d));
 const sel = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary outline-none';
 
 export function EventDatasetSection() {
   const [event, setEvent] = useState('us_cpi');
-  const [horizon, setHorizon] = useState('h0');
-  const [d, setD] = useState<any>(null);
-  const [s, setS] = useState<any>(null);
+  const [horizon, setHorizon] = useState<'h0' | 'h5'>('h0');
+  const [d, setD] = useState<EventDatasetResponse | null>(null);
+  const [s, setS] = useState<EventSummaryResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -41,7 +42,7 @@ export function EventDatasetSection() {
         <div className="ml-auto flex gap-1 items-center">
           <select className={sel} value={event} onChange={(e) => setEvent(e.target.value)}>
             {Object.entries(d?.event_types ?? { us_cpi: 'US CPI' }).map(([k, v]) => <option key={k} value={k}>{v as string}</option>)}</select>
-          <select className={sel} value={horizon} onChange={(e) => setHorizon(e.target.value)}><option value="h0">first close after</option><option value="h5">+5 sessions</option></select>
+          <select className={sel} value={horizon} onChange={(e) => setHorizon(e.target.value as 'h0' | 'h5')}><option value="h0">first close after</option><option value="h5">+5 sessions</option></select>
           <a className="text-2xs px-2 py-1 border border-border hover:border-bloomberg" href={`/api/v1/research/events.csv?event=${event}`} target="_blank" rel="noreferrer">CSV</a>
           <button className="text-2xs px-2 py-1 border border-border hover:border-bloomberg" disabled={busy} onClick={rebuild}>{busy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Rebuild'}</button>
         </div>
@@ -52,7 +53,7 @@ export function EventDatasetSection() {
           <div>
             <div className="text-2xs text-text-tertiary uppercase mb-1">Reaction per 1 s.d. surprise — {s.events} events ({horizon === 'h0' ? 'first close after the release' : 'five sessions later'})</div>
             <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary border-b border-border-subtle"><th className="text-left font-normal py-1">Asset</th><th className="text-right font-normal">n</th><th className="text-right font-normal">β per 1σ</th><th className="text-right font-normal">t</th><th className="text-right font-normal">corr</th></tr></thead>
-              <tbody>{Object.entries(s.by_asset).map(([a, v]: any) => (
+              <tbody>{Object.entries(s.by_asset).map(([a, v]) => (
                 <tr key={a} className="border-b border-border-subtle">
                   <td className="py-0.5 font-mono">{a}</td><td className="text-right font-mono">{v.n}</td>
                   {v.mechanical ? <td colSpan={3} className="text-right text-text-tertiary">{v.note}</td> : <>
@@ -68,12 +69,12 @@ export function EventDatasetSection() {
               <th className="text-left font-normal py-1">Released</th><th className="text-left font-normal">Period</th><th className="text-right font-normal">Actual</th><th className="text-right font-normal">Proxy exp.</th>
               <th className="text-right font-normal">Surprise</th><th className="text-right font-normal">z</th>
               {show.filter((a) => assets.includes(a)).map((a) => <th key={a} className="text-right font-normal">{a}</th>)}</tr></thead>
-              <tbody>{[...d.events].reverse().slice(0, 12).map((e: any) => (
+              <tbody>{[...d.events].reverse().slice(0, 12).map((e) => (
                 <tr key={e.date + e.event} className="border-b border-border-subtle">
                   <td className="py-0.5 font-mono">{e.date} {e.time_et}</td><td className="font-mono">{e.period}</td>
                   <td className="text-right font-mono">{f(e.actual)}</td><td className="text-right font-mono">{f(e.expectation_proxy)}</td>
                   <td className="text-right font-mono">{f(e.surprise)}</td><td className="text-right font-mono">{f(e.surprise_z)}</td>
-                  {show.filter((a) => assets.includes(a)).map((a) => { const r = e.reactions[a]?.[horizon]; return <td key={a} className={cn('text-right font-mono', r > 0 ? 'text-green' : r < 0 ? 'text-red' : '')}>{r == null ? '—' : `${f(r, e.reactions[a].unit === 'bp' ? 0 : 2)}${e.reactions[a].unit === 'bp' ? 'bp' : '%'}`}</td>; })}
+                  {show.filter((a) => assets.includes(a)).map((a) => { const r = e.reactions[a]?.[horizon]; return <td key={a} className={cn('text-right font-mono', r != null && r > 0 ? 'text-green' : r != null && r < 0 ? 'text-red' : '')}>{r == null ? '—' : `${f(r, e.reactions[a].unit === 'bp' ? 0 : 2)}${e.reactions[a].unit === 'bp' ? 'bp' : '%'}`}</td>; })}
                 </tr>))}</tbody></table></div>
             <div className="text-[10px] text-text-tertiary mt-1">Surprise proxy: {d.events[0]?.proxy}. Dataset {d.version} · hash {d.hash} · built {String(d.built_at).replace('T', ' ')}{Object.keys(d.errors || {}).length ? ` · missing: ${Object.keys(d.errors).join(', ')}` : ''}.</div>
           </div>

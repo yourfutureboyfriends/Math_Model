@@ -10,9 +10,9 @@ const tick = async (ms: number) => { await act(async () => { await vi.advanceTim
 beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-let task: ReturnType<typeof useTask>; let any: any;
+let task: ReturnType<typeof useTask>; let json: ReturnType<typeof useJSON>;
 function TaskProbe() { task = useTask('recession_12m'); return null; }
-function JsonProbe() { any = useJSON('/api/v1/ml/x'); return null; }
+function JsonProbe() { json = useJSON('/api/v1/ml/x'); return null; }
 
 it('a denied task request is final and explains itself at once', async () => {
   const f = vi.fn().mockResolvedValue(res({ detail: 'Authentication required' }, 401));
@@ -37,7 +37,7 @@ it('a 403 on any ML endpoint is final', async () => {
   const f = vi.fn().mockResolvedValue(res({ detail: 'Role cannot do this' }, 403));
   vi.stubGlobal('fetch', f);
   await act(async () => root.render(<JsonProbe />));
-  expect(any).toEqual({ error: 'Role cannot do this' });
+  expect(json).toEqual({ error: 'Role cannot do this' });
   await tick(30_000);
   expect(f).toHaveBeenCalledTimes(1);
 });

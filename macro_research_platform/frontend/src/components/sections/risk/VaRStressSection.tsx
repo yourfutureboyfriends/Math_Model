@@ -13,6 +13,7 @@ import { BarList } from '@/components/ui/BarList';
 import { RefreshCw, ShieldAlert } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
 import { Unavailable } from '@/components/ui/Unavailable';
+import type { BookVarResponse, ConcentrationResponse, CustomStressResponse, StressTestResponse, VarBacktestResponse } from '@/types/risk';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 
@@ -23,14 +24,14 @@ const CUSTOM_FACTORS = [
 
 export function VaRStressSection() {
   useBaseCurrency();
-  const [varData, setVarData] = useState<any>(null);
-  const [stress, setStress] = useState<any>(null);
-  const [conc, setConc] = useState<any>(null);
+  const [varData, setVarData] = useState<BookVarResponse | null>(null);
+  const [stress, setStress] = useState<StressTestResponse | null>(null);
+  const [conc, setConc] = useState<ConcentrationResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [shocks, setShocks] = useState<Record<string, string>>({});
-  const [custom, setCustom] = useState<any>(null);
+  const [custom, setCustom] = useState<CustomStressResponse | null>(null);
 
-  const [bt, setBt] = useState<any>(null);
+  const [bt, setBt] = useState<VarBacktestResponse | null>(null);
   const [failure, setFailure] = useState<string | null>(null);   // a failed load is not an empty book
   const load = useCallback(async () => {
     setLoading(true);
@@ -63,7 +64,7 @@ export function VaRStressSection() {
   };
 
   const available = varData?.available;
-  const worstStress = stress?.scenarios?.length ? Math.max(...stress.scenarios.map((s: any) => Math.abs(s.total_pnl)), 1) : 1;
+  const worstStress = stress?.scenarios?.length ? Math.max(...stress.scenarios.map((s) => Math.abs(s.total_pnl)), 1) : 1;
 
   return (
     <div id="var-stress" className="terminal-section">
@@ -136,8 +137,8 @@ export function VaRStressSection() {
               <div className="px-3 py-2 border-t border-border-subtle">
                 <BarList title="VaR contribution (95% 1d) — positive adds risk, negative hedges" diverging labelWidth="5rem"
                   posColor="#e66767" negColor="#199e70" fmt={(v) => usd(v)}
-                  data={[...varData.component_var_95_1d].sort((a: any, b: any) => b.component_var - a.component_var)
-                    .map((c: any) => ({ label: c.symbol, value: c.component_var, sub: `${fixedDp((c.pct_of_var * 100), 0)}%` }))} />
+                  data={[...varData.component_var_95_1d].sort((a, b) => b.component_var - a.component_var)
+                    .map((c) => ({ label: c.symbol, value: c.component_var, sub: `${fixedDp((c.pct_of_var * 100), 0)}%` }))} />
               </div>
             )}
           </div>
@@ -146,7 +147,7 @@ export function VaRStressSection() {
           {stress?.available && (
             <div className="p-3 bg-surface-1 border border-border space-y-2">
               <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Historical Stress Scenarios (est. P&L)</div>
-              {stress.scenarios.map((s: any) => {
+              {stress.scenarios.map((s) => {
                 const w = (Math.abs(s.total_pnl) / worstStress) * 100;
                 return (
                   <div key={s.id} className="flex items-center gap-2 text-xs">

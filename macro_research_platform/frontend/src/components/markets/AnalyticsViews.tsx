@@ -12,6 +12,8 @@ import { ErrorBox, Loading, Panel } from './shared';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp, signedPct as pct } from '@/lib/format';
+import type { CorrResponse, FrdResponse, RrgResponse, SeasResponse } from '@/types/markets/insights';
+import type { OmonResponse, OptionContract } from '@/types/markets/security';
 
 const enc = encodeURIComponent;
 const heat = (v: number | null | undefined, scale: number) => {
@@ -26,11 +28,11 @@ const heat = (v: number | null | undefined, scale: number) => {
 // ── SEAS ────────────────────────────────────────────────────────────────────
 export function SeasView({ symbol }: { symbol: string }) {
   const [years, setYears] = useState(15);
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/seas/${enc(symbol)}?years=${years}`);
+  const { data, error, loading } = useJSON<SeasResponse>(`/api/v1/mkt/seas/${enc(symbol)}?years=${years}`);
   if (loading && !data) return <Loading label="Computing seasonality…" />;
   if (error && !data) return <ErrorBox msg={error} />;
   if (!data) return null;
-  const maxAbs = Math.max(...data.stats.map((s: any) => Math.abs(s.mean ?? 0)), 0.005);
+  const maxAbs = Math.max(...data.stats.map((s) => Math.abs(s.mean ?? 0)), 0.005);
   const now = new Date().getMonth();
   return (
     <div className="space-y-3">
@@ -42,7 +44,7 @@ export function SeasView({ symbol }: { symbol: string }) {
       </div>
       <Panel title="Average return by calendar month">
         <div className="grid grid-cols-12 gap-1 items-end h-44">
-          {data.stats.map((s: any, i: number) => {
+          {data.stats.map((s, i) => {
             const h = s.mean != null ? (Math.abs(s.mean) / maxAbs) * 45 : 0;
             return (
               <div key={s.month} className="flex flex-col items-center h-full" title={`${s.month}: mean ${pct(s.mean, 2)}, median ${pct(s.median, 2)}, up ${Math.round((s.hit_rate ?? 0) * 100)}% of ${s.n} years, t = ${fixedDp(s.t_stat, 1) ?? '—'}`}>
@@ -57,13 +59,13 @@ export function SeasView({ symbol }: { symbol: string }) {
       </Panel>
       <div className="overflow-x-auto border border-border">
         <table className="w-full text-[11px] font-mono tabular-nums">
-          <thead><tr className="text-text-tertiary"><th className="text-left px-2 font-normal">Stat</th>{data.stats.map((s: any) => <th key={s.month} className="text-right px-1.5 font-normal">{s.month}</th>)}</tr></thead>
+          <thead><tr className="text-text-tertiary"><th className="text-left px-2 font-normal">Stat</th>{data.stats.map((s) => <th key={s.month} className="text-right px-1.5 font-normal">{s.month}</th>)}</tr></thead>
           <tbody>
             {([['Mean', 'mean'], ['Median', 'median'], ['% up', 'hit_rate'], ['Best', 'best'], ['Worst', 'worst'], ['t-stat', 't_stat'], ['This year', 'this_year']] as const).map(([lab, k]) => (
               <tr key={lab} className="border-t border-border-subtle"><td className="px-2 text-text-secondary font-sans">{lab}</td>
-                {data.stats.map((s: any) => <td key={s.month} className="text-right px-1.5" style={k === 'mean' || k === 'median' || k === 'this_year' ? heat(s[k], maxAbs * 1.5) : undefined}>
+                {data.stats.map((s) => <td key={s.month} className="text-right px-1.5" style={k === 'mean' || k === 'median' || k === 'this_year' ? heat(s[k], maxAbs * 1.5) : undefined}>
                   {k === 'hit_rate' ? (s[k] != null ? `${Math.round(s[k] * 100)}%` : '—') : k === 't_stat' ? (s[k] != null ? fixedDp(s[k], 1) : '—') : pct(s[k])}</td>)}</tr>))}
-            {data.yearly.map((y: any) => (
+            {data.yearly.map((y) => (
               <tr key={y.year} className="border-t border-border-subtle"><td className="px-2 text-text-tertiary">{y.year}</td>
                 {y.months.map((v: number | null, i: number) => <td key={i} className="text-right px-1.5" style={heat(v, 0.08)}>{v == null ? '' : pct(v)}</td>)}</tr>))}
           </tbody>
@@ -88,7 +90,7 @@ export function CorrView({ seed }: { seed?: string }) {
   const [input, setInput] = useState(syms);
   const [period, setPeriod] = useState('1y');
   const [freq, setFreq] = useState('daily');
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/corr?symbols=${enc(syms)}&period=${period}&freq=${freq}`);
+  const { data, error, loading } = useJSON<CorrResponse>(`/api/v1/mkt/corr?symbols=${enc(syms)}&period=${period}&freq=${freq}`);
   return (
     <div className="space-y-3">
       <div className="mkt-controls flex flex-wrap gap-1 text-xs">
@@ -132,8 +134,8 @@ function PayoffChart({ grid, pay, now, spot, breakevens, money }: { grid: number
     return {
       legend: { top: 0, left: 0, data: ['At expiry', 'Today'] }, toolbox: { show: false },
       grid: { left: 8, right: 16, top: 30, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'cross', label: { formatter: (p: any) => (p.axisDimension === 'x' ? fmtPrice(p.value) : money(p.value)) } },
-        formatter: (ps: any[]) => `<b>${fmtPrice(ps[0].value[0])}</b>${ps.filter((p) => typeof p.value[1] === 'number').map((p) => `<br/>${p.marker}${p.seriesName} ${money(p.value[1])}`).join('')}` },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'cross', label: { formatter: (p: { axisDimension: string; value: number }) => (p.axisDimension === 'x' ? fmtPrice(p.value) : money(p.value)) } },
+        formatter: (ps: { value: number[]; marker: string; seriesName: string }[]) => `<b>${fmtPrice(ps[0].value[0])}</b>${ps.filter((p) => typeof p.value[1] === 'number').map((p) => `<br/>${p.marker}${p.seriesName} ${money(p.value[1])}`).join('')}` },
       xAxis: { type: 'value', min: grid[0], max: grid[grid.length - 1], ...ax, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmtPrice(v) } },
       yAxis: { type: 'value', ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => money(v) } },
       visualMap: { show: false, seriesIndex: 0, dimension: 1, pieces: [{ lt: 0, color: t.red }, { gte: 0, color: t.green }] },
@@ -144,7 +146,7 @@ function PayoffChart({ grid, pay, now, spot, breakevens, money }: { grid: number
             { xAxis: spot, lineStyle: { color: accent, type: [3, 3] }, label: { formatter: `spot ${fmtPrice(spot)}`, color: accent, position: 'end' } },
             { yAxis: 0, lineStyle: { color: t.borderStrong, type: 'solid' }, label: { show: false } }] },
           markPoint: { symbol: 'circle', symbolSize: 7, silent: true, itemStyle: { color: t.textStrong, borderColor: t.surface1, borderWidth: 2 },
-            label: { show: true, position: 'top', formatter: (q: any) => `BE ${fmtPrice(q.data.coord[0])}`, color: t.textStrong, fontSize: 9 },
+            label: { show: true, position: 'top', formatter: (q: { data: { coord: number[] } }) => `BE ${fmtPrice(q.data.coord[0])}`, color: t.textStrong, fontSize: 9 },
             data: breakevens.map((b) => ({ coord: [b, 0] })) } },
         { name: 'Today', type: 'line', data: grid.map((x, i) => [x, Number.isFinite(now[i]) ? now[i] : '-']), /* '-': not computable (no implied vol) */ showSymbol: false, lineStyle: { width: 1.5, type: [4, 3], color: blue }, itemStyle: { color: blue } },
       ],
@@ -155,11 +157,14 @@ function PayoffChart({ grid, pay, now, spot, breakevens, money }: { grid: number
 
 // ── RRG ─────────────────────────────────────────────────────────────────────
 const RRG_LABEL: Record<string, string> = { us_sectors: 'US sectors', countries: 'Countries', factors: 'Factors', assets: 'Asset classes' };
+type RrgPoint = RrgResponse['points'][number];
+/** A chart item as ECharts hands it to formatters and events: each RRG point carries its row. */
+type RrgParam = { data?: { p?: RrgPoint } };
 const QCOL: Record<string, string> = { Leading: 'rgb(var(--c-green))', Weakening: 'rgb(var(--c-amber))', Lagging: 'rgb(var(--c-red))', Improving: 'rgb(var(--c-blue))' };
 
 /** Relative rotation graph (Apache ECharts): RS-Ratio × RS-Momentum around 100, quadrant tints, each symbol's tail
  *  ending in its current point; hover (here or in the table) isolates a symbol, click opens it. */
-function RrgChart({ points, lo, hi, hover, setHover, onOpen }: { points: any[]; lo: number; hi: number; hover: string | null;
+function RrgChart({ points, lo, hi, hover, setHover, onOpen }: { points: RrgPoint[]; lo: number; hi: number; hover: string | null;
   setHover: (s: string | null) => void; onOpen: (s: string) => void }) {
   const t = useChartTheme();
   const cbs = useRef({ setHover, onOpen });
@@ -170,12 +175,12 @@ function RrgChart({ points, lo, hi, hover, setHover, onOpen }: { points: any[]; 
     const quad = (q: string, x0: number, x1: number, y0: number, y1: number, pos: string) => [
       { coord: [x0, y1], itemStyle: { color: alpha(qc(q), 0.06) }, label: { show: true, position: pos, formatter: q.toUpperCase(), color: qc(q), fontWeight: 600, fontSize: 11 } },
       { coord: [x1, y0] }];
-    const axis = (name: string, extra: any) => ({ type: 'value', min: lo, max: hi, name, ...ax, splitLine: { show: false },
+    const axis = (name: string, extra: Record<string, unknown>) => ({ type: 'value', min: lo, max: hi, name, ...ax, splitLine: { show: false },
       axisLine: { onZero: false, lineStyle: { color: t.border } }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fixedDp(v, 1) }, ...extra });
     return {
       animation: false, legend: { show: false }, toolbox: { show: false },
       grid: { left: 44, right: 16, top: 28, bottom: 34 },
-      tooltip: { trigger: 'item', formatter: (q: any) => { const p = q.data?.p; if (!p) return '';
+      tooltip: { trigger: 'item', formatter: (q: RrgParam) => { const p = q.data?.p; if (!p) return '';
         const last = p.trail[p.trail.length - 1];
         return `<b>${p.label}</b> <span style="opacity:.6">${p.symbol}</span><br/>${p.quadrant}<br/>RS-Ratio ${fixedDp(last.x, 2)} · RS-Momentum ${fixedDp(last.y, 2)}<br/><span style="opacity:.6">click to open</span>`; } },
       xAxis: axis('RS-Ratio (relative trend) →', { nameLocation: 'end', nameGap: 4, nameTextStyle: { ...ax.nameTextStyle, verticalAlign: 'top', align: 'right', padding: [20, 0, 0, 0] } }),
@@ -187,9 +192,9 @@ function RrgChart({ points, lo, hi, hover, setHover, onOpen }: { points: any[]; 
           markLine: { symbol: 'none', silent: true, lineStyle: { color: t.borderStrong, type: 'solid' }, label: { show: false }, data: [{ xAxis: 100 }, { yAxis: 100 }] } },
         ...points.flatMap((p) => { const on = !hover || hover === p.symbol, c = qc(p.quadrant), op = on ? 1 : 0.15;
           return [
-            { type: 'line', data: p.trail.map((q: any) => ({ value: [q.x, q.y], p })), smooth: 0.3, symbol: 'circle', symbolSize: 3.5, z: 2,
+            { type: 'line', data: p.trail.map((q) => ({ value: [q.x, q.y], p })), smooth: 0.3, symbol: 'circle', symbolSize: 3.5, z: 2,
               lineStyle: { color: c, width: 1.5, opacity: 0.7 * op }, itemStyle: { color: c, opacity: 0.5 * op } },
-            { type: 'scatter', z: 3, cursor: 'pointer', data: [{ value: [p.trail.at(-1).x, p.trail.at(-1).y], p }], symbolSize: 11,
+            { type: 'scatter', z: 3, cursor: 'pointer', data: [{ value: [p.trail[p.trail.length - 1].x, p.trail[p.trail.length - 1].y], p }], symbolSize: 11,
               itemStyle: { color: c, borderColor: t.surface1, borderWidth: 1.5, opacity: op },
               label: { show: true, position: 'right', formatter: p.label, color: t.textStrong, fontSize: 10, opacity: op } }];
         }),
@@ -197,9 +202,9 @@ function RrgChart({ points, lo, hi, hover, setHover, onOpen }: { points: any[]; 
     };
   }, [points, lo, hi, hover, t]);
   const onReady = (c: ECharts) => {
-    c.on('mouseover', (q: any) => q.data?.p && cbs.current.setHover(q.data.p.symbol));
+    c.on('mouseover', (q) => { const p = (q as RrgParam).data?.p; if (p) cbs.current.setHover(p.symbol); });
     c.on('mouseout', () => cbs.current.setHover(null));
-    c.on('click', (q: any) => q.data?.p && cbs.current.onOpen(q.data.p.symbol));
+    c.on('click', (q) => { const p = (q as RrgParam).data?.p; if (p) cbs.current.onOpen(p.symbol); });
   };
   return <EChart option={option} height={480} onReady={onReady} ariaLabel="Relative rotation graph" />;
 }
@@ -208,7 +213,7 @@ export function RrgView({ onOpen }: { onOpen: (s: string) => void }) {
   const [u, setU] = useState('us_sectors');
   const [tail, setTail] = useState(8);
   const [hover, setHover] = useState<string | null>(null);
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/rrg?universe=${u}&tail=${tail}`, 3_600_000);
+  const { data, error, loading } = useJSON<RrgResponse>(`/api/v1/mkt/rrg?universe=${u}&tail=${tail}`, 3_600_000);
   const bounds = useMemo(() => {
     const xs: number[] = [], ys: number[] = [];
     for (const p of data?.points ?? []) for (const t of p.trail) { xs.push(t.x); ys.push(t.y); }
@@ -232,7 +237,7 @@ export function RrgView({ onOpen }: { onOpen: (s: string) => void }) {
           </div>
           <Panel title="Quadrants">
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>
-              {['Leading', 'Improving', 'Weakening', 'Lagging'].flatMap((q) => data.points.filter((p: any) => p.quadrant === q).map((p: any) => (
+              {['Leading', 'Improving', 'Weakening', 'Lagging'].flatMap((q) => data.points.filter((p) => p.quadrant === q).map((p) => (
                 <tr key={p.symbol} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3" onMouseEnter={() => setHover(p.symbol)} onMouseLeave={() => setHover(null)} onClick={() => onOpen(p.symbol)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                   <td className="py-1"><span className="inline-block w-2 h-2 mr-1.5" style={{ background: QCOL[q] }} />{p.label} <span className="font-mono text-text-tertiary">{p.symbol}</span></td>
                   <td className="text-right font-mono" title="Relative to the benchmark, last 4 weeks">{pct(p.relative_4w)}</td></tr>)))}
@@ -251,7 +256,7 @@ const FRD_CCYS = ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD', 'SEK',
 export function FrdView() {
   const [b, setB] = useState('EUR');
   const [q, setQ] = useState('USD');
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/frd?base=${b}&quote=${q}`);
+  const { data, error, loading } = useJSON<FrdResponse>(`/api/v1/mkt/frd?base=${b}&quote=${q}`);
   const sel = (v: string, set: (s: string) => void, label: string) => (
     <label className="text-xs text-text-tertiary">{label} <select value={v} onChange={(e) => set(e.target.value)} className="ml-1 bg-surface-1 border border-border px-2 py-1 text-text-primary font-mono">
       {FRD_CCYS.map((c) => <option key={c}>{c}</option>)}</select></label>);
@@ -266,7 +271,7 @@ export function FrdView() {
           <Panel title={`${data.pair} forwards — spot ${fmtPrice(data.spot, 'FX')}`}>
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs font-mono tabular-nums">
               <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Tenor</th><th className="text-right font-normal">Outright</th><th className="text-right font-normal">Points</th><th className="text-right font-normal">Annualised</th></tr></thead>
-              <tbody>{data.tenors.map((t: any) => (
+              <tbody>{data.tenors.map((t) => (
                 <tr key={t.tenor} className="border-t border-border-subtle"><td className="py-1 text-text-primary font-sans">{t.tenor}</td>
                   <td className="text-right">{fixedDp(t.forward, data.pip === 0.01 ? 3 : 5)}</td>
                   <td className={cn('text-right', t.points >= 0 ? 'text-green' : 'text-red')}>{t.points >= 0 ? '+' : ''}{fixedDp(t.points, 1)}</td>
@@ -274,7 +279,7 @@ export function FrdView() {
             </table></div>
           </Panel>
           <Panel title="Interest rates used">
-            <div className="space-y-2 text-xs">{Object.entries<any>(data.rates).map(([c, r]) => (
+            <div className="space-y-2 text-xs">{Object.entries(data.rates).map(([c, r]) => (
               <div key={c} className="flex justify-between"><span className="text-text-secondary">{c} 3-month</span>
                 <span className="font-mono text-text-primary">{fixedDp((r.rate * 100), 2)}% <span className={cn('text-[10px]', data.stale_rates?.includes(c) ? 'text-amber' : 'text-text-tertiary')}>{r.date}</span></span></div>))}
               {data.stale_rates?.length > 0 && <p className="text-[11px] text-amber">The {data.stale_rates.join(' and ')} rate is more than 3 months old (latest published by the OECD) — treat those forwards as indicative.</p>}
@@ -287,7 +292,7 @@ export function FrdView() {
 }
 
 // ── OSA: option strategy builder ────────────────────────────────────────────
-type Leg = { kind: 'call' | 'put' | 'stock'; side: 1 | -1; strike: number; qty: number; premium: number; iv: number | null; greeks?: any; quoted?: boolean };
+type Leg = { kind: 'call' | 'put' | 'stock'; side: 1 | -1; strike: number; qty: number; premium: number; iv: number | null; greeks?: OptionContract; quoted?: boolean };
 
 function normCdf(x: number) {
   const t = 1 / (1 + 0.2316419 * Math.abs(x));
@@ -317,20 +322,20 @@ const TEMPLATES: [string, (k: (m: number) => number) => Omit<Leg, 'premium' | 'i
 
 export function OsaView({ symbol }: { symbol: string }) {
   const [expiry, setExpiry] = useState<string | null>(null);
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/omon/${enc(symbol)}${expiry ? `?expiry=${expiry}` : ''}`);
+  const { data, error, loading } = useJSON<OmonResponse>(`/api/v1/mkt/omon/${enc(symbol)}${expiry ? `?expiry=${expiry}` : ''}`);
   const [tpl, setTpl] = useState('Bull call spread');
   const [legs, setLegs] = useState<Leg[] | null>(null);
-  const S: number = data?.underlying;
+  const S = data?.underlying as number;
   const T: number = data ? (data.sessions ?? data.days) / 252 : 0;
-  const chainRow = (kind: 'call' | 'put', K: number) => (kind === 'call' ? data?.calls : data?.puts)?.find((r: any) => r.strike === K);
+  const chainRow = (kind: 'call' | 'put', K: number) => (kind === 'call' ? data?.calls : data?.puts)?.find((r) => r.strike === K);
   const quoteLeg = (l: Omit<Leg, 'premium' | 'iv' | 'greeks'>): Leg => {
     if (l.kind === 'stock') return { ...l, premium: S, iv: null, quoted: S > 0 };
     const r = chainRow(l.kind, l.strike);
     // a leg with neither a two-sided quote nor a last trade has no price: it is flagged, never priced at zero
-    const mid = r && r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r?.last > 0 ? r.last : null;
+    const mid = r?.bid != null && r.ask != null && r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r?.last != null && r.last > 0 ? r.last : null;
     return { ...l, premium: mid ?? 0, quoted: mid != null, iv: r?.iv ?? data?.atm_iv ?? null, greeks: r };
   };
-  const strikes: number[] = useMemo(() => [...new Set<number>([...(data?.calls ?? []), ...(data?.puts ?? [])].map((r: any) => r.strike))].sort((a, b) => a - b), [data]);
+  const strikes: number[] = useMemo(() => [...new Set<number>([...(data?.calls ?? []), ...(data?.puts ?? [])].map((r) => r.strike))].sort((a, b) => a - b), [data]);
   // strike nearest to S·m, kept at least one listed strike away per 5% from the at-the-money one so
   // spreads, strangles and condors never collapse onto a single strike where strikes are sparse
   const nearest = (m: number) => {
@@ -382,7 +387,7 @@ export function OsaView({ symbol }: { symbol: string }) {
   for (let i = 1; i < grid.length; i++) if (pay[i] > 0) pop += normCdf((Math.log(grid[i]) - mu) / sd) - normCdf((Math.log(grid[i - 1]) - mu) / sd);
   if (payoff(hi * 2) > 0) pop += 1 - normCdf((Math.log(hi) - mu) / sd);
   if (payoff(lo * 0.5) > 0) pop += normCdf((Math.log(lo) - mu) / sd);
-  const greeks = ['delta', 'gamma', 'theta', 'vega'].map((g) => [g, legsNow.reduce((s, l) => s + l.side * l.qty * mult * (l.kind === 'stock' ? (g === 'delta' ? 1 : 0) : (l.greeks?.[g] ?? 0)), 0)] as const);
+  const greeks = (['delta', 'gamma', 'theta', 'vega'] as const).map((g) => [g, legsNow.reduce((s, l) => s + l.side * l.qty * mult * (l.kind === 'stock' ? (g === 'delta' ? 1 : 0) : (l.greeks?.[g] ?? 0)), 0)] as const);
   const money = (v: number) => (v === Infinity ? 'Unlimited' : v === -Infinity ? 'Unlimited' : `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`);
   const setLeg = (i: number, patch: Partial<Leg>) => setLegs(legsNow.map((l, j) => (j === i ? quoteLeg({ ...l, ...patch }) : l)));
 

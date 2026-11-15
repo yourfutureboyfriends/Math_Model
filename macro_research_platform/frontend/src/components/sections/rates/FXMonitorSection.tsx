@@ -26,6 +26,34 @@ interface FXPair {
   liveAt?: string | null;
 }
 
+/** One pair on GET /api/fx-rates. */
+interface FXRateRow {
+  pair: string;
+  ticker?: string;
+  spot: number | null;
+  change1d: number | null;
+  change1w: number | null;
+  change1m: number | null;
+  vol1m: number | null;
+  trend?: string;
+  as_of?: string;
+  available: boolean;
+  close?: number | null;
+  close_as_of?: string;
+  live_at?: string | null;
+}
+/** GET /api/fx-rates: the region-grouped live FX board. */
+interface FXRatesResponse {
+  available: boolean;
+  dxy?: { spot: number; change1d: number | null; as_of?: string } | null;
+  g10?: FXRateRow[];
+  asia?: FXRateRow[];
+  emea_latam?: FXRateRow[];
+  pair_count?: number;
+  source?: string;
+  as_of?: string;
+}
+
 interface FXData {
   g10: FXPair[];
   em: FXPair[];
@@ -47,12 +75,12 @@ export function FXMonitorSection({ data: propData }: FXMonitorSectionProps) {
   const prices = useMacroStore((state) => state.prices);
   const changes = useMacroStore((state) => state.changes);
   const isLoading = useMacroStore((state) => state.meta.dataStatus === 'loading');
-  const asOf = useMacroStore((state) => (state.fullDashboard as any)?.timestamp as string | undefined);
+  const asOf = useMacroStore((state) => state.fullDashboard?.timestamp);
 
   // Broad live FX board (20 pairs, region-grouped) — real spots + daily change.
-  const { data: fxApi } = useApiData<any>('/api/fx-rates', [], { refreshMs: 300_000 });
+  const { data: fxApi } = useApiData<FXRatesResponse>('/api/fx-rates', [], { refreshMs: 300_000 });
 
-  const toPair = (p: any): FXPair => ({
+  const toPair = (p: FXRateRow): FXPair => ({
     pair: p.pair, spot: p.spot ?? null, change1d: p.change1d ?? null, change1w: p.change1w ?? null,
     change1m: p.change1m ?? null, vol1m: p.vol1m ?? null, trendSignal: p.trend ?? '--', asOf: p.close_as_of ?? p.as_of, liveAt: p.live_at ?? null,
   });
@@ -75,8 +103,8 @@ export function FXMonitorSection({ data: propData }: FXMonitorSectionProps) {
   // Prefer the live fx-rates board; fall back to store prices while it loads.
   const data: FXData = fxApi?.available
     ? {
-        g10: (fxApi.g10 ?? []).filter((p: any) => p.available).map(toPair),
-        em: [...(fxApi.asia ?? []), ...(fxApi.emea_latam ?? [])].filter((p: any) => p.available).map(toPair),
+        g10: (fxApi.g10 ?? []).filter((p) => p.available).map(toPair),
+        em: [...(fxApi.asia ?? []), ...(fxApi.emea_latam ?? [])].filter((p) => p.available).map(toPair),
         dxy: fxApi.dxy ?? undefined,
       }
     : buildFXFromStore();

@@ -35,6 +35,9 @@ export interface Desk {
     limits?: { overall: string; breaches: DeskLimit[]; warnings: DeskLimit[]; top_utilization: DeskLimit[] };
     track_record?: { available: boolean; observations?: number; total_return?: number | null;
       annualized_vol?: number | null; sharpe?: number | null; max_drawdown?: number | null; label?: string };
+    /** Fund books (base currency) and the paper strategies' latest session (USD). */
+    by_book?: { book: string; positions: number; gross: number; unrealized_pnl: number; day_pnl: number }[];
+    by_strategy?: { strategy: string; as_of: string; nav: number; day_pnl: number | null }[];
   };
   macro: {
     available: boolean; regime?: string; regime_confidence?: number | null; regime_months?: number | null;

@@ -4,6 +4,7 @@ import { panelLabel } from '@/lib/panels';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Clock, CornerDownLeft, Search, Star, Target, TrendingUp, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { AnomaliesResponse } from '@/types/macro';
 
 interface CommandItem {
   id: string;
@@ -168,8 +169,8 @@ export function CommandPalette({
     (async () => {
       const items: CommandItem[] = [];
       try {
-        const a = await fetch('/api/v1/anomalies').then((r) => r.json());
-        (a?.metrics || []).filter((m: any) => m.is_anomalous).slice(0, 2).forEach((m: any) => {
+        const a = await fetch('/api/v1/anomalies').then((r) => r.json() as Promise<AnomaliesResponse | null>);
+        (a?.metrics ?? []).filter((m) => m.is_anomalous).slice(0, 2).forEach((m) => {
           items.push({
             id: `sugg-anom-${m.ticker}`, category: 'action',
             label: `${m.metric} ${m.z_score >= 0 ? '+' : ''}${m.z_score}σ — view Anomalies`,

@@ -10,9 +10,10 @@ import { AlertTriangle, CheckCircle2, FlaskConical, RefreshCw } from 'lucide-rea
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { FactorValidationResponse } from '@/types/signals';
 
 export function FactorValidationSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<FactorValidationResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 
@@ -32,8 +33,8 @@ export function FactorValidationSection() {
 
   useEffect(() => { load(); }, [load]);
 
-  const factors = (data?.factors || []).filter((f: any) => f.available);
-  const r2Max = Math.max(0.01, ...factors.flatMap((f: any) => [f.in_sample_r2 ?? 0, f.out_of_sample_r2 ?? 0]));
+  const factors = (data?.factors ?? []).filter((f) => f.available);
+  const r2Max = Math.max(0.01, ...factors.flatMap((f) => [f.in_sample_r2 ?? 0, f.out_of_sample_r2 ?? 0]));
 
   return (
     <div id="factor-validation" className="terminal-section">
@@ -61,7 +62,7 @@ export function FactorValidationSection() {
             <span className="w-14 text-right">R² OOS</span>
             <span className="w-14 text-right">Max DD</span>
           </div>
-          {factors.map((f: any) => (
+          {factors.map((f) => (
             <div key={f.factor} className={`flex items-center gap-2 px-2 py-1.5 border text-xs ${f.unstable ? 'border-amber/40 bg-amber-dim' : 'border-border-subtle bg-surface-1'}`}>
               <span className="flex-1 flex items-center gap-1.5 text-text-secondary">
                 {f.unstable ? <AlertTriangle className="w-3 h-3 text-amber" /> : <CheckCircle2 className="w-3 h-3 text-green" />}

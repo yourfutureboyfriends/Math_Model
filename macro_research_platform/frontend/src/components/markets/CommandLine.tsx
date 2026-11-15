@@ -1,3 +1,4 @@
+import type { RegionsResponse } from '@/types/markets/insights';
 // Bloomberg-style command line with friendly autocomplete. Type a ticker, a company name, a
 // function, or both: "AAPL DES", "toyota", "7203.T FA", "WEI", "EURUSD=X GP". Enter = <GO>.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -20,7 +21,7 @@ export function CommandLine({ current, onGo }: { current?: string; onGo: (fn: st
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const parsed = useMemo(() => parseCommand(q), [q]);
-  const countryNames = useJSON<any>('/api/v1/mkt/regions').data?.names as Record<string, string> | undefined;
+  const countryNames = useJSON<RegionsResponse>('/api/v1/mkt/regions').data?.names;
 
   // "/" or Ctrl/Cmd+K focuses the command line from anywhere in Markets.
   useEffect(() => {

@@ -11,9 +11,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, GitBranch, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { errorMessage } from '@/lib/errors';
+import type { RegimeOutlookResponse } from '@/types/macro';
 
 export function RegimeOutlookSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<RegimeOutlookResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 
@@ -77,7 +78,7 @@ export function RegimeOutlookSection() {
           {/* Forward probability bars */}
           <div className="space-y-1.5">
             <div className="text-2xs text-text-tertiary uppercase tracking-wider">Next-period probabilities (from {data.current_regime})</div>
-            {o.ranked.map((r: any) => {
+            {o.ranked.map((r) => {
               const pct = Math.round(r.prob * 100);
               const isCurrent = r.regime === data.current_regime;
               return (

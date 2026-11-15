@@ -11,6 +11,7 @@ import { LineChart } from '@/components/ui/LineChart';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { fixedDp, pct } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { PortfolioStats, StockBacktestResponse } from '@/types/stocks';
 
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500'];
 const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
@@ -38,7 +39,7 @@ function rColor(v: number | null | undefined) {
 }
 
 export function StockBacktestSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<StockBacktestResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState('market_class');
 
@@ -60,13 +61,13 @@ export function StockBacktestSection() {
 
   const rerun = async () => {
     await fetch('/api/v1/stock/backtest/run', { method: 'POST' }).catch(() => {});
-    setData((d: any) => ({ ...(d ?? {}), status: { running: true, stage: 'starting' } }));
+    setData((d) => ({ available: true, ...d, status: { running: true, stage: 'starting' } }));
     setTimeout(load, 1500);
   };
 
   const running = data?.status?.running;
   const s = data?.sample;
-  const rows: any[] = data?.breakdown?.[tab] ?? [];
+  const rows = data?.breakdown?.[tab] ?? [];
   const maxTrades = Math.max(1, ...rows.map((g) => g.trades));
 
   return (
@@ -78,7 +79,7 @@ export function StockBacktestSection() {
           {data?.available && s && (
             <span className="text-2xs text-text-tertiary font-mono">
               {s.stocks} stocks · {s.markets} markets · {s.start.slice(0, 4)}–{s.end.slice(0, 4)} ({s.years}y) ·
-              run {new Date(data.as_of).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+              run {new Date(data.as_of ?? '').toLocaleDateString(undefined, { dateStyle: 'medium' })}
             </span>
           )}
         </div>
@@ -101,7 +102,7 @@ export function StockBacktestSection() {
         <div className="space-y-3">
           {/* Findings */}
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {(data.findings ?? []).map((f: any) => {
+            {(data.findings ?? []).map((f) => {
               const t = TONE[f.tone] ?? TONE.neutral;
               return (
                 <div key={f.title} className={cn('px-3 py-2 border bg-surface-1', t.cls)}>
@@ -141,7 +142,7 @@ export function StockBacktestSection() {
                 {VARIANTS.map(({ key, label, hint }) => {
                   const v = data.variants?.[key];
                   if (!v) return null;
-                  const t = v.trades, p = v.portfolio ?? {};
+                  const t = v.trades, p: PortfolioStats = v.portfolio ?? { cagr: null, sharpe: null, max_drawdown: null };
                   const mix = t.exit_mix ?? {};
                   return (
                     <tr key={key} className={cn('border-t border-border-subtle', key === 'model' && 'bg-bloomberg/5')}>

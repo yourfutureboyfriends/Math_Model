@@ -7,6 +7,8 @@
 import { pct } from '@/lib/format';
 import { Hint } from './ui/Controls';
 import { KNOWN_TASKS, setMlTab, setMlTask, skillText, useMlTask } from './mlShared';
+import type { MlTaskRow } from '@/types/ml';
+import { fitStateText } from './SignalBoard.lib';
 
 const MODEL_LABEL: Record<string, string> = {
   champion: 'Logistic', network: 'Neural net', factor_logit: 'Factor', factor_network: 'Factor NN', forest: 'Forest', boosting: 'Boosting',
@@ -30,17 +32,8 @@ export function Gauge({ p, range, base }: { p: number; range?: [number, number] 
   );
 }
 
-/** One sentence for a task without a servable result: fit running / queued / failed, or why nothing is served. */
-export function fitStateText(t: any): { state: string; text: string } {
-  const failed = !t.training && !t.queued && ['failed', 'interrupted'].includes(t.fit?.state);
-  if (t.training) return { state: 'training', text: `Fitting in the background worker${t.training_since ? ` · ${Math.max(0, Math.round((Date.now() / 1000 - t.training_since) / 60))} min` : ''}` };
-  if (t.queued) return { state: 'queued', text: 'Queued for the background worker' };
-  if (failed) return { state: 'failed', text: `Last fit ${t.fit.state}: ${t.fit.error ?? t.fit.message ?? 'see Jobs & health'}` };
-  if (t.state === 'incompatible') return { state: 'waiting', text: 'Definitions changed — the old result is not served until a compatible refit completes' };
-  return { state: 'waiting', text: 'No fitted result yet' };
-}
 
-function Busy({ t }: { t: any }) {
+function Busy({ t }: { t: MlTaskRow }) {
   const { state, text } = fitStateText(t);
   return <><div className="ml-card-busy" data-state={state} role="status">{text}</div>{t.training && <span className="ml-card-bar" aria-hidden />}</>;
 }
@@ -54,9 +47,9 @@ function HeadlineNote({ h }: { h: { label: string; probability: number; model: s
   );
 }
 
-export function SignalBoard({ tasks }: { tasks: any[] | undefined }) {
+export function SignalBoard({ tasks }: { tasks: MlTaskRow[] | undefined }) {
   const sel = useMlTask();
-  const rows = (tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }))) as any[];
+  const rows: MlTaskRow[] = tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }));
   return (
     <div className="ml-board" aria-label="Served signal per task">
       {rows.map((t) => {
@@ -87,9 +80,9 @@ export function SignalBoard({ tasks }: { tasks: any[] | undefined }) {
   );
 }
 
-export function TaskHero({ tasks }: { tasks: any[] | undefined }) {
+export function TaskHero({ tasks }: { tasks: MlTaskRow[] | undefined }) {
   const sel = useMlTask();
-  const t = tasks?.find((x) => x.task === sel) ?? KNOWN_TASKS.find((x) => x.task === sel);
+  const t: MlTaskRow | undefined = tasks?.find((x) => x.task === sel) ?? KNOWN_TASKS.find((x) => x.task === sel);
   if (!t) return null;
   const s = t.ready ? t.signal : null;
   return (

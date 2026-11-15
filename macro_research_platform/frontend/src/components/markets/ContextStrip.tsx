@@ -9,6 +9,7 @@ import { openLbo } from '../pe/peShared.lib';
 import { openDeal } from '../pe/peShared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { InstrumentContextResponse, RegimeStance } from '@/types/markets/misc';
 
 const TONE: Record<string, string> = { overweight: 'text-green', underweight: 'text-red', neutral: 'text-text-secondary' };
 const pct = (v?: number | null) => (v == null || !isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), 0)}%`);
@@ -16,7 +17,7 @@ const cap = (s?: string | null) => (s ? s.charAt(0).toUpperCase() + s.slice(1) :
 
 // One slim pill per item ("label · value") in a single scrolling row: the strip sits above every company screen,
 // so it must not push the screen's own content halfway down the page.
-function Chip({ icon: Icon, label, children, onClick, title }: { icon: any; label: string; children: React.ReactNode; onClick?: () => void; title?: string }) {
+function Chip({ icon: Icon, label, children, onClick, title }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode; onClick?: () => void; title?: string }) {
   return (
     <button type="button" onClick={onClick} title={title ?? label} disabled={!onClick}
       className="group inline-flex items-center gap-1.5 shrink-0 max-w-[22rem] pl-1.5 pr-2.5 py-1 rounded-full border border-border-subtle bg-surface-1/70 text-left hover:border-bloomberg/40 hover:bg-bloomberg/[0.04] transition-colors disabled:cursor-default">
@@ -28,13 +29,13 @@ function Chip({ icon: Icon, label, children, onClick, title }: { icon: any; labe
 }
 
 export function ContextStrip({ symbol, onGo, isEquity }: { symbol: string; onGo: (fn: string, s?: string) => void; isEquity: boolean }) {
-  const { data: c } = useJSON<any>(isEquity ? `/api/v1/mkt/context/${encodeURIComponent(symbol)}` : null);
+  const { data: c } = useJSON<InstrumentContextResponse>(isEquity ? `/api/v1/mkt/context/${encodeURIComponent(symbol)}` : null);
   if (!isEquity || !c) return null;
   const fund = c.book?.fund ?? [], futu = c.book?.futu ?? [];
   const held = fund.length + futu.length > 0;
-  const qty = [...fund, ...futu].reduce((a: number, p: any) => a + (Number(p.quantity) || 0), 0);
-  const m = c.macro ?? {}, sig = m.signal ?? {}, mod = m.model ?? {};
-  const v = c.valuation ?? {}, y = c.yours ?? {}, deals = c.pe?.deals ?? [];
+  const qty = [...fund, ...futu].reduce((a: number, p) => a + (Number(p.quantity) || 0), 0);
+  const m: Partial<NonNullable<InstrumentContextResponse['macro']>> = c.macro ?? {}, sig: RegimeStance = m.signal ?? {}, mod: RegimeStance = m.model ?? {};
+  const v: Partial<NonNullable<InstrumentContextResponse['valuation']>> = c.valuation ?? {}, y: Partial<NonNullable<InstrumentContextResponse['yours']>> = c.yours ?? {}, deals = c.pe?.deals ?? [];
   const disagree = sig.stance && mod.stance && sig.stance !== mod.stance;
   const goPanel = (id: string) => openPanel(id);
   const earn = c.earnings_date ? new Date(c.earnings_date * 1000) : null;
@@ -47,8 +48,8 @@ export function ContextStrip({ symbol, onGo, isEquity }: { symbol: string; onGo:
       {m.sector_etf && (
         <Chip icon={Compass} label={`Macro · ${m.sector ?? 'sector'}`} onClick={() => goPanel('regime-playbook')}
           title={`${sig.rationale ?? ''}${disagree ? ' — the two regime views disagree on this sector' : ''}`}>
-          <span className={TONE[sig.stance] ?? ''}>{cap(sig.stance)}</span><span className="text-text-tertiary"> in {cap(sig.regime)}</span>
-          {mod.regime && <><span className="text-text-tertiary"> · model </span><span className={TONE[mod.stance] ?? ''}>{cap(mod.stance)}</span><span className="text-text-tertiary"> ({mod.regime})</span></>}
+          <span className={TONE[sig.stance ?? ''] ?? ''}>{cap(sig.stance)}</span><span className="text-text-tertiary"> in {cap(sig.regime)}</span>
+          {mod.regime && <><span className="text-text-tertiary"> · model </span><span className={TONE[mod.stance ?? ''] ?? ''}>{cap(mod.stance)}</span><span className="text-text-tertiary"> ({mod.regime})</span></>}
           {disagree && <span className="ml-1 text-amber" aria-label="views disagree">≠</span>}
         </Chip>)}
       {v.per_share != null && (
@@ -59,7 +60,7 @@ export function ContextStrip({ symbol, onGo, isEquity }: { symbol: string; onGo:
       {earnSoon && (
         <Chip icon={Bell} label="Earnings" onClick={() => onGo('ERN', symbol)}>{earn!.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</Chip>)}
       <Chip icon={Bell} label="Your alerts" onClick={() => onGo('ALRT', symbol)}>
-        {y.alerts?.length ? `${y.alerts.filter((a: any) => a.active).length} active` : <span className="text-text-secondary">None · add one</span>}
+        {y.alerts?.length ? `${y.alerts.filter((a) => a.active).length} active` : <span className="text-text-secondary">None · add one</span>}
       </Chip>
       <Chip icon={BookOpen} label="Journal & notes" onClick={() => onGo('JRNL', symbol)}>
         {(y.journal_count || y.notes_count) ? `${y.journal_count ?? 0} trades · ${y.notes_count ?? 0} notes` : <span className="text-text-secondary">Nothing yet</span>}

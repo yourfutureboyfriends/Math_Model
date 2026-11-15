@@ -20,6 +20,8 @@ import { fmtPct } from './shared.lib';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { BtmmResponse, CompResponse, CryptoResponse, EvtsResponse, FuturesCurveResponse, FuturesPoint, FuturesRootsResponse, GcResponse, GovCurve, ImapResponse, ImapRow, ImapSector, NewsResponse, WcrsResponse } from '@/types/markets/global';
+import type { EventCalendarData } from '@/types/dashboard';
 
 const Bp = ({ v }: { v: number | null | undefined }) => (
   <span className={cn('font-mono', v == null ? 'text-text-tertiary' : v > 0 ? 'text-red' : v < 0 ? 'text-green' : 'text-text-secondary')}>
@@ -30,10 +32,10 @@ const sel = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-prima
 export function EvtsView({ onOpen }: { onOpen: (s: string) => void }) {
   const [days, setDays] = useState(7);
   const [cap, setCap] = useState(10);
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/evts?days=${days}&min_cap_bn=${cap}&limit=250`, 1_800_000);
+  const { data, error, loading } = useJSON<EvtsResponse>(`/api/v1/mkt/evts?days=${days}&min_cap_bn=${cap}&limit=250`, 1_800_000);
   const area = useRegion();
   const byDay = useMemo(() => {
-    const m: Record<string, any[]> = {};
+    const m: Record<string, EvtsResponse['rows']> = {};
     for (const r of data?.rows ?? []) if (area === 'global' || r.region === area) (m[String(r.datetime).slice(0, 10)] ||= []).push(r);
     return Object.entries(m).sort(([a], [b]) => a.localeCompare(b));
   }, [data, area]);
@@ -64,7 +66,7 @@ export function EvtsView({ onOpen }: { onOpen: (s: string) => void }) {
 
 // ── WCRS ─────────────────────────────────────────────────────────────────────
 export function WcrsView({ onOpen }: { onOpen: (s: string) => void }) {
-  const { data, error, loading } = useJSON<any>('/api/v1/mkt/wcrs', 300_000);
+  const { data, error, loading } = useJSON<WcrsResponse>('/api/v1/mkt/wcrs', 300_000);
   const [view, setView] = useState<'rate' | 'chg'>('rate');
   if (loading && !data) return <Loading label="Loading FX rates…" />;
   if (error) return <ErrorBox msg={error} />;
@@ -91,7 +93,7 @@ export function WcrsView({ onOpen }: { onOpen: (s: string) => void }) {
           </table></div>
         </Panel>
         <Panel title="Strength vs USD today">
-          <ul className="space-y-1">{data.strength_vs_usd.map((r: any) => (
+          <ul className="space-y-1">{data.strength_vs_usd.map((r) => (
             <li key={r.ccy} className="grid grid-cols-[2.5rem_1fr_4rem] items-center gap-2 text-2xs">
               <span className="font-mono text-text-primary">{r.ccy}</span>
               <span className="relative h-2 bg-surface-3"><span className={cn('absolute top-0 h-2', r.usd_change_1d >= 0 ? 'left-1/2 bg-green' : 'right-1/2 bg-red')}
@@ -106,18 +108,18 @@ export function WcrsView({ onOpen }: { onOpen: (s: string) => void }) {
 
 // ── BTMM ─────────────────────────────────────────────────────────────────────
 export function BtmmView() {
-  const { data, error, loading } = useJSON<any>('/api/v1/mkt/btmm', 3_600_000);
+  const { data, error, loading } = useJSON<BtmmResponse>('/api/v1/mkt/btmm', 3_600_000);
   if (loading && !data) return <Loading label="Loading money markets from FRED…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        {data.groups.map((g: any) => (
+        {data.groups.map((g) => (
           <Panel key={g.group} title={g.group}>
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Rate</th><th className="text-right font-normal">Level</th>
               <th className="text-right font-normal">1W</th><th className="text-right font-normal">1M</th><th className="text-right font-normal">3M</th><th className="text-right font-normal">1Y</th><th className="text-right font-normal hidden md:table-cell">90d</th></tr></thead>
-              <tbody>{g.rows.map((r: any) => (
+              <tbody>{g.rows.map((r) => (
                 <tr key={r.series} className="border-t border-border-subtle" title={`FRED ${r.series}${r.date ? ` · ${r.date}` : ''}`}>
                   <td className="py-1 text-text-primary">{r.name}</td><td className="text-right font-mono text-text-primary">{r.value == null ? '—' : `${fixedDp(r.value, 2)}%`}</td>
                   <td className="text-right"><Bp v={r.change_1w_bp} /></td><td className="text-right"><Bp v={r.change_1m_bp} /></td><td className="text-right"><Bp v={r.change_3m_bp} /></td><td className="text-right"><Bp v={r.change_1y_bp} /></td>
@@ -136,20 +138,22 @@ const heatColor = (v: number | null) => {
   return v >= 0 ? `rgb(var(--c-green) / ${a})` : `rgb(var(--c-red) / ${a})`;
 };
 
-function MarketTreemap({ data, period, country, onOpen }: { data: any; period: 'change_1d' | 'change_5d'; country: string; onOpen: (s: string) => void }) {
+/** A treemap node as ECharts hands it to formatters: sector tiles carry `sector`, company tiles `row`. */
+type TreemapParam = { name: string; value?: number; data?: { row?: ImapRow; sector?: ImapSector } };
+function MarketTreemap({ data, period, country, onOpen }: { data: ImapResponse; period: 'change_1d' | 'change_5d'; country: string; onOpen: (s: string) => void }) {
   const t = useChartTheme();
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
   const option = useMemo(() => {
     const pctTxt = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`);
-    const total = data.rows.reduce((a: number, r: any) => a + (r.market_cap_usd || 0), 0) || 1;
-    const tree = data.sectors.filter((s: any) => s.market_cap_usd).map((s: any) => ({
+    const total = data.rows.reduce((a: number, r) => a + (r.market_cap_usd || 0), 0) || 1;
+    const tree = data.sectors.filter((s) => s.market_cap_usd).map((s) => ({
       name: s.sector, value: s.market_cap_usd, sector: s,
-      children: data.rows.filter((r: any) => r.sector === s.sector && r.market_cap_usd).map((r: any) => ({
+      children: data.rows.filter((r) => r.sector === s.sector && r.market_cap_usd).map((r) => ({
         name: String(r.symbol).split('.')[0], value: r.market_cap_usd, row: r, itemStyle: { color: over(color(heatColor(r[period])), t.surface1) } })) }));
     return {
       legend: { show: false }, toolbox: { show: false },
-      tooltip: { formatter: (q: any) => { const r = q.data?.row, s = q.data?.sector;
+      tooltip: { formatter: (q: TreemapParam) => { const r = q.data?.row, s = q.data?.sector;
         if (r) return `<b>${r.name}</b> <span style="opacity:.6">${r.symbol}</span><br/>${pctTxt(r[period])} · $${fmtBig(r.market_cap_usd)}<br/><span style="opacity:.6">click to open</span>`;
         return s ? `<b>${s.sector}</b><br/>${pctTxt(s[period])} · $${fmtBig(s.market_cap_usd)}` : ''; } },
       series: [{
@@ -159,12 +163,12 @@ function MarketTreemap({ data, period, country, onOpen }: { data: any; period: '
           { itemStyle: { borderColor: t.surface1, borderWidth: 0, gapWidth: 3 } },                // the root
           { itemStyle: { color: t.surface, borderColor: t.surface, borderWidth: 2, gapWidth: 1 },
             upperLabel: { show: true, height: 16, color: t.text, fontSize: 9, backgroundColor: t.surface,
-              formatter: (q: any) => `${String(q.name).toUpperCase()}  ${pctTxt(q.data?.sector?.[period])}` } },
+              formatter: (q: TreemapParam) => `${String(q.name).toUpperCase()}  ${pctTxt(q.data?.sector?.[period])}` } },
           { itemStyle: { borderColor: t.surface1, borderWidth: 1, gapWidth: 1, borderRadius: 2 },
             emphasis: { itemStyle: { borderColor: t.textStrong, borderWidth: 1 } },
             label: { show: true, color: '#fff', overflow: 'truncate', ellipsis: '', lineHeight: 14,
               // label only tiles big enough to hold it (share of the whole map's value)
-              formatter: (q: any) => { const f = (q.value ?? 0) / total;
+              formatter: (q: TreemapParam) => { const f = (q.value ?? 0) / total;
                 return f < 0.0025 ? '' : f < 0.006 ? `{s|${q.name}}` : `{s|${q.name}}\n{p|${pctTxt(q.data?.row?.[period])}}`; },
               rich: { s: { fontWeight: 600, fontSize: 12, color: '#fff' }, p: { fontSize: 10, color: 'rgba(255,255,255,.85)', fontFamily: t.mono } } } },
         ],
@@ -172,7 +176,7 @@ function MarketTreemap({ data, period, country, onOpen }: { data: any; period: '
     };
   }, [data, period, t]);
   return <EChart option={option} height={620} ariaLabel={`${country} market heatmap`}
-    onReady={(c) => c.on('click', (q: any) => { const r = q.data?.row; if (r) openRef.current(r.symbol); })} />;
+    onReady={(c) => c.on('click', (q) => { const r = (q.data as TreemapParam['data'])?.row; if (r) openRef.current(r.symbol); })} />;
 }
 
 export function ImapView({ onOpen }: { onOpen: (s: string) => void }) {
@@ -180,7 +184,7 @@ export function ImapView({ onOpen }: { onOpen: (s: string) => void }) {
   const [country, setCountry] = useState(REGION_HEATMAP[area]);
   useEffect(() => { setCountry(REGION_HEATMAP[area]); }, [area]);            // follow the Markets region
   const [period, setPeriod] = useState<'change_1d' | 'change_5d'>('change_1d');
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/imap?country=${country}&max_names=${country === 'US' ? 300 : 150}`, 300_000);
+  const { data, error, loading } = useJSON<ImapResponse>(`/api/v1/mkt/imap?country=${country}&max_names=${country === 'US' ? 300 : 150}`, 300_000);
   const countries = data?.countries ?? ['US', 'JP', 'GB', 'DE', 'FR', 'CN', 'IN', 'CA', 'AU', 'KR', 'TW', 'HK', 'CH'];
   return (
     <div className="space-y-3">
@@ -202,7 +206,7 @@ export function ImapView({ onOpen }: { onOpen: (s: string) => void }) {
 
 // ── CRYPTO ───────────────────────────────────────────────────────────────────
 export function CryptoView({ onOpen }: { onOpen: (s: string) => void }) {
-  const { data, error, loading } = useJSON<any>('/api/v1/mkt/crypto?limit=100', 180_000);
+  const { data, error, loading } = useJSON<CryptoResponse>('/api/v1/mkt/crypto?limit=100', 180_000);
   const { rows, th } = useSort(data?.rows);
   if (loading && !data) return <Loading label="Loading crypto…" />;
   if (error) return <ErrorBox msg={error} />;
@@ -220,7 +224,7 @@ export function CryptoView({ onOpen }: { onOpen: (s: string) => void }) {
             {th('change_1h', '1h', 'text-right')}{th('change_24h', '24h', 'text-right')}{th('change_7d', '7d', 'text-right')}{th('change_30d', '30d', 'text-right')}
             {th('market_cap', 'Market cap', 'text-right')}{th('volume_24h', 'Volume 24h', 'text-right')}{th('ath_change', 'From ATH', 'text-right')}
             <th className="font-normal text-right">7 days</th></tr></thead>
-          <tbody>{rows.map((r: any) => (
+          <tbody>{rows.map((r) => (
             <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
               <td className="text-text-tertiary py-1">{r.rank}</td><td><span className="font-mono text-text-primary">{r.coin}</span> <span className="text-text-secondary">{r.name}</span></td>
               <td className="text-right font-mono">{fmtPrice(r.price)}</td><td className="text-right"><Chg v={r.change_1h} d={1} /></td><td className="text-right"><Chg v={r.change_24h} d={1} /></td>
@@ -237,12 +241,12 @@ export function CryptoView({ onOpen }: { onOpen: (s: string) => void }) {
 // ── CMDTY ────────────────────────────────────────────────────────────────────
 /** A futures curve on a true time axis (contracts years out sit where they belong), with the same
  *  contracts a month and a year ago as dashed overlays. */
-function FuturesCurve({ pts, name, show }: { pts: any[]; name: string; show: { m1: boolean; y1: boolean } }) {
+function FuturesCurve({ pts, name, show }: { pts: FuturesPoint[]; name: string; show: { m1: boolean; y1: boolean } }) {
   const t = useChartTheme();
   const option = useMemo(() => {
     const ax = axisStyle(t);
     const at = (m: string) => `${m}-15`;
-    const line = (key: string, label: string, c: string, style: any, width: number, z: number) => ({ name: label, type: 'line', z,
+    const line = (key: 'price' | 'price_1m_ago' | 'price_1y_ago', label: string, c: string, style: string | number[], width: number, z: number) => ({ name: label, type: 'line', z,
       data: pts.filter((p) => p[key] != null).map((p) => ({ value: [at(p.month), p[key]], contract: p.contract })), showSymbol: key === 'price', symbol: 'circle', symbolSize: 5,
       lineStyle: { color: c, width, type: style }, itemStyle: { color: c, borderColor: t.surface1, borderWidth: 1 } });
     const nowC = CATEGORICAL[3];
@@ -250,14 +254,14 @@ function FuturesCurve({ pts, name, show }: { pts: any[]; name: string; show: { m
       legend: { top: 0, left: 0 }, toolbox: { show: false },
       grid: { left: 8, right: 70, top: 30, bottom: 4, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.mutedText, type: 'dashed' } },
-        formatter: (ps: any[]) => `<b>${String(ps[0].value[0]).slice(0, 7)}</b> <span style="opacity:.6">${ps[0].data.contract ?? ''}</span>${ps.map((p) => `<br/>${p.marker}${p.seriesName} ${fmtPrice(p.value[1])}`).join('')}` },
+        formatter: (ps: { value: [string, number]; data: { contract?: string }; marker: string; seriesName: string }[]) => `<b>${String(ps[0].value[0]).slice(0, 7)}</b> <span style="opacity:.6">${ps[0].data.contract ?? ''}</span>${ps.map((p) => `<br/>${p.marker}${p.seriesName} ${fmtPrice(p.value[1])}`).join('')}` },
       xAxis: { type: 'time', ...ax, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, hideOverlap: true } },
       yAxis: { type: 'value', scale: true, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmtPrice(v) } },
       series: [
         ...(show.y1 ? [line('price_1y_ago', '1 year ago', t.mutedText, [2, 4], 1.5, 1)] : []),
         ...(show.m1 ? [line('price_1m_ago', '1 month ago', CATEGORICAL[0], [6, 4], 1.5, 2)] : []),
         { ...line('price', 'Now', nowC, 'solid', 2.25, 3),
-          endLabel: { show: true, formatter: (p: any) => fmtPrice(p.value[1]), color: inkOn(nowC), backgroundColor: nowC, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono } },
+          endLabel: { show: true, formatter: (p: { value: [string, number] }) => fmtPrice(p.value[1]), color: inkOn(nowC), backgroundColor: nowC, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono } },
       ],
     };
   }, [pts, show, t]);
@@ -265,14 +269,14 @@ function FuturesCurve({ pts, name, show }: { pts: any[]; name: string; show: { m
 }
 
 export function CmdtyView({ onOpen }: { onOpen: (s: string) => void }) {
-  const roots = useJSON<any>('/api/v1/mkt/futures');
+  const roots = useJSON<FuturesRootsResponse>('/api/v1/mkt/futures');
   const [root, setRoot] = useState('CL');
   const [show, setShow] = useState({ m1: true, y1: true });
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/futures/${root}?n=60`, 600_000);
+  const { data, error, loading } = useJSON<FuturesCurveResponse>(`/api/v1/mkt/futures/${root}?n=60`, 600_000);
   const cur = data && data.root === root ? data : null;
   return (
     <div className="space-y-3">
-      <div className="mkt-controls flex flex-wrap gap-1">{(roots.data?.roots ?? []).map((r: any) => (
+      <div className="mkt-controls flex flex-wrap gap-1">{(roots.data?.roots ?? []).map((r) => (
         <button key={r.root} onClick={() => setRoot(r.root)} className={cn('px-2 py-1 text-2xs border', root === r.root ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary hover:text-text-primary')}>{r.name}</button>))}</div>
       {loading && !cur ? <Loading label="Loading the futures curve…" /> : error ? <ErrorBox msg={error} /> : cur && (
         <>
@@ -290,7 +294,7 @@ export function CmdtyView({ onOpen }: { onOpen: (s: string) => void }) {
             <div className="overflow-x-auto mt-3 max-h-72 overflow-y-auto"><table className="w-full text-2xs font-mono">
               <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Month</th><th className="text-left font-normal">Contract</th>
                 <th className="text-right font-normal">Price</th><th className="text-right font-normal">1D</th><th className="text-right font-normal">vs 1M ago</th><th className="text-right font-normal">vs 1Y ago</th></tr></thead>
-              <tbody>{cur.points.map((p: any) => (
+              <tbody>{cur.points.map((p) => (
                 <tr key={p.contract} onClick={() => onOpen(p.contract)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                   <td className="py-0.5 text-text-secondary">{p.month}</td><td className="text-text-tertiary">{p.contract}</td><td className="text-right">{fmtPrice(p.price)}</td>
                   <td className="text-right"><Chg v={p.change_1d} /></td>
@@ -312,21 +316,21 @@ const tenorLabel = (t: number) => (t < 1 ? `${Math.round(t * 12)}M` : `${+fixedD
 
 /** Government curves on a true maturity axis (square-root scale: the short end gets room, 30Y
  *  still fits). Each country plots only the tenors it has, so sparse curves stay correct. */
-function CurveChart({ curves, codes, colors, overlay }: { curves: Record<string, any>; codes: string[]; colors: Record<string, string>;
+function CurveChart({ curves, codes, colors, overlay }: { curves: Record<string, GovCurve>; codes: string[]; colors: Record<string, string>;
   overlay: { code: string; which: 'week_ago' | 'month_ago' } | null }) {
   const t = useChartTheme();
   const option = useMemo(() => {
     const ax = axisStyle(t);
     const all = codes.flatMap((c) => curves[c].points);
-    const tmax = Math.max(...all.map((p: any) => p.tenor), 10);
+    const tmax = Math.max(...all.map((p) => p.tenor), 10);
     const ticks = [0.25, 1, 2, 3, 5, 7, 10, 20, 30, 40].filter((v) => v <= tmax);
     const extra = overlay ? curves[overlay.code]?.[overlay.which]?.points ?? [] : [];
     // square-root maturity scale: the short end gets room and 30Y still fits
-    const pt = (p: any) => ({ value: [Math.sqrt(p.tenor), p.yield], tenor: p.tenor });
+    const pt = (p: { tenor: number; yield: number }) => ({ value: [Math.sqrt(p.tenor), p.yield], tenor: p.tenor });
     return {
       legend: { top: 0, left: 0 }, toolbox: { show: false },
       grid: { left: 8, right: 16, top: 30, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'item', formatter: (q: any) => `${q.marker}<b>${q.seriesName}</b> ${tenorLabel(q.data.tenor)}: ${fixedDp(q.data.value[1], 3)}%` },
+      tooltip: { trigger: 'item', formatter: (q: { marker: string; seriesName: string; data: { tenor: number; value: number[] } }) => `${q.marker}<b>${q.seriesName}</b> ${tenorLabel(q.data.tenor)}: ${fixedDp(q.data.value[1], 3)}%` },
       xAxis: { type: 'value', min: 0, max: Math.sqrt(tmax), ...ax, splitLine: { show: false },
         axisLabel: { ...ax.axisLabel, fontFamily: t.mono, customValues: ticks.map(Math.sqrt), formatter: (v: number) => tenorLabel(+fixedDp((v * v), 2)) },
         axisTick: { show: true, customValues: ticks.map(Math.sqrt), lineStyle: { color: t.border } } },
@@ -343,7 +347,7 @@ function CurveChart({ curves, codes, colors, overlay }: { curves: Record<string,
 }
 
 export function GcView() {
-  const { data, error, loading } = useJSON<any>('/api/v1/mkt/gc', 3_600_000);
+  const { data, error, loading } = useJSON<GcResponse>('/api/v1/mkt/gc', 3_600_000);
   const [off, setOff] = useState<Record<string, boolean>>({});
   const [overlay, setOverlay] = useState<{ code: string; which: 'week_ago' | 'month_ago' } | null>(null);
   if (loading && !data) return <Loading label="Loading government curves from the issuers…" />;
@@ -352,14 +356,14 @@ export function GcView() {
   const order: string[] = data.order;
   const colors = Object.fromEntries(order.map((c, i) => [c, CATEGORICAL[i % CATEGORICAL.length]]));
   const shown = order.filter((c) => !off[c]);
-  const tenors = Array.from(new Set(order.flatMap((c) => data.curves[c].points.map((p: any) => p.tenor)))).sort((a: any, b: any) => a - b) as number[];
-  const at = (c: string, t: number) => data.curves[c].points.find((p: any) => Math.abs(p.tenor - t) < 1e-6);
+  const tenors = Array.from(new Set(order.flatMap((c) => data.curves[c].points.map((p) => p.tenor)))).sort((a, b) => a - b) as number[];
+  const at = (c: string, t: number) => data.curves[c].points.find((p) => Math.abs(p.tenor - t) < 1e-6);
   return (
     <div className="space-y-3">
       <Panel title="Government yield curves" right={<span className="flex flex-wrap gap-1 text-[10px]">
         {order.map((c) => <button key={c} onClick={() => setOff({ ...off, [c]: !off[c] })} title={`${data.curves[c].name} · ${data.curves[c].date}`}
           className={cn('px-1.5 border font-mono', off[c] ? 'border-border text-text-tertiary' : 'border-transparent')} style={off[c] ? undefined : { background: `${colors[c]}22`, color: colors[c] }}>{c}</button>)}
-        <select value={overlay ? `${overlay.code}:${overlay.which}` : ''} onChange={(e) => { const [code, which] = e.target.value.split(':'); setOverlay(code ? { code, which: which as any } : null); }}
+        <select value={overlay ? `${overlay.code}:${overlay.which}` : ''} onChange={(e) => { const [code, which] = e.target.value.split(':'); setOverlay(code ? { code, which: which as 'week_ago' | 'month_ago' } : null); }}
           className="ml-2 bg-surface-1 border border-border px-1 text-text-primary">
           <option value="">Compare: none</option>
           {order.flatMap((c) => [<option key={c + 'w'} value={`${c}:week_ago`}>{c} vs 1 week ago</option>, <option key={c + 'm'} value={`${c}:month_ago`}>{c} vs 1 month ago</option>])}
@@ -387,7 +391,7 @@ export function GcView() {
 
 // ── ECO ──────────────────────────────────────────────────────────────────────
 export function EcoView() {
-  const { data, error, loading } = useJSON<any>('/api/calendar', 900_000);
+  const { data, error, loading } = useJSON<EventCalendarData>('/api/calendar', 900_000);
   if (loading && !data) return <Loading label="Loading economic calendar…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -396,7 +400,7 @@ export function EcoView() {
     <Panel title="Upcoming US economic releases">
       <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">When</th><th className="text-left font-normal">Release</th>
         <th className="text-left font-normal">Importance</th><th className="text-right font-normal">Previous</th><th className="text-right font-normal">Forecast</th><th className="text-right font-normal">Actual</th></tr></thead>
-        <tbody>{rows.map((r: any) => (
+        <tbody>{rows.map((r) => (
           <tr key={r.id + r.event_name + r.release_datetime} className="border-t border-border-subtle">
             <td className="py-1 font-mono text-text-secondary whitespace-nowrap">{new Date(r.release_datetime).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
             <td className="text-text-primary">{r.event_name}</td>
@@ -415,9 +419,9 @@ export function NewsView() {
   const [tone, setTone] = useState('');
   const [ctry, setCtry] = useState('');
   const area = useRegion();
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/news?limit=150${area !== 'global' ? `&region=${area}` : ''}${query ? `&q=${encodeURIComponent(query)}` : ''}`, 600_000);
+  const { data, error, loading } = useJSON<NewsResponse>(`/api/v1/mkt/news?limit=150${area !== 'global' ? `&region=${area}` : ''}${query ? `&q=${encodeURIComponent(query)}` : ''}`, 600_000);
   const toneOf = (v: number) => (v > 0.15 ? 'positive' : v < -0.15 ? 'negative' : 'neutral');
-  const items = (data?.items ?? []).filter((i: any) => (!src || i.source === src) && (!tone || toneOf(i.sentiment) === tone)
+  const items = (data?.items ?? []).filter((i) => (!src || i.source === src) && (!tone || toneOf(i.sentiment) === tone)
     && (!ctry || (i.countries ?? []).includes(ctry)));
   // countries actually mentioned in the current headlines, most frequent first
   const mentioned = useMemo(() => {
@@ -438,7 +442,7 @@ export function NewsView() {
       </form>
       {loading && !data ? <Loading label="Loading headlines…" /> : error ? <ErrorBox msg={error} /> : (
         <Panel title={`${items.length} headlines${query ? ` matching “${query}”` : ''}`}>
-          <ul className="divide-y divide-border-subtle">{items.map((n: any, i: number) => (
+          <ul className="divide-y divide-border-subtle">{items.map((n, i) => (
             <li key={i} className="py-2 grid grid-cols-[4.5rem_1fr] gap-3">
               <div className="text-[10px] text-text-tertiary font-mono">{n.time ? new Date(n.time).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''}<br />
                 {n.time ? new Date(n.time).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}</div>
@@ -459,7 +463,7 @@ export function CompView({ seed }: { seed?: string }) {
   const [text, setText] = useState(seed ? `${seed}, SPY` : 'SPY, QQQ, GLD, TLT, BTC-USD');
   const [period, setPeriod] = useState('5y');
   const [syms, setSyms] = useState(text);
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/comp?symbols=${encodeURIComponent(syms.replace(/\s/g, ''))}&period=${period}`);
+  const { data, error, loading } = useJSON<CompResponse>(`/api/v1/mkt/comp?symbols=${encodeURIComponent(syms.replace(/\s/g, ''))}&period=${period}`);
   return (
     <div className="space-y-3">
       <form onSubmit={(e) => { e.preventDefault(); setSyms(text); }} className="flex flex-wrap gap-2">
@@ -477,7 +481,7 @@ export function CompView({ seed }: { seed?: string }) {
             <Panel title="Return and risk">
               <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Symbol</th><th className="text-right font-normal">Total</th>
                 <th className="text-right font-normal">Per year</th><th className="text-right font-normal">Volatility</th><th className="text-right font-normal" title="Arithmetic mean return divided by volatility; assumes zero cash rate">Sharpe (rf 0)</th><th className="text-right font-normal">Max drawdown</th><th className="text-right font-normal" title="Valid daily returns used for risk metrics">Risk samples</th></tr></thead>
-                <tbody>{data.stats.map((s: any) => (<tr key={s.symbol} className="border-t border-border-subtle"><td className="text-text-primary py-0.5">{s.symbol}</td>
+                <tbody>{data.stats.map((s) => (<tr key={s.symbol} className="border-t border-border-subtle"><td className="text-text-primary py-0.5">{s.symbol}</td>
                   <td className="text-right"><Chg v={s.total_return} d={0} /></td><td className="text-right"><Chg v={s.cagr} d={1} /></td><td className="text-right">{s.vol != null ? `${fixedDp((s.vol * 100), 1)}%` : '—'}</td>
                   <td className="text-right">{s.sharpe != null ? fixedDp(s.sharpe, 2) : '—'}</td><td className="text-right text-red">{fixedDp((s.max_drawdown * 100), 0)}%</td><td className="text-right text-text-tertiary" title={`${s.annualization ?? 'Unknown'} periods per year`}>{s.observations ?? '—'}</td></tr>))}</tbody></table></div>
               {data.missing.length > 0 && <div className="text-[10px] text-amber mt-1">No data for: {data.missing.join(', ')}</div>}

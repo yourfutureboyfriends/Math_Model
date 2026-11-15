@@ -259,7 +259,7 @@ export function Topbar({
   // Use macro store
   const prices = useMacroStore((state) => state.prices);
   const changes = useMacroStore((state) => state.changes);
-  const changeAsOfRaw = useMacroStore((state) => (state.fullDashboard as any)?.keyMetrics?.changeAsOf as Record<string, string | null> | undefined);
+  const changeAsOfRaw = useMacroStore((state) => state.fullDashboard?.keyMetrics?.changeAsOf);
   const changeAsOf = useMemo(() => changeAsOfRaw ?? {}, [changeAsOfRaw]);
   const regime = useMacroStore((state) => state.regime);
   const meta = useMacroStore(selectMeta);

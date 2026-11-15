@@ -15,6 +15,7 @@ import { EChart } from '@/components/charts/EChart';
 import { axisStyle } from '../charts/EChart.lib';
 import { useChartTheme } from '../charts/EChart.lib';
 import { fixedDp } from '@/lib/format';
+import type { DcfInputs, DcfScenarioResult, FcffValuation, SolvedRoot, Wacc } from '@/types/markets/valuation';
 
 type Scn = { name: string; probability: number; growth_shift: number; wacc_shift: number; fcf_multiplier: number };
 const DEFAULT_SCN: Scn[] = [
@@ -38,7 +39,7 @@ function Field({ label, value, onChange, unit, hint }: { label: string; value: s
   );
 }
 
-export function DcfScenarioLab({ inp, v, w }: { inp: any; v: any; w: any }) {
+export function DcfScenarioLab({ inp, v, w }: { inp: DcfInputs | null | undefined; v: FcffValuation | null | undefined; w: Partial<Wacc> | null | undefined }) {
   const t = useChartTheme();
   const oneCurrency = !inp?.price_currency || !inp?.currency || inp.price_currency === inp.currency;
   const p100 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '' : String(+fixedDp((x * 100), 3)));
@@ -52,7 +53,7 @@ export function DcfScenarioLab({ inp, v, w }: { inp: any; v: any; w: any }) {
   const [profile, setProfile] = useState('');
   const [localized, setLocalized] = useState('');                          // China profile: 4–6% localized equity premium
   const [scn, setScn] = useState<Scn[]>(DEFAULT_SCN);
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = useState<DcfScenarioResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: string) => (val: string) => setF((o) => ({ ...o, [k]: val }));
@@ -62,7 +63,7 @@ export function DcfScenarioLab({ inp, v, w }: { inp: any; v: any; w: any }) {
     setErr(null);
     const d = (k: string) => num(f[k]) / 100;
     const ew = d('equity_weight');
-    const body: any = {
+    const body = {
       model: { base_fcf: num(f.base_fcf), growth: d('growth'), years: Math.round(num(f.years)), terminal_growth: d('terminal_growth'),
         shares: num(f.shares), market_price: num(f.market_price), net_debt: f.net_debt.trim() === '' ? 0 : num(f.net_debt), mid_year: true },
       // the company's after-tax cost of debt is entered directly, so the engine's tax shield is set to zero
@@ -89,16 +90,16 @@ export function DcfScenarioLab({ inp, v, w }: { inp: any; v: any; w: any }) {
     if (!res?.matrix) return null;
     const ax = axisStyle(t);
     const price = num(f.market_price);
-    const rows = res.matrix as any[];
+    const rows = res.matrix;
     return {
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: any[]) => { const r = rows[ps[0].dataIndex];
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: { dataIndex: number }[]) => { const r = rows[ps[0].dataIndex];
         return `<b>${r.scenario}</b> · ${pct(r.probability, 0)}<br/>${r.per_share == null ? r.status : `${fmtPrice(r.per_share)} per share (${pct(r.upside)} vs price)`}<br/>growth ${pct(r.fcf_growth)} · WACC ${pct(r.wacc)}`; } },
       xAxis: { type: 'category', data: rows.map((r) => `${r.scenario} (${pct(r.probability, 0)})`), ...ax, splitLine: { show: false } },
       yAxis: { type: 'value', ...ax, axisLabel: { ...ax.axisLabel, formatter: (x: number) => x.toLocaleString(undefined, { maximumFractionDigits: Math.abs(x) >= 10 ? 0 : 2 }) } },
       series: [{ type: 'bar', barMaxWidth: 46, data: rows.map((r) => ({ value: r.per_share, itemStyle: { color: r.per_share == null ? t.muted : r.per_share >= price ? t.green : t.red, borderRadius: [4, 4, 0, 0] } })),
-        label: { show: true, position: 'top', fontSize: 10, color: t.text, formatter: (q: any) => (q.value == null ? 'n/a' : fmtPrice(q.value)) },
+        label: { show: true, position: 'top', fontSize: 10, color: t.text, formatter: (q: { value: number | null }) => (q.value == null ? 'n/a' : fmtPrice(q.value)) },
         markLine: { symbol: 'none', silent: true, data: [{ yAxis: price, label: { formatter: `price ${fmtPrice(price)}`, position: 'insideEndTop', color: t.textStrong } },
           ...(res.expected_value != null ? [{ yAxis: res.expected_value, lineStyle: { type: 'dashed' as const, color: t.accent }, label: { formatter: `expected ${fmtPrice(res.expected_value)}`, position: 'insideStartTop', color: t.accent } }] : [])],
           lineStyle: { color: t.textStrong } } }],
@@ -106,7 +107,7 @@ export function DcfScenarioLab({ inp, v, w }: { inp: any; v: any; w: any }) {
   }, [res, t, f.market_price]);
 
   // the solver reports one root, several (ambiguous) or none inside its search range — never a bound as an answer
-  const solved = (s: any, fmt: (x: number) => string) => (!s ? '—' : s.status === 'solved' && s.value != null ? fmt(s.value)
+  const solved = (s: SolvedRoot | undefined, fmt: (x: number) => string) => (!s ? '—' : s.status === 'solved' && s.value != null ? fmt(s.value)
     : s.status === 'multiple_roots' ? `ambiguous (${s.roots?.length} roots)` : s.bounds ? `outside ${fmt(s.bounds[0])}–${fmt(s.bounds[1])}` : '—');
   const rev = res?.reverse;
   return (

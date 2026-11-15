@@ -169,8 +169,9 @@ describe('macroStore', () => {
 
   describe('data status across a failed refresh', () => {
     it('a price-socket connection does not turn a failed dashboard load back into LIVE', () => {
-      const sockets: any[] = [];
-      vi.stubGlobal('WebSocket', class { static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3; onopen: any; onmessage: any; onclose: any; onerror: any; readyState = 0; constructor() { sockets.push(this); } close() {} send() {} });
+      type Handler = ((e?: unknown) => void) | null;
+      const sockets: { onopen: Handler; onmessage: Handler; onclose: Handler; onerror: Handler; readyState: number }[] = [];
+      vi.stubGlobal('WebSocket', class { static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3; onopen: Handler = null; onmessage: Handler = null; onclose: Handler = null; onerror: Handler = null; readyState = 0; constructor() { sockets.push(this); } close() {} send() {} });
       try {
         useMacroStore.setState({ meta: { ...useMacroStore.getState().meta, dataStatus: 'error' } });
         useMacroStore.getState().startWebSocket();

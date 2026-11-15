@@ -5,7 +5,7 @@ import {OnlineDataStatus} from './OnlineDataStatus';
 import {type StreamFrame,useMlStreamStore} from '@/store/mlStreamStore';
 
 // Records the `live` argument the panel passes, so "the poll stopped" is asserted rather than assumed.
-const state=vi.hoisted(()=>({data:null as any,isError:false,live:null as boolean|null}));
+const state=vi.hoisted(()=>({data:null as unknown,isError:false,live:null as boolean|null}));
 vi.mock('./api',()=>({useDeepStatusQ:()=>({data:{continual:{enabled:true,events:[],improvement_claim:'A refit is not proof of improvement.'}}}),useOnlineStatusQ:(live=false)=>{state.live=live;return {data:state.data,isError:state.isError};}}));
 
 const frame=(ok:boolean,payload:unknown,error:string|null=null):StreamFrame=>

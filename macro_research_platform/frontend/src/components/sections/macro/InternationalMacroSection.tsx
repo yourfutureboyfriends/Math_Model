@@ -6,6 +6,7 @@ import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { InternationalMacroData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import type { RegionMacroData } from '@/types/dashboard';
 
 interface InternationalMacroSectionProps {
   data?: InternationalMacroData;
@@ -13,15 +14,15 @@ interface InternationalMacroSectionProps {
 
 export function InternationalMacroSection({ data }: InternationalMacroSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["internationalMacro"] as any;
+  if (!data) data = _fullDash?.internationalMacro;
 
   if (!data) return null;
 
   // Backend returns regions as an array ([{region:'US'|'Europe'|'Asia', regime,
   // confidence, divergence}]); build a keyed lookup (with name aliases) so the grid
   // below can resolve each region instead of getting undefined off an array index.
-  const regionList: any[] = Array.isArray(data.regions) ? data.regions : [];
-  const regionByName: Record<string, any> = {};
+  const regionList: RegionMacroData[] = Array.isArray(data.regions) ? data.regions : [];
+  const regionByName: Record<string, RegionMacroData> = {};
   regionList.forEach((r) => { if (r?.region) regionByName[String(r.region).toLowerCase()] = r; });
   const resolveRegion = (aliases: string[]) => {
     for (const a of aliases) { if (regionByName[a]) return regionByName[a]; }

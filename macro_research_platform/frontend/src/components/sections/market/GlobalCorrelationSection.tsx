@@ -12,12 +12,13 @@ import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { GlobalCorrelationResponse } from '@/types/macro';
 
 const WINDOWS = [30, 90, 252];
 
 export function GlobalCorrelationSection() {
   const [window, setWindow] = useState(90);
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<GlobalCorrelationResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
   const [sel, setSel] = useState<{ a: string; b: string; v: number | null } | null>(null);

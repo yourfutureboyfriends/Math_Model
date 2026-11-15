@@ -8,6 +8,7 @@ import { useJSON } from './shared.lib';
 import { apiError } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { CfResponse, CompanyFiling, CredResponse, FacResponse, FilingTextResponse, PortRiskResponse, PortfolioPositionsResponse } from '@/types/markets/research';
 
 const enc = encodeURIComponent;
 const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
@@ -30,16 +31,16 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 // ── CF ──────────────────────────────────────────────────────────────────────
-const CF_FILTERS: [string, string, (f: any) => boolean][] = [
+const CF_FILTERS: [string, string, (f: CompanyFiling) => boolean][] = [
   ['material', 'Material', (f) => f.material], ['8k', '8-K events', (f) => f.form.startsWith('8-K') || f.form === '6-K'],
   ['periodic', '10-K / 10-Q', (f) => /^(10-K|10-Q|20-F|40-F)/.test(f.form)], ['owners', 'Big holders (13D/G)', (f) => /^SC 13/.test(f.form)],
   ['insider', 'Insiders (4, 144)', (f) => ['4', '4/A', '144'].includes(f.form)], ['all', 'All', () => true],
 ];
 
 export function CfView({ symbol }: { symbol: string }) {
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/cf/${enc(symbol)}`, 900_000);
+  const { data: d, error, loading } = useJSON<CfResponse>(`/api/v1/mkt/cf/${enc(symbol)}`, 900_000);
   const [flt, setFlt] = useState('material');
-  const [open, setOpen] = useState<any>(null);
+  const [open, setOpen] = useState<CompanyFiling | null>(null);
   useEffect(() => setOpen(null), [symbol]);
   if (loading && !d) return <Loading label="Reading the SEC filing index…" />;
   if (error && !d) return <ErrorBox msg={error} />;
@@ -47,7 +48,7 @@ export function CfView({ symbol }: { symbol: string }) {
   if (d.external_filings) return (
     <Panel title={`Filings — ${d.name}`}>
       <div className="text-2xs text-text-secondary mb-2">{d.note}</div>
-      <ul className="space-y-1 text-xs">{d.external_filings.map((l: any) => (
+      <ul className="space-y-1 text-xs">{d.external_filings.map((l) => (
         <li key={l.url}><a href={l.url} target="_blank" rel="noopener noreferrer" className="text-bloomberg hover:underline">{l.label} ↗</a></li>))}</ul>
     </Panel>);
   const rows = d.filings.filter((CF_FILTERS.find((f) => f[0] === flt) ?? CF_FILTERS[0])[2]);
@@ -66,11 +67,11 @@ export function CfView({ symbol }: { symbol: string }) {
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Accepted</th><th className="text-left font-normal">Form</th>
               <th className="text-left font-normal">What happened</th><th className="text-right font-normal" title="Close-to-close on the first session after the filing">Day move</th>
               <th className="text-right font-normal" title="Minus the S&P 500">vs market</th><th className="text-right font-normal">5 days</th></tr></thead>
-            <tbody>{rows.map((f: any) => (
+            <tbody>{rows.map((f) => (
               <tr key={f.url} onClick={() => setOpen(f)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', open?.url === f.url && 'bg-bloomberg/10')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                 <td className="py-1 pr-2 font-mono text-text-secondary whitespace-nowrap">{f.accepted ?? f.filed}</td>
                 <td className="pr-2 whitespace-nowrap"><span className="font-mono text-text-primary">{f.form}</span> <span className="text-text-tertiary">{f.label}</span></td>
-                <td className="pr-2">{f.items.length ? <span className="flex flex-wrap gap-1">{f.items.filter((i: any) => i.code !== '9.01').map((i: any) => (
+                <td className="pr-2">{f.items.length ? <span className="flex flex-wrap gap-1">{f.items.filter((i) => i.code !== '9.01').map((i) => (
                   <span key={i.code} className={cn('px-1 rounded-sm border text-[10px]', i.severity === 'red' ? 'border-red/50 text-red bg-red/5' : i.severity === 'amber' ? 'border-amber/50 text-amber bg-amber/5' : 'border-border text-text-secondary')}>{i.label}</span>))}</span>
                   : f.period ? <span className="text-text-tertiary">period {f.period}</span> : null}</td>
                 <td className={cn('text-right font-mono', tone(f.reaction))}>{f.reaction != null ? sp(f.reaction) : ''}</td>
@@ -85,11 +86,11 @@ export function CfView({ symbol }: { symbol: string }) {
   );
 }
 
-function FilingReader({ f, onClose }: { f: any; onClose: () => void }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/cf/text?url=${enc(f.url)}`);
+function FilingReader({ f, onClose }: { f: CompanyFiling; onClose: () => void }) {
+  const { data, error, loading } = useJSON<FilingTextResponse>(`/api/v1/mkt/cf/text?url=${enc(f.url)}`);
   const [q, setQ] = useState('');
   const [tab, setTab] = useState(0);
-  const docs: { name: string; text: string }[] = data ? [...(data.exhibits ?? []).map((e: any) => ({ name: /99/.test(e.name) ? 'Press release' : e.name, text: e.text })), { name: `${f.form} document`, text: data.text }] : [];
+  const docs: { name: string; text: string }[] = data ? [...(data.exhibits ?? []).map((e) => ({ name: /99/.test(e.name) ? 'Press release' : e.name, text: e.text })), { name: `${f.form} document`, text: data.text }] : [];
   const cur = docs[Math.min(tab, docs.length - 1)];
   const parts = useMemo(() => {
     if (!cur) return [];
@@ -107,7 +108,7 @@ function FilingReader({ f, onClose }: { f: any; onClose: () => void }) {
           <div className="max-h-[70vh] overflow-auto border border-border-subtle bg-surface-2/40 p-2 text-[11px] leading-relaxed whitespace-pre-wrap text-text-secondary">
             {parts.map((p, i) => (i % 2 ? <mark key={i} className="bg-amber/30 text-text-primary">{p}</mark> : <span key={i}>{p}</span>))}
           </div>
-          {data.truncated && <div className="text-[10px] text-text-tertiary">Long document — the first 200,000 characters are shown.</div>}
+          {data?.truncated && <div className="text-[10px] text-text-tertiary">Long document — the first 200,000 characters are shown.</div>}
         </div>)}
     </Panel>
   );
@@ -121,7 +122,7 @@ const CRED_COLORS: Record<string, string> = {
 };
 
 export function CredView() {
-  const { data: d, error, loading } = useJSON<any>('/api/v1/mkt/cred', 3_600_000);
+  const { data: d, error, loading } = useJSON<CredResponse>('/api/v1/mkt/cred', 3_600_000);
   const [sel, setSel] = useState<string[]>(['BAMLC0A0CM', 'BAMLC0A4CBBB', 'BAMLH0A0HYM2', 'BAMLH0A1HYBB']);
   if (loading && !d) return <Loading label="Loading ICE BofA spreads…" />;
   if (error && !d) return <ErrorBox msg={error} />;
@@ -135,11 +136,11 @@ export function CredView() {
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono tabular-nums">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Index</th><th className="text-right font-normal">Level</th><th className="text-right font-normal">1w</th>
             <th className="text-right font-normal">1m</th><th className="text-right font-normal">3m</th><th className="text-right font-normal">1y</th><th className="font-normal text-left pl-3">Where in its 3-year range (tight → wide)</th></tr></thead>
-          <tbody>{groups.flatMap((g) => d.series.filter((x: any) => x.group === g).map((x: any) => (
+          <tbody>{groups.flatMap((g) => d.series.filter((x) => x.group === g).map((x) => (
             <tr key={x.id} onClick={() => toggle(x.id)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', sel.includes(x.id) && 'bg-bloomberg/5')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
               <td className="py-1 font-sans"><span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ background: CRED_COLORS[x.id] }} /><span className="text-text-primary">{x.name}</span></td>
               <td className="text-right text-text-primary">{fixedDp(x.last, 2)}%</td>
-              {[x.chg_1w_bp, x.chg_1m_bp, x.chg_3m_bp, x.chg_1y_bp].map((v: number, i: number) => <td key={i} className={cn('text-right', v == null ? '' : v > 0 ? 'text-red' : 'text-green')}>{bp(v)}</td>)}
+              {[x.chg_1w_bp, x.chg_1m_bp, x.chg_3m_bp, x.chg_1y_bp].map((v, i) => <td key={i} className={cn('text-right', v == null ? '' : v > 0 ? 'text-red' : 'text-green')}>{bp(v)}</td>)}
               <td className="pl-3"><div className="flex items-center gap-2"><div className="relative w-40 h-1.5 bg-gradient-to-r from-green/40 via-surface-3 to-red/40 rounded-full">
                 <span className="absolute -top-0.5 w-1 h-2.5 bg-text-primary rounded-sm" style={{ left: `calc(${x.percentile * 100}% - 2px)` }} /></div>
                 <span className="text-text-tertiary">{Math.round(x.percentile * 100)}th · {fixedDp(x.min, 2)}–{fixedDp(x.max, 2)}</span></div></td></tr>)))}</tbody>
@@ -148,9 +149,9 @@ export function CredView() {
       </Panel>
       <Panel title="History (weekly, %)">
         <div className="mkt-chart-surface"><LineChart rows={d.history} x="date" height={300} fmt={(v) => `${fixedDp(v, 2)}%`}
-          lines={sel.map((id) => ({ key: id, label: d.series.find((x: any) => x.id === id)?.name ?? id, color: CRED_COLORS[id] ?? 'rgb(var(--c-blue))' }))} /></div>
+          lines={sel.map((id) => ({ key: id, label: d.series.find((x) => x.id === id)?.name ?? id, color: CRED_COLORS[id] ?? 'rgb(var(--c-blue))' }))} /></div>
       </Panel>
-      {Object.keys(d.derived).length > 0 && <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{Object.entries<any>(d.derived).map(([k, x]) => (
+      {Object.keys(d.derived).length > 0 && <div className="grid grid-cols-1 md:grid-cols-2 gap-2">{Object.entries(d.derived).map(([k, x]) => (
         <Tile key={k} label={x.label} value={k === 'hy_ig_ratio' ? `${fixedDp(x.last, 2)}×` : `${fixedDp(x.last, 2)} pts`} sub={`${Math.round(x.percentile * 100)}th percentile of three years`} />))}</div>}
       <div className="text-[10px] text-text-tertiary">Source: {d.source}.</div>
     </div>
@@ -167,15 +168,15 @@ const FAC_SHORT: Record<string, [string, string]> = {
 
 export function FacView({ symbol }: { symbol: string }) {
   const [yrs, setYrs] = useState(5);
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/fac/${enc(symbol)}?years=${yrs}`);
+  const { data: d, error, loading } = useJSON<FacResponse>(`/api/v1/mkt/fac/${enc(symbol)}?years=${yrs}`);
   if (loading && !d) return <Loading label="Regressing on the Fama–French factors…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const sig = d.loadings.filter((l: any) => Math.abs(l.t) >= 2 && l.factor !== 'Mkt-RF');
-  const mkt = d.loadings.find((l: any) => l.factor === 'Mkt-RF');
+  const sig = d.loadings.filter((l) => Math.abs(l.t) >= 2 && l.factor !== 'Mkt-RF');
+  const mkt = d.loadings.find((l) => l.factor === 'Mkt-RF');
   const story = [mkt && `${mkt.beta > 1.1 ? FAC_SHORT['Mkt-RF'][0] : mkt.beta < 0.9 ? FAC_SHORT['Mkt-RF'][1] : 'about as market-sensitive as average'} (β ${fixedDp(mkt.beta, 2)})`,
-    ...sig.map((l: any) => FAC_SHORT[l.factor]?.[l.beta > 0 ? 0 : 1])].filter(Boolean);
-  const maxB = Math.max(0.5, ...d.loadings.map((l: any) => Math.abs(l.beta)));
+    ...sig.map((l) => FAC_SHORT[l.factor]?.[l.beta > 0 ? 0 : 1])].filter(Boolean);
+  const maxB = Math.max(0.5, ...d.loadings.map((l) => Math.abs(l.beta)));
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-1 text-[11px]"><span className="text-text-tertiary mr-1">Window</span>{[3, 5, 10].map((y) => <Chip key={y} on={yrs === y} onClick={() => setYrs(y)}>{y} years</Chip>)}</div>
@@ -188,7 +189,7 @@ export function FacView({ symbol }: { symbol: string }) {
       <div className="px-3 py-2 border border-border bg-surface-1 rounded-md text-xs text-text-secondary">In factor terms, {symbol} is {story.length ? story.join('; ') : 'free of strong style tilts'}.</div>
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3">
         <Panel title="Loadings (bars) — faded = not statistically significant">
-          <div className="space-y-2">{d.loadings.map((l: any) => (
+          <div className="space-y-2">{d.loadings.map((l) => (
             <div key={l.factor} className={cn('text-2xs', Math.abs(l.t) < 2 && 'opacity-50')}>
               <div className="flex justify-between"><span className="text-text-primary">{l.name}</span><span className="font-mono text-text-secondary">β {fixedDp(l.beta, 2)} · t {l.t} · {sp(l.return_contribution)} a year</span></div>
               <div className="relative h-2 bg-surface-3 rounded-full mt-0.5"><div className="absolute top-0 bottom-0 w-px bg-text-tertiary left-1/2" />
@@ -214,15 +215,15 @@ const readCustom = (): Holding[] => { try { const v = JSON.parse(localStorage.ge
 const saveCustom = (h: Holding[]) => { try { localStorage.setItem(PKEY, JSON.stringify(h)); } catch { /* storage unavailable */ } };
 
 export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
-  const paper = useJSON<any>('/api/v1/portfolio/positions');
-  const paperRows: Holding[] = useMemo(() => (paper.data?.positions ?? []).map((p: any) => ({ symbol: p.symbol, quantity: Number(p.quantity) })).filter((h: Holding) => h.symbol && h.quantity), [paper.data]);
+  const paper = useJSON<PortfolioPositionsResponse>('/api/v1/portfolio/positions');
+  const paperRows: Holding[] = useMemo(() => (paper.data?.positions ?? []).map((p) => ({ symbol: p.symbol, quantity: Number(p.quantity) })).filter((h: Holding) => h.symbol && h.quantity), [paper.data]);
   const [src, setSrc] = useState<'paper' | 'custom'>('custom');
   const [custom, setCustom] = useState<Holding[]>(readCustom);
   const [paste, setPaste] = useState('');
   useEffect(() => { if (paperRows.length && !readCustom().length) setSrc('paper'); }, [paperRows.length]);
   const holdings = src === 'paper' ? paperRows : custom;
   const key = JSON.stringify(holdings);
-  const [storedRes,setRes]=useState<{key:string;data:any;error:string|null;loading:boolean}>({key,data:null,error:null,loading:false});
+  const [storedRes,setRes]=useState<{key:string;data:PortRiskResponse|null;error:string|null;loading:boolean}>({key,data:null,error:null,loading:false});
   const res=storedRes.key===key?storedRes:{key,data:null,error:null,loading:holdings.length>0};
   useEffect(() => {
     if (!holdings.length) { setRes({key,data:null,error:null,loading:false}); return; }
@@ -268,7 +269,7 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
           : !paperRows.length ? <div className="text-2xs text-text-tertiary">No paper positions yet — buy something from a quote’s Trade box, or use “My list”.</div>
           : <div className="text-2xs text-text-secondary">{paperRows.length} positions from your paper portfolio.</div>}
       </Panel>
-      {!holdings.length ? null : res.loading && !d ? <Loading label="Pricing holdings, three years of returns, FX and stress tests…" /> : res.error && !d ? <ErrorBox msg={res.error} /> : d && <>
+      {!holdings.length ? null : res.loading && !d ? <Loading label="Pricing holdings, three years of returns, FX and stress tests…" /> : res.error && !d ? <ErrorBox msg={res.error} /> : d && s && <>
         {res.loading && <div className="text-[10px] text-text-tertiary">Recalculating…</div>}
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2">
           <Tile label="Gross value" value={usd(s.gross_usd)} sub={`net ${usd(s.net_usd)} (${pc(s.net_exposure, 0)})`} />
@@ -286,7 +287,7 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Holding</th><th className="text-right font-normal">Value</th><th className="text-right font-normal">Weight</th>
               <th className="text-right font-normal">Today</th><th className="text-right font-normal">1 year</th><th className="text-right font-normal">Vol</th><th className="text-right font-normal">Beta</th>
               <th className="text-left font-normal pl-3">Share of portfolio risk</th></tr></thead>
-            <tbody>{d.positions.map((r: any) => (
+            <tbody>{d.positions.map((r) => (
               <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                 <td className="py-1 font-sans"><span className="font-mono text-text-primary">{r.symbol}</span> <span className="text-text-tertiary">{r.name} · {r.sector}</span></td>
                 <td className="text-right">{usd(r.value_usd)}</td><td className="text-right">{pc(r.weight)}</td>
@@ -300,17 +301,17 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
         </Panel>
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
           <Panel title="Stress tests — if this happens, the portfolio moves…">
-            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono tabular-nums"><tbody>{d.scenarios.map((x: any) => (
+            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono tabular-nums"><tbody>{d.scenarios.map((x) => (
               <tr key={x.scenario} className="border-t border-border-subtle first:border-0"><td className="py-1 font-sans text-text-primary">{x.scenario}</td>
                 <td className={cn('text-right', tone(x.pnl))}>{usd(x.pnl)}</td><td className={cn('text-right w-16', tone(x.return))}>{sp(x.return)}</td>
-                <td className="pl-3 font-sans text-[10px] text-text-tertiary">{x.pnl < 0 ? 'hit hardest: ' : 'helped most: '}{(x.pnl < 0 ? x.worst : x.best).map((w: any) => w.symbol).join(', ')}</td></tr>))}</tbody></table></div>
+                <td className="pl-3 font-sans text-[10px] text-text-tertiary">{x.pnl < 0 ? 'hit hardest: ' : 'helped most: '}{(x.pnl < 0 ? x.worst : x.best).map((w) => w.symbol).join(', ')}</td></tr>))}</tbody></table></div>
             <div className="text-[10px] text-text-tertiary mt-1">Each holding’s weekly beta to the driver over three years, times the shock.</div>
           </Panel>
           <Panel title="History replays — today’s portfolio through past crises">
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono tabular-nums">
               <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Episode</th><th className="text-right font-normal">S&P 500</th><th className="text-right font-normal">Portfolio</th><th className="text-right font-normal">P&L</th></tr></thead>
-              <tbody>{d.replays.map((x: any) => (
-                <tr key={x.episode} className="border-t border-border-subtle" title={`${x.start} → ${x.end}. Worst: ${x.worst.map((w: any) => `${w.symbol} ${sp(w.return, 0)}`).join(', ')}${x.proxied.length ? `. Proxied by beta: ${x.proxied.join(', ')}` : ''}`}>
+              <tbody>{d.replays.map((x) => (
+                <tr key={x.episode} className="border-t border-border-subtle" title={`${x.start} → ${x.end}. Worst: ${x.worst.map((w) => `${w.symbol} ${sp(w.return, 0)}`).join(', ')}${x.proxied.length ? `. Proxied by beta: ${x.proxied.join(', ')}` : ''}`}>
                   <td className="py-1 font-sans text-text-primary">{x.episode}<span className="text-text-tertiary"> · {x.start.slice(0, 7)}</span>{x.proxied.length ? <span className="text-amber"> *</span> : null}</td>
                   <td className={cn('text-right', tone(x.spx))}>{sp(x.spx, 0)}</td><td className={cn('text-right font-semibold', tone(x.return))}>{sp(x.return, 0)}</td><td className={cn('text-right', tone(x.pnl))}>{usd(x.pnl)}</td></tr>))}</tbody></table></div>
             <div className="text-[10px] text-text-tertiary mt-1">Actual returns of each holding over the episode, in local currency. * a holding that didn’t trade yet is proxied by its S&P 500 beta. Hover a row for details.</div>
@@ -319,7 +320,7 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
           {(['sector', 'country', 'currency'] as const).map((k) => (
             <Panel key={k} title={`Exposure by ${k}`}>
-              <div className="space-y-1">{d.exposure[k].slice(0, 10).map((e: any) => (
+              <div className="space-y-1">{d.exposure[k].slice(0, 10).map((e) => (
                 <div key={e.name} className="flex items-center gap-2 text-2xs"><span className="w-28 truncate text-text-secondary">{e.name}</span>
                   <div className="flex-1 h-1.5 bg-surface-3 rounded-full overflow-hidden"><div className={cn('h-full', e.weight >= 0 ? 'bg-blue' : 'bg-red')} style={{ width: `${Math.min(100, Math.abs(e.weight) * 100)}%` }} /></div>
                   <span className="w-12 text-right font-mono">{pc(e.weight, 0)}</span></div>))}</div>
@@ -328,10 +329,10 @@ export function PortView({ onOpen }: { onOpen: (s: string) => void }) {
         <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-3">
           <Panel title="Today’s portfolio over the last three years (rebased to 100)">
             <div className="mkt-chart-surface"><LineChart rows={d.curve} x="date" height={230} fmt={(v) => fixedDp(v, 1)} baseline={100} lines={[{ key: 'value', label: 'Portfolio', color: 'rgb(var(--c-blue))' }]} /></div>
-            <div className="text-[10px] text-text-tertiary mt-1">Worst days: {d.worst_days.map((w: any) => `${w.date} ${sp(w.return)}`).join(' · ')}</div>
+            <div className="text-[10px] text-text-tertiary mt-1">Worst days: {d.worst_days.map((w) => `${w.date} ${sp(w.return)}`).join(' · ')}</div>
           </Panel>
           <Panel title="Factor loadings (Fama–French 5 + momentum)">
-            {d.factors?.available ? <div className="space-y-1.5">{d.factors.loadings.map((l: any) => (
+            {d.factors?.available ? <div className="space-y-1.5">{d.factors.loadings.map((l) => (
               <div key={l.factor} className={cn('flex items-center gap-2 text-2xs', Math.abs(l.t) < 2 && 'opacity-50')}>
                 <span className="w-40 truncate text-text-secondary">{l.name}</span><span className="font-mono w-12 text-right">{fixedDp(l.beta, 2)}</span><span className="text-text-tertiary">t {l.t}</span></div>))}
               <div className="text-[10px] text-text-tertiary">Alpha {sp(d.factors.alpha_annual)} a year (t {d.factors.alpha_t}), R² {pc(d.factors.r2, 0)}.</div></div>

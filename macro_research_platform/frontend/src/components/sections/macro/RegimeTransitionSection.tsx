@@ -5,15 +5,16 @@ import { ArrowRight, BarChart3, Shuffle, Target } from 'lucide-react';
 import { HeatGrid } from '@/components/ui/HeatGrid';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import type { RegimeTransition, TransitionMatrixData } from '@/types/dashboard';
 
 interface RegimeTransitionSectionProps {
-  data?: any;
+  data?: TransitionMatrixData;
 }
 
 export function RegimeTransitionSection({ data: dataProp }: RegimeTransitionSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.regimeTransitions as any;
+  if (!data) data = _fullDash?.regimeTransitions;
   if (!data) return null;
 
   const currentRegime = data.currentRegime || 'Unknown';
@@ -27,16 +28,16 @@ export function RegimeTransitionSection({ data: dataProp }: RegimeTransitionSect
   const isObjectFormat = !Array.isArray(transitionsData);
 
   // Convert object format to array
-  let fromCurrent: any[] = [];
-  if (isObjectFormat && transitionsData[currentRegime]) {
+  let fromCurrent: Pick<RegimeTransition, 'toRegime' | 'fromRegime' | 'probability'>[] = [];
+  if (!Array.isArray(transitionsData) && transitionsData[currentRegime]) {
     const currentTransitions = transitionsData[currentRegime];
-    fromCurrent = Object.entries(currentTransitions).map(([toRegime, probability]: [string, any]) => ({
+    fromCurrent = Object.entries(currentTransitions).map(([toRegime, probability]) => ({
       toRegime,
       fromRegime: currentRegime,
       probability: typeof probability === 'number' ? probability : 0,
     }));
   } else if (Array.isArray(transitionsData)) {
-    fromCurrent = transitionsData.filter((t: any) => t.fromRegime === currentRegime);
+    fromCurrent = transitionsData.filter((t) => t.fromRegime === currentRegime);
   }
 
   return (
@@ -95,8 +96,8 @@ export function RegimeTransitionSection({ data: dataProp }: RegimeTransitionSect
           </div>
           <div className="space-y-2">
             {fromCurrent
-              .sort((a: any, b: any) => b.probability - a.probability)
-              .map((t: any) => (
+              .sort((a, b) => b.probability - a.probability)
+              .map((t) => (
                 <div key={t.toRegime} className="flex items-center justify-between text-sm">
                   <span className="text-text-primary text-xs">
                     → {t.toRegime}

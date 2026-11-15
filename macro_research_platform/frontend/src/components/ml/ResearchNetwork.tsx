@@ -14,7 +14,7 @@ export function ResearchNetwork(){
  // helper withholds it when the producer failed or the socket is no longer open, which resumes the
  // poll as an automatic fallback.
  const streamed=useStreamedPayload<ResearchGraph>('research_graph');
- const q=useResearchGraphQ(streamed!==undefined),graph=(streamed??q.data) as ResearchGraph|undefined,t=useChartTheme();
+ const q=useResearchGraphQ(streamed!==undefined),graph=streamed??q.data,t=useChartTheme();
  const [search,setSearch]=useState(''),[kind,setKind]=useState('all'),[selected,setSelected]=useState<string|null>(null),[focus,setFocus]=useState<string|null>(null),[detailed,setDetailed]=useState(false),[reset,setReset]=useState(0);
  const filtered=useMemo(()=>graph?selectGraph(detailed||search||kind!=='all'?graph:overviewGraph(graph),search,kind,focus):{nodes:[],edges:[]},[graph?.revision,search,kind,focus,detailed]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the graph's revision, not its object identity
  const node=filtered.nodes.find(n=>n.id===selected)??graph?.nodes.find(n=>n.id===selected);

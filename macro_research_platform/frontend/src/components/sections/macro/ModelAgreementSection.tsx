@@ -8,6 +8,7 @@ import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { ModelAgreementData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import type { CompositeHistoryResponse, ModelDisagreement } from '@/types/dashboard';
 
 interface ModelAgreementSectionProps {
   data?: ModelAgreementData;
@@ -15,8 +16,8 @@ interface ModelAgreementSectionProps {
 
 export function ModelAgreementSection({ data }: ModelAgreementSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["modelAgreement"] as any;
-  const d = data as any;
+  if (!data) data = _fullDash?.modelAgreement;
+  const d = data;
 
   // Explicit empty state instead of a blank panel when the dashboard hasn't provided this yet.
   if (!d || (d.agreementScore == null && !d.items?.length && !d.disagreements)) {
@@ -37,7 +38,7 @@ export function ModelAgreementSection({ data }: ModelAgreementSectionProps) {
   const score = typeof d.agreementScore === 'number' ? d.agreementScore : null;
   const label = d.agreementLabel || (score != null ? (score >= 0.7 ? 'High' : score >= 0.4 ? 'Moderate' : 'Low') : '—');
   // Support both the current `disagreements` field and the legacy `items` field.
-  const rows: any[] = d.disagreements?.length ? d.disagreements : (d.items ?? []);
+  const rows: ModelDisagreement[] = d.disagreements?.length ? d.disagreements : (d.items ?? []);
   const scoreTone = score == null ? 'text-text-primary' : score >= 0.7 ? 'text-green' : score >= 0.4 ? 'text-amber' : 'text-red';
 
   const impactIcon = (color: string) =>
@@ -79,11 +80,11 @@ export function ModelAgreementSection({ data }: ModelAgreementSectionProps) {
             {d.effectiveVotes != null && (
               <div>Agreement counts each data driver once ({d.effectiveVotes} drivers: {Object.entries(d.driverShares ?? {}).map(([k, v]) => `${k} ${Math.round((v as number) * 100)}% bullish`).join(' · ')}); raw vote share {d.rawAgreement != null ? Math.round(d.rawAgreement * 100) + '%' : '—'}.</div>
             )}
-            {d.inputs?.length > 0 && (
+            {d.inputs && d.inputs.length > 0 && (
               <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full mt-1">
                 <thead><tr className="text-text-tertiary uppercase"><th className="text-left font-medium">Score input</th><th className="text-right font-medium">Weight</th><th className="text-left font-medium pl-3">Out-of-sample evidence</th></tr></thead>
                 <tbody>
-                  {d.inputs.map((c: any) => (
+                  {d.inputs.map((c) => (
                     <tr key={c.name} className="border-t border-border-subtle">
                       <td className="py-1 text-text-primary">{c.name}</td>
                       <td className="py-1 text-right font-mono">{c.weight != null ? `${Math.round(c.weight * 100)}%` : '—'}</td>
@@ -138,7 +139,7 @@ export function ModelAgreementSection({ data }: ModelAgreementSectionProps) {
 
 // Weekly composite-signal history (inputs re-evaluated with data as of each date, today's evidence weights).
 function CompositeHistory() {
-  const { data } = useApiData<any>('/api/v1/signals/composite-history?weeks=104');
+  const { data } = useApiData<CompositeHistoryResponse>('/api/v1/signals/composite-history?weeks=104');
   if (!data?.available || !data.points?.length) return null;
   const st = data.forward_return_by_state ?? {};
   const f = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp((v * 100), 2)}%`);

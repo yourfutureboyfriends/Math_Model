@@ -47,7 +47,11 @@ interface EarningsData {
     enhanced_sector_score: number;
     macro_score: number;
     earnings_addon: number;
+    companies_up?: number | null;
+    companies_down?: number | null;
   }>;
+  /** How the revisions were measured. */
+  basis?: string;
   divergences: Divergence[];
   strongest_positive_revision: string;
   strongest_negative_revision: string;
@@ -60,12 +64,12 @@ interface SectorAllocationSectionProps {
 
 export function SectorAllocationSection({ data }: SectorAllocationSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["sectorAllocation"] as any;
+  if (!data) data = _fullDash?.sectorAllocation;
 
   const { data: earningsData } = useApiData<EarningsData>('/api/earnings/revisions');
   // the book's actual net sector exposure (look-through), beside the regime target
-  const { data: exposure } = useApiData<any>('/api/v1/portfolio/sector-exposure');
-  const bookW: Record<string, number> | null = exposure?.available ? exposure.net_weight : null;
+  const { data: exposure } = useApiData<{ available: boolean; net_weight?: Record<string, number> }>('/api/v1/portfolio/sector-exposure');
+  const bookW: Record<string, number> | null = exposure?.available ? exposure.net_weight ?? null : null;
 
   // Use macro store for regime context
   const regime = useMacroStore((state) => state.regime);
@@ -219,7 +223,7 @@ export function SectorAllocationSection({ data }: SectorAllocationSectionProps) 
                   <td className="py-2 px-2 text-2xs text-text-tertiary">{sector.playbookStance ?? '—'}</td>
                   <td className="py-2 px-2 text-right font-mono text-2xs">
                     {(() => {
-                      const t = (data?.sectors?.find((x: any) => x.name === sector.name) as any)?.allocation;
+                      const t = data?.sectors?.find((x) => x.name === sector.name)?.allocation;
                       const b = bookW ? bookW[sector.name] ?? 0 : null;
                       return <>{t != null ? `${fixedDp((t * 100), 0)}%` : '—'}<span className="text-text-tertiary"> / </span>
                         <span className={b == null ? 'text-text-tertiary' : b < 0 ? 'text-red' : 'text-text-primary'}>{b == null ? '—' : `${fixedDp((b * 100), 2)}%`}</span></>;
@@ -246,7 +250,7 @@ export function SectorAllocationSection({ data }: SectorAllocationSectionProps) 
                       </span>
                     )}
                   </td>
-                  <td className="py-2 px-2 text-center" title={(() => { const e: any = (earningsData as any)?.sectors?.[sector.name]; return e ? `${e.companies_up ?? '—'} companies revised up, ${e.companies_down ?? '—'} down (30 days); ${(earningsData as any)?.basis ?? ''}` : undefined; })()}>
+                  <td className="py-2 px-2 text-center" title={(() => { const e = earningsData?.sectors?.[sector.name]; return e ? `${e.companies_up ?? '—'} companies revised up, ${e.companies_down ?? '—'} down (30 days); ${earningsData?.basis ?? ''}` : undefined; })()}>
                     {sector.eps_revision_pct == null ? (
                       <span className="text-xs text-text-tertiary" title="EPS-revision feed unavailable">—</span>
                     ) : (

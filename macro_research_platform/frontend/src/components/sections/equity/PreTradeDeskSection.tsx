@@ -10,6 +10,7 @@ import { AlertTriangle, Info, Loader2, ShieldAlert, ShieldCheck } from 'lucide-r
 import { cn } from '@/lib/utils';
 import { fixedDp, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { PretradeAssessment } from '@/types/stocks';
 
 const pct = (v?: number | null, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${fixedDp((v * 100), d)}%`);
 const spct = (v?: number | null, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), d)}%`);
@@ -43,12 +44,12 @@ export function PreTradeDeskSection() {
   const [cap, setCap] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [r, setR] = useState<any>(null);
+  const [r, setR] = useState<PretradeAssessment | null>(null);
 
   const run = async () => {
     setBusy(true); setErr(null); setR(null);
     try {
-      const body: any = { symbol: symbol.trim().toUpperCase(), side };
+      const body: { symbol: string; side: string; amount_base?: number; quantity?: number; participation?: number } = { symbol: symbol.trim().toUpperCase(), side };
       const n = Number(size);
       if (!(n > 0)) throw new Error('Enter a positive size.');
       if (mode === 'amount') body.amount_base = n; else body.quantity = n;
@@ -78,9 +79,9 @@ export function PreTradeDeskSection() {
         <label className="text-2xs text-text-tertiary">Security<br />
           <input className={cn(inputCls, 'w-28')} value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="AZN.L" /></label>
         <label className="text-2xs text-text-tertiary">Side<br />
-          <select className={inputCls} value={side} onChange={(e) => setSide(e.target.value as any)}><option>BUY</option><option>SELL</option></select></label>
+          <select className={inputCls} value={side} onChange={(e) => setSide(e.target.value as 'BUY' | 'SELL')}><option>BUY</option><option>SELL</option></select></label>
         <label className="text-2xs text-text-tertiary">Size by<br />
-          <select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as any)}><option value="amount">amount (fund currency)</option><option value="quantity">shares</option></select></label>
+          <select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as 'amount' | 'quantity')}><option value="amount">amount (fund currency)</option><option value="quantity">shares</option></select></label>
         <label className="text-2xs text-text-tertiary">{mode === 'amount' ? 'Amount' : 'Shares'}<br />
           <input className={cn(inputCls, 'w-32')} value={size} onChange={(e) => setSize(e.target.value)} placeholder={mode === 'amount' ? '30000' : '200'} /></label>
         <label className="text-2xs text-text-tertiary">Max participation %<br />
@@ -101,7 +102,7 @@ export function PreTradeDeskSection() {
           </div>
           {r.flags?.length > 0 && (
             <div className="border border-border bg-surface-1 p-2 space-y-0.5">
-              {r.flags.map((f: any, i: number) => (
+              {r.flags.map((f, i) => (
                 <div key={i} className={cn('text-xs flex gap-1.5', f.level === 'block' ? 'text-red' : f.level === 'warn' ? 'text-amber' : 'text-text-secondary')}>
                   {f.level === 'block' ? <ShieldAlert className="w-3 h-3 mt-0.5 shrink-0" /> : f.level === 'warn' ? <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" /> : <Info className="w-3 h-3 mt-0.5 shrink-0" />}
                   <span><b className="uppercase text-2xs">{f.area}</b> {f.message}</span>
@@ -157,12 +158,12 @@ export function PreTradeDeskSection() {
             <Card title={`Events to ${r.events.window_end}`}>
               <Row k="Next earnings" v={r.events.next_earnings?.date ?? '—'} sub={r.events.next_earnings?.date ? 'listed date (confirm with IR)' : undefined} />
               <Row k="Ex-dividend" v={r.events.ex_dividend?.upcoming ? r.events.ex_dividend.date : '—'} />
-              {(r.events.central_banks ?? []).map((b: any) => <Row key={b.bank} k={b.bank} v={b.date ?? '—'} sub={b.date ? (b.consensus ? `cons. ${b.consensus}` : undefined) : 'date not in the free feed'} />)}
-              {(r.events.macro_releases ?? []).slice(0, 6).map((m: any, i: number) => <Row key={i} k={`${m.currency} ${m.title}`} v={m.date?.slice(0, 10)} sub={m.impact} />)}
-              <Row k="Exchange" v={r.events.exchange?.mic ?? '—'} sub={r.events.exchange?.status ? `${r.events.exchange.status}${r.events.exchange.holidays_in_window?.length ? ` · holidays: ${r.events.exchange.holidays_in_window.map((h: any) => h.date).join(', ')}` : ''}` : r.events.exchange?.note} />
+              {(r.events.central_banks ?? []).map((b) => <Row key={b.bank} k={b.bank} v={b.date ?? '—'} sub={b.date ? (b.consensus ? `cons. ${b.consensus}` : undefined) : 'date not in the free feed'} />)}
+              {(r.events.macro_releases ?? []).slice(0, 6).map((m, i) => <Row key={i} k={`${m.currency} ${m.title}`} v={m.date?.slice(0, 10)} sub={m.impact} />)}
+              <Row k="Exchange" v={r.events.exchange?.mic ?? '—'} sub={r.events.exchange?.status ? `${r.events.exchange.status}${r.events.exchange.holidays_in_window?.length ? ` · holidays: ${r.events.exchange.holidays_in_window.map((h) => h.date).join(', ')}` : ''}` : r.events.exchange?.note} />
             </Card>
             <Card title="Mandate">
-              {(r.mandate?.checks ?? []).map((c: any) => (
+              {(r.mandate?.checks ?? []).map((c) => (
                 <div key={c.rule} className={cn('text-2xs py-0.5 flex justify-between gap-2', c.passed ? 'text-text-secondary' : 'text-red')}>
                   <span>{c.passed ? '✓' : '✗'} {c.rule}</span><span className="font-mono text-right">{c.detail}</span>
                 </div>))}
@@ -182,7 +183,7 @@ export function PreTradeDeskSection() {
                 <Row k="PMC decision" v={r.pitch.decided_by ? `${r.pitch.decided_by} ${String(r.pitch.decided_at).slice(0, 10)}` : '—'} />
               </div>
               <div className="mt-1 text-2xs">
-                {(r.pitch.kill_criteria ?? []).map((k: any, i: number) => (
+                {(r.pitch.kill_criteria ?? []).map((k, i) => (
                   <span key={i} className={cn('mr-3', k.status === 'triggered' ? 'text-red' : k.status === 'ok' ? 'text-green' : 'text-text-tertiary')}>
                     {k.status === 'triggered' ? '✗' : k.status === 'ok' ? '✓' : '·'} {k.description || k.type}{k.observed != null ? ` (${typeof k.observed === 'number' ? num(k.observed, 3) : k.observed})` : ''}
                   </span>))}

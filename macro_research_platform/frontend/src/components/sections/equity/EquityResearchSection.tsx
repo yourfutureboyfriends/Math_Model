@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { useApiData } from '@/hooks/useApiData';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import type { Sector } from '@/types/dashboard';
 
 interface SectorRec {
   sector: string;
@@ -58,6 +59,13 @@ interface EquityResearchData {
   };
   lastUpdated: string;
   note?: string;
+  /** The live /api/equity-research payload: relative-strength sector ratings and stock picks (no rotation blocks). */
+  regime?: string;
+  sectorRatings?: Record<string, string>;
+  sectors?: { sector: string; etf: string; rating: string; relativeReturn3m: number | null; percentile: number | null }[];
+  stockPicks?: { ticker: string; name?: string; rating?: string; current?: number | null; target?: number | null; thesis?: string }[];
+  marketCommentary?: string;
+  methodology?: string;
 }
 
 interface EquityResearchSectionProps {
@@ -74,17 +82,17 @@ const FACTOR_COLORS: Record<string, string> = {
   low_vol: '#6b7280',
 };
 
-const EMPTY_SECTORS:any[]=[];
+const EMPTY_SECTORS: Sector[] = [];
 
 export function EquityResearchSection({ data }: EquityResearchSectionProps) {
-  const { data: _apiEq } = useApiData<any>("/api/equity-research");
+  const { data: _apiEq } = useApiData<EquityResearchData>("/api/equity-research");
   // the regime view of the same sectors (Sector Allocation), shown beside the relative-strength rating
-  const regimeSectors = useMacroStore((st) => ((st.fullDashboard as any)?.sectorAllocation?.sectors ?? EMPTY_SECTORS) as any[]);
+  const regimeSectors = useMacroStore((st) => st.fullDashboard?.sectorAllocation?.sectors ?? EMPTY_SECTORS);
   const regimeOf = (sector: string) => {
     const key = sector === 'Consumer Discretionary' ? 'Consumer' : sector === 'Health Care' ? 'Healthcare' : sector;
     return regimeSectors.find((x) => x.name === key)?.signal as string | undefined;
   };
-  if (!data && _apiEq) (data as any) = { equityResearch: _apiEq };
+  if (!data && _apiEq) data = { equityResearch: _apiEq };
   const [activeTab, setActiveTab] = useState<'sectors' | 'factors' | 'valuation' | 'countries'>('sectors');
 
   const equityData = data?.equityResearch;
@@ -108,8 +116,8 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
   // The /api/equity-research payload is {regime, sectorRatings, stockPicks} — a
   // different shape than the rotation view below. When the rotation shape is absent
   // but ratings/picks exist, render those real values instead of "unavailable".
-  const sectorRatings: Record<string, string> | undefined = (equityData as any).sectorRatings;
-  const stockPicks: any[] | undefined = (equityData as any).stockPicks;
+  const sectorRatings = equityData.sectorRatings;
+  const stockPicks = equityData.stockPicks;
   if (!sectorRotation && !factorRotation && !valuation && !countryRanking) {
     if (!sectorRatings && !(stockPicks?.length)) {
       return (
@@ -124,14 +132,14 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
         </div>
       );
     }
-    const ratingTone = (r: string) => {
+    const ratingTone = (r: string | undefined) => {
       const s = String(r).toLowerCase();
       if (s.includes('over') || s.includes('buy')) return 'text-green';
       if (s.includes('under') || s.includes('sell') || s.includes('avoid')) return 'text-red';
       return 'text-text-secondary';
     };
-    const fmtUsd = (v: any) => (typeof v === 'number' && isFinite(v) ? `$${fixedDp(v, 2)}` : '—');
-    const upside = (p: any) =>
+    const fmtUsd = (v: unknown) => (typeof v === 'number' && isFinite(v) ? `$${fixedDp(v, 2)}` : '—');
+    const upside = (p: NonNullable<EquityResearchData['stockPicks']>[number]) =>
       typeof p?.target === 'number' && typeof p?.current === 'number' && p.current
         ? ((p.target / p.current - 1) * 100)
         : null;
@@ -141,8 +149,8 @@ export function EquityResearchSection({ data }: EquityResearchSectionProps) {
           <div className="section-header-left">
             <span className="section-tag">RES</span>
             <h2 className="section-title">Equity Research</h2>
-            {(equityData as any).regime && (
-              <span className="section-meta">{String((equityData as any).regime).toUpperCase()}</span>
+            {equityData.regime && (
+              <span className="section-meta">{String(equityData.regime).toUpperCase()}</span>
             )}
           </div>
         </div>

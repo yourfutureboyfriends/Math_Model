@@ -12,9 +12,10 @@ import { RefreshCw, Scale } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { RiskParityCompareResponse } from '@/types/risk';
 
 export function RiskParityCompareSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<RiskParityCompareResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 
@@ -34,7 +35,7 @@ export function RiskParityCompareSection() {
 
   useEffect(() => { load(); }, [load]);
 
-  const rows = data?.results || [];
+  const rows = data?.results ?? [];
   const bands = data?.risk_contribution_uncertainty;
 
   return (
@@ -56,8 +57,8 @@ export function RiskParityCompareSection() {
       {data && rows.length > 0 && (
         <div className="space-y-3">
           <BarList title="Sharpe ratio by method (benchmark: 60/40)" labelWidth="11rem" fmt={(v) => fixedDp(v, 2)}
-            data={[...rows].filter((r: any) => typeof r.sharpe === 'number').sort((a: any, b: any) => b.sharpe - a.sharpe)
-              .map((r: any) => ({ label: r.method, value: r.sharpe, color: r.beats_6040_sharpe === null ? '#c98500' : r.beats_6040_sharpe ? '#199e70' : '#6b7280',
+            data={[...rows].filter((r) => typeof r.sharpe === 'number').sort((a, b) => (b.sharpe ?? 0) - (a.sharpe ?? 0))
+              .map((r) => ({ label: r.method, value: r.sharpe, color: r.beats_6040_sharpe === null ? '#c98500' : r.beats_6040_sharpe ? '#199e70' : '#6b7280',
                                   note: `max drawdown ${r.max_drawdown_pct}%` }))} />
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -71,8 +72,8 @@ export function RiskParityCompareSection() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r: any) => {
-                  const num = (v: any) => (typeof v === 'number' ? fixedDp(v, 2) : '—');
+                {rows.map((r) => {
+                  const num = (v: unknown) => (typeof v === 'number' ? fixedDp(v, 2) : '—');
                   const bench = r.beats_6040_sharpe === null;
                   return (
                     <tr key={r.method} className={`border-t border-border-subtle ${bench ? 'text-bloomberg' : 'text-text-primary'}`}>
@@ -96,7 +97,7 @@ export function RiskParityCompareSection() {
           {bands?.available && (
             <div className="text-2xs space-y-1">
               <div className="text-text-tertiary uppercase tracking-wider">Inverse-vol risk contribution (90% bootstrap band) · target {fixedDp((bands.target_risk_share * 100), 0)}% each</div>
-              {bands.per_asset.map((a: any) => (
+              {bands.per_asset.map((a) => (
                 <div key={a.asset} className="flex items-center gap-2">
                   <span className="w-28 truncate text-text-secondary">{a.asset}</span>
                   <div className="flex-1 h-2 bg-surface-3 relative">

@@ -1,9 +1,9 @@
 import { StrictMode, act } from 'react'; import { createRoot } from 'react-dom/client'; import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const calls = vi.hoisted(() => [] as { url: string; body: any }[]);
+const calls = vi.hoisted(() => [] as { url: string; body: unknown }[]);
 vi.mock('@/context/AuthContext.lib', () => ({ useAuth: () => ({ user: { username: 'pe-test' } }) }));
 vi.mock('./peShared.lib', async (load) => {
   const real = await load<typeof import('./peShared.lib')>();
-  return { ...real, api: vi.fn(async (url: string, body?: any) => {
+  return { ...real, api: vi.fn(async (url: string, body?: unknown) => {
     calls.push({ url, body });
     if (url.includes('/pe/defaults')) { await new Promise((r) => setTimeout(r, 5)); return { inputs: { name: 'Illustrative target', currency: 'USD', revenue: 500, ebitda: 100, cash: 0, debt: 0, symbol: null, tranches: [], cases: {}, years: 7 } }; }
     if (url.includes('/pe/lbo')) throw new real.ApiError('An LBO needs positive EBITDA (LTM).', 400);

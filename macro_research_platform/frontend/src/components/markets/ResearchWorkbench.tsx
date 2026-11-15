@@ -27,17 +27,25 @@ const tabs=['Briefing','Investment cases','Documents','Historical replay','Execu
 const amount=(n:number|null|undefined)=>n==null?'Unknown':fixedDp(n,2);
 const url=(s?:string)=>s&&/^https?:\/\//i.test(s)?s:undefined;
 function download(value:unknown,name:string){const u=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
-export function ChangesView({value}:{value:any}){
- const changed=value.evidence.filter((e:any)=>e.status!=='unchanged');
+/** GET /workbench/cases/{id}/changes: what changed since the case was last reviewed (pinned evidence versions,
+ *  new captures and events), with the data-quality limitations of the evidence it relies on. */
+export type CaseChanges = {
+ case:{title:string}; since:string; since_basis:string; review_reason?:string|null; review_due?:string|null;
+ evidence:{id:string;status:string;pinned_version?:number;current_version?:number;total_changes?:number;pinned_link?:string;current_link?:string|null;changes?:{field:string;before:unknown;after:unknown}[]}[];
+ new_captures:unknown[]; events:{id:string|number;created_at:string;summary?:string|null;review_status:string}[];
+ limitations:{id:string;quality_flags:string[]}[]; note:string;
+};
+export function ChangesView({value}:{value:CaseChanges}){
+ const changed=value.evidence.filter((e)=>e.status!=='unchanged');
  return <section aria-label="What changed since the last review" className="research-item" style={{display:'block'}}>
   <strong>{value.case.title} · since {value.since.slice(0,16).replace('T',' ')} UTC ({value.since_basis})</strong>
   {value.review_reason&&<p>Review reason: {value.review_reason}{value.review_due?` · due ${value.review_due}`:''}</p>}
   <p>{changed.length} of {value.evidence.length} pinned evidence item(s) have newer versions or are missing · {value.new_captures.length} new capture(s) · {value.events.length} event(s)</p>
-  {changed.map((e:any)=><details key={e.id}><summary>{e.id}: {e.status==='missing'?'pinned record missing':`v${e.pinned_version} → v${e.current_version} (${e.total_changes} field change${e.total_changes===1?'':'s'})`}</summary>
+  {changed.map((e)=><details key={e.id}><summary>{e.id}: {e.status==='missing'?'pinned record missing':`v${e.pinned_version} → v${e.current_version} (${e.total_changes} field change${e.total_changes===1?'':'s'})`}</summary>
    <p><a href={e.pinned_link} target="_blank" rel="noopener noreferrer">pinned version</a>{e.current_link&&<> · <a href={e.current_link} target="_blank" rel="noopener noreferrer">current version</a></>}</p>
-   <ul>{(e.changes??[]).map((c:any)=><li key={c.field}><code>{c.field}</code>: {JSON.stringify(c.before)} → {JSON.stringify(c.after)}</li>)}</ul></details>)}
-  {value.events.map((e:any)=><p key={e.id}>{e.created_at.slice(0,10)} · {e.summary??'event'} · {e.review_status}</p>)}
-  {value.limitations.length>0&&<p className="research-note">Data-quality limitations: {value.limitations.map((l:any)=>`${l.id} (${l.quality_flags.join(', ')})`).join('; ')}</p>}
+   <ul>{(e.changes??[]).map((c)=><li key={c.field}><code>{c.field}</code>: {JSON.stringify(c.before)} → {JSON.stringify(c.after)}</li>)}</ul></details>)}
+  {value.events.map((e)=><p key={e.id}>{e.created_at.slice(0,10)} · {e.summary??'event'} · {e.review_status}</p>)}
+  {value.limitations.length>0&&<p className="research-note">Data-quality limitations: {value.limitations.map((l)=>`${l.id} (${l.quality_flags.join(', ')})`).join('; ')}</p>}
   <p className="research-note">{value.note}</p>
  </section>;
 }
@@ -49,7 +57,7 @@ export function ResearchWorkbench({canWrite}:{canWrite:boolean}){
  const caseData=useJSON<{cases:Case[]}>('/api/v1/workflows/workbench/cases');
  const brief=useJSON<Brief>(tab==='Briefing'?'/api/v1/workflows/workbench/briefing':null);
  const quality=useJSON<Coverage>(tab==='Coverage & performance'?'/api/v1/workflows/workbench/coverage':null);
- const [draft,setDraft]=useState<Draft>(empty),[editing,setEditing]=useState<Case|null>(null),[refs,setRefs]=useState<Ref[]>([]),[history,setHistory]=useState<unknown>(null),[changes,setChanges]=useState<any>(null);
+ const [draft,setDraft]=useState<Draft>(empty),[editing,setEditing]=useState<Case|null>(null),[refs,setRefs]=useState<Ref[]>([]),[history,setHistory]=useState<unknown>(null),[changes,setChanges]=useState<CaseChanges|null>(null);
  const [doc,setDoc]=useState({symbol:'',title:'',document_type:'annual',source:'',source_url:'',period_end:'',published_at:'',text:''});
  const [left,setLeft]=useState(''),[right,setRight]=useState(''),[query,setQuery]=useState(''),[comparison,setComparison]=useState<Comparison|null>(null);
  const [cutoff,setCutoff]=useState(''),[replaySymbol,setReplaySymbol]=useState(''),[replay,setReplay]=useState<Replay|null>(null);
@@ -62,7 +70,7 @@ export function ResearchWorkbench({canWrite}:{canWrite:boolean}){
  const records=archive.data?.records??[],cases=caseData.data?.cases??[],documents=records.filter(r=>r.kind==='observation'&&r.payload.kind==='document');
  const run=async(task:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');setMessage('');try{await task();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
  const refresh=()=>{archive.retry();caseData.retry();brief.retry();quality.retry();};
- const openCase=(row:Case)=>{const next={...empty};for(const key of Object.keys(next) as (keyof Draft)[])Object.assign(next,{[key]:(row.payload as any)[key]??empty[key]});const co=row.payload.company;if(co)Object.assign(next,{subject:'private_company',company_jurisdiction:co.jurisdiction,company_number:co.number,company_source_url:co.source_url??'',symbol:''});setDraft(next);setEditing(row);setRefs(row.payload.evidence.map(r=>({id:r.id,version:r.version})));setHistory(null);setTab('Investment cases');};
+ const openCase=(row:Case)=>{const next={...empty};for(const key of Object.keys(next) as (keyof Draft)[])Object.assign(next,{[key]:(row.payload as Partial<Record<keyof Draft,unknown>>)[key]??empty[key]});const co=row.payload.company;if(co)Object.assign(next,{subject:'private_company',company_jurisdiction:co.jurisdiction,company_number:co.number,company_source_url:co.source_url??'',symbol:''});setDraft(next);setEditing(row);setRefs(row.payload.evidence.map(r=>({id:r.id,version:r.version})));setHistory(null);setTab('Investment cases');};
  const docSelect=(value:string,set:(s:string)=>void,label:string)=><label>{label}<select value={value} onChange={e=>set(e.target.value)}><option value="">Select a capture</option>{documents.map(row=><option key={row.id} value={row.id}>{row.payload.symbol} · {row.payload.payload?.title}</option>)}</select></label>;
  return <div className="research-workbench space-y-4">
   <header className="research-workbench-hero"><div><span className="text-bloomberg text-xs">RESEARCH WORKSPACE</span><h2>From evidence to decisions</h2><p>Review developments, build a case, compare documents and revisit the evidence available at the time.</p></div>
@@ -94,7 +102,7 @@ export function ResearchWorkbench({canWrite}:{canWrite:boolean}){
     <details><summary>Link evidence and model versions · {refs.length} selected</summary>{records.filter(r=>r.payload.kind!=='investment_case').map(row=><label className="research-check" key={row.id}><input type="checkbox" checked={refs.some(r=>r.id===row.id)} onChange={e=>setRefs(e.target.checked?[...refs,{id:row.id,version:row.version}]:refs.filter(r=>r.id!==row.id))}/>{row.payload.symbol??'Research'} · {row.payload.kind??row.kind} · pinned v{refs.find(r=>r.id===row.id)?.version??row.version}</label>)}{!records.length&&<p>Capture a document or save a valuation to link evidence.</p>}</details>
     <div className="research-actions"><button type="submit" disabled={!canWrite||busy||!!caseData.error||caseData.loading}>Save case version</button>{editing&&<button type="button" onClick={()=>{setEditing(null);setDraft(empty);setRefs([]);}}>Cancel edit</button>}</div>
    </form></Panel>
-   <Panel title="Investment case library">{cases.map(row=><article className="research-item" key={row.id}><div><strong>{row.payload.title}</strong><p>{subjectLabel(row.payload)} · {row.payload.status} · v{row.version}</p><p>Review {row.payload.review_date||'not scheduled'}{(row.payload as any).review_reason?` · ${(row.payload as any).review_reason}`:''}{row.payload.reviewed_at?` · last reviewed ${row.payload.reviewed_at.slice(0,10)}`:''}</p></div><button onClick={()=>openCase(row)}>Open</button><button disabled={busy} onClick={()=>void run(async()=>setHistory(await workflowRequest('/research/'+encodeURIComponent(row.id)+'/history')))}>History</button>
+   <Panel title="Investment case library">{cases.map(row=><article className="research-item" key={row.id}><div><strong>{row.payload.title}</strong><p>{subjectLabel(row.payload)} · {row.payload.status} · v{row.version}</p><p>Review {row.payload.review_date||'not scheduled'}{row.payload.review_reason?` · ${row.payload.review_reason}`:''}{row.payload.reviewed_at?` · last reviewed ${row.payload.reviewed_at.slice(0,10)}`:''}</p></div><button onClick={()=>openCase(row)}>Open</button><button disabled={busy} onClick={()=>void run(async()=>setHistory(await workflowRequest('/research/'+encodeURIComponent(row.id)+'/history')))}>History</button>
      <button disabled={busy} onClick={()=>void run(async()=>setChanges(await workflowRequest('/workbench/cases/'+encodeURIComponent(row.id)+'/changes')))}>What changed</button>
      <button disabled={busy} onClick={()=>void run(async()=>{download(await workflowRequest('/workbench/cases/'+encodeURIComponent(row.id)+'/package'),`research-package-${row.id.slice(5,13)}.json`);setMessage('Research package downloaded: assumptions, pinned evidence versions, sources and decisions.');})}>Package</button></article>)}
      {changes&&<ChangesView value={changes}/>}{!cases.length&&<p className="research-note">Create a case to connect evidence, assumptions and decisions.</p>}{history!=null&&<EvidenceDetails value={history} label="Immutable case versions"/>}</Panel></div>}

@@ -13,7 +13,7 @@ interface ExpectedReturnsSectionProps {
 
 export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["expectedReturns"] as any;
+  if (!data) data = _fullDash?.expectedReturns;
 
   if (!data) return null;
 
@@ -24,11 +24,10 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
   // Backend provides expectedReturns.weightedPortfolioReturn (already a percent) but
   // not currentRegimeReturn (a fraction). Derive a single percent value and never
   // render NaN — show an explicit dash when no return is available.
-  const anyData = data as any;
-  const cregPct: number | null = typeof anyData.currentRegimeReturn === 'number'
-    ? anyData.currentRegimeReturn * 100
-    : typeof anyData.weightedPortfolioReturn === 'number'
-      ? anyData.weightedPortfolioReturn
+  const cregPct: number | null = typeof data.currentRegimeReturn === 'number'
+    ? data.currentRegimeReturn * 100
+    : typeof data.weightedPortfolioReturn === 'number'
+      ? data.weightedPortfolioReturn
       : null;
   const cregAvailable = cregPct != null && isFinite(cregPct);
 
@@ -87,9 +86,9 @@ export function ExpectedReturnsSection({ data }: ExpectedReturnsSectionProps) {
                       <span className="signal-tag neutral text-2xs">
                         {fixedDp((scenario.probability * 100), 0)}%
                       </span>
-                      {(scenario as any).fromMonths != null && (
+                      {scenario.fromMonths != null && (
                         <span className="text-2xs text-text-tertiary font-mono" title="Transitions counted out of the current quadrant's months; returns from that many months of 60/40 history">
-                          n={(scenario as any).transitionCount ?? 0}/{(scenario as any).fromMonths} · {(scenario as any).months}m ret
+                          n={scenario.transitionCount ?? 0}/{scenario.fromMonths} · {scenario.months}m ret
                         </span>
                       )}
                     </div>

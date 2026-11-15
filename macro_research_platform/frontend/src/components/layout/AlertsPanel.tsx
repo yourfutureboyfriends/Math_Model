@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { BackendAlert } from '@/types/macro';
 
 interface Alert {
   id: string;
@@ -35,11 +36,11 @@ function useLiveAlerts(enabled: boolean): Alert[] | null {
     let cancelled = false;
     fetch('/api/alerts')
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
+      .then((j: { alerts?: BackendAlert[] } | null) => {
         if (cancelled || !j) return;
-        setAlerts((j.alerts ?? []).filter((a: any) => a.active !== false && a.id !== 'alert-normal').map((a: any) => ({
+        setAlerts((j.alerts ?? []).filter((a) => a.active !== false && a.id !== 'alert-normal').map((a) => ({
           id: a.id, severity: SEVERITY[a.severity] ?? 'info', timestamp: a.timestamp,
-          title: a.type ?? 'Alert', description: a.message, action: ACTION[a.type], acknowledged: false,
+          title: a.type ?? 'Alert', description: a.message, action: ACTION[a.type ?? ''], acknowledged: false,
         })));
       })
       .catch(() => { if (!cancelled) setAlerts([]); });

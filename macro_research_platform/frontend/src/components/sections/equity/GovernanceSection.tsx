@@ -16,6 +16,7 @@ import { currentFund } from '@/lib/fund';
 import { apiCall } from '@/lib/http';
 import { fixedDp, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { ApprovedInstrument, BackupStatus, BreakEvenResponse, BudgetResponse, DataSourcesResponse, DdqResponse, G1DataReport, GovernanceControls, GovernanceMe, GovernanceScorecard, GovernanceState, GovernedModel, Milestone, ModelShadow, MonthlyPack, TrackRecordResponse } from '@/types/governance';
 
 // what the signed-in person's position allows in this fund (buttons greyed out; the server enforces it regardless)
 const CapsCtx = createContext<Record<string, boolean> | null>(null);
@@ -38,7 +39,7 @@ const btn = 'px-2 py-0.5 border border-border hover:border-bloomberg text-2xs di
 function useLoad<T>(url: string) {
   const [d, setD] = useState<T | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => { call(url).then((x) => { setD(x); setErr(null); }).catch((e) => setErr(e.message)); }, [url]);
+  const load = useCallback(() => { call<T>(url).then((x) => { setD(x); setErr(null); }).catch((e: Error) => setErr(e.message)); }, [url]);
   useEffect(load, [load]);
   return { d, err, load, setErr };
 }
@@ -56,9 +57,9 @@ function KV({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 // ── overview ─────────────────────────────────────────────────────────────────
-function Overview({ g, reload }: { g: any; reload: () => void }) {
+function Overview({ g, reload }: { g: GovernanceState; reload: () => void }) {
   const { dialog, ask } = useSay();
-  const sc = useLoad<any>('/api/v1/governance/scorecard');
+  const sc = useLoad<GovernanceScorecard>('/api/v1/governance/scorecard');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const st = g.settings;
@@ -141,10 +142,10 @@ function LogoUpload() {
 // ── models ───────────────────────────────────────────────────────────────────
 const EMPTY = { name: '', sleeve: 'macro_transmission', mechanism: '', target_variable: '', horizon: '', dataset: '', null_hypothesis: '' };
 
-function ModelDetail({ id, g, onChange }: { id: number; g: any; onChange: () => void }) {
+function ModelDetail({ id, g, onChange }: { id: number; g: GovernanceState; onChange: () => void }) {
   const { dialog, say } = useSay();
-  const { d: m, err, load, setErr } = useLoad<any>(`/api/v1/governance/models/${id}`);
-  const sh = useLoad<any>(`/api/v1/governance/models/${id}/shadow`);
+  const { d: m, err, load, setErr } = useLoad<GovernedModel>(`/api/v1/governance/models/${id}`);
+  const sh = useLoad<ModelShadow>(`/api/v1/governance/models/${id}/shadow`);
   const [checks, setChecks] = useState<Record<string, { ok: boolean; note: string }>>({});
   const [result, setResult] = useState({ owner: '', id: '' });
   const [note, setNote] = useState('');
@@ -152,7 +153,7 @@ function ModelDetail({ id, g, onChange }: { id: number; g: any; onChange: () => 
   if (!m) return <div className="text-2xs text-text-tertiary p-2">{err ?? 'Loading…'}</div>;
   const next = m.next_gate;
   const info = next ? g.gates[next] : null;
-  const act = async (fn: () => Promise<any>) => { try { await fn(); setNote(''); setChecks({}); load(); onChange(); } catch (e) { setErr(errorMessage(e)); } };
+  const act = async (fn: () => Promise<unknown>) => { try { await fn(); setNote(''); setChecks({}); load(); onChange(); } catch (e) { setErr(errorMessage(e)); } };
   return (
     <div className="p-2 space-y-2 text-2xs">
       {dialog}
@@ -188,7 +189,7 @@ function ModelDetail({ id, g, onChange }: { id: number; g: any; onChange: () => 
           <KV k="Sessions recorded" v={`${sh.d.sessions} / ${sh.d.min_sessions} needed`} />
           {sh.d.live && <KV k="Live: return · vol · Sharpe · max DD" v={`${pct(sh.d.live.return, 1)} · ${pct(sh.d.live.vol, 1)} · ${sh.d.live.sharpe ?? '—'} · ${pct(sh.d.live.max_drawdown, 1)}`} />}
           <KV k="Backtest: CAGR · vol · Sharpe" v={`${pct(sh.d.backtest.cagr, 1)} · ${pct(sh.d.backtest.vol, 1)} · ${sh.d.backtest.sharpe ?? '—'}`} />
-          {(sh.d.drift_flags ?? []).map((f: string) => <div key={f} className="text-amber">Drift: {f}</div>)}
+          {(sh.d.drift_flags ?? []).map((f) => <div key={f} className="text-amber">Drift: {f}</div>)}
           <div className={sh.d.ready ? 'text-green' : 'text-text-tertiary'}>{sh.d.ready ? 'Ready for the G3 sign-off by risk.' : 'Not yet sufficient for G3.'}</div>
         </>)}
       </Box>
@@ -196,8 +197,8 @@ function ModelDetail({ id, g, onChange }: { id: number; g: any; onChange: () => 
         onUse={(notes) => setChecks(Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, { ok: checks[k]?.ok ?? false, note: v }])))} />}
       {next && m.status === 'active' && info && (
         <Box title={`Sign off ${next} — ${info.name} (${info.authority}; never the owner)`}>
-          {m.pending_signoffs?.length > 0 && <div className="text-text-secondary mb-1">Signed so far: {m.pending_signoffs.map((s: any) => `${s.user} (${s.role})`).join(', ')} — needs {g.gate_signoffs[next].length} distinct sign-off(s)</div>}
-          {info.evidence.map((e: string) => (
+          {m.pending_signoffs.length > 0 && <div className="text-text-secondary mb-1">Signed so far: {m.pending_signoffs.map((s) => `${s.user} (${s.role})`).join(', ')} — needs {g.gate_signoffs[next].length} distinct sign-off(s)</div>}
+          {info.evidence.map((e) => (
             <label key={e} className="flex items-center gap-2 py-0.5">
               <input type="checkbox" checked={!!checks[e]?.ok} onChange={(x) => setChecks({ ...checks, [e]: { ok: x.target.checked, note: checks[e]?.note ?? '' } })} />
               <span className="w-56">{e}</span>
@@ -214,7 +215,7 @@ function ModelDetail({ id, g, onChange }: { id: number; g: any; onChange: () => 
           </div>
         </Box>)}
       <Box title="History (research log)">
-        {m.events.map((e: any) => (
+        {m.events.map((e) => (
           <div key={e.id} className="border-b border-border-subtle last:border-0 py-0.5">
             <span className="font-mono text-text-tertiary">{String(e.ts).slice(0, 16).replace('T', ' ')}</span> {e.action} {e.gate_to ?? e.gate_from ?? ''} · {e.user}{e.role ? ` (${e.role})` : ''}{e.note ? ` — ${e.note}` : ''}
             {e.evidence?.facts && Object.keys(e.evidence.facts).length > 0 && <div className="text-text-tertiary font-mono text-[10px]">{JSON.stringify(e.evidence.facts)}</div>}
@@ -239,12 +240,12 @@ function G1DataReport({ id, dataset, onUse }: { id: number; dataset: string; onU
   const [syms, setSyms] = useState(guess.backtest);
   const [impl, setImpl] = useState(guess.impl);
   const [start, setStart] = useState('2005-01-01');
-  const [rep, setRep] = useState<any>(null);
+  const [rep, setRep] = useState<G1DataReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const run = async () => {
     setBusy(true); setErr(null);
-    try { setRep(await call(`/api/v1/governance/models/${id}/g1-report?symbols=${encodeURIComponent(syms)}&implementation=${encodeURIComponent(impl)}&start=${start}`)); }
+    try { setRep(await call<G1DataReport>(`/api/v1/governance/models/${id}/g1-report?symbols=${encodeURIComponent(syms)}&implementation=${encodeURIComponent(impl)}&start=${start}`)); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const tone = (s: string) => (s === 'pass' ? 'text-green' : s === 'warn' ? 'text-amber' : 'text-red');
@@ -261,17 +262,17 @@ function G1DataReport({ id, dataset, onUse }: { id: number; dataset: string; onU
         <div className="mt-2 workspace-table-scroll" tabIndex={0} role="group" aria-label="Series checks"><table className="w-full">
           <thead><tr className="text-text-tertiary border-b border-border-subtle"><th className="text-left font-normal py-0.5">Series</th><th className="text-left font-normal">Role</th><th className="text-left font-normal">History</th>
             <th className="text-right font-normal">Coverage</th><th className="text-left font-normal pl-2">Known at</th><th className="text-left font-normal pl-2">Findings</th></tr></thead>
-          <tbody>{rep.series.map((x: any) => (
+          <tbody>{rep.series.map((x) => (
             <tr key={x.symbol} className="border-b border-border-subtle align-top">
               <td className={cn('py-0.5 font-mono', tone(x.status))}>{x.symbol}</td><td className="text-text-tertiary">{x.role ?? '—'}</td>
               <td className="font-mono">{x.first ?? '—'} → {x.last ?? '—'}</td>
               <td className="text-right font-mono">{x.coverage_pct != null ? `${x.coverage_pct}%` : 'reference'}</td>
               <td className="pl-2 text-text-tertiary">{x.known_at}</td>
-              <td className="pl-2">{[...(x.issues ?? []).map((t: string) => <div key={t} className="text-red">{t}</div>), ...(x.warnings ?? []).map((t: string) => <div key={t} className="text-amber">{t}</div>)]}
-                {(x.large_moves ?? []).length > 0 && <div className="text-text-tertiary font-mono">{x.large_moves.slice(0, 4).map((l: any) => `${l.date} ${l.return_pct > 0 ? '+' : ''}${l.return_pct}%`).join(' · ')}</div>}
+              <td className="pl-2">{[...(x.issues ?? []).map((t) => <div key={t} className="text-red">{t}</div>), ...(x.warnings ?? []).map((t) => <div key={t} className="text-amber">{t}</div>)]}
+                {(x.large_moves ?? []).length > 0 && <div className="text-text-tertiary font-mono">{x.large_moves.slice(0, 4).map((l) => `${l.date} ${l.return_pct > 0 ? '+' : ''}${l.return_pct}%`).join(' · ')}</div>}
                 {(!x.issues?.length && !x.warnings?.length) && <span className="text-green">clean</span>}</td>
             </tr>))}</tbody></table></div>
-        <div className="mt-2 space-y-1">{Object.entries(rep.evidence).map(([k, v]: any) => <div key={k}><b>{k}:</b> <span className="text-text-secondary">{v}</span></div>)}</div>
+        <div className="mt-2 space-y-1">{Object.entries(rep.evidence).map(([k, v]) => <div key={k}><b>{k}:</b> <span className="text-text-secondary">{v}</span></div>)}</div>
         <div className="flex gap-2 items-center mt-1">
           <span className={cn('uppercase', tone(rep.overall))}>overall: {rep.overall}</span>
           <button className={btn} onClick={() => onUse({ ...rep.evidence, Coverage: `${rep.evidence.Coverage} [data report ${String(rep.generated_at).slice(0, 10)}: ${rep.overall}]` })}>Copy into the sign-off notes</button>
@@ -282,13 +283,13 @@ function G1DataReport({ id, dataset, onUse }: { id: number; dataset: string; onU
   );
 }
 
-function Models({ g }: { g: any }) {
+function Models({ g }: { g: GovernanceState }) {
   const can = useCan();
-  const { d, err, load } = useLoad<any>('/api/v1/governance/models');
+  const { d, err, load } = useLoad<{ models: GovernedModel[] }>('/api/v1/governance/models');
   const [open, setOpen] = useState<number | null>(null);
-  const [f, setF] = useState<any>(EMPTY);
+  const [f, setF] = useState<typeof EMPTY>(EMPTY);
   const [msg, setMsg] = useState<string | null>(null);
-  const create = async () => { try { const m = await call('/api/v1/governance/models', 'POST', f); setF(EMPTY); setMsg(null); load(); setOpen(m.id); } catch (e) { setMsg(errorMessage(e)); } };
+  const create = async () => { try { const m = await call<{ id: number }>('/api/v1/governance/models', 'POST', f); setF(EMPTY); setMsg(null); load(); setOpen(m.id); } catch (e) { setMsg(errorMessage(e)); } };
   return (
     <div className="space-y-2 text-xs">
       <Box title="G0 — new research proposal (economic mechanism, target, horizon, dataset, null hypothesis)">
@@ -304,7 +305,7 @@ function Models({ g }: { g: any }) {
       {err && <div className="text-amber text-2xs">{err}</div>}
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-xs">
         <thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Model</th><th className="text-left font-normal">Sleeve</th><th className="text-left font-normal">Owner</th><th className="text-left font-normal">Gate</th><th className="text-left font-normal">Status</th></tr></thead>
-        <tbody>{(d?.models ?? []).map((m: any) => (
+        <tbody>{(d?.models ?? []).map((m) => (
           <Fragment key={m.id}>
             <tr className="border-b border-border-subtle cursor-pointer hover:bg-surface-2" onClick={() => setOpen(open === m.id ? null : m.id)} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
               <td className="py-1">#{m.id} {m.name} <span className="text-text-tertiary">v{m.version}</span></td><td>{g.sleeves[m.sleeve] ?? m.sleeve}</td><td>{m.owner}</td>
@@ -323,15 +324,15 @@ function Models({ g }: { g: any }) {
 // ── instruments ──────────────────────────────────────────────────────────────
 function Instruments() {
   const can = useCan();
-  const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/instruments');
+  const { d, err, load, setErr } = useLoad<{ instruments: ApprovedInstrument[] }>('/api/v1/governance/instruments');
   const [f, setF] = useState({ symbol: '', name: '', asset_class: '', theme: '', currency: '', tradable: true, note: '' });
-  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
+  const act = async (fn: () => Promise<unknown>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   return (
     <div className="space-y-2 text-xs">
       {err && <div className="text-amber text-2xs">{err}</div>}
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full">
         <thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Symbol</th><th className="text-left font-normal">Name</th><th className="text-left font-normal">Class · theme</th><th className="text-left font-normal">Status</th><th /></tr></thead>
-        <tbody>{(d?.instruments ?? []).map((i: any) => (
+        <tbody>{(d?.instruments ?? []).map((i) => (
           <tr key={i.symbol} className="border-b border-border-subtle">
             <td className="py-1 font-mono">{i.symbol}</td>
             <td className="text-text-secondary">{i.name}{!i.tradable && <span className="text-amber"> · research series only</span>}{i.note ? <div className="text-[10px] text-text-tertiary">{i.note}</div> : null}</td>
@@ -346,7 +347,7 @@ function Instruments() {
       <Box title="Propose an instrument (approved by another person — PM or risk)">
         <div className="workspace-controls flex flex-wrap gap-1">
           {(['symbol', 'name', 'asset_class', 'theme', 'currency', 'note'] as const).map((k) => (
-            <input key={k} className={inputCls} placeholder={k.replace('_', ' ')} value={(f as any)[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />))}
+            <input key={k} className={inputCls} placeholder={k.replace('_', ' ')} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />))}
           <label className="flex items-center gap-1 text-2xs"><input type="checkbox" checked={f.tradable} onChange={(e) => setF({ ...f, tradable: e.target.checked })} />tradable</label>
           <button className={btn} onClick={() => act(() => call('/api/v1/governance/instruments', 'POST', f))}>Propose</button>
         </div>
@@ -359,9 +360,9 @@ function Instruments() {
 function Controls({ reload }: { reload: () => void }) {
   const can = useCan();
   const { dialog, say } = useSay();
-  const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/controls');
+  const { d, err, load, setErr } = useLoad<GovernanceControls>('/api/v1/governance/controls');
   const [busy, setBusy] = useState(false);
-  const act = async (fn: () => Promise<any>) => { setBusy(true); try { await fn(); load(); reload(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
+  const act = async (fn: () => Promise<unknown>) => { setBusy(true); try { await fn(); load(); reload(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   return (
     <div className="space-y-2 text-xs">
@@ -381,7 +382,7 @@ function Controls({ reload }: { reload: () => void }) {
       </Box>
       <Box title="Incidents">
         <div className="flex justify-end mb-1"><button className={btn} onClick={async () => { const t = await say('Describe the operational incident:'); if (t) act(() => call('/api/v1/governance/incidents', 'POST', { text: t })); }}>Log incident</button></div>
-        {d.incidents.length === 0 ? <div className="text-text-tertiary text-2xs">None.</div> : d.incidents.map((i: any) => (
+        {d.incidents.length === 0 ? <div className="text-text-tertiary text-2xs">None.</div> : d.incidents.map((i) => (
           <div key={i.id} className="border-b border-border-subtle py-1 text-2xs flex gap-2 items-start">
             <span className="font-mono">#{i.id}</span><span className="text-text-tertiary">{String(i.ts).slice(0, 16).replace('T', ' ')}</span>
             <span className="flex-1">{i.kind}: {i.description}{i.fix ? <div className="text-text-tertiary">fix ({i.fixed_by}): {i.fix}</div> : null}</span>
@@ -391,7 +392,7 @@ function Controls({ reload }: { reload: () => void }) {
           </div>))}
       </Box>
       <Box title="Reconciliations (positions vs fills ledger; daily T+1 at 06:30 UTC)">
-        {d.reconciliations.length === 0 ? <div className="text-text-tertiary text-2xs">None yet.</div> : d.reconciliations.slice(0, 10).map((r: any) => (
+        {d.reconciliations.length === 0 ? <div className="text-text-tertiary text-2xs">None yet.</div> : d.reconciliations.slice(0, 10).map((r) => (
           <div key={r.id} className="text-2xs border-b border-border-subtle py-0.5"><span className="font-mono">{String(r.ts).slice(0, 16).replace('T', ' ')}</span> · {r.checked} checked · <span className={r.ok ? 'text-green' : 'text-red'}>{r.ok ? 'clean' : `${r.breaks.length} break(s)`}</span> · {r.run_by}</div>))}
         <div className="text-[10px] text-text-tertiary mt-1">{d.reconciliations[0]?.notes}</div>
       </Box>
@@ -402,11 +403,11 @@ function Controls({ reload }: { reload: () => void }) {
 // ── monthly pack ─────────────────────────────────────────────────────────────
 function Monthly() {
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
-  const tr = useLoad<any>('/api/v1/governance/track-record');
+  const tr = useLoad<TrackRecordResponse>('/api/v1/governance/track-record');
   const archived: string[] = tr.d?.archived_packs ?? [];
   const [frozen, setFrozen] = useState(false);
   const useFrozen = frozen && archived.includes(month);
-  const { d, err } = useLoad<any>(useFrozen ? `/api/v1/governance/report/monthly/archive/${month}` : `/api/v1/governance/report/monthly?month=${month}`);
+  const { d, err } = useLoad<MonthlyPack>(useFrozen ? `/api/v1/governance/report/monthly/archive/${month}` : `/api/v1/governance/report/monthly?month=${month}`);
   return (
     <div className="space-y-2 text-xs">
       <div className="flex gap-2 items-center">
@@ -435,7 +436,7 @@ function Monthly() {
             <KV k="Gross · net" v={`${pct(d.risk.gross, 1)} · ${pct(d.risk.net, 1)}`} />
             <KV k="Limit exceptions · incidents · halts" v={`${d.risk.limit_exceptions.length} · ${d.risk.incidents.length} · ${d.risk.halts.length}`} />
             <div className="text-[10px] text-text-tertiary uppercase mt-2">Stress conditions (the plan's list) on the book</div>
-            {(d.risk.stress?.scenarios ?? []).map((x: any) => (
+            {(d.risk.stress?.scenarios ?? []).map((x) => (
               <div key={x.id} className="flex justify-between gap-2 text-2xs py-0.5 border-b border-border-subtle last:border-0">
                 <span className="text-text-tertiary">{x.label}{x.start ? ` (${x.start} → ${x.end})` : ''}</span>
                 <span className="font-mono text-right">{x.kind === 'procedure' ? <span className="font-sans text-text-secondary">{x.result}</span>
@@ -447,17 +448,17 @@ function Monthly() {
             {(['by_sleeve', 'by_instrument'] as const).map((k) => (
               <div key={k} className="mb-1"><div className="text-[10px] text-text-tertiary">{k.replace('by_', 'by ')}</div>
                 {Object.entries(d.attribution[k]).length === 0 ? <div className="text-text-tertiary text-2xs">no fills</div> :
-                  Object.entries(d.attribution[k]).map(([n, v]: any) => <KV key={n} k={n} v={`${v.pnl != null ? `P&L ${num(v.pnl)} · ` : ''}realised ${num(v.realised)} · costs ${num(v.costs)} · ${v.fills ?? 0} fills${v.unrealised_change != null ? ` · Δunrealised ${num(v.unrealised_change)}` : v.unrealised_now != null ? ` · unrealised ${num(v.unrealised_now)}` : ''}`} />)}
+                  Object.entries(d.attribution[k]).map(([n, v]) => <KV key={n} k={n} v={`${v.pnl != null ? `P&L ${num(v.pnl)} · ` : ''}realised ${num(v.realised)} · costs ${num(v.costs)} · ${v.fills ?? 0} fills${v.unrealised_change != null ? ` · Δunrealised ${num(v.unrealised_change)}` : v.unrealised_now != null ? ` · unrealised ${num(v.unrealised_now)}` : ''}`} />)}
               </div>))}
             <div className="text-[10px] text-text-tertiary">by regime</div>
-            {Object.entries(d.attribution.by_regime).map(([n, v]: any) => <KV key={n} k={n} v={`${v.days}d · ${v.return_pct}%`} />)}
+            {Object.entries(d.attribution.by_regime).map(([n, v]) => <KV key={n} k={n} v={`${v.days}d · ${v.return_pct}%`} />)}
             <div className="text-[10px] text-text-tertiary mt-1">{d.attribution.note}</div>
           </Box>
           <Box title="Implementation · research changes · validation">
             <KV k="Fills · median signal-to-fill" v={`${d.implementation.fills} · ${d.implementation.signal_to_fill_hours_median ?? '—'} h`} />
             <KV k="Avg slippage · rejected · not filled" v={`${d.implementation.slippage_bps_avg ?? '—'} bp · ${d.implementation.rejected_orders} · ${d.implementation.not_filled}`} />
             <KV k="Model changes" v={d.research_changes.length} />
-            {d.research_changes.slice(0, 8).map((e: any, i: number) => <div key={i} className="text-[10px] text-text-secondary">{e.ts.slice(0, 10)} {e.model} {e.action} {e.gate ?? ''} ({e.by})</div>)}
+            {d.research_changes.slice(0, 8).map((e, i) => <div key={i} className="text-[10px] text-text-secondary">{e.ts.slice(0, 10)} {e.model} {e.action} {e.gate ?? ''} ({e.by})</div>)}
             <KV k="Reconciliations · clean · breaks" v={`${d.validation.reconciliations} · ${d.validation.clean} · ${d.validation.breaks}`} />
             <div className="text-[10px] text-text-tertiary mt-1">{d.validation.conventions}</div>
           </Box>
@@ -472,7 +473,7 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 const signed = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, d)}%`);
 
 function TrackRecord() {
-  const { d, err } = useLoad<any>('/api/v1/governance/track-record');
+  const { d, err } = useLoad<TrackRecordResponse>('/api/v1/governance/track-record');
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   const s = d.stats;
   const tiles: [string, string][] = [['Since', d.inception ?? '—'], ['Months', String(s.months)], ['Cumulative', signed(s.cumulative_pct)],
@@ -489,7 +490,7 @@ function TrackRecord() {
       {d.years.length === 0 ? <div className="text-2xs text-text-tertiary">No NAV record yet — the daily NAV snapshot starts the record.</div> : (
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Monthly returns"><table className="w-full text-2xs font-mono">
           <thead><tr className="text-text-tertiary border-b border-border-subtle"><th className="text-left font-normal py-1">Year</th>{MONTH_LABELS.map((m) => <th key={m} className="text-right font-normal">{m}</th>)}<th className="text-right font-normal pl-2">Year</th></tr></thead>
-          <tbody>{d.years.map((y: any) => (
+          <tbody>{d.years.map((y) => (
             <tr key={y.year} className="border-b border-border-subtle"><td className="py-1">{y.year}</td>
               {MONTHS.map((m) => { const v = y.months[m]; return <td key={m} className={cn('text-right', v == null ? 'text-text-tertiary' : v >= 0 ? 'text-green' : 'text-red')}>{v == null ? '' : fixedDp(v, 2)}</td>; })}
               <td className={cn('text-right pl-2 font-medium', y.total >= 0 ? 'text-green' : 'text-red')}>{signed(y.total)}{y.partial ? '*' : ''}</td></tr>))}
@@ -505,13 +506,13 @@ function TrackRecord() {
 const DDQ_TONE: Record<string, string> = { 'in place': 'text-green border-green/40', partial: 'text-amber border-amber/40', gap: 'text-red border-red/40' };
 
 function DueDiligence() {
-  const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/ddq');
-  const bk = useLoad<any>('/api/v1/governance/backup');
+  const { d, err, load, setErr } = useLoad<DdqResponse>('/api/v1/governance/ddq');
+  const bk = useLoad<BackupStatus>('/api/v1/governance/backup');
   const [busy, setBusy] = useState<string | null>(null);
   const [only, setOnly] = useState<string | null>(null);
   const act = async (k: string, url: string) => { setBusy(k); try { await call(url, 'POST'); bk.load(); load(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
-  const sections = Array.from(new Set(d.answers.map((a: any) => a.section))) as string[];
+  const sections = Array.from(new Set(d.answers.map((a) => a.section))) as string[];
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap gap-2 items-center">
@@ -523,10 +524,10 @@ function DueDiligence() {
       <Letterhead title="Operational due diligence — answers from the record" sub={[d.stage, d.label].join(' · ')} />
       {err && <div className="text-amber text-2xs">{err}</div>}
       {sections.map((sec) => {
-        const rows = d.answers.filter((a: any) => a.section === sec && (!only || a.status === only));
+        const rows = d.answers.filter((a) => a.section === sec && (!only || a.status === only));
         return rows.length === 0 ? null : (
           <Box key={sec} title={sec}>
-            {rows.map((a: any) => (
+            {rows.map((a) => (
               <div key={a.question} className="py-1 border-b border-border-subtle last:border-0">
                 <div className="flex gap-2 items-start"><span className={cn('text-[10px] px-1 border uppercase shrink-0', DDQ_TONE[a.status])}>{a.status}</span>
                   <span className="text-text-primary">{a.question}</span></div>
@@ -552,15 +553,15 @@ function DueDiligence() {
 // ── budget, roadmap, break-even ──────────────────────────────────────────────
 function Budget() {
   const can = useCan();
-  const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/budget');
+  const { d, err, load, setErr } = useLoad<BudgetResponse>('/api/v1/governance/budget');
   const [f, setF] = useState({ date: new Date().toISOString().slice(0, 10), category: '', amount: '', currency: 'GBP', description: '' });
-  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
+  const act = async (fn: () => Promise<unknown>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   return (
     <div className="space-y-2 text-xs">
       {err && <div className="text-amber text-2xs">{err}</div>}
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Category</th><th className="text-right font-normal">Budget</th><th className="text-right font-normal">Spent</th><th className="text-right font-normal">Remaining</th><th className="text-left font-normal pl-2">Outcome</th></tr></thead>
-        <tbody>{d.lines.map((l: any) => (
+        <tbody>{d.lines.map((l) => (
           <tr key={l.id} className="border-b border-border-subtle"><td className="py-1">{l.category}</td><td className="text-right font-mono">{num(l.amount)} {l.currency}</td><td className="text-right font-mono">{num(l.spent)}</td>
             <td className={cn('text-right font-mono', l.remaining < 0 ? 'text-red' : '')}>{num(l.remaining)}</td><td className="pl-2 text-text-tertiary">{l.outcome}</td></tr>))}
           <tr className="font-medium"><td className="py-1">Total</td><td className="text-right font-mono">{num(d.total_budget)}</td><td className="text-right font-mono">{num(d.total_spent)}</td><td className="text-right font-mono">{num(d.variance)}</td><td /></tr>
@@ -568,13 +569,13 @@ function Budget() {
       <Box title="Record an expense (approved by another person — spending authority)">
         <div className="workspace-controls flex flex-wrap gap-1">
           <input type="date" className={inputCls} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
-          <select className={inputCls} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">category…</option>{d.lines.map((l: any) => <option key={l.id}>{l.category}</option>)}</select>
+          <select className={inputCls} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">category…</option>{d.lines.map((l) => <option key={l.id}>{l.category}</option>)}</select>
           <input className={cn(inputCls, 'w-24')} placeholder="amount" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           <input className={cn(inputCls, 'flex-1')} placeholder="description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
           <button className={btn} onClick={() => act(() => call('/api/v1/governance/budget/expenses', 'POST', { ...f, amount: Number(f.amount) }))}>Add</button>
         </div>
       </Box>
-      {d.expenses.map((e: any) => (
+      {d.expenses.map((e) => (
         <div key={e.id} className="text-2xs border-b border-border-subtle py-0.5 flex gap-2"><span className="font-mono">{e.date}</span><span>{e.category}</span><span className="font-mono">{num(e.amount)} {e.currency}</span><span className="flex-1 text-text-secondary">{e.description} · {e.recorded_by}</span>
           {e.approved_by ? <span className="text-green">approved ({e.approved_by})</span> : <button disabled={!can('budget_approve')} title={can('budget_approve') ? undefined : NO} className={btn} onClick={() => act(() => call(`/api/v1/governance/budget/expenses/${e.id}/approve`, 'POST'))}>Approve</button>}</div>))}
     </div>
@@ -584,17 +585,17 @@ function Budget() {
 function Roadmap() {
   const can = useCan();
   const { dialog, say } = useSay();
-  const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/milestones');
-  const act = async (fn: () => Promise<any>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
+  const { d, err, load, setErr } = useLoad<{ milestones: Milestone[] }>('/api/v1/governance/milestones');
+  const act = async (fn: () => Promise<unknown>) => { try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } };
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
-  const plans = Array.from(new Set(d.milestones.map((m: any) => m.plan))) as string[];
+  const plans = Array.from(new Set(d.milestones.map((m) => m.plan))) as string[];
   return (
     <div className="space-y-2 text-xs">
       {dialog}
       {err && <div className="text-amber text-2xs">{err}</div>}
       {plans.map((p) => (
         <Box key={p} title={p}>
-          {d.milestones.filter((m: any) => m.plan === p).map((m: any) => (
+          {d.milestones.filter((m) => m.plan === p).map((m) => (
             <div key={m.id} className="border-b border-border-subtle last:border-0 py-1 text-2xs grid grid-cols-12 gap-2 items-start">
               <span className="col-span-1 font-mono">{m.period}</span>
               <span className="col-span-5">{m.output}<div className="text-text-tertiary">Owner: {m.owner} · Accept: {m.acceptance}</div>{m.evidence && <div className="text-text-secondary">Evidence: {m.evidence}</div>}</span>
@@ -612,8 +613,8 @@ function Roadmap() {
 
 function Licences() {
   const can = useCan();
-  const { d, err, load, setErr } = useLoad<any>('/api/v1/governance/data-sources');
-  const [edit, setEdit] = useState<any>(null);
+  const { d, err, load, setErr } = useLoad<DataSourcesResponse>('/api/v1/governance/data-sources');
+  const [edit, setEdit] = useState<{ name: string; status: string; terms_reference: string; note: string } | null>(null);
   if (!d) return <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div>;
   const save = async () => { try { await call('/api/v1/governance/data-sources/review', 'POST', edit); setEdit(null); load(); } catch (e) { setErr(errorMessage(e)); } };
   return (
@@ -621,7 +622,7 @@ function Licences() {
       <div className="text-[10px] text-amber">{d.note}</div>
       {err && <div className="text-amber text-2xs">{err}</div>}
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Source</th><th className="text-left font-normal">Type</th><th className="text-left font-normal">Feeds</th><th className="text-left font-normal">Fund use</th><th /></tr></thead>
-        <tbody>{d.sources.map((r: any) => (
+        <tbody>{d.sources.map((r) => (
           <tr key={r.name} className="border-b border-border-subtle align-top">
             <td className="py-1"><a className="hover:text-bloomberg" href={r.url} target="_blank" rel="noreferrer">{r.name}</a><div className="text-[10px] text-text-tertiary">{r.provider}</div></td>
             <td className="text-text-secondary" title={r.type_note}>{r.type.replace('_', ' ')}</td>
@@ -649,7 +650,7 @@ function Licences() {
 function BreakEven() {
   const [cost, setCost] = useState('175000,250000,350000,500000');
   const [fees, setFees] = useState('0.01,0.015,0.02');
-  const { d, err } = useLoad<any>(`/api/v1/governance/break-even?costs=${encodeURIComponent(cost)}&fees=${encodeURIComponent(fees)}`);
+  const { d, err } = useLoad<BreakEvenResponse>(`/api/v1/governance/break-even?costs=${encodeURIComponent(cost)}&fees=${encodeURIComponent(fees)}`);
   return (
     <div className="space-y-2 text-xs">
       <div className="workspace-controls flex gap-1 flex-wrap"><input className={cn(inputCls, 'w-72')} value={cost} onChange={(e) => setCost(e.target.value)} title="annual operating cash costs (US$)" />
@@ -657,9 +658,9 @@ function BreakEven() {
       {!d ? <div className="text-2xs text-text-tertiary">{err ?? 'Loading…'}</div> : (<>
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full"><thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle"><th className="text-left font-normal py-1">Annual cost</th>
           {Object.keys(d.thresholds[0]).filter((k) => k !== 'cost').map((k) => <th key={k} className="text-right font-normal">at {k} fee</th>)}</tr></thead>
-          <tbody>{d.thresholds.map((r: any) => (
+          <tbody>{d.thresholds.map((r) => (
             <tr key={r.cost} className="border-b border-border-subtle"><td className="py-1 font-mono">${num(r.cost, 0)}</td>
-              {Object.entries(r).filter(([k]) => k !== 'cost').map(([k, v]: any) => <td key={k} className="text-right font-mono">${num(v / 1e6, 1)}m</td>)}</tr>))}</tbody></table></div>
+              {Object.entries(r).filter(([k]) => k !== 'cost').map(([k, v]) => <td key={k} className="text-right font-mono">${num(v / 1e6, 1)}m</td>)}</tr>))}</tbody></table></div>
         <div className="text-[10px] text-text-tertiary">{d.formula}. {d.note}</div>
       </>)}
     </div>
@@ -671,8 +672,8 @@ const TABS: [Tab, string][] = [['overview', 'Overview'], ['team', 'Team & positi
   ['monthly', 'Monthly pack'], ['record', 'Track record'], ['ddq', 'Due diligence'], ['budget', 'Budget'], ['roadmap', 'Roadmap'], ['licences', 'Data licences'], ['breakeven', 'Break-even AUM']];
 
 export function GovernanceSection() {
-  const { d: g, err, load } = useLoad<any>('/api/v1/governance');
-  const me = useLoad<any>('/api/v1/positions/me');
+  const { d: g, err, load } = useLoad<GovernanceState>('/api/v1/governance');
+  const me = useLoad<GovernanceMe>('/api/v1/positions/me');
   const [tab, setTab] = useState<Tab>('overview');
   return (
     <CapsCtx.Provider value={me.d?.capabilities ?? null}>

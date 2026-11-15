@@ -1,3 +1,4 @@
+import type { MarketQuote } from '@/types/markets/quote';
 import { act } from 'react';import { createRoot } from 'react-dom/client';import { afterEach,beforeEach,expect,it,vi } from 'vitest';
 import { FUNCTIONS } from './functions';import { MarketBody,MarketsPage,SecurityBody } from '@/pages/MarketsPage';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'audit',role:'viewer'}})}));
@@ -14,7 +15,7 @@ beforeEach(()=>{
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();});
 for(const phase of ['pending','unavailable'])for(const f of FUNCTIONS.filter(f=>f.code!=='LP'))it(`${f.code}: renders its page when feeds are ${phase}`,async()=>{
  if(phase==='unavailable')vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:404,json:async()=>({detail:'Not published for this instrument.'})})));
- await act(async()=>root.render(f.security?<SecurityBody code={f.code} symbol="AAPL" d={{symbol:'AAPL',name:'Apple',type:'Stock',price:100,currency:'USD',market_state:'REGULAR'}} isFund={false} onGo={()=>{}}/>:<MarketBody code={f.code} open={()=>{}} onGo={()=>{}} classic={false}/>));
+ await act(async()=>root.render(f.security?<SecurityBody code={f.code} symbol="AAPL" d={{symbol:'AAPL',name:'Apple',type:'Stock',price:100,currency:'USD',market_state:'REGULAR'} as MarketQuote} isFund={false} onGo={()=>{}}/>:<MarketBody code={f.code} open={()=>{}} onGo={()=>{}} classic={false}/>));
  expect(host.childNodes.length).toBeGreaterThan(0);
 });
 it('LP: restores a malformed saved layout without crashing the workspace',async()=>{

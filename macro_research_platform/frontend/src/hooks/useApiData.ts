@@ -32,7 +32,7 @@ const MAX_ATTEMPTS = 6;
  */
 export function useApiData<T>(
   endpoint: string,
-  dependencies: any[] = [],
+  dependencies: unknown[] = [],
   options: { refreshMs?: number } = {}
 ): UseApiDataResult<T> {
   const refreshMs = options.refreshMs ?? 0;

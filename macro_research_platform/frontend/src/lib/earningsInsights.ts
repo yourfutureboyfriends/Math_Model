@@ -1,9 +1,10 @@
+import type { EarningsEstimates } from '@/types/markets/security';
 /** Changes use absolute prior EPS so negative estimates retain a meaningful direction. */
-export function earningsInsights(estimates: any) {
+export function earningsInsights(estimates: EarningsEstimates | null | undefined) {
   const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-  return (estimates?.eps ?? []).map((row: any) => {
-    const trend = estimates?.eps_trend?.find((r: any) => r.period === row.period);
-    const revisions = estimates?.eps_revisions?.find((r: any) => r.period === row.period);
+  return (estimates?.eps ?? []).map((row) => {
+    const trend = estimates?.eps_trend?.find((r) => r.period === row.period);
+    const revisions = estimates?.eps_revisions?.find((r) => r.period === row.period);
     const prior = trend?.['30daysAgo'], current = trend?.current;
     const up = revisions?.upLast30days, down = revisions?.downLast30days;
     return { period: row.period, analysts: finite(row.numberOfAnalysts) ? row.numberOfAnalysts : null,

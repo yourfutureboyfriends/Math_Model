@@ -126,7 +126,22 @@ interface MetaStats {
   unwind_detected: boolean;
 }
 
+/** The lighter /api/business/recommendations shape: a summary and long-run expected returns, no trade lists. */
+interface RecommendationsSummary {
+  regime?: string;
+  conviction?: string;
+  conviction_basis?: string;
+  regime_confidence?: number | null;
+  overall_position?: string;
+  key_themes?: string[];
+  risk_assessment?: string;
+  degraded_inputs?: string[];
+}
+interface ExpectedReturnLite { asset: string; return_1y: number | null; confidence: string; basis: string }
+
+/** The full recommendation engine output; the lighter payload sends only `summary` and `expected_returns`. */
 interface TradeRecommendationsData {
+  expected_returns?: ExpectedReturnLite[];
   regime: string;
   macro_score: number;
   generated_at: string;
@@ -137,7 +152,8 @@ interface TradeRecommendationsData {
   factor_summary?: FactorSummary;
   // v2.0: Regime probabilities
   regime_probabilities?: Record<string, number>;
-  summary: {
+  /** The engine's counts, or the lighter payload's RecommendationsSummary. */
+  summary: RecommendationsSummary & {
     total_scored: number;
     qualified_count: number;
     long_count: number;
@@ -155,7 +171,7 @@ interface TradeRecommendationsData {
     sources: string[];
     papers: string[];
     computed_at: string;
-    parameters?: Record<string, any>;
+    parameters?: Record<string, unknown>;
   };
   // v3.0: Production upgrades
   crowding?: CrowdingResult;
@@ -194,8 +210,8 @@ const LAYER_COLORS: Record<string, string> = {
 
 
 export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommendationsSectionProps) {
-  const { data: _apiRec } = useApiData<any>("/api/business/recommendations");
-  if (!data && _apiRec) (data as any) = { tradeRecommendations: _apiRec };
+  const { data: _apiRec } = useApiData<TradeRecommendationsData>("/api/business/recommendations");
+  if (!data && _apiRec) data = { tradeRecommendations: _apiRec };
   const [activeTab, setActiveTab] = useState<'longs' | 'shorts' | 'pairs' | 'factors' | 'methodology' | 'health'>('longs');
   const [showDetails, setShowDetails] = useState<string | null>(null);
 
@@ -212,9 +228,9 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
   if (!recommendations || !hasTradeShape) {
     // The lighter /api/business/recommendations payload ({summary, expected_returns})
     // has no longs/shorts, but it IS real data — render it instead of "unavailable".
-    const summaryLite = (recommendations as any)?.summary;
-    const expectedReturns: any[] = (recommendations as any)?.expected_returns || [];
-    if (summaryLite || expectedReturns.length) {
+    const summaryLite = recommendations?.summary;
+    const expectedReturns = recommendations?.expected_returns ?? [];
+    if (summaryLite != null || expectedReturns.length > 0) {
       const posTone = (p: string) => /high risk|risk-on|aggressive/i.test(p) ? 'text-green'
         : /defensive|risk-off|low/i.test(p) ? 'text-amber' : 'text-text-primary';
       const confTone = (c: string) => /high/i.test(c) ? 'text-green' : /low/i.test(c) ? 'text-red' : 'text-amber';
@@ -244,7 +260,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                 </div>
               </div>
             )}
-            {summaryLite?.degraded_inputs?.length > 0 && (
+            {summaryLite?.degraded_inputs && summaryLite.degraded_inputs.length > 0 && (
               <div className="p-2 bg-surface-1 border border-border" role="status">
                 <div className="text-2xs text-text-tertiary uppercase tracking-wider">Degraded inputs</div>
                 <div className="text-xs text-text-secondary mt-0.5">
@@ -254,7 +270,7 @@ export function TradeRecommendationsSection({ data, onRefresh }: TradeRecommenda
                 </div>
               </div>
             )}
-            {summaryLite?.key_themes?.length > 0 && (
+            {summaryLite?.key_themes && summaryLite.key_themes.length > 0 && (
               <div className="p-3 bg-surface-1 border border-border">
                 <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Key Themes</div>
                 <ul className="text-xs text-text-secondary space-y-0.5">

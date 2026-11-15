@@ -13,6 +13,7 @@ import { spct } from './shared.lib';
 import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { CodeJob, LeanOptResult } from '@/types/quant/codelab';
 
 type Param = { name: string; default: string | null };
 
@@ -37,14 +38,14 @@ export function LeanOptimizer({ code, disabled }: { code: string; disabled?: boo
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = useState<LeanOptResult | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
 
   // the parameters the algorithm reads (re-read when the code changes, debounced)
   useEffect(() => {
     if (!/get_?parameter/i.test(code)) { setParams([]); return; }
     const t = setTimeout(() => {
-      api('/api/v1/quant/lean/parameters', { json: { code } }).then((j) => {
+      api<{ parameters?: Param[] }>('/api/v1/quant/lean/parameters', { json: { code } }).then((j) => {
         setParams(j.parameters ?? []);
         setValues((prev) => Object.fromEntries((j.parameters ?? []).map((p: Param) => [p.name, prev[p.name] ?? suggest(p.default)])));
       }).catch(() => setParams([]));
@@ -59,24 +60,24 @@ export function LeanOptimizer({ code, disabled }: { code: string; disabled?: boo
   const run = async () => {
     setBusy(true); setErr(null); setRes(null);
     try {
-      const grid = Object.fromEntries(params.map((p) => [p.name, parseValues(values[p.name] ?? '')]).filter(([, v]) => (v as any[]).length));
-      const job = await api('/api/v1/quant/lean/optimize', { json: { code, grid, split: split || null, objective } });
+      const grid = Object.fromEntries(params.map((p) => [p.name, parseValues(values[p.name] ?? '')]).filter(([, v]) => v.length));
+      const job = await api<CodeJob<LeanOptResult>>('/api/v1/quant/lean/optimize', { json: { code, grid, split: split || null, objective } });
       setJobId(job.id);
       let j = job;
       while (j.state === 'queued' || j.state === 'running') {
         setStatus(`${j.message} (${Math.round(j.elapsed_s ?? 0)} s)`);
         await new Promise((r) => setTimeout(r, 2000));
-        j = await api(`/api/v1/quant/code/jobs/${job.id}`);
+        j = await api<CodeJob<LeanOptResult>>(`/api/v1/quant/code/jobs/${job.id}`);
       }
       if (j.state !== 'done') throw new Error(j.state === 'cancelled' ? 'Cancelled.' : (j.error || 'The optimisation failed.'));
-      setRes(j.result);
+      setRes(j.result ?? null);
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); setStatus(null); setJobId(null); }
   };
   const cancel = () => { if (jobId) api(`/api/v1/quant/code/jobs/${jobId}`, { method: 'DELETE' }).catch(() => {}); };
 
   const best = res?.best?.parameters;
-  const same = (a: any, b: any) => a && b && Object.keys(a).every((k) => String(a[k]) === String(b[k]));
-  const rows = [...(res?.rows ?? [])].sort((a: any, b: any) => (b.metrics?.[objective] ?? -1e9) - (a.metrics?.[objective] ?? -1e9));
+  const same = (a: Record<string, unknown> | undefined, b: Record<string, unknown> | undefined) => a && b && Object.keys(a).every((k) => String(a[k]) === String(b[k]));
+  const rows = [...(res?.rows ?? [])].sort((a, b) => (b.metrics?.[objective] ?? -1e9) - (a.metrics?.[objective] ?? -1e9));
 
   return (
     <div className="border border-border bg-surface-1 p-3 space-y-2">
@@ -111,7 +112,7 @@ export function LeanOptimizer({ code, disabled }: { code: string; disabled?: boo
         <div className="space-y-2">
           {res.holdout && (
             <div className={cn('text-xs p-2 border', (res.decay ?? 0) >= 0.5 ? 'border-green/40' : 'border-amber/40')}>
-              <b>Best in-sample:</b> {Object.entries(best ?? {}).map(([k, v]) => `${k}=${v}`).join(', ')} — {objective} {num(res.best.metrics?.[objective])} in-sample
+              <b>Best in-sample:</b> {Object.entries(best ?? {}).map(([k, v]) => `${k}=${v}`).join(', ')} — {objective} {num(res.best?.metrics?.[objective])} in-sample
               {' · '}<b>hold-out</b> ({split} →): {objective} {num(res.holdout.metrics?.[objective])}, CAGR {spct(res.holdout.metrics?.cagr)}, max drawdown {spct(res.holdout.metrics?.max_drawdown)}
               {res.decay != null && <> · kept <b>{Math.round(res.decay * 100)}%</b> of its in-sample {objective}</>}
             </div>)}
@@ -124,7 +125,7 @@ export function LeanOptimizer({ code, disabled }: { code: string; disabled?: boo
                 <th className="text-right py-1 px-2">orders</th><th className="text-left py-1 px-2">period</th>
               </tr></thead>
               <tbody>
-                {rows.map((r: any, i: number) => (
+                {rows.map((r, i) => (
                   <tr key={i} className={cn('border-b border-border-subtle', same(r.parameters, best) && 'bg-bloomberg/10')}>
                     {params.map((p) => <td key={p.name} className="py-1 pr-2">{String(r.parameters?.[p.name] ?? '')}</td>)}
                     {r.error ? <td colSpan={7} className="text-red py-1 px-2">{r.error}</td> : <>

@@ -11,11 +11,12 @@ import { CalendarClock, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { EventVolResponse } from '@/types/macro';
 
 const pct = (v: number) => `${fixedDp((v * 100), 1)}%`;
 
 export function EventVolSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<EventVolResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
 
@@ -91,7 +92,7 @@ export function EventVolSection() {
             <div>
               <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Upcoming high-impact</div>
               <div className="flex flex-wrap gap-2">
-                {data.upcoming.map((e: any, i: number) => (
+                {data.upcoming.map((e, i) => (
                   <div key={i} className="flex items-center gap-2 px-2 py-1 border border-border-subtle bg-surface-1 text-xs">
                     <span className="text-text-secondary">{e.event}</span>
                     <span className="font-mono text-text-primary">{e.days_away}d</span>

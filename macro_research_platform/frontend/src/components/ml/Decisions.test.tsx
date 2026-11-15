@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {CandidateDecisions,CandidateReport,RetrainingPanel,RevisionExplorer} from './Decisions';
 
 const q=(data?:unknown,error?:Error)=>({data,isError:!!error,error,isLoading:false,refetch:vi.fn()});
-const state=vi.hoisted(()=>({sent:[] as any[],map:{} as Record<string,any>}));
+const state=vi.hoisted(()=>({sent:[] as unknown[],map:{} as Record<string,unknown>}));
 vi.mock('./ui/EChart',()=>({EChart:({ariaLabel}:{ariaLabel:string})=><div data-chart={ariaLabel}/>}));
 vi.mock('./api',()=>({
  send:vi.fn(async(url:string,method:string,body?:unknown)=>{state.sent.push({url,method,body});return {created:true,job:{label:'Retraining check'}};}),

@@ -12,6 +12,7 @@ import { Chip, Source, Tile } from './StandardViews';
 import { pct } from './StandardViews.lib';
 import { sign } from './StandardViews.lib';
 import { fixedDp } from '@/lib/format';
+import type { EaResponse, EarningsReport, EcfcResponse, EmResponse, FedwatchResponse, FomcResponse, FwcvResponse } from '@/types/markets/research';
 
 const rate = (v: number | null | undefined, d = 2) => (v == null ? '—' : `${fixedDp(v, d)}%`);
 const bp = (v: number | null | undefined) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
@@ -20,21 +21,21 @@ const REGION: Record<string, string> = { americas: 'Americas', europe: 'Europe',
 
 // ── FWCV ─────────────────────────────────────────────────────────────────────
 export function FwcvView() {
-  const { data: d, error, loading } = useJSON<any>('/api/v1/mkt/fwcv', 3 * 3_600_000);
+  const { data: d, error, loading } = useJSON<FwcvResponse>('/api/v1/mkt/fwcv', 3 * 3_600_000);
   const [code, setCode] = useStickyState('fwcv.code', 'US');
   if (loading && !d) return <Loading label="Building forward curves…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const c = d.curves.find((x: any) => x.code === code) ?? d.curves[0];
-  const labels: string[] = Array.from(new Set(d.curves.flatMap((x: any) => x.pairs.map((p: any) => p.label))));
+  const c = d.curves.find((x) => x.code === code) ?? d.curves[0];
+  const labels: string[] = Array.from(new Set(d.curves.flatMap((x) => x.pairs.map((p) => p.label))));
   return (
     <div className="space-y-3">
       <Panel title="Key forward rates by market" right={<span className="text-[11px] text-text-tertiary">change over a month in bp</span>}>
         <div className="overflow-x-auto"><table className="w-full text-2xs font-mono tabular-nums">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Market</th><th className="text-right font-normal px-1">Priced 1y move</th>
             {labels.map((l) => <th key={l} className="text-right font-normal px-1">{l}</th>)}</tr></thead>
-          <tbody>{d.curves.map((x: any) => {
-            const by = Object.fromEntries(x.pairs.map((p: any) => [p.label, p]));
+          <tbody>{d.curves.map((x) => {
+            const by = Object.fromEntries(x.pairs.map((p) => [p.label, p]));
             return (
               <tr key={x.code} onClick={() => setCode(x.code)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', x.code === c.code && 'bg-surface-2')}>
                 <td className="py-1 font-sans text-text-primary whitespace-nowrap">{x.name} <span className="text-text-tertiary">{x.date}</span></td>
@@ -46,7 +47,7 @@ export function FwcvView() {
         </table></div>
       </Panel>
       <Panel title={`${c.name}: the 1-year rate the curve implies in each future year`}>
-        <div className="mkt-chart-surface"><LineChart rows={c.one_year.map((p: any) => ({ x: `${p.start}y`, fwd: p.rate, spot: p.spot }))} x="x" height={240} controls={false}
+        <div className="mkt-chart-surface"><LineChart rows={c.one_year.map((p) => ({ x: `${p.start}y`, fwd: p.rate, spot: p.spot }))} x="x" height={240} controls={false}
           fmt={(v) => `${fixedDp(v, 2)}%`} lines={[{ key: 'fwd', label: '1-year forward', color: 'rgb(var(--c-bloomberg))' }, { key: 'spot', label: 'Spot curve', color: 'rgb(var(--c-text-tertiary))' }]} /></div>
       </Panel>
       <Source>{d.note} {d.source}</Source>
@@ -56,20 +57,20 @@ export function FwcvView() {
 
 // ── ECFC ─────────────────────────────────────────────────────────────────────
 export function EcfcView({ onGo }: { onGo: (fn: string, s?: string) => void }) {
-  const { data: d, error, loading } = useJSON<any>('/api/v1/mkt/ecfc', 6 * 3_600_000);
+  const { data: d, error, loading } = useJSON<EcfcResponse>('/api/v1/mkt/ecfc', 6 * 3_600_000);
   const [region, setRegion] = useStickyState<string | null>('ecfc.region', null);
   const [all, setAll] = useState(false);
   if (loading && !d) return <Loading label="Loading IMF forecasts…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const rows = d.rows.filter((r: any) => !region || r.region === region);
+  const rows = d.rows.filter((r) => !region || r.region === region);
   const shown = all ? rows : rows.slice(0, 40);
   const y = d.year;
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <Tile label={`World growth ${y}`} value={rate(d.world_growth_usd_weighted, 1)} sub="GDP-weighted, in US dollars" />
-        {d.regions.map((r: any) => <Tile key={r.region} label={REGION[r.region]} value={`${num(r.gdp_growth)}% → ${num(r.gdp_growth_next)}%`}
+        {d.regions.map((r) => <Tile key={r.region} label={REGION[r.region]} value={`${num(r.gdp_growth)}% → ${num(r.gdp_growth_next)}%`}
           sub={`median growth ${y} → ${y + 1}; inflation ${num(r.inflation)}% → ${num(r.inflation_next)}%`} />)}
       </div>
       <SpfPanel />
@@ -85,7 +86,7 @@ export function EcfcView({ onGo }: { onGo: (fn: string, s?: string) => void }) {
             <th className="text-right font-normal px-1">Latest CPI</th><th className="text-right font-normal px-1">vs forecast</th>
             <th className="text-right font-normal px-1">Jobless</th><th className="text-right font-normal px-1">Current acct</th>
             <th className="text-right font-normal px-1">Gov. debt</th><th className="text-right font-normal px-1">Policy</th><th className="text-right font-normal px-1">Real policy</th></tr></thead>
-          <tbody>{shown.map((r: any) => {
+          <tbody>{shown.map((r) => {
             const gap = r.cpi_latest != null && r.inflation != null ? r.cpi_latest - r.inflation : null;
             return (
               <tr key={r.iso} onClick={() => onGo('CTRY', r.iso)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2">
@@ -113,7 +114,7 @@ export function EcfcView({ onGo }: { onGo: (fn: string, s?: string) => void }) {
 
 // ── FOMC ─────────────────────────────────────────────────────────────────────
 export function FomcView() {
-  const { data: d, error, loading } = useJSON<any>('/api/v1/mkt/fomc', 900_000);
+  const { data: d, error, loading } = useJSON<FomcResponse>('/api/v1/mkt/fomc', 900_000);
   if (loading && !d) return <Loading label="Loading the Fed…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
@@ -134,7 +135,7 @@ export function FomcView() {
           <table className="w-full text-2xs font-mono tabular-nums">
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Year end</th><th className="text-right font-normal">FOMC median dot</th>
               <th className="text-right font-normal">Futures imply</th><th className="text-right font-normal">Market − Fed</th><th className="text-left font-normal pl-3">Reading</th></tr></thead>
-            <tbody>{d.dots_vs_market.map((g: any) => (
+            <tbody>{d.dots_vs_market.map((g) => (
               <tr key={g.year} className="border-t border-border-subtle"><td className="py-1">{g.year}</td><td className="text-right">{rate(g.dots)}</td><td className="text-right">{rate(g.market)}</td>
                 <td className={cn('text-right', sign(g.gap_bp))}>{bp(g.gap_bp)} bp</td>
                 <td className="pl-3 font-sans text-text-secondary">{g.gap_bp == null ? '—' : Math.abs(g.gap_bp) < 15 ? 'market agrees with the Fed' : g.gap_bp > 0 ? 'market prices a higher rate than the Fed projects' : 'market prices a lower rate than the Fed projects'}</td></tr>))}</tbody>
@@ -145,11 +146,11 @@ export function FomcView() {
         <Panel title="Summary of Economic Projections (median, with the range of participants)">
           <table className="w-full text-2xs font-mono tabular-nums">
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Measure</th>
-              {(ff?.years ?? []).map((y: any) => <th key={y.year} className="text-right font-normal px-1">{y.year}</th>)}<th className="text-right font-normal px-1">Longer run</th></tr></thead>
-            <tbody>{Object.entries(d.sep).map(([k, v]: [string, any]) => (
+              {(ff?.years ?? []).map((y) => <th key={y.year} className="text-right font-normal px-1">{y.year}</th>)}<th className="text-right font-normal px-1">Longer run</th></tr></thead>
+            <tbody>{Object.entries(d.sep ?? {}).map(([k, v]) => (
               <tr key={k} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-secondary">{v.label}</td>
-                {(ff?.years ?? []).map((y: any) => {
-                  const c = v.years.find((x: any) => x.year === y.year);
+                {(ff?.years ?? []).map((y) => {
+                  const c = v.years.find((x) => x.year === y.year);
                   return <td key={y.year} className="text-right px-1" title={c?.low != null ? `range ${c.low}–${c.high}` : ''}>{c ? fixedDp(c.median, 1) : '—'}
                     {c?.low != null && <span className="block text-[9px] text-text-tertiary">{c.low}–{c.high}</span>}</td>;
                 })}
@@ -158,8 +159,8 @@ export function FomcView() {
         </Panel>
         <Panel title="Market-implied rate after each meeting">
           {d.market?.path?.length ? (
-            <div className="mkt-chart-surface"><LineChart rows={d.market.path.map((m: any) => ({ meeting: m.meeting, implied: m.implied_rate }))} x="meeting" height={220} controls={false}
-              fmt={(v) => `${fixedDp(v, 2)}%`} refs={(ff?.years ?? []).slice(0, 2).map((y: any) => ({ value: y.median, label: `${y.year} dot` }))}
+            <div className="mkt-chart-surface"><LineChart rows={d.market.path.map((m) => ({ meeting: m.meeting, implied: m.implied_rate }))} x="meeting" height={220} controls={false}
+              fmt={(v) => `${fixedDp(v, 2)}%`} refs={(ff?.years ?? []).slice(0, 2).map((y) => ({ value: y.median, label: `${y.year} dot` }))}
               lines={[{ key: 'implied', label: 'Futures-implied', color: 'rgb(var(--c-bloomberg))' }]} /></div>
           ) : <p className="text-xs text-text-tertiary">Fed funds futures unavailable right now.</p>}
         </Panel>
@@ -167,7 +168,7 @@ export function FomcView() {
       <Panel title="Rate decisions since 2008">
         <div className="max-h-64 overflow-y-auto"><table className="w-full text-2xs font-mono tabular-nums">
           <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Date</th><th className="text-right font-normal">Move</th><th className="text-right font-normal">New range</th></tr></thead>
-          <tbody>{d.decisions.map((x: any) => (
+          <tbody>{d.decisions.map((x) => (
             <tr key={x.date} className="border-t border-border-subtle"><td className="py-1">{x.date}</td><td className={cn('text-right', sign(x.change_bp))}>{x.change_bp > 0 ? '+' : ''}{x.change_bp}bp</td>
               <td className="text-right">{rate(x.lower)} – {rate(x.upper)}</td></tr>))}</tbody>
         </table></div>
@@ -180,7 +181,7 @@ export function FomcView() {
 
 /** FOMC statement redline (what changed since the last meeting), dissents, and the tone of statements and speeches. */
 function FedWatch() {
-  const { data: w, error, loading } = useJSON<any>('/api/v1/mkt/fedwatch', 3_600_000);
+  const { data: w, error, loading } = useJSON<FedwatchResponse>('/api/v1/mkt/fedwatch', 3_600_000);
   const [full, setFull] = useState(false);
   if (loading && !w) return <Loading label="Reading the latest FOMC statement…" />;
   if (error && !w) return <ErrorBox msg={error} />;
@@ -188,8 +189,8 @@ function FedWatch() {
   const tone = (v: number | null | undefined) => (v == null ? 'text-text-tertiary' : v > 5 ? 'text-red' : v < -5 ? 'text-green' : 'text-text-secondary');
   const chg = w.previous?.tone && w.latest.tone ? w.latest.tone.score - w.previous.tone.score : null;
   // the redline, collapsed to the changed sentences unless the full statement is asked for
-  const parts: any[] = w.redline ?? [];
-  const shown = full ? parts : parts.map((x: any, i: number) => {
+  const parts: FedwatchResponse['redline'] = w.redline ?? [];
+  const shown = full ? parts : parts.map((x, i) => {
     if (x.op !== 'eq') return x;
     const words = x.text.split(' ');
     if (words.length <= 16) return x;
@@ -206,7 +207,7 @@ function FedWatch() {
           <Tile label="Dissents" value={String(w.latest.dissents ?? 0)} cls={w.latest.dissents ? 'text-amber' : ''}
             sub={w.latest.vote ? `vote ${w.latest.vote}` : w.latest.dissents ? 'see below' : 'unanimous'} />
         </div>
-        <p className="text-xs leading-relaxed whitespace-pre-line">{shown.map((x: any, i: number) => (
+        <p className="text-xs leading-relaxed whitespace-pre-line">{shown.map((x, i) => (
           <span key={i} className={x.op === 'add' ? 'bg-green/15 text-green rounded-sm px-0.5' : x.op === 'del' ? 'bg-red/10 text-red line-through decoration-red/60 rounded-sm px-0.5' : 'text-text-secondary'}>
             {x.text}{' '}</span>))}</p>
         {w.latest.dissent && <p className="mt-2 text-2xs text-amber border-l-2 border-amber/60 pl-2">{w.latest.dissent}</p>}
@@ -215,11 +216,11 @@ function FedWatch() {
       <div className="space-y-3">
         <Panel title="Statement tone by meeting">
           <BarList diverging fmt={(v) => fixedDp(v, 1)} labelWidth="5.5rem"
-            data={(w.statements ?? []).map((s: any) => ({ label: s.date, value: s.score, sub: s.dissents ? `${s.dissents} dissent${s.dissents > 1 ? 's' : ''}` : undefined,
+            data={(w.statements ?? []).map((s) => ({ label: s.date, value: s.score, sub: s.dissents ? `${s.dissents} dissent${s.dissents > 1 ? 's' : ''}` : undefined,
               note: `${s.label}${s.dissent ? ' · with dissent' : ''}` }))} />
         </Panel>
         <Panel title="Recent Fed speeches">
-          <ul className="space-y-1.5 text-2xs">{(w.speeches ?? []).map((s: any) => (
+          <ul className="space-y-1.5 text-2xs">{(w.speeches ?? []).map((s) => (
             <li key={s.link} className="flex items-baseline gap-2">
               <span className="font-mono text-text-tertiary w-[4.5rem] shrink-0">{s.date?.slice(5) ?? ''}</span>
               <a href={s.link} target="_blank" rel="noreferrer noopener" className="min-w-0 flex-1 hover:text-bloomberg" title={s.title}>
@@ -236,7 +237,7 @@ function FedWatch() {
 // ── EM ───────────────────────────────────────────────────────────────────────
 export function EmView({ symbol }: { symbol: string }) {
   const [field, setField] = useStickyState<'eps' | 'revenue'>('em.field', 'eps');
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/em/${encodeURIComponent(symbol)}?years=8`, 6 * 3_600_000);
+  const { data: d, error, loading } = useJSON<EmResponse>(`/api/v1/mkt/em/${encodeURIComponent(symbol)}?years=8`, 6 * 3_600_000);
   if (loading && !d) return <Loading label="Reading quarterly results from SEC filings…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
@@ -255,11 +256,11 @@ export function EmView({ symbol }: { symbol: string }) {
         <div className="overflow-x-auto"><table className="w-full text-2xs font-mono tabular-nums">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Fiscal year</th>
             {[1, 2, 3, 4].map((q) => <th key={q} className="text-right font-normal px-2">Q{q}</th>)}<th className="text-right font-normal px-2">Year</th></tr></thead>
-          <tbody>{[...d.rows].reverse().map((r: any) => (
+          <tbody>{[...d.rows].reverse().map((r) => (
             <tr key={r.year_end} className="border-t border-border-subtle align-top">
               <td className="py-1 font-sans text-text-primary">FY{r.fiscal_year} <span className="text-text-tertiary">to {r.year_end}{r.complete ? '' : ' (in progress)'}</span></td>
               {[1, 2, 3, 4].map((q) => {
-                const x = r.quarters.find((c: any) => c.q === q);
+                const x = r.quarters.find((c) => c.q === q);
                 return <td key={q} className="text-right px-2 py-1" title={x ? `quarter ended ${x.end}` : ''}>{x ? cell(x[field], x[`${field}_yoy`]) : <span className="text-text-tertiary">—</span>}</td>;
               })}
               <td className="text-right px-2 py-1 font-semibold">{cell(r[field], r[`${field}_yoy`])}</td>
@@ -275,7 +276,7 @@ export function EmView({ symbol }: { symbol: string }) {
 export function EaView({ onOpen }: { onOpen: (s: string) => void }) {
   const [code, setCode] = useStickyState('earn.code', 'SPX');
   const [days, setDays] = useStickyState('earn.days', 45);
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/ea/${code}?days=${days}`, 1_800_000);
+  const { data: d, error, loading } = useJSON<EaResponse>(`/api/v1/mkt/ea/${code}?days=${days}`, 1_800_000);
   const controls = (
     <div className="flex flex-wrap gap-1">
       {['SPX', 'NDX', 'INDU'].map((c) => <Chip key={c} on={code === c} onClick={() => setCode(c)}>{c}</Chip>)}
@@ -286,7 +287,7 @@ export function EaView({ onOpen }: { onOpen: (s: string) => void }) {
   if (loading && !d) return <div className="space-y-2">{controls}<Loading label="Collecting this season's reports…" /></div>;
   if (error && !d) return <div className="space-y-2">{controls}<ErrorBox msg={error} /></div>;
   if (!d) return null;
-  const List = ({ title, rows, metric }: { title: string; rows: any[]; metric: 'surprise' | 'reaction' }) => (
+  const List = ({ title, rows, metric }: { title: string; rows: EarningsReport[]; metric: 'surprise' | 'reaction' }) => (
     <Panel title={title}>
       <table className="w-full text-2xs font-mono tabular-nums">
         <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Company</th><th className="text-right font-normal">EPS vs est.</th>
@@ -311,7 +312,7 @@ export function EaView({ onOpen }: { onOpen: (s: string) => void }) {
         <Tile label="Beat but fell" value={d.beat_and_fell} sub={`${d.missed_and_rose} missed but rose`} />
       </div>
       <Panel title="By sector (beat rate)">
-        <BarList data={d.sectors.map((s: any) => ({ label: `${s.sector} (${s.reported}/${s.members})`, value: s.beat_rate * 100 }))} fmt={(v) => `${fixedDp(v, 0)}%`} labelWidth="16rem" />
+        <BarList data={d.sectors.map((s) => ({ label: `${s.sector} (${s.reported}/${s.members})`, value: s.beat_rate * 100 }))} fmt={(v) => `${fixedDp(v, 0)}%`} labelWidth="16rem" />
       </Panel>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
         <List title="Biggest beats" rows={d.biggest_beats} metric="surprise" />
@@ -320,7 +321,7 @@ export function EaView({ onOpen }: { onOpen: (s: string) => void }) {
       </div>
       {d.upcoming.length > 0 && (
         <Panel title="Still to report (next two weeks)">
-          <div className="flex flex-wrap gap-1">{d.upcoming.map((u: any) => (
+          <div className="flex flex-wrap gap-1">{d.upcoming.map((u) => (
             <button key={u.symbol + u.datetime} onClick={() => onOpen(u.symbol)} title={u.name} className="px-2 py-0.5 border border-border rounded-sm text-[11px] text-text-secondary hover:text-text-primary">
               {u.symbol} <span className="text-text-tertiary">{u.datetime.slice(5, 10)}</span></button>))}</div>
         </Panel>

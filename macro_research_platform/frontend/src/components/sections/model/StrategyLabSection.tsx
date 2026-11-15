@@ -13,6 +13,7 @@ import { CATEGORICAL } from '@/lib/chartPalette';
 import { openChart } from '@/components/ui/ChartModal.lib';
 import { fixedDp, pct } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { StrategyLabResponse, StrategyPerformance } from '@/types/model';
 
 const PRIMARY = ['trend', 'sector_momentum', 'low_vol', 'residual_momentum', 'auto_book'];
 const SHORT: Record<string, string> = {
@@ -28,7 +29,7 @@ const TONE: Record<string, { cls: string; Icon: typeof CheckCircle2 }> = {
 };
 
 export function StrategyLabSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<StrategyLabResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [model, setModel] = useState('trend');
 
@@ -46,14 +47,14 @@ export function StrategyLabSection() {
   const rerun = async () => {
     const r = await fetch('/api/v1/strategies/run', { method: 'POST' }).catch(() => null);
     if (r && !r.ok) { const j = await r.json().catch(() => ({})); setErr(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`); return; }
-    setData((d: any) => ({ ...(d ?? {}), status: { running: true } }));
+    setData((d) => ({ available: true, ...d, status: { running: true } }));
     setTimeout(load, 1500);
   };
 
-  const sp = data?.same_period ?? {};
-  const strat: any[] = data?.strategies ?? [];
+  const sp: Record<string, StrategyPerformance> = data?.same_period ?? {};
+  const strat = data?.strategies ?? [];
   const corr = data?.correlation;
-  const positions: any[] = data?.positions?.[model] ?? [];
+  const positions = data?.positions?.[model] ?? [];
 
   return (
     <div className="terminal-section">
@@ -63,7 +64,7 @@ export function StrategyLabSection() {
           <h2 className="section-title">Strategy Lab</h2>
           {data?.available && (
             <span className="text-2xs text-text-tertiary font-mono">
-              5 research models + combination · {data.window?.start?.slice(0, 4)}–{data.window?.end?.slice(0, 4)} · {data.trials} trials counted · run {new Date(data.as_of).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+              5 research models + combination · {data.window?.start?.slice(0, 4)}–{data.window?.end?.slice(0, 4)} · {data.trials} trials counted · run {new Date(data.as_of ?? "").toLocaleDateString(undefined, { dateStyle: 'medium' })}
             </span>
           )}
         </div>
@@ -103,7 +104,7 @@ export function StrategyLabSection() {
 
           {/* Findings */}
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-            {(data.findings ?? []).map((f: any) => {
+            {(data.findings ?? []).map((f) => {
               const t = TONE[f.tone] ?? TONE.neutral;
               return (
                 <div key={f.title} className={cn('px-3 py-2 border bg-surface-1', t.cls)}>

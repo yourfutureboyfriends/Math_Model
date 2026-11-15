@@ -11,21 +11,22 @@ import { pct } from './peShared.lib';
 import { api } from './peShared.lib';
 import { openDeal } from './peShared.lib';
 import { errorMessage } from '@/lib/errors';
+import type { Deal, DealDetail, DealSummary, DealsResponse } from '@/types/pe';
 
 export function Pipeline() {
-  const [deals, setDeals] = useState<any[] | null>(null);
+  const [deals, setDeals] = useState<Deal[] | null>(null);
   const [stages, setStages] = useState<string[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [open, setOpen] = useState<any>(null);
+  const [open, setOpen] = useState<DealDetail | null>(null);
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState('');
 
-  const load = useCallback(() => api('/api/v1/pe/deals').then((j) => { setDeals(j.deals); setStages(j.stages); setErr(null); }).catch((e) => setErr(e.message)), []);
+  const load = useCallback(() => api<DealsResponse>('/api/v1/pe/deals').then((j) => { setDeals(j.deals); setStages(j.stages); setErr(null); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
-  const show = async (id: number) => { try { setOpen(await api(`/api/v1/pe/deals/${id}`)); } catch (e) { setErr(errorMessage(e)); } };
+  const show = async (id: number) => { try { setOpen(await api<DealDetail>(`/api/v1/pe/deals/${id}`)); } catch (e) { setErr(errorMessage(e)); } };
   const move = async (id: number, stage: string) => {
-    try { const d = await api(`/api/v1/pe/deals/${id}/stage`, { stage }); if (open?.id === id) setOpen(d); load(); } catch (e) { setErr(errorMessage(e)); }
+    try { const d = await api<DealDetail>(`/api/v1/pe/deals/${id}/stage`, { stage }); if (open?.id === id) setOpen(d); load(); } catch (e) { setErr(errorMessage(e)); }
   };
   const addNote = async () => {
     if (!open || !text.trim()) return;
@@ -61,7 +62,7 @@ export function Pipeline() {
               <thead><tr className="text-left text-text-tertiary"><th className="px-3 py-2 font-normal">Deal</th><th className="font-normal">Stage</th>
                 <th className="font-normal text-right">EV</th><th className="font-normal text-right">Entry</th><th className="font-normal text-right">Leverage</th>
                 <th className="font-normal text-right">IRR</th><th className="font-normal text-right">MOIC</th><th className="font-normal text-right">Max at hurdle</th><th className="font-normal text-right pr-3">Updated</th></tr></thead>
-              <tbody>{visibleDeals.map((d) => { const sm = d.summary ?? {}; const u = unitFor(sm.ev ? sm.ev / (sm.entry_multiple || 1) : null); return (
+              <tbody>{visibleDeals.map((d) => { const sm: Partial<DealSummary> = d.summary ?? {}; const u = unitFor(sm.ev ? sm.ev / (sm.entry_multiple || 1) : null); return (
                 <tr key={d.id} onClick={() => show(d.id)} className={cn('border-t border-border-subtle cursor-pointer', open?.id === d.id && 'bg-bloomberg/5', d.stage === 'Passed' && 'opacity-60')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                   <td className="px-3 py-1.5"><div className="font-medium text-text-primary">{d.name}</div><div className="text-[10.5px] text-text-tertiary">{d.symbol ?? 'private'} · {d.owner}{sm.diligence && <span className="ml-2 text-amber">Diligence {sm.diligence.completed}/{sm.diligence.total}</span>}</div></td>
                   <td onClick={(e) => e.stopPropagation()}>
@@ -82,14 +83,14 @@ export function Pipeline() {
                   <div className="text-[10.5px] text-text-tertiary">{open.stage} · created {(open.created_at ?? '').slice(0, 10)} by {open.owner}</div></div>
                 <button onClick={() => openDeal(open.id)} className="ml-auto px-2.5 py-1 rounded-lg bg-bloomberg text-white text-[11px] font-medium">Open in workbench</button>
               </div>
-              {open.summary?.warnings?.length > 0 && <div className="text-[11px] text-amber">{open.summary.warnings.join(' ')}</div>}
+              {open.summary && open.summary.warnings.length > 0 && <div className="text-[11px] text-amber">{open.summary.warnings.join(' ')}</div>}
               <div className="flex gap-2">
                 <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addNote()} placeholder="Add a note (IC feedback, diligence finding…)"
                   className="flex-1 rounded-md border border-border bg-bg/40 px-2 py-1.5 text-xs outline-none focus:border-bloomberg/60" />
                 <button onClick={addNote} className="px-2 rounded-md border border-border" title="Add note"><MessageSquarePlus className="w-3.5 h-3.5" /></button>
               </div>
               <ol className="space-y-1.5 max-h-80 overflow-y-auto">
-                {open.log.map((l: any, i: number) => (
+                {open.log.map((l, i) => (
                   <li key={i} className="text-[11px] border-l-2 border-border pl-2">
                     <div className="text-text-tertiary">{(l.at ?? '').replace('T', ' ').slice(0, 16)} · {l.author} · {l.kind}</div>
                     <div className="text-text-secondary">{l.text}</div></li>))}

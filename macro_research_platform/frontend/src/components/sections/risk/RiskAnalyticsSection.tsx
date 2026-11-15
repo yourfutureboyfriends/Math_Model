@@ -60,6 +60,7 @@ interface CorrelationData {
   diversificationScore: number;
   diversificationRating: string;
   highCorrelationPairs?: Array<{ pair: string; corr: number }>;
+  window_days?: number;
 }
 
 // Macro Scenario Analysis
@@ -95,6 +96,8 @@ interface RiskAnalyticsData {
   macroScenarios?: MacroScenario[];
   positions?: PositionRisk[];
   totalPortfolioVar?: number;
+  /** What the numbers describe, e.g. the reference 60/40 when the book has no positions. */
+  basis?: string;
 }
 
 type TabType = 'returns' | 'drawdown' | 'correlation' | 'stress' | 'scenarios' | 'positions';
@@ -180,18 +183,18 @@ export function RiskAnalyticsSection() {
         </div>
       </div>
 
-      {(data as any)?.basis && <div className="text-2xs text-text-tertiary">Portfolio: {(data as any).basis}</div>}
+      {data?.basis && <div className="text-2xs text-text-tertiary">Portfolio: {data.basis}</div>}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div className="p-3 border border-border-subtle bg-surface-2">
           <div className="text-2xs text-text-tertiary uppercase">Annual return</div>
-          <div className={cn('font-mono text-lg', ((data?.riskAdjustedReturns as any)?.annualReturn ?? 0) >= 0 ? 'text-green' : 'text-red')}>
-            {(data?.riskAdjustedReturns as any)?.annualReturn != null ? fmtChange((data!.riskAdjustedReturns as any).annualReturn / 100) : '--'}
+          <div className={cn('font-mono text-lg', (data?.riskAdjustedReturns?.annualReturn ?? 0) >= 0 ? 'text-green' : 'text-red')}>
+            {data?.riskAdjustedReturns?.annualReturn != null ? fmtChange(data.riskAdjustedReturns.annualReturn / 100) : '--'}
           </div>
         </div>
         <div className="p-3 border border-border-subtle bg-surface-2">
           <div className="text-2xs text-text-tertiary uppercase">Annual volatility</div>
           <div className="font-mono text-lg">
-            {(data?.riskAdjustedReturns as any)?.annualVolatility != null ? `${fixedDp((data!.riskAdjustedReturns as any).annualVolatility, 1)}%` : '--'}
+            {data?.riskAdjustedReturns?.annualVolatility != null ? `${fixedDp(data.riskAdjustedReturns.annualVolatility, 1)}%` : '--'}
           </div>
         </div>
         <div className="p-3 border border-border-subtle bg-surface-2">
@@ -326,7 +329,7 @@ export function RiskAnalyticsSection() {
       {/* Correlation matrix — labelled rows and columns, any number of assets */}
       {(data?.correlation?.assets?.length ?? 0) > 1 && (
         <div>
-          <div className="text-2xs text-text-tertiary mb-1">{(data?.correlation as any)?.window_days ?? 63}-day correlation of daily returns</div>
+          <div className="text-2xs text-text-tertiary mb-1">{data?.correlation?.window_days ?? 63}-day correlation of daily returns</div>
           <div className="workspace-chart"><CorrelationHeatmap labels={data!.correlation!.assets!} matrix={data!.correlation!.matrix3m ?? []} /></div>
         </div>
       )}

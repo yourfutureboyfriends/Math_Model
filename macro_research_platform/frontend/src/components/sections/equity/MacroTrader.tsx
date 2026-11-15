@@ -18,6 +18,8 @@ import { api } from '../model/quant/shared.lib';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { MacroTraderSettings, MacroTraderStatus } from '@/types/quant/trader';
+import type { ModelResponse } from '@/types/model';
 
 const NAMES: Record<string, string> = { SPY: 'US equity', EFA: 'Developed ex-US', EEM: 'EM equity', TLT: 'Long Treasuries',
   IEF: 'Intermediate Treasuries', TIP: 'TIPS', LQD: 'IG credit', HYG: 'HY credit', GLD: 'Gold', DBC: 'Commodities' };
@@ -39,20 +41,20 @@ export function MacroTrader() {
 function Live() {
   const { user } = useAuth();
   const isPM = ['admin', 'pm'].includes(user?.role ?? '');
-  const [d, setD] = useState<any>(null);
+  const [d, setD] = useState<MacroTraderStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback(() => { api('/api/v1/macro-trader').then(setD).catch((e) => setErr(e.message)); }, []);
+  const load = useCallback(() => { api<MacroTraderStatus>('/api/v1/macro-trader').then(setD).catch((e: Error) => setErr(e.message)); }, []);
   useEffect(load, [load]);
 
-  const act = async (what: string, fn: () => Promise<any>) => {
+  const act = async (what: string, fn: () => Promise<unknown>) => {
     setBusy(what); setErr(null);
     try { await fn(); load(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   if (!d) return err ? <ErrorNote msg={err} /> : <div className="flex items-center gap-2 text-2xs text-text-tertiary p-3"><Loader2 className="w-3 h-3 animate-spin" />Loading the macro book…</div>;
   const s = d.settings;
-  const pending = d.orders.filter((o: any) => o.status === 'pending');
-  const started = !!d.started || d.positions.some((p: any) => p.shares);
+  const pending = d.orders.filter((o) => o.status === 'pending');
+  const started = !!d.started || d.positions.some((p) => p.shares);
   const perf = d.performance;
   return (
     <div className="space-y-3">
@@ -94,7 +96,7 @@ function Live() {
             <thead><tr className="text-text-tertiary"><th className="text-left font-normal">ETF</th><th className="text-left font-normal">Asset class</th>
               <th className="text-right font-normal">Shares</th><th className="text-right font-normal">Value</th><th className="text-right font-normal">Weight</th>
               <th className="text-right font-normal">Target</th><th className="text-right font-normal">Drift</th></tr></thead>
-            <tbody>{d.positions.map((p: any) => {
+            <tbody>{d.positions.map((p) => {
               const drift = (p.weight ?? 0) - (p.target ?? 0);
               return (
                 <tr key={p.symbol} className="border-t border-border-subtle">
@@ -108,10 +110,10 @@ function Live() {
         </div>
         <div className="p-3 bg-surface-1 border border-border">
           <Donut title="Target allocation" fmt={(v) => pct(v, 0)} centerLabel="invested"
-            centerValue={pct(Object.values(d.positions).reduce((a: number, p: any) => a + (p.target ?? 0), 0) as number, 0)}
-            data={[...d.positions.filter((p: any) => p.target > 0).map((p: any) => ({ label: NAMES[p.symbol] ?? p.symbol, value: p.target })),
+            centerValue={pct(Object.values(d.positions).reduce((a, p) => a + (p.target ?? 0), 0), 0)}
+            data={[...d.positions.filter((p) => (p.target ?? 0) > 0).map((p) => ({ label: NAMES[p.symbol] ?? p.symbol, value: p.target ?? 0 })),
               // cash is part of the allocation — without it the slices would rescale to the invested share
-              { label: 'Cash', value: Math.max(0, 1 - d.positions.reduce((a: number, p: any) => a + (p.target ?? 0), 0)) }]} />
+              { label: 'Cash', value: Math.max(0, 1 - d.positions.reduce((a, p) => a + (p.target ?? 0), 0)) }]} />
         </div>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
@@ -119,7 +121,7 @@ function Live() {
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Orders</div>
           <div className="max-h-56 overflow-y-auto">
             {d.orders.length === 0 ? <div className="text-2xs text-text-tertiary">None yet.</div> : (
-              <table className="w-full text-2xs font-mono"><tbody>{d.orders.map((o: any) => (
+              <table className="w-full text-2xs font-mono"><tbody>{d.orders.map((o) => (
                 <tr key={o.id} className="border-t border-border-subtle" title={o.reason}>
                   <td className={o.shares > 0 ? 'text-green' : 'text-red'}>{o.shares > 0 ? 'BUY' : 'SELL'}</td>
                   <td>{o.symbol}</td><td className="text-right">{num(Math.abs(o.shares), 0)}</td>
@@ -131,7 +133,7 @@ function Live() {
         <div className="p-3 bg-surface-1 border border-border">
           <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-1">Activity</div>
           <div className="max-h-56 overflow-y-auto space-y-1">
-            {d.log.map((l: any) => <div key={l.id} className="text-2xs"><span className="font-mono text-text-tertiary">{String(l.ts).slice(0, 16).replace('T', ' ')}</span> <span className="text-text-secondary">{l.message}</span></div>)}
+            {d.log.map((l) => <div key={l.id} className="text-2xs"><span className="font-mono text-text-tertiary">{String(l.ts).slice(0, 16).replace('T', ' ')}</span> <span className="text-text-secondary">{l.message}</span></div>)}
           </div>
         </div>
       </div>
@@ -140,7 +142,7 @@ function Live() {
   );
 }
 
-function Settings({ s, onSaved }: { s: any; onSaved: () => void }) {
+function Settings({ s, onSaved }: { s: MacroTraderSettings; onSaved: () => void }) {
   const [f, setF] = useState({ portfolio: s.portfolio, drift_threshold: s.drift_threshold, cost_bps: s.cost_bps, enabled: s.enabled });
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
@@ -169,9 +171,9 @@ function Settings({ s, onSaved }: { s: any; onSaved: () => void }) {
 
 function Backtest() {
   const [series, setSeries] = useState<'tactical' | 'strategic' | 'all_weather'>('tactical');
-  const [m, setM] = useState<any>(null);
+  const [m, setM] = useState<ModelResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { api('/api/v1/model').then(setM).catch((e) => setErr(e.message)); }, []);
+  useEffect(() => { api<ModelResponse>('/api/v1/model').then(setM).catch((e: Error) => setErr(e.message)); }, []);
   if (err) return <ErrorNote msg={err} />;
   if (!m) return <div className="flex items-center gap-2 text-2xs text-text-tertiary p-3"><Loader2 className="w-3 h-3 animate-spin" />Loading the macro model backtest…</div>;
   const bt = m.backtest;
@@ -190,7 +192,7 @@ function Backtest() {
       <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-2xs font-mono">
         <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Portfolio</th><th className="text-right font-normal">Return</th><th className="text-right font-normal">Vol</th>
           <th className="text-right font-normal">Sharpe</th><th className="text-right font-normal">Max DD</th><th className="text-right font-normal">Hit rate</th></tr></thead>
-        <tbody>{Object.entries(st).map(([k, v]: [string, any]) => (
+        <tbody>{Object.entries(st).map(([k, v]) => (
           <tr key={k} className={cn('border-t border-border-subtle', k.startsWith('Tactical') && 'text-text-primary')}>
             <td className="font-sans">{k}</td><td className="text-right">{spct(v.cagr)}</td><td className="text-right">{pct(v.vol)}</td>
             <td className="text-right">{num(v.sharpe)}</td><td className="text-right">{pct(v.max_drawdown, 0)}</td><td className="text-right">{pct(v.hit_rate, 0)}</td>

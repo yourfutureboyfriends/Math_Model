@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { setHubMode } from '@/lib/hubMode';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { EntryCheckResponse, ExitEvidence, ManagedPosition, PositionBook } from '@/types/stocks';
 
 const ACTION_TONE: Record<string, string> = {
   EXIT: 'bg-red text-white', TRIM: 'bg-amber text-bg', TIGHTEN: 'border border-amber text-amber',
@@ -31,7 +32,7 @@ function openScreen(code: string, symbol: string) {
 }
 
 /** Book summary: action counts, then market value and unrealised P&L per currency (Futu reports each in its own). */
-function SummaryCards({ rows, summary }: { rows: any[]; summary: any }) {
+function SummaryCards({ rows, summary }: { rows: ManagedPosition[]; summary: PositionBook['summary'] }) {
   const byCcy: Record<string, { mv: number; pl: number; n: number }> = {};
   for (const r of rows) {
     const f = r.futu;
@@ -44,7 +45,7 @@ function SummaryCards({ rows, summary }: { rows: any[]; summary: any }) {
     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
       <div className="p-2 border border-border-subtle">
         <div className="text-[10px] text-text-tertiary uppercase tracking-wider">Actions</div>
-        <div className="flex flex-wrap gap-1 mt-1">{acts.length ? acts.map((a) => <span key={a} className="flex items-center gap-1"><Badge a={a} /><span className="font-mono text-[11px]">{summary[a]}</span></span>) : <span className="text-[11px] text-text-tertiary">—</span>}</div>
+        <div className="flex flex-wrap gap-1 mt-1">{acts.length ? acts.map((a) => <span key={a} className="flex items-center gap-1"><Badge a={a} /><span className="font-mono text-[11px]">{summary?.[a]}</span></span>) : <span className="text-[11px] text-text-tertiary">—</span>}</div>
       </div>
       {Object.entries(byCcy).map(([ccy, c]) => (
         <Fragment key={ccy}>
@@ -64,10 +65,10 @@ function SummaryCards({ rows, summary }: { rows: any[]; summary: any }) {
   );
 }
 
-function Signals({ r }: { r: any }) {
+function Signals({ r }: { r: ManagedPosition }) {
   return (
     <div className="space-y-1">
-      {(r.signals ?? []).map((s: any, i: number) => (
+      {(r.signals ?? []).map((s, i) => (
         <div key={i} className="flex items-start gap-2 text-[11px]">
           <Badge a={s.action} />
           <span className="flex-1 text-text-secondary">{s.evidence}</span>
@@ -79,7 +80,7 @@ function Signals({ r }: { r: any }) {
   );
 }
 
-function Detail({ r }: { r: any }) {
+function Detail({ r }: { r: ManagedPosition }) {
   const tones = r.news?.items ?? [];
   return (
     <div className="p-3 bg-surface-1 border border-border space-y-2">
@@ -101,7 +102,7 @@ function Detail({ r }: { r: any }) {
           <div className="text-[10px] text-text-tertiary uppercase tracking-wider mb-1">News, last {r.news?.window_days ?? 14} days {r.news?.avg_tone != null && <span className={cn('normal-case font-mono', r.news.avg_tone > 0.1 ? 'text-green' : r.news.avg_tone < -0.1 ? 'text-red' : '')}>· tone {r.news.avg_tone > 0 ? '+' : ''}{r.news.avg_tone}</span>}</div>
           {r.news?.available === false ? <div className="text-[11px] text-text-tertiary">{r.news.reason}</div> : (
             <ul className="space-y-0.5 max-h-36 overflow-y-auto">
-              {tones.slice(0, 8).map((n: any, i: number) => (
+              {tones.slice(0, 8).map((n, i) => (
                 <li key={i} className="text-[11px] flex gap-1.5">
                   <span className={cn('font-mono w-9 shrink-0 text-right', n.sentiment > 0 ? 'text-green' : n.sentiment < 0 ? 'text-red' : 'text-text-tertiary')}>{n.sentiment > 0 ? '+' : ''}{n.sentiment}</span>
                   <a href={n.url} target="_blank" rel="noreferrer noopener" className="text-text-secondary hover:text-bloomberg truncate">{n.title}</a>
@@ -130,8 +131,8 @@ function Detail({ r }: { r: any }) {
 const GRADE_TONE: Record<string, string> = { good: 'border-green/60 bg-green/5 text-green', fair: 'border-amber/60 bg-amber/5 text-amber', poor: 'border-red/60 bg-red/5 text-red' };
 
 /** The model's recommended entry, and the grade of the price you chose (planned, or paid on a date). */
-function EntryCheck({ e }: { e: any }) {
-  const r = e.recommended ?? {}, y = e.your_price, t = e.at_entry_date;
+function EntryCheck({ e }: { e: EntryCheckResponse }) {
+  const r: Partial<NonNullable<EntryCheckResponse['recommended']>> = e.recommended ?? {}, y = e.your_price, t = e.at_entry_date;
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
       <div className="p-3 bg-surface-1 border border-border">
@@ -153,7 +154,7 @@ function EntryCheck({ e }: { e: any }) {
         <div className={cn('p-3 border', GRADE_TONE[y.grade] ?? 'border-border')}>
           <div className="text-[10px] uppercase tracking-wider mb-1 opacity-80">Your price {px(y.price)}</div>
           <div className="text-sm font-semibold">{y.label}</div>
-          <ul className="mt-1 space-y-0.5 text-[11px] text-text-secondary list-disc pl-4">{y.reasons.map((x: string, i: number) => <li key={i}>{x}</li>)}</ul>
+          <ul className="mt-1 space-y-0.5 text-[11px] text-text-secondary list-disc pl-4">{y.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>
           <div className="grid grid-cols-3 gap-2 mt-2 text-[11px] text-text-tertiary">
             <span>Stop <span className="block font-mono text-red">{px(y.stop)}</span></span>
             <span>Objective <span className="block font-mono text-green">{px(y.target)}</span></span>
@@ -169,10 +170,10 @@ function EntryCheck({ e }: { e: any }) {
 }
 
 function Evidence() {
-  const [d, setD] = useState<any>(null);
+  const [d, setD] = useState<ExitEvidence | null>(null);
   useEffect(() => {
     let alive = true, t: ReturnType<typeof setTimeout>;
-    const load = () => fetch('/api/v1/stock/exit-evidence').then((r) => r.json()).then((j) => {
+    const load = () => fetch('/api/v1/stock/exit-evidence').then((r) => r.json() as Promise<ExitEvidence>).then((j) => {
       if (!alive) return;
       setD(j);
       if (j.running) t = setTimeout(load, 8000);
@@ -182,7 +183,7 @@ function Evidence() {
   }, []);
   const res = d?.result;
   if (!res) return <div className="text-[11px] text-text-tertiary">{d?.running ? 'Running the exit-rule comparison (about a minute)…' : d?.error ? `Comparison failed: ${d.error}` : 'Loading…'}</div>;
-  const best = Math.max(...res.rules.map((r: any) => r.return_per_year_held ?? -1));
+  const best = Math.max(...res.rules.map((r) => r.return_per_year_held ?? -1));
   return (
     <div>
       <div className="overflow-x-auto">
@@ -193,7 +194,7 @@ function Evidence() {
             <th className="font-normal text-right" title="Sum of trade returns per year of capital in trades">Return / yr held</th>
             <th className="font-normal text-right" title="Profit factor in the first / second half of the period">PF halves</th></tr></thead>
           <tbody>
-            {res.rules.map((r: any) => (
+            {res.rules.map((r) => (
               <tr key={r.rule} className={cn('border-t border-border-subtle', r.rule === 'trend' && 'bg-bloomberg/5')}>
                 <td className="py-1 text-text-secondary">{r.label}{r.rule === 'trend' && <span className="ml-1 text-[10px] text-bloomberg font-mono">DEFAULT</span>}</td>
                 <td className="text-right font-mono">{r.trades}</td>
@@ -214,15 +215,15 @@ function Evidence() {
 }
 
 export function PositionManagerSection() {
-  const [book, setBook] = useState<any>(null);
+  const [book, setBook] = useState<PositionBook | null>(null);
   const [bookBusy, setBookBusy] = useState(false);
   const [src, setSrc] = useState<'fund' | 'futu'>('fund');      // the fund's book, or the Futu account (read-only)
   const [bookErr, setBookErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [form, setForm] = useState({ symbol: '', entry_price: '', entry_date: '', side: 'long', quantity: '' });
   const [mode, setMode] = useState<'plan' | 'held'>('plan');
-  const [check, setCheck] = useState<any>(null);
-  const [entry, setEntry] = useState<any>(null);
+  const [check, setCheck] = useState<ManagedPosition | null>(null);
+  const [entry, setEntry] = useState<EntryCheckResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -240,7 +241,7 @@ export function PositionManagerSection() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null); setCheck(null); setEntry(null);
-    const post = async (url: string, body: any) => {
+    const post = async <T,>(url: string, body: unknown): Promise<T> => {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await r.json();
       if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : `HTTP ${r.status}`);
@@ -249,12 +250,12 @@ export function PositionManagerSection() {
     try {
       const price = form.entry_price ? Number(form.entry_price) : null;
       if (mode === 'plan') {
-        setEntry(await post('/api/v1/stock/entry-check', { symbol: form.symbol.trim(), price, side: form.side }));
+        setEntry(await post<EntryCheckResponse>('/api/v1/stock/entry-check', { symbol: form.symbol.trim(), price, side: form.side }));
       } else {
         if (!price) throw new Error('Enter the price you paid.');
         const [ec, mg] = await Promise.all([
-          post('/api/v1/stock/entry-check', { symbol: form.symbol.trim(), price, side: form.side, date: form.entry_date || null, held: true }),
-          post('/api/v1/stock/manage', { symbol: form.symbol.trim(), entry_price: price, entry_date: form.entry_date || null, side: form.side,
+          post<EntryCheckResponse>('/api/v1/stock/entry-check', { symbol: form.symbol.trim(), price, side: form.side, date: form.entry_date || null, held: true }),
+          post<ManagedPosition>('/api/v1/stock/manage', { symbol: form.symbol.trim(), entry_price: price, entry_date: form.entry_date || null, side: form.side,
             quantity: form.quantity ? Number(form.quantity) : null })]);
         if (mg.available === false) throw new Error(mg.reason);
         setEntry(ec); setCheck(mg);
@@ -262,7 +263,7 @@ export function PositionManagerSection() {
     } catch (e2) { setErr(errorMessage(e2) || 'Could not analyse the position'); } finally { setBusy(false); }
   };
 
-  const rows: any[] = book?.positions ?? [];
+  const rows = book?.positions ?? [];
   return (
     <section id="position-manager" className="terminal-section">
       <div className="section-header !justify-start gap-2">

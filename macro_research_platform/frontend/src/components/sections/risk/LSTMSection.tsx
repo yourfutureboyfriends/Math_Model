@@ -14,7 +14,7 @@ interface LSTMSectionProps {
 export function LSTMSection({ data: dataProp }: LSTMSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.lstmPrediction as any;
+  if (!data) data = _fullDash?.lstmPrediction;
   if (!data?.lstmPrediction) return null;
 
   const prediction: LSTMPrediction = data.lstmPrediction;

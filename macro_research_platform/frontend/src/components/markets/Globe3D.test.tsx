@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect,it,vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Globe3D } from './Globe3D';
 import type { Topology } from '@/lib/topo';
 it('stops scheduling frames at rest, coalesces interaction and cancels on unmount',()=>{

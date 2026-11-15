@@ -11,6 +11,7 @@ import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { ChevronRight, ClipboardList, FlaskConical, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { actorHeaders } from '../../../lib/actor';
 import { fixedDp } from '@/lib/format';
+import type { DeskTradeIdea, GeneratedIdeas, PortfolioWhatIf } from '@/types/fund';
 
 const usd = (v: number | null | undefined, dp = 0) => baseMoney(v, dp);   // the fund's base currency, not always $
 const delta = (v: number | null | undefined) =>
@@ -22,7 +23,7 @@ export function TradeWorkflowSection() {
   useBaseCurrency();
   // What-if
   const [wf, setWf] = useState({ symbol: '', quantity: '', var_limit: '2000' });
-  const [wfResult, setWfResult] = useState<any>(null);
+  const [wfResult, setWfResult] = useState<PortfolioWhatIf | null>(null);
   const [wfBusy, setWfBusy] = useState(false);
 
   const runWhatIf = async () => {
@@ -38,13 +39,13 @@ export function TradeWorkflowSection() {
   };
 
   // Trade ideas
-  const [ideas, setIdeas] = useState<any[]>([]);
+  const [ideas, setIdeas] = useState<DeskTradeIdea[]>([]);
   const [states, setStates] = useState<string[]>([]);
   const [form, setForm] = useState({ symbol: '', direction: 'LONG', conviction: 'HIGH', thesis: '' });
 
   const loadIdeas = useCallback(async () => {
     const r = await fetch('/api/v1/portfolio/trade-ideas');
-    if (r.ok) { const d = await r.json(); setIdeas(d.ideas || []); setStates(d.states || []); }
+    if (r.ok) { const d = (await r.json()) as { ideas?: DeskTradeIdea[]; states?: string[] }; setIdeas(d.ideas ?? []); setStates(d.states ?? []); }
   }, []);
   useEffect(() => { loadIdeas(); }, [loadIdeas]);
 
@@ -67,7 +68,7 @@ export function TradeWorkflowSection() {
   const removeIdea = async (id: number) => { await fetch(`/api/v1/portfolio/trade-ideas/${id}`, { method: 'DELETE' }); loadIdeas(); };
 
   // Auto-generated ideas from the current regime playbook vs. live factor exposures.
-  const [gen, setGen] = useState<any>(null);
+  const [gen, setGen] = useState<GeneratedIdeas | null>(null);
   const [genBusy, setGenBusy] = useState(false);
   const generateIdeas = async () => {
     setGenBusy(true);
@@ -76,7 +77,7 @@ export function TradeWorkflowSection() {
       setGen(await r.json());
     } finally { setGenBusy(false); }
   };
-  const acceptGenerated = async (g: any) => {
+  const acceptGenerated = async (g: GeneratedIdeas['ideas'][number]) => {
     await fetch('/api/v1/portfolio/trade-ideas', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...actorHeaders() },
       body: JSON.stringify({
@@ -117,7 +118,7 @@ export function TradeWorkflowSection() {
         )}
         {gen?.available && gen.ideas?.length > 0 && (
           <div className="space-y-1">
-            {gen.ideas.map((g: any) => (
+            {gen.ideas.map((g) => (
               <div key={g.factor} className="flex items-center gap-2 p-2 bg-surface-2 border border-border-subtle text-xs">
                 <span className={`font-mono w-12 ${g.direction === 'SHORT' ? 'text-red' : 'text-green'}`}>{g.direction}</span>
                 <span className="font-medium text-text-primary w-12">{g.proxy}</span>
@@ -164,15 +165,15 @@ export function TradeWorkflowSection() {
                   <tr><td className="py-1 text-text-secondary">VaR 95% 1d</td>
                     <td className="text-right">{usd(wfResult.before.var_95_1d)}</td>
                     <td className="text-right">{usd(wfResult.after.var_95_1d)}</td>
-                    <td className={`text-right ${(d.var_95_1d ?? 0) > 0 ? 'text-red' : 'text-green'}`}>{delta(d.var_95_1d)}</td></tr>
+                    <td className={`text-right ${(d?.var_95_1d ?? 0) > 0 ? 'text-red' : 'text-green'}`}>{delta(d?.var_95_1d)}</td></tr>
                   <tr><td className="py-1 text-text-secondary">Gross Exp.</td>
                     <td className="text-right">{usd(wfResult.before.summary?.gross_exposure)}</td>
                     <td className="text-right">{usd(wfResult.after.summary?.gross_exposure)}</td>
-                    <td className="text-right text-text-primary">{delta(d.gross_exposure)}</td></tr>
+                    <td className="text-right text-text-primary">{delta(d?.gross_exposure)}</td></tr>
                   <tr><td className="py-1 text-text-secondary">Net Exp.</td>
                     <td className="text-right">{usd(wfResult.before.summary?.net_exposure)}</td>
                     <td className="text-right">{usd(wfResult.after.summary?.net_exposure)}</td>
-                    <td className="text-right text-text-primary">{delta(d.net_exposure)}</td></tr>
+                    <td className="text-right text-text-primary">{delta(d?.net_exposure)}</td></tr>
                 </tbody>
               </table></div>
               {wfResult.sizing && (

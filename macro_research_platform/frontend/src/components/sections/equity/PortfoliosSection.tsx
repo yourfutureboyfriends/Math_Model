@@ -20,6 +20,7 @@ import { FundamentalQuantTrader, MacroQuantTrader, TechnicalQuantTrader } from '
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { fixedDp, pct } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { AutoBacktestResponse, AutoBookSettings, AutoBookStatus, AutoVariant, ModelReviewResponse, OptimiserResponse } from '@/types/stocks';
 
 const SERIES = ['#3987e5', '#d95926', '#199e70', '#c98500', '#8a63d2', '#d0457a', '#6b7280'];
 const usd = (v: number | null | undefined, d = 0) =>
@@ -28,14 +29,15 @@ const spct = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${v 
 const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: d }));
 const TONE: Record<string, string> = { good: 'text-green border-green/40', bad: 'text-red border-red/40', neutral: 'text-text-secondary border-border' };
 
-async function getJSON(url: string, init?: RequestInit) {
+async function getJSON<T = unknown>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : j?.detail?.message || `HTTP ${r.status}`);
-  return j;
+  const j: unknown = await r.json().catch(() => ({}));
+  const detail = (j as { detail?: unknown } | null)?.detail;
+  if (!r.ok) throw new Error(typeof detail === 'string' ? detail : (detail as { message?: string } | null | undefined)?.message || `HTTP ${r.status}`);
+  return j as T;
 }
 
-function groupSum(rows: any[], key: (r: any) => string, val: (r: any) => number) {
+function groupSum<R>(rows: R[], key: (r: R) => string, val: (r: R) => number) {
   const m = new Map<string, number>();
   rows.forEach((r) => { const k = key(r) || '—'; m.set(k, (m.get(k) ?? 0) + Math.max(0, val(r) || 0)); });
   return Array.from(m, ([label, value]) => ({ label, value }));
@@ -53,7 +55,7 @@ function Tile({ label, value, sub, tone }: { label: string; value: string; sub?:
 
 // ── My Portfolio ──────────────────────────────────────────────────────────────
 function MyPortfolio() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<ModelReviewResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ symbol: '', quantity: '', avg_cost: '' });
@@ -61,7 +63,7 @@ function MyPortfolio() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { setData(await getJSON('/api/v1/portfolio/model-review')); setErr(null); }
+    try { setData(await getJSON<ModelReviewResponse>('/api/v1/portfolio/model-review')); setErr(null); }
     catch (e) { setErr(errorMessage(e)); }
     finally { setLoading(false); }
   }, []);
@@ -84,7 +86,7 @@ function MyPortfolio() {
     finally { setSaving(false); }
   };
 
-  const rows: any[] = data?.holdings ?? [];
+  const rows = data?.holdings ?? [];
   const counts = data?.counts ?? {};
   return (
     <div className="space-y-2">
@@ -107,19 +109,19 @@ function MyPortfolio() {
       {rows.length > 0 && (
         <>
           <div className="flex flex-wrap gap-2">
-            <Tile label="Holdings" value={String(rows.length)} sub={`net ${usd(data.total_usd)} · gross ${usd(data.gross_usd)}`} />
+            <Tile label="Holdings" value={String(rows.length)} sub={`net ${usd(data?.total_usd)} · gross ${usd(data?.gross_usd)}`} />
             <Tile label="Exit / cover" value={String((counts.exit ?? 0) + (counts.cover ?? 0))} tone={(counts.exit ?? 0) + (counts.cover ?? 0) > 0 ? 'text-red' : undefined} />
             <Tile label="Hold / add" value={String(counts.add ?? 0)} tone="text-green" />
             <Tile label="Hold" value={String(['hold_extended', 'hold_riskoff', 'watch', 'hold_short', 'watch_short'].reduce((n, k) => n + (counts[k] ?? 0), 0))} />
           </div>
           <div className="grid gap-2 md:grid-cols-3">
             <div className="px-3 py-2 bg-surface-1 border border-border">
-              <Donut title="Exposure by holding (gross)" centerValue={usd(data.gross_usd)} centerLabel="gross" fmt={(x) => usd(x)}
+              <Donut title="Exposure by holding (gross)" centerValue={usd(data?.gross_usd)} centerLabel="gross" fmt={(x) => usd(x)}
                 data={rows.map((r) => ({ label: r.side === 'Short' ? `${r.symbol} (short)` : r.symbol, value: Math.abs(r.market_value_usd ?? 0) }))} />
             </div>
             <div className="px-3 py-2 bg-surface-1 border border-border">
               <Donut title="By country" fmt={(x) => usd(x)} centerValue={String(new Set(rows.map((r) => r.country)).size)} centerLabel="countries"
-                data={groupSum(rows, (r) => r.country, (r) => Math.abs(r.market_value_usd ?? 0))} />
+                data={groupSum(rows, (r) => String(r.country), (r) => Math.abs(r.market_value_usd ?? 0))} />
             </div>
             <div className="px-3 py-2 bg-surface-1 border border-border">
               <Donut title="Model view, by exposure" fmt={(x) => usd(x)} centerValue={String(rows.length)} centerLabel="holdings"
@@ -168,14 +170,14 @@ function MyPortfolio() {
 
 // ── Auto Portfolio ────────────────────────────────────────────────────────────
 function AutoLive() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AutoBookStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [edit, setEdit] = useState<any>(null);
+  const [edit, setEdit] = useState<AutoBookSettings | null>(null);
   const [dialog, ask] = useConfirm();
 
   const load = useCallback(async () => {
-    try { setData(await getJSON('/api/v1/auto/status')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
+    try { setData(await getJSON<AutoBookStatus>('/api/v1/auto/status')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
 
@@ -185,7 +187,7 @@ function AutoLive() {
     finally { setBusy(null); }
   };
   const s = data?.settings;
-  const navRows = useMemo(() => (data?.nav ?? []).map((n: any) => ({ date: n.date, equity: n.equity / (s?.capital || 1) })), [data, s]);
+  const navRows = useMemo(() => (data?.nav ?? []).map((n) => ({ date: n.date, equity: n.equity / (s?.capital || 1) })), [data, s]);
 
   if (!data) return err ? <div className="p-2 text-xs text-amber border border-amber/30">{err}</div>
     : <div className="p-3 text-xs text-text-secondary flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" />Loading the auto book…</div>;
@@ -227,7 +229,7 @@ function AutoLive() {
           <label className="flex items-center gap-1.5 mt-3"><input type="checkbox" checked={!!edit.exclude_frontier} onChange={(e) => setEdit({ ...edit, exclude_frontier: e.target.checked })} />Exclude frontier</label>
           <div className="flex items-end gap-1.5">
             <button onClick={() => {
-              const keys = ['risk_per_trade', 'max_positions', 'max_position', 'max_gross', 'max_drawdown', 'vol_target', 'max_per_sector', 'exclude_frontier'];
+              const keys = ['risk_per_trade', 'max_positions', 'max_position', 'max_gross', 'max_drawdown', 'vol_target', 'max_per_sector', 'exclude_frontier'] as const;
               const body = Object.fromEntries(keys.map((k) => [k, edit[k]]));
               act('save', '/api/v1/auto/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
             }}
@@ -259,15 +261,15 @@ function AutoLive() {
         <div className="px-3 py-2 bg-surface-1 border border-border">
           <Donut title="Allocation" centerValue={pct(data.gross, 0)} centerLabel="invested" fmt={(x) => usd(x)}
             colorFor={(l, i) => (l === 'Cash' ? '#5b6270' : SERIES[i % SERIES.length])}
-            data={[...data.positions.map((p: any) => ({ label: p.symbol, value: p.market_value_usd ?? 0 })), { label: 'Cash', value: Math.max(0, data.cash) }]} />
+            data={[...data.positions.map((p) => ({ label: p.symbol, value: p.market_value_usd ?? 0 })), { label: 'Cash', value: Math.max(0, data.cash) }]} />
         </div>
         <div className="px-3 py-2 bg-surface-1 border border-border">
           <Donut title="By sector" fmt={(x) => usd(x)} centerValue={String(data.positions.length)} centerLabel="positions"
             data={groupSum(data.positions, (p) => p.sector ?? 'Unknown', (p) => p.market_value_usd ?? 0)} />
         </div>
         <div className="px-3 py-2 bg-surface-1 border border-border">
-          <Donut title="By country" fmt={(x) => usd(x)} centerValue={String(new Set(data.positions.map((p: any) => p.country)).size)} centerLabel="countries"
-            data={groupSum(data.positions, (p) => p.country, (p) => p.market_value_usd ?? 0)} />
+          <Donut title="By country" fmt={(x) => usd(x)} centerValue={String(new Set(data.positions.map((p) => p.country)).size)} centerLabel="countries"
+            data={groupSum(data.positions, (p) => String(p.country), (p) => p.market_value_usd ?? 0)} />
         </div>
       </div>
       )}
@@ -289,7 +291,7 @@ function AutoLive() {
               <th className="font-normal text-right px-2">Last</th><th className="font-normal text-right px-2">Stop / target</th><th className="font-normal text-right px-2">P&amp;L</th><th></th>
             </tr></thead>
             <tbody>
-              {data.positions.map((p: any) => (
+              {data.positions.map((p) => (
                 <tr key={p.id} className="border-t border-border-subtle">
                   <td className="px-2 py-1"><button onClick={() => openStockAnalysis(p.symbol)} className="hover:text-bloomberg">{p.symbol}</button>
                     <div className="text-[10px] text-text-tertiary font-sans">{p.country} · {p.sector ?? '—'} · {p.days_held}d</div></td>
@@ -303,7 +305,7 @@ function AutoLive() {
                     className="text-text-tertiary hover:text-red"><X className="w-3 h-3" /></button></td>
                 </tr>
               ))}
-              {data.pending.map((o: any) => (
+              {data.pending.map((o) => (
                 <tr key={`o${o.id}`} className="border-t border-border-subtle text-text-tertiary">
                   <td className="px-2 py-1">{o.symbol}<div className="text-[10px] font-sans">order — fills at the next open</div></td>
                   <td className="text-right px-2">—</td><td className="text-right px-2">~{num(o.signal_price)}</td><td className="text-right px-2">—</td>
@@ -319,7 +321,7 @@ function AutoLive() {
         <div className="border border-border">
           <div className="px-2 py-1 bg-surface-1 text-2xs text-text-tertiary border-b border-border">Activity log</div>
           <div className="max-h-64 overflow-y-auto text-[10px] font-mono">
-            {(data.log ?? []).map((l: any, i: number) => (
+            {(data.log ?? []).map((l, i) => (
               <div key={i} className={cn('px-2 py-0.5 border-t border-border-subtle', l.level === 'warn' ? 'text-amber' : 'text-text-secondary')}>
                 <span className="text-text-tertiary">{l.ts.replace('T', ' ').slice(5, 16)}</span> {l.message}
               </div>
@@ -336,7 +338,7 @@ function AutoLive() {
               <th className="font-normal font-sans px-2 py-1">Closed</th><th className="font-normal px-2">In → out</th><th className="font-normal text-right px-2">Entry / exit</th>
               <th className="font-normal font-sans px-2">Reason</th><th className="font-normal text-right px-2">P&amp;L</th><th className="font-normal text-right px-2">R</th>
             </tr></thead>
-            <tbody>{data.closed.map((p: any) => (
+            <tbody>{data.closed.map((p) => (
               <tr key={p.id} className="border-t border-border-subtle">
                 <td className="px-2 py-1">{p.symbol}</td><td className="px-2 text-text-tertiary">{p.entry_date} → {p.exit_date}</td>
                 <td className="text-right px-2">{num(p.entry_price)} / {num(p.exit_price)}</td><td className="px-2 font-sans">{p.exit_reason}</td>
@@ -365,7 +367,7 @@ const FTONE: Record<string, { cls: string; Icon: typeof CheckCircle2 }> = {
 const CURVE_KEYS: [string, string][] = [['live', 'Live rules'], ['no_overlays', 'No overlays'], ['alltime_peak', 'All-time-peak DD control'], ['control', 'Random stocks']];
 
 /** Deep analysis of the auto (stock entry) book's replay: any variant, against the random-stock control. */
-function AutoDeep({ variants }: { variants: any[] }) {
+function AutoDeep({ variants }: { variants: AutoVariant[] }) {
   const [v, setV] = useState('live');
   const opts = variants.filter((x) => ['live', 'no_overlays', 'no_regime_gate'].includes(x.key));
   return (
@@ -378,16 +380,16 @@ function AutoDeep({ variants }: { variants: any[] }) {
 }
 
 function AutoBacktest() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AutoBacktestResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try { setData(await getJSON('/api/v1/auto/backtest')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
+    try { setData(await getJSON<AutoBacktestResponse>('/api/v1/auto/backtest')); setErr(null); } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { load(); }, [load]);
   // while a run is in progress poll every 8 s; while results are unavailable, back off to once a minute
   usePollWhile(!!data?.status?.running || data?.available === false, !!data?.status?.running, load);
   const rerun = async () => {
-    try { await getJSON('/api/v1/auto/backtest/run', { method: 'POST' }); setData((d: any) => ({ ...(d ?? {}), status: { running: true } })); }
+    try { await getJSON('/api/v1/auto/backtest/run', { method: 'POST' }); setData((d) => ({ available: false, ...d, status: { running: true } })); }
     catch (e) { setErr(errorMessage(e)); }
   };
 
@@ -395,12 +397,12 @@ function AutoBacktest() {
     : <div className="p-3 text-xs text-text-secondary flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" />Loading…</div>;
   if (!data.available) return <div className="p-3 text-xs text-text-secondary border border-border-subtle flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" />{data.reason} {data.status?.stage ? `(${data.status.stage})` : ''}</div>;
 
-  const v: any[] = data.variants ?? [];
+  const v = data.variants ?? [];
   const live = v.find((x) => x.key === 'live');
   const lvb = data.live_vs_backtest ?? {};
   const d = data.deflated_sharpe ?? {};
   const mix = live?.trades?.exit_mix ?? {};
-  const years: [string, number][] = Object.entries(live?.performance?.years ?? {}) as any;
+  const years: [string, number][] = Object.entries(live?.performance?.years ?? {});
   const maxAbs = Math.max(0.01, ...years.map(([, x]) => Math.abs(x)));
   return (
     <div className="space-y-2">
@@ -413,7 +415,7 @@ function AutoBacktest() {
       </div>
 
       <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-        {(data.findings ?? []).map((f: any) => {
+        {(data.findings ?? []).map((f) => {
           const t = FTONE[f.tone] ?? FTONE.neutral;
           return (
             <div key={f.title} className={cn('px-3 py-2 border bg-surface-1', t.cls)}>
@@ -516,7 +518,7 @@ function Optimiser() {
   const [source, setSource] = useState<'my' | 'auto' | 'custom'>('my');
   const [symbols, setSymbols] = useState('');
   const [maxW, setMaxW] = useState(0.25);
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<OptimiserResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -525,12 +527,12 @@ function Optimiser() {
     try {
       const q = new URLSearchParams({ source, max_weight: String(maxW) });
       if (source === 'custom') q.set('symbols', symbols);
-      setData(await getJSON(`/api/v1/portfolio/optimize?${q}`));
+      setData(await getJSON<OptimiserResponse>(`/api/v1/portfolio/optimize?${q}`));
     } catch (e) { setErr(errorMessage(e)); }
     finally { setLoading(false); }
   };
 
-  const methods: any[] = data?.methods ?? [];
+  const methods = data?.methods ?? [];
   const best = data?.best_out_of_sample;
   return (
     <div className="space-y-2">
@@ -593,7 +595,7 @@ function Optimiser() {
               </tbody>
             </table>
           </div>
-          {data.curve?.length > 1 && (
+          {data.curve && data.curve.length > 1 && (
             <div className="px-3 py-2 bg-surface-1 border border-border">
               <div className="text-2xs text-text-tertiary mb-1">Walk-forward growth of 1 (out of sample, after costs, USD)</div>
               <div className="workspace-chart"><LineChart rows={data.curve} x="date" height={200} baseline={1} fmt={(v) => `${fixedDp(v, 2)}×`}
@@ -638,7 +640,7 @@ function Optimiser() {
             <div className="border border-border">
               <div className="px-2 py-1 bg-surface-1 text-2xs text-text-tertiary border-b border-border">Trades to move to {methods.find((m) => m.method === best)?.label} (suggestions — nothing is executed)</div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 px-2 py-1.5 text-2xs font-mono">
-                {data.rebalance_to_best.filter((t: any) => Math.abs(t.trade_usd) >= 1).map((t: any) => (
+                {data.rebalance_to_best.filter((t) => Math.abs(t.trade_usd) >= 1).map((t) => (
                   <span key={t.symbol}><span className="text-text-primary">{t.symbol}</span>{' '}
                     <span className={t.trade_usd >= 0 ? 'text-green' : 'text-red'}>{t.trade_usd >= 0 ? 'buy' : 'sell'} {usd(Math.abs(t.trade_usd))}</span></span>
                 ))}
@@ -667,7 +669,7 @@ export function PortfoliosSection() {
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>(() => {
     try {
       const t = localStorage.getItem('portfolios.tab');
-      return (t === 'auto' || t === 'quant' ? 'tech' : TABS.some((x) => x.key === t) ? t : 'my') as any;   // older tab names
+      return (t === 'auto' || t === 'quant' ? 'tech' : TABS.some((x) => x.key === t) ? t : 'my') as (typeof TABS)[number]['key'];   // older tab names
     } catch { return 'my'; }
   });
   useEffect(() => { try { localStorage.setItem('portfolios.tab', tab); } catch { /* storage unavailable */ } }, [tab]);

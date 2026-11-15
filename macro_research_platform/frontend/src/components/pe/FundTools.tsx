@@ -10,6 +10,7 @@ import { pct } from './peShared.lib';
 import { api } from './peShared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { FundPerformanceResponse, WaterfallResponse } from '@/types/pe';
 
 type Flow = { date: string; amount: number };
 
@@ -39,14 +40,14 @@ export function Waterfall() {
   const [contrib, setContrib] = useState('2019-03-01, -40\n2020-06-01, -35\n2021-09-01, -25');
   const [dist, setDist] = useState('2023-05-01, 60\n2024-11-01, 90\n2026-02-01, 85');
   const [terms, setTerms] = useState({ pref: 0.08, carry: 0.2, catch_up: 1.0, compounding: true });
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = useState<WaterfallResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
     const c = parseFlows(contrib), d = parseFlows(dist);
     if (c.bad || d.bad) { setErr(`${c.bad + d.bad} line(s) not understood — use "YYYY-MM-DD, amount".`); return; }
     setBusy(true); setErr(null);
-    try { setRes(await api('/api/v1/pe/fund/waterfall', { contributions: c.flows, distributions: d.flows, ...terms })); }
+    try { setRes(await api<WaterfallResponse>('/api/v1/pe/fund/waterfall', { contributions: c.flows, distributions: d.flows, ...terms })); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const example = useRef({ contrib, dist });
@@ -90,7 +91,7 @@ export function Waterfall() {
               <thead><tr className="text-text-tertiary text-left"><th className="font-normal">Date</th><th className="font-normal text-right">Distribution</th><th className="font-normal text-right">Capital</th>
                 <th className="font-normal text-right">Pref</th><th className="font-normal text-right">Catch-up</th><th className="font-normal text-right">Split LP</th><th className="font-normal text-right">Split GP</th>
                 <th className="font-normal text-right">To LPs</th><th className="font-normal text-right">To GP</th></tr></thead>
-              <tbody>{res.rows.map((r: any) => (
+              <tbody>{res.rows.map((r) => (
                 <tr key={r.date} className="border-t border-border-subtle">{[r.date, r.amount, r.return_of_capital, r.preferred, r.catch_up_gp, r.split_lp, r.split_gp, r.lp, r.gp].map((v, i) => (
                   <td key={i} className={i ? 'text-right py-1' : 'py-1'}>{typeof v === 'number' ? v.toLocaleString(undefined, { maximumFractionDigits: 1 }) : v}</td>))}</tr>))}</tbody>
             </table></div>
@@ -105,14 +106,14 @@ export function Performance() {
   const [nav, setNav] = useState<number | null>(60);
   const [navDate, setNavDate] = useState(new Date().toISOString().slice(0, 10));
   const [index, setIndex] = useState('^SP500TR');
-  const [res, setRes] = useState<any>(null);
+  const [res, setRes] = useState<FundPerformanceResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
     const f = parseFlows(flows);
     if (f.bad) { setErr(`${f.bad} line(s) not understood — use "YYYY-MM-DD, amount" (negative = capital called).`); return; }
     setBusy(true); setErr(null);
-    try { setRes(await api('/api/v1/pe/fund/performance', { flows: f.flows, nav: nav ?? 0, nav_date: navDate, index: index.trim() || null })); }
+    try { setRes(await api<FundPerformanceResponse>('/api/v1/pe/fund/performance', { flows: f.flows, nav: nav ?? 0, nav_date: navDate, index: index.trim() || null })); }
     catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const example = useRef(flows);
@@ -147,7 +148,7 @@ export function Performance() {
           </div>
           {p && !p.error && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              <Kpi label="KS-PME" value={xx(p.ks_pme)} tone={p.ks_pme >= 1 ? 'text-green' : 'text-red'} sub={p.ks_pme >= 1 ? `beat ${res.index_symbol}` : `lagged ${res.index_symbol}`} />
+              <Kpi label="KS-PME" value={xx(p.ks_pme)} tone={(p.ks_pme ?? 0) >= 1 ? 'text-green' : 'text-red'} sub={(p.ks_pme ?? 0) >= 1 ? `beat ${res.index_symbol}` : `lagged ${res.index_symbol}`} />
               <Kpi label="Direct Alpha" value={spct(p.direct_alpha)} tone={(p.direct_alpha ?? 0) >= 0 ? 'text-green' : 'text-red'} sub="annual excess return over the index" />
               <Kpi label="Index IRR (Long-Nickels)" value={pct(p.ln_pme_irr)} sub={p.ln_pme_note ? 'not defined — see note' : 'the same flows in the index'} />
               <Kpi label="Index over the period" value={spct(p.index_return)} sub={res.index_symbol} />

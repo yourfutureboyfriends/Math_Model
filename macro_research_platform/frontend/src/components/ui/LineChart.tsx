@@ -15,7 +15,8 @@ import { fixedDp } from '@/lib/format';
 export interface ChartLine { key: string; label: string; color: string }
 
 interface Props {
-  rows: Record<string, any>[];
+  /** One record per x value; each line reads its numeric value at row[key]. */
+  rows: Record<string, unknown>[];
   x: string;                         // row key holding the x label ("YYYY-MM" dates get calendar ticks)
   lines: ChartLine[];
   height?: number;
@@ -72,7 +73,7 @@ export function LineChart(props: Props & { controls?: boolean; defaultRange?: st
 
   const view = useMemo(() => {
     if (!enabled) return rows;
-    let out: Record<string, any>[];
+    let out: Record<string, unknown>[];
     if (custom) {
       out = rows.filter((row) => String(row[x]) >= custom.from && String(row[x]) <= custom.to);
     } else {
@@ -90,14 +91,14 @@ export function LineChart(props: Props & { controls?: boolean; defaultRange?: st
         const monday = new Date(t.getTime() - ((t.getDay() + 6) % 7) * 864e5);
         return monday.toISOString().slice(0, 10);
       };
-      const lastOf = new Map<string, Record<string, any>>();
+      const lastOf = new Map<string, Record<string, unknown>>();
       out.forEach((row) => lastOf.set(keyOf(String(row[x])), row));         // period's last observation
       out = Array.from(lastOf.values());
     }
     if (baseline === 1 && out.length && out !== rows) {                       // re-base growth-of-1 lines
       const base = out[0];
       out = out.map((row) => {
-        const o: Record<string, any> = { ...row };
+        const o: Record<string, unknown> = { ...row };
         lines.forEach((l) => { const b = Number(base[l.key]); const v = Number(row[l.key]); if (b > 0 && Number.isFinite(v)) o[l.key] = v / b; });
         return o;
       });
@@ -157,14 +158,14 @@ function LineChartCore({ rows, x, lines, height = 180, fmt = (v) => fixedDp(v, 2
     const years = (Number(last.slice(0, 4)) - Number(first.slice(0, 4))) || 0;
     const longSpan = /^\d{4}-\d{2}/.test(first) && years > 3;
     const lastRow = rows[rows.length - 1] ?? {};
-    const endLen = Math.max(0, ...lines.map((l) => (typeof lastRow[l.key] === 'number' ? fmt(lastRow[l.key]).length : 0)));
+    const endLen = Math.max(0, ...lines.map((l) => { const v = lastRow[l.key]; return typeof v === 'number' ? fmt(v).length : 0; }));
     const finite = rows.flatMap((r) => lines.map((l) => r[l.key])).filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && (!log || v > 0));
     const extra = [...(baseline !== undefined ? [baseline] : []), ...refs.map((r) => r.value)].filter((v) => !log || v > 0);
     const lo = Math.min(...finite, ...extra), hi = Math.max(...finite, ...extra);
     const val = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && (!log || v > 0) ? v : null);
     const marks = [
       ...(baseline !== undefined ? [{ yAxis: baseline, lineStyle: { color: t.mutedText, type: 'dashed' as const }, label: { show: false } }] : []),
-      ...refs.map((r) => ({ yAxis: r.value, lineStyle: { color: color(r.color, t.mutedText), type: [4, 3] as any },
+      ...refs.map((r) => ({ yAxis: r.value, lineStyle: { color: color(r.color, t.mutedText), type: [4, 3] as number[] },
         label: { show: true, position: 'insideStartTop' as const, formatter: `${r.label} ${fmt(r.value)}`, color: color(r.color, t.mutedText), fontSize: 10, fontFamily: t.mono } })),
     ];
     const series = lines.map((l, k) => {
@@ -172,7 +173,7 @@ function LineChartCore({ rows, x, lines, height = 180, fmt = (v) => fixedDp(v, 2
       return {
         name: l.label, type: 'line', data: rows.map((r) => val(r[l.key])), showSymbol: false, symbol: 'circle', symbolSize: 8, connectNulls: false,
         lineStyle: { width: 2, color: c }, itemStyle: { color: c, borderColor: t.surface1, borderWidth: 2 }, emphasis: { focus: 'series' as const },
-        endLabel: { show: true, formatter: (p: any) => (p.value == null ? '' : fmt(p.value)), color: inkOn(c), backgroundColor: c, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono, distance: 6 },
+        endLabel: { show: true, formatter: (p: { value: number | null }) => (p.value == null ? '' : fmt(p.value)), color: inkOn(c), backgroundColor: c, padding: [2, 4], borderRadius: 3, fontSize: 10, fontFamily: t.mono, distance: 6 },
         labelLayout: { moveOverlap: 'shiftY' as const },
         ...(k === 0 && lines.length <= 2 ? { areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(c, 0.22) }, { offset: 1, color: alpha(c, 0) }] }, origin: 'start' as const } } : {}),
         ...(k === 0 && marks.length ? { markLine: { symbol: 'none', silent: true, data: marks } } : {}),
@@ -201,9 +202,11 @@ function LineChartCore({ rows, x, lines, height = 180, fmt = (v) => fixedDp(v, 2
   }, [option, zoomable]);
   const onReady = (c: ECharts) => {
     chart.current = c;
-    c.on('datazoom', (e: any) => {
+    c.on('datazoom', (e: unknown) => {
       const { onZoom: z, rows: rs, x: xk } = cb.current;
-      const b0 = e?.batch?.[0] ?? e ?? {};
+      type Zoom = { start?: number; end?: number; startValue?: number; endValue?: number };
+      const ev = e as (Zoom & { batch?: Zoom[] }) | null;
+      const b0: Zoom = ev?.batch?.[0] ?? ev ?? {};
       const last = rs.length - 1;
       // the drag-select reports values; the inside zoom reports percentages
       const a = Math.max(0, Math.round(b0.startValue ?? ((b0.start ?? 0) / 100) * last));

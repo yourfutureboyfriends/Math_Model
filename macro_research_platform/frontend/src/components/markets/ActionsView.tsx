@@ -5,14 +5,15 @@ import { cn } from '@/lib/utils';
 import { ErrorBox, Loading, Panel } from './shared';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
+import type { ActionsResponse } from '@/types/markets/misc';
 
 type Kind = 'all' | 'up' | 'down' | 'init' | 'pt';
 
 export function ActionsView({ onOpen }: { onOpen: (s: string) => void }) {
   const [days, setDays] = useState(3);
   const [kind, setKind] = useState<Kind>('all');
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/actions?days=${days}`, 300_000);
-  const rows = useMemo(() => (data?.ratings ?? []).filter((r: any) => kind === 'all' ? (/upgrade|downgrade|initiat/i.test(r.action) || r.pt_change)
+  const { data, error, loading } = useJSON<ActionsResponse>(`/api/v1/mkt/actions?days=${days}`, 300_000);
+  const rows = useMemo(() => (data?.ratings ?? []).filter((r) => kind === 'all' ? (/upgrade|downgrade|initiat/i.test(r.action) || r.pt_change)
     : kind === 'up' ? /upgrade/i.test(r.action) : kind === 'down' ? /downgrade/i.test(r.action) : kind === 'init' ? /initiat/i.test(r.action) : !!r.pt_change), [data, kind]);
   if (loading && !data) return <Loading label="Loading analyst and company actions…" />;
   if (error && !data) return <ErrorBox msg={error} />;
@@ -31,7 +32,7 @@ export function ActionsView({ onOpen }: { onOpen: (s: string) => void }) {
           <div className="max-h-[520px] overflow-auto"><table className="w-full text-2xs">
             <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Date</th><th className="text-left font-normal">Stock</th>
               <th className="text-left font-normal">Firm · analyst</th><th className="text-left font-normal">Action</th><th className="text-right font-normal pr-2">Target</th></tr></thead>
-            <tbody>{rows.map((r: any, i: number) => (
+            <tbody>{rows.map((r, i) => (
               <tr key={i} className="border-t border-border-subtle">
                 <td className="font-mono text-text-tertiary py-1 pr-2 whitespace-nowrap">{r.date}</td>
                 <td className="pr-2"><button className="font-mono text-bloomberg hover:underline" onClick={() => onOpen(r.ticker)}>{r.ticker}</button>
@@ -40,12 +41,12 @@ export function ActionsView({ onOpen }: { onOpen: (s: string) => void }) {
                 <td className={/upgrade/i.test(r.action) ? 'text-green' : /downgrade/i.test(r.action) ? 'text-red' : 'text-text-secondary'}>
                   {r.action}{r.rating ? `: ${r.rating_prior && r.rating_prior !== r.rating ? `${r.rating_prior} → ` : ''}${r.rating}` : ''}</td>
                 <td className="text-right font-mono whitespace-nowrap pr-2">{r.pt ? <>{r.pt_prior ? <span className="text-text-tertiary">{fmtPrice(r.pt_prior)} → </span> : null}
-                  <span className={r.pt_change > 0 ? 'text-green' : r.pt_change < 0 ? 'text-red' : ''}>{fmtPrice(r.pt)}</span></> : '—'}</td>
+                  <span className={(r.pt_change ?? 0) > 0 ? 'text-green' : (r.pt_change ?? 0) < 0 ? 'text-red' : ''}>{fmtPrice(r.pt)}</span></> : '—'}</td>
               </tr>))}</tbody>
           </table>{rows.length === 0 && <div className="text-2xs text-text-tertiary p-2">No actions of this kind in the window.</div>}</div>
         </Panel>
         <Panel title={`Company guidance — ${c.guidance_raised} raised, ${c.guidance_lowered} lowered`}>
-          <div className="max-h-[520px] overflow-auto space-y-1.5">{data.guidance.map((g: any, i: number) => (
+          <div className="max-h-[520px] overflow-auto space-y-1.5">{data.guidance.map((g, i) => (
             <div key={i} className="border-b border-border-subtle pb-1.5 text-2xs">
               <div className="flex items-baseline gap-2">
                 <button className="font-mono text-bloomberg hover:underline" onClick={() => onOpen(g.ticker)}>{g.ticker}</button>

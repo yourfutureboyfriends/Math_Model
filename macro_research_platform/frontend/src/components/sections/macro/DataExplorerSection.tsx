@@ -30,7 +30,7 @@ export function DataExplorerSection({ data: dataProp }: DataExplorerSectionProps
   });
 
   let data = dataProp;
-  if (!data) data = _fullDash as any;
+  if (!data) data = _fullDash ?? undefined;
   if (!data) return null;
 
   const toggle = (key: string) => {

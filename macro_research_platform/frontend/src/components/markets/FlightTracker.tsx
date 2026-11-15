@@ -21,6 +21,7 @@ import { LiveMap, type LiveMapHandle, type MapBounds, type MapLine, type MapMark
 import { project } from './LiveMap.lib';
 import { greatCircle } from './LiveMap.lib';
 import { fixedDp } from '@/lib/format';
+import type { FlightDetail, FlyAreaResponse, FlyHistoryResponse, FlyNotableResponse, FlyWorldResponse, NotableFlight } from '@/types/markets/tracking';
 
 const AIRPORTS: [string, string, number, number][] = [
   ['HKG', 'Hong Kong', 22.308, 113.918], ['PEK', 'Beijing', 40.08, 116.584], ['PVG', 'Shanghai', 31.144, 121.808], ['HND', 'Tokyo Haneda', 35.549, 139.78],
@@ -59,7 +60,7 @@ type Ac = { tag?: string; hex: string; callsign: string; country?: string | null
 const EMERG: Record<string, string> = { '7500': 'Hijack', '7600': 'Radio failure', '7700': 'Emergency' };
 
 export function FlightTracker() {
-  const world = useJSON<any>('/api/v1/mkt/fly/world', 60_000);
+  const world = useJSON<FlyWorldResponse>('/api/v1/mkt/fly/world', 60_000);
   const [bounds, setBounds] = useState<MapBounds | null>(null);
   const [chinaSample,setChinaSample]=useState<ChinaSample|null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -68,9 +69,9 @@ export function FlightTracker() {
   const [only, setOnly] = useStickyState<'all' | 'mil' | 'emerg' | 'notable'>('fly.only', 'all');
   const [tab, setTab] = useStickyState<'view' | 'traffic' | 'notable' | 'follow'>('fly.tab', 'view');
   const [airline, setAirline] = useState<string | null>(null);
-  const history = useJSON<any>(tab === 'traffic' ? '/api/v1/mkt/fly/history' : null, 600_000);
+  const history = useJSON<FlyHistoryResponse>(tab === 'traffic' ? '/api/v1/mkt/fly/history' : null, 600_000);
   const follow = useFollow('plane');
-  const notable = useJSON<any>('/api/v1/mkt/fly/notable', 60_000);
+  const notable = useJSON<FlyNotableResponse>('/api/v1/mkt/fly/notable', 60_000);
   const [find, setFind] = useState('');
   const [findMessage,setFindMessage]=useState('');
   const [maxAge,setMaxAge]=useStickyState('fly.maxAge.v1',300);
@@ -88,21 +89,24 @@ export function FlightTracker() {
     const km = Math.hypot((bounds.east - bounds.west) * 111 * Math.cos((bounds.lat * Math.PI) / 180), (bounds.north - bounds.south) * 111) / 2;
     return { lat: bounds.lat, lon: bounds.lon, nm: Math.max(20, Math.min(250, Math.round(km / 1.852))) };
   })() : null;
-  const area = useJSON<any>(liveArea ? `/api/v1/mkt/fly/area?lat=${fixedDp(liveArea.lat, 2)}&lon=${fixedDp(liveArea.lon, 2)}&radius_nm=${liveArea.nm}` : null, 10_000);
+  const area = useJSON<FlyAreaResponse>(liveArea ? `/api/v1/mkt/fly/area?lat=${fixedDp(liveArea.lat, 2)}&lon=${fixedDp(liveArea.lon, 2)}&radius_nm=${liveArea.nm}` : null, 10_000);
 
   const aircraft: Ac[] = useMemo(() => {
     const out = new Map<string, Ac>();
     const cols: string[] = world.data?.cols ?? [];
     const ix = Object.fromEntries(cols.map((c, i) => [c, i]));
     for (const r of world.data?.rows ?? []) {
-      let lon = r[ix.lon], lat = r[ix.lat];
-      if (!validPosition(lon, lat) || !recentFix(r[ix.fix], now, maxAge)) continue;
-      const ground = !!r[ix.ground], speed = r[ix.speed], track = r[ix.track];
-      const age = now - (r[ix.fix] ?? now);
-      const estimated=projectOn&&!ground&&Number.isFinite(speed)&&speed>60&&Number.isFinite(track)&&track>=0&&track<360&&age>0&&age<=120;
-      if(estimated) [lon,lat]=project(lon,lat,track,speed,age);
-      out.set(r[ix.hex], { estimated, reportedLon:r[ix.lon],reportedLat:r[ix.lat], hex: r[ix.hex], callsign: r[ix.callsign] || '', country: r[ix.country], lon, lat, alt: r[ix.alt], ground, speed, track,
-        vrate: r[ix.vrate], squawk: r[ix.squawk], fix: r[ix.fix], mil: !!r[ix.mil], type: r[ix.type], emergency: EMERG[String(r[ix.squawk] ?? '')] ?? null, tag: r[ix.tag] ?? '',source:r[ix.source]??'community / OpenSky',collectionType:r[ix.collection_type]??'receiver observation' });
+      // cells are positional provider data: numbers and strings by column name
+      const num = (k: string) => r[ix[k]] as number | null, str = (k: string) => r[ix[k]] as string | null;
+      let lon = num('lon') as number, lat = num('lat') as number;
+      const fix = r[ix.fix];
+      if (!validPosition(lon, lat) || !recentFix(fix, now, maxAge)) continue;
+      const ground = !!r[ix.ground], speed = num('speed'), track = num('track');
+      const age = now - (fix ?? now);
+      const estimated = projectOn && !ground && speed != null && Number.isFinite(speed) && speed > 60 && track != null && Number.isFinite(track) && track >= 0 && track < 360 && age > 0 && age <= 120;
+      if (estimated) [lon, lat] = project(lon, lat, track, speed, age);
+      out.set(str('hex') as string, { estimated, reportedLon: num('lon') as number, reportedLat: num('lat') as number, hex: str('hex') as string, callsign: str('callsign') || '', country: str('country'), lon, lat, alt: num('alt'), ground, speed, track,
+        vrate: num('vrate'), squawk: str('squawk'), fix, mil: !!r[ix.mil], type: str('type'), emergency: EMERG[String(str('squawk') ?? '')] ?? null, tag: str('tag') ?? '',source:str('source')??'community / OpenSky',collectionType:str('collection_type')??'receiver observation' });
     }
     if (area.data && liveArea) {
       const t = area.data.time ?? now;
@@ -133,7 +137,7 @@ export function FlightTracker() {
   })), [shown, follow.ids]);
   const byHex = useMemo(() => new Map(aircraft.map((a) => [a.hex, a])), [aircraft]);
   const selAc = sel ? byHex.get(sel) : undefined;
-  const detail = useJSON<any>(sel ? `/api/v1/mkt/fly/flight/${sel}${selAc?.callsign ? `?callsign=${encodeURIComponent(selAc.callsign)}` : ''}` : null, 20_000);
+  const detail = useJSON<FlightDetail>(sel ? `/api/v1/mkt/fly/flight/${sel}${selAc?.callsign ? `?callsign=${encodeURIComponent(selAc.callsign)}` : ''}` : null, 20_000);
   const rawDetail=detail.current?detail.data:null;
   const det=useMemo(()=>rawDetail?{...rawDetail,live:recentFix(rawDetail.live?.position_time,now,120)?rawDetail.live:null,progress:recentFix(rawDetail.live?.position_time,now,120)?rawDetail.progress:null}:null,[rawDetail,now]);
 
@@ -143,7 +147,7 @@ export function FlightTracker() {
     for(const segment of flightTrack(det.track,now).segments)out.push({coords:segment.map(p=>[p[0],p[1]] as [number,number]),color:'rgb(var(--c-bloomberg))',width:2});
     const dst = det.route?.destination, org = det.route?.origin;
     if (det.route?.matches_position === true && dst?.lat != null) out.push({ coords: greatCircle([selAc.lon, selAc.lat], [dst.lon, dst.lat]), color: 'rgb(var(--c-text-secondary))', width: 1.2, dash: [5, 4] });
-    if (det.route?.matches_position === true && org?.lat != null && !(det.track?.length > 1)) out.push({ coords: greatCircle([org.lon, org.lat], [selAc.lon, selAc.lat]), color: 'rgb(var(--c-text-secondary))', width: 1.2, dash:[5,4] });
+    if (det.route?.matches_position === true && org?.lat != null && !((det.track?.length ?? 0) > 1)) out.push({ coords: greatCircle([org.lon, org.lat], [selAc.lon, selAc.lat]), color: 'rgb(var(--c-text-secondary))', width: 1.2, dash:[5,4] });
     return out;
   }, [det, selAc?.lon, selAc?.lat,now]);                          // eslint-disable-line react-hooks/exhaustive-deps
   const markers: MapMarker[] = useMemo(() => {
@@ -266,11 +270,12 @@ export function FlightTracker() {
   );
 }
 
-function NotableFlights({ data, loading, follow, onPick }: { data: any; loading: boolean; follow: ReturnType<typeof useFollow>; onPick: (x: any) => void }) {
+type TrafficPoint = FlyHistoryResponse['points'][number];
+function NotableFlights({ data, loading, follow, onPick }: { data: FlyNotableResponse | null; loading: boolean; follow: ReturnType<typeof useFollow>; onPick: (x: NotableFlight) => void }) {
   const [only, setOnly] = useState('');
   if (loading && !data) return <Loading label="Finding flights worth watching…" />;
   if (!data) return null;
-  const list = (data.flights as any[]).filter((x) => !only || x.tags.includes(only));
+  const list = data.flights.filter((x) => !only || x.tags.includes(only));
   return (
     <div className="border border-border bg-surface-1">
       <div className="mkt-controls flex flex-wrap gap-1 p-2 text-[10px]">
@@ -367,18 +372,18 @@ function ViewPanel({ stats, inView, now, airline, onAirline, onPick }: { stats: 
 }
 
 /** Worldwide air traffic over time and by region: a free, live activity gauge (China reopening, holiday peaks, airspace closures). */
-function TrafficPanel({ hist, loading, error }: { hist: any; loading: boolean; error: string | null }) {
-  const pts: any[] = useMemo(() => hist?.points ?? [], [hist]);
+function TrafficPanel({ hist, loading, error }: { hist: FlyHistoryResponse | null; loading: boolean; error: string | null }) {
+  const pts: TrafficPoint[] = useMemo(() => hist?.points ?? [], [hist]);
   const last = pts[pts.length - 1];
   // the sample nearest to 24 h and 7 days before the latest one (same time of day: traffic has a strong daily cycle)
-  const near = (sec: number) => { if (!last) return null; let best: any = null; for (const p of pts) if (Math.abs(last.t - sec - p.t) < 1800 && (!best || Math.abs(last.t - sec - p.t) < Math.abs(last.t - sec - best.t))) best = p; return best; };
+  const near = (sec: number) => { if (!last) return null; let best: TrafficPoint | null = null; for (const p of pts) if (Math.abs(last.t - sec - p.t) < 1800 && (!best || Math.abs(last.t - sec - p.t) < Math.abs(last.t - sec - best.t))) best = p; return best; };
   const d1 = near(86400), d7 = near(7 * 86400);
   const chg = (a?: number, b?: number) => (a != null && b ? a / b - 1 : null);
   const pct = (v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`);
   const tone = (v: number | null) => (v == null ? 'text-text-tertiary' : v <= -0.05 ? 'text-red' : v >= 0.05 ? 'text-green' : 'text-text-secondary');
   // one point an hour keeps the chart readable over 30 days
   const rows = useMemo(() => {
-    const byHour = new Map<number, any>();
+    const byHour = new Map<number, TrafficPoint>();
     for (const p of pts) byHour.set(Math.floor(p.t / 3600), p);
     return [...byHour.values()].map((p) => { const d = new Date(p.t * 1000); return { x: `${d.toISOString().slice(5,13).replace('T',' ')}:00 UTC`, n: p.airborne }; });
   }, [pts]);
@@ -412,12 +417,12 @@ function TrafficPanel({ hist, loading, error }: { hist: any; loading: boolean; e
   );
 }
 
-function FlightCard({ hex, ac, det, loading, onClose, follow }: { hex: string; ac?: Ac; det: any; loading: boolean; onClose: () => void; follow: ReturnType<typeof useFollow> }) {
+function FlightCard({ hex, ac, det, loading, onClose, follow }: { hex: string; ac?: Ac; det: FlightDetail | null; loading: boolean; onClose: () => void; follow: ReturnType<typeof useFollow> }) {
   const followed = follow.isFollowed(hex);
   const fNote = follow.list.find((f) => f.id === hex)?.note ?? '';
   const live = det?.live, fr = det?.airframe, rt = det?.route, pg = det?.progress;
   const al = ac ? airlineOf(ac.callsign) : null;
-  const v = (x: any, unit = '') => (x == null || x === '' ? '—' : `${typeof x === 'number' ? x.toLocaleString() : x}${unit}`);
+  const v = (x: string | number | null | undefined, unit = '') => (x == null || x === '' ? '—' : `${typeof x === 'number' ? x.toLocaleString() : x}${unit}`);
   const alt = live?.alt ?? ac?.alt, spd = live?.speed ?? ac?.speed, trk = live?.track ?? ac?.track, vr = live?.vrate ?? ac?.vrate;
   return (
     <div className="border border-border bg-surface-1 p-2.5 text-xs space-y-2 max-h-[600px] overflow-y-auto">
@@ -435,7 +440,7 @@ function FlightCard({ hex, ac, det, loading, onClose, follow }: { hex: string; a
           <button onClick={onClose} className="text-text-tertiary hover:text-text-primary" aria-label="Close"><X className="w-4 h-4" /></button>
         </div>
       </div>
-      {det?.notable?.length > 0 && <div className="flex flex-wrap gap-1">{det.notable.map((r: string) => (
+      {(det?.notable?.length ?? 0) > 0 && <div className="flex flex-wrap gap-1">{(det?.notable ?? []).map((r: string) => (
         <span key={r} className={cn('px-1.5 py-0.5 rounded border text-[10px]', r.startsWith('Squawking') ? 'border-red text-red' : 'border-amber/60 text-amber')}>{r}</span>))}</div>}
       {(det?.phase || det?.load) && <div className="grid grid-cols-2 gap-1.5 text-[11px]">
         <div><div className="text-text-tertiary">Phase of flight</div><div className="text-text-primary">{det?.phase ?? '—'}</div></div>
@@ -470,7 +475,7 @@ function FlightCard({ hex, ac, det, loading, onClose, follow }: { hex: string; a
           <div key={k as string}><div className="text-text-tertiary">{k}</div><div className="text-text-primary truncate" title={String(x ?? '')}>{x ?? '—'}</div></div>))}
       </div>
       {loading && <Loading label="Looking up route, airframe and track…" />}
-      {det?.track?.length > 1 && <div className="text-[10px] text-text-tertiary">Solid line: reported track segments ({det.track.length} points, OpenSky); gaps and implausible jumps are not joined. Dashed: usual schedule reference, not a confirmed flight plan.</div>}
+      {(det?.track?.length ?? 0) > 1 && <div className="text-[10px] text-text-tertiary">Solid line: reported track segments ({det?.track?.length} points, OpenSky); gaps and implausible jumps are not joined. Dashed: usual schedule reference, not a confirmed flight plan.</div>}
       <div className="text-[10px] text-text-tertiary">{det?.source}</div>
     </div>
   );

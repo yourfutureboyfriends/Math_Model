@@ -7,11 +7,11 @@ import { errorMessage, isAbort } from '@/lib/errors';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { fixedDp } from '@/lib/format';
 
-export function apiError(j: any, status: number): string {
-  const d = j?.detail;
+export function apiError(j: unknown, status: number): string {
+  const d = (j as { detail?: unknown } | null | undefined)?.detail;
   if (typeof d === 'string') return d;
   if (Array.isArray(d) && d.length) {
-    return d.map((e: any) => {
+    return d.map((e: { loc?: unknown; msg?: unknown } | null) => {
       const field = Array.isArray(e?.loc) ? String(e.loc[e.loc.length - 1]).replace(/_/g, ' ') : 'input';
       return `${field}: ${String(e?.msg ?? 'invalid').replace(/^Input should be /, 'must be ')}`;
     }).join('; ');
@@ -39,7 +39,7 @@ export let _metaId = 0;
 // Messages the API returned with 404 — "this doesn't apply / isn't published for this instrument",
 // not a failure — so ErrorBox can show them as a neutral note instead of a red error.
 export const NOT_APPLICABLE = new Set<string>();
-export function useJSON<T = any>(url: string | null, refreshMs = 0) {
+export function useJSON<T = unknown>(url: string | null, refreshMs = 0) {
   const reg = useContext(SourceCtx), metaId = useRef(++_metaId);
   const [revision, reload] = useState(0);
   const retry = useCallback(() => reload(n => n + 1), []);

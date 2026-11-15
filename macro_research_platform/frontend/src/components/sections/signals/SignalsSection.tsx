@@ -4,7 +4,7 @@
 import { History, Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtSignal } from '@/utils/format';
-import type { SignalsData } from '@/types';
+import type { SignalDetails, SignalsData } from '@/types';
 import { fixedDp } from '@/lib/format';
 
 interface SignalsSectionProps {
@@ -39,11 +39,11 @@ export function SignalsSection({ data }: SignalsSectionProps) {
 
   // Server payload (interpretation, history, direction) from the dashboard response; the
   // store only keeps score/state. Never invent an interpretation when the server sent none.
-  const full = useMacroStore((state) => (state.fullDashboard as any)?.signals) as Record<string, any> | undefined;
-  const src = (data as any) ?? full ?? {};
+  const full = useMacroStore((state) => state.fullDashboard?.signals);
+  const src: Partial<SignalsData> = data ?? full ?? {};
   const signalsData = (['growth', 'inflation', 'liquidity', 'risk'] as const).map((k) => {
-    const st = (signals as any)[k] ?? {};
-    const sv = src[k] ?? {};
+    const st: Partial<(typeof signals)[typeof k]> = signals[k] ?? {};
+    const sv: Partial<SignalDetails> = src[k] ?? {};
     const three = typeof sv.threeMonth === 'number' ? sv.threeMonth : (st.threeMonth ?? null);
     return {
       name: k.charAt(0).toUpperCase() + k.slice(1),

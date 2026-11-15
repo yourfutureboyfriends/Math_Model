@@ -13,7 +13,7 @@ interface PureAlphaSectionProps {
 export function PureAlphaSection({ data: dataProp }: PureAlphaSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.pureAlpha as any;
+  if (!data) data = _fullDash?.pureAlpha;
   if (!data) return null;
 
   const getDirectionIcon = (direction: string) => {

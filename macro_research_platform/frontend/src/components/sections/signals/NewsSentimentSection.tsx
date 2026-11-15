@@ -14,7 +14,7 @@ interface NewsSentimentSectionProps {
 export function NewsSentimentSection({ data: dataProp }: NewsSentimentSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.newsSentiment as any;
+  if (!data) data = _fullDash?.newsSentiment;
   const [showBearish, setShowBearish] = useState(true);
   const [showBullish, setShowBullish] = useState(true);
 
@@ -58,9 +58,9 @@ export function NewsSentimentSection({ data: dataProp }: NewsSentimentSectionPro
           <span className="section-tag"><Newspaper className="w-3 h-3" /></span>
           <h2 className="section-title">News Sentiment</h2>
         </div>
-        {(data as any).source && (
-          <span className="text-2xs text-text-tertiary font-mono" title={(data as any).lastUpdated}>
-            {(data as any).source} · {(data as any).lastUpdated ? new Date((data as any).lastUpdated).toLocaleTimeString() : ''}
+        {data.source && (
+          <span className="text-2xs text-text-tertiary font-mono" title={data.lastUpdated}>
+            {data.source} · {data.lastUpdated ? new Date(data.lastUpdated).toLocaleTimeString() : ''}
           </span>
         )}
       </div>
@@ -108,7 +108,7 @@ export function NewsSentimentSection({ data: dataProp }: NewsSentimentSectionPro
         {/* Theme breakdown — score is null when fewer than 3 headlines mention the theme */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {(['inflation', 'growth', 'fed'] as const).map((k) => {
-            const t = (data.byTheme as any)?.[k] as { score: number | null; label: string; articleCount: number } | undefined;
+            const t = data.byTheme?.[k];
             if (!t) return null;
             return (
               <div key={k} className="p-2 bg-surface-1 border border-border text-center">

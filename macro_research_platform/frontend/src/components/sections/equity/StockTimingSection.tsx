@@ -10,6 +10,7 @@ import { revealPanel } from '@/lib/focusMode';
 import { marketTag, marketTitle } from '@/lib/marketTag';
 import { fixedDp, pct } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { StockScreenResponse, StockSearchResult, StockTimingResponse } from '@/types/stocks';
 
 
 const COMPONENTS: { key: string; label: string; source: string }[] = [
@@ -52,19 +53,19 @@ function Meter({ value, threshold, label, right }: { value: number | null; thres
 
 export function StockTimingSection() {
   const [symbol, setSymbol] = useState('');
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<StockTimingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState<string[]>([]);
-  const [scan, setScan] = useState<any>(null);
+  const [scan, setScan] = useState<StockScreenResponse | null>(null);
   const [scanning, setScanning] = useState(false);
-  const [suggest, setSuggest] = useState<any[]>([]);
+  const [suggest, setSuggest] = useState<StockSearchResult[]>([]);
   const [showSuggest, setShowSuggest] = useState(false);
   const [watch, setWatch] = useState<string[]>([]);
 
   useEffect(() => {
     fetch('/api/v1/stock/watchlist').then((r) => r.json())
-      .then((j) => setWatch((j.symbols ?? []).map((x: any) => x.symbol))).catch(() => {});
+      .then((j: { symbols?: { symbol: string }[] }) => setWatch((j.symbols ?? []).map((x) => x.symbol))).catch(() => {});
   }, []);
 
   // Search any listed stock worldwide by name or ticker (debounced).
@@ -90,7 +91,7 @@ export function StockTimingSection() {
 
   useEffect(() => {
     fetch('/api/v1/portfolio/positions').then((r) => r.json())
-      .then((j) => setHeld(((j.positions ?? j) as any[]).map((p) => String(p.symbol).toUpperCase()).slice(0, 8)))
+      .then((j: { positions?: { symbol: string }[] } | { symbol: string }[]) => setHeld((Array.isArray(j) ? j : j.positions ?? []).map((p) => String(p.symbol).toUpperCase()).slice(0, 8)))
       .catch(() => {});
   }, []);
 
@@ -202,7 +203,7 @@ export function StockTimingSection() {
       {data && (
         <div className="space-y-2">
           {/* Verdict */}
-          <div className={cn('p-3 border-l-2 rounded-md bg-surface-1 border border-border', VERDICT_TONE[v?.code] ?? '')}>
+          <div className={cn('p-3 border-l-2 rounded-md bg-surface-1 border border-border', VERDICT_TONE[v?.code ?? ''] ?? '')}>
             <div className="workspace-controls flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-lg font-mono font-bold">{v?.label}</span>
               <span className="text-xs text-text-secondary">{data.name} · {data.symbol}{data.sector ? ` · ${data.sector}` : ''}</span>
@@ -274,7 +275,7 @@ export function StockTimingSection() {
               {(data.revisions ?? []).length > 0 && (
                 <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full mt-2 text-[10px] font-mono">
                   <tbody>
-                    {data.revisions.slice(0, 6).map((r: any, i: number) => (
+                    {data.revisions.slice(0, 6).map((r, i) => (
                       <tr key={i} className="border-t border-border-subtle">
                         <td className="py-0.5 text-text-tertiary whitespace-nowrap">{r.date.slice(5)}</td>
                         <td className="font-sans text-text-secondary truncate max-w-[110px]">{r.firm}</td>
@@ -305,7 +306,7 @@ export function StockTimingSection() {
                 )}
               </div>
               <ul className="space-y-0.5 max-h-32 overflow-y-auto">
-                {(data.overlays.news?.items ?? []).slice(0, 6).map((n: any, i: number) => (
+                {(data.overlays.news?.items ?? []).slice(0, 6).map((n, i) => (
                   <li key={i} className="text-[11px] flex gap-1.5">
                     <span className={cn('font-mono w-9 shrink-0 text-right', n.sentiment > 0 ? 'text-green' : n.sentiment < 0 ? 'text-red' : 'text-text-tertiary')}>{n.sentiment > 0 ? '+' : ''}{n.sentiment}</span>
                     <a href={n.url} target="_blank" rel="noreferrer noopener" className="text-text-secondary hover:text-bloomberg truncate">{n.title}</a>
@@ -320,9 +321,9 @@ export function StockTimingSection() {
           {/* Chart */}
           {data.chart && (
             <div className="p-3 bg-surface-1 border border-border">
-              <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Price, moving averages, plan levels{data.chart.some((r: any) => r.buy) ? ' and past BUY signal starts (▲, daily bars)' : ''}</div>
+              <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Price, moving averages, plan levels{data.chart.some((r) => r.buy) ? ' and past BUY signal starts (▲, daily bars)' : ''}</div>
               <div className="workspace-chart"><PriceChart symbol={data.symbol} refs={refs}
-                markers={Object.fromEntries(data.chart.filter((r: any, i: number) => r.buy && !data.chart[i - 1]?.buy).map((r: any) => [r.date, true]))} /></div>
+                markers={Object.fromEntries(data.chart.filter((r, i) => r.buy && !data.chart[i - 1]?.buy).map((r) => [r.date, true]))} /></div>
             </div>
           )}
 
@@ -363,7 +364,7 @@ export function StockTimingSection() {
               <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-xs font-mono">
                 <thead><tr className="text-2xs text-text-tertiary text-left font-sans"><th className="font-normal">Horizon</th><th className="font-normal text-right">Signals</th><th className="font-normal text-right">Avg return after signal</th><th className="font-normal text-right">Any day</th><th className="font-normal text-right">Hit rate</th><th className="font-normal text-right">Any day</th></tr></thead>
                 <tbody>
-                  {['21d', '63d'].map((h) => bt[h] && (
+                  {(['21d', '63d'] as const).map((h) => bt[h] && (
                     <tr key={h} className="border-t border-border-subtle">
                       <td className="py-0.5 font-sans text-text-secondary">{h === '21d' ? '1 month' : '3 months'}</td>
                       <td className="text-right">{bt[h].signals}</td>
@@ -398,7 +399,7 @@ export function StockTimingSection() {
                   <th className="font-normal pb-1">Stock</th><th className="font-normal">Verdict</th><th className="font-normal text-right">Set-up</th>
                   <th className="font-normal text-right">Entry</th><th className="font-normal text-right">12-1M</th><th className="font-normal text-right">Target upside</th><th className="font-normal text-right">R:R</th></tr></thead>
                 <tbody>
-                  {(scan.rows ?? []).map((r: any) => (
+                  {(scan.rows ?? []).map((r) => (
                     <tr key={r.symbol} onClick={() => analyze(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                       <td className="py-1"><span className="text-text-primary">{r.symbol}</span> <span className="font-sans text-2xs text-text-tertiary">{r.name}</span></td>
                       <td className={cn('font-sans text-2xs', (VERDICT_TONE[r.verdict] ?? '').split(' ').find((c: string) => c.startsWith('text-')))}>{r.verdict_label}</td>

@@ -7,16 +7,9 @@ import { cn } from '@/lib/utils';
 import { TrendingUp } from 'lucide-react';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import type { FactorRotationScores } from '@/types/dashboard';
 
-interface FactorScore {
-  momentum?: number;
-  value?: number;
-  growth?: number;
-  quality?: number;
-  interpretation?: string;
-  rotationSignal?: string;
-  excludedUnstable?: string[];
-}
+type FactorScore = FactorRotationScores;
 
 const FACTOR_META: { key: keyof FactorScore; label: string; ticker: string }[] = [
   { key: 'momentum', label: 'Momentum', ticker: 'MTUM' },
@@ -41,7 +34,7 @@ function signalTag(score: number) {
 
 export function FactorRotationSection({ data: dataProp }: { data?: FactorScore }) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  const data: FactorScore | undefined = dataProp ?? (_fullDash as any)?.factorRotation;
+  const data: FactorScore | undefined = dataProp ?? _fullDash?.factorRotation;
 
   const scores = FACTOR_META
     .map((m) => ({ ...m, score: typeof data?.[m.key] === 'number' ? (data[m.key] as number) : null }))

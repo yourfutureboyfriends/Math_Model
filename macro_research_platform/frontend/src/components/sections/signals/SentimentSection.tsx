@@ -13,7 +13,7 @@ interface SentimentSectionProps {
 export function SentimentSection({ data: dataProp }: SentimentSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.sentiment as any;
+  if (!data) data = _fullDash?.sentiment;
   const regime = useMacroStore((state) => state.regime);
 
   if (!data) {
@@ -96,9 +96,9 @@ export function SentimentSection({ data: dataProp }: SentimentSectionProps) {
               <div key={idx} className="bg-surface-2 p-2 rounded">
                 <div className="text-2xs text-text-tertiary uppercase">{gauge.name}</div>
                 <div className="flex items-baseline gap-2">
-                  {(gauge as any).format === 'ratio' ? (
+                  {gauge.format === 'ratio' ? (
                     <span className="font-mono font-medium text-text-primary">{gauge.value != null ? fixedDp(gauge.value, 2) : '—'}</span>
-                  ) : (gauge as any).format === 'points' ? (
+                  ) : gauge.format === 'points' ? (
                     <span className={`font-mono font-medium ${gauge.value > 0 ? 'text-green' : gauge.value < 0 ? 'text-red' : 'text-text-secondary'}`}>
                       {gauge.value != null ? `${gauge.value > 0 ? '+' : ''}${fixedDp(gauge.value, 1)} pts` : '—'}
                     </span>
@@ -131,13 +131,13 @@ export function SentimentSection({ data: dataProp }: SentimentSectionProps) {
             <div>
               <div className="text-2xs text-text-tertiary uppercase mb-1">AAII Sentiment</div>
               <div className="text-sm font-medium text-text-primary">
-                {(data.aaiiSentiment as any).bullish != null
-                  ? `${(data.aaiiSentiment as any).bullish}% bull · ${(data.aaiiSentiment as any).bearish}% bear`
+                {data.aaiiSentiment.bullish != null
+                  ? `${data.aaiiSentiment.bullish}% bull · ${data.aaiiSentiment.bearish}% bear`
                   : (data.aaiiSentiment.signal || '—')}
               </div>
               <div className="text-2xs text-text-secondary">
-                {(data.aaiiSentiment as any).spread != null
-                  ? `Spread ${(data.aaiiSentiment as any).spread > 0 ? '+' : ''}${(data.aaiiSentiment as any).spread} pts · ${(data.aaiiSentiment as any).spreadPercentile}th pct since 1987 · contrarian ${(data.aaiiSentiment as any).contrarian} · week of ${(data.aaiiSentiment as any).date}`
+                {data.aaiiSentiment.spread != null
+                  ? `Spread ${data.aaiiSentiment.spread > 0 ? '+' : ''}${data.aaiiSentiment.spread} pts · ${data.aaiiSentiment.spreadPercentile}th pct since 1987 · contrarian ${data.aaiiSentiment.contrarian} · week of ${data.aaiiSentiment.date}`
                   : `Spread: ${fmtChange(data.aaiiSentiment.bullBearSpread ?? null)}`}
               </div>
             </div>

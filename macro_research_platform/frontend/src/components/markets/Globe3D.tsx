@@ -5,7 +5,7 @@ import type { Topology } from '@/lib/topo';
 import { EXCHANGES, exchangeById, exchangeLabels } from './exchanges';
 
 
-type Feat = { iso: string | undefined; name: string; bounds:[[number,number],[number,number]]; f: any };
+type Feat = { iso: string | undefined; name: string; bounds:[[number,number],[number,number]]; f: GeoJSON.Feature };
 
 export function Globe3D({ topo, numToIso, fill, selected, onSelect, onHover, height, showExchanges=true, focusedExchange=null, onExchange,onReset }: {
   topo: Topology; numToIso: Record<string, string>; fill: (iso: string | undefined) => string; selected: string | null;
@@ -22,7 +22,7 @@ export function Globe3D({ topo, numToIso, fill, selected, onSelect, onHover, hei
   const anim = useRef<{ from: [number, number]; to: [number, number]; t0: number } | null>(null);
   const exchangeRef=useRef({show:showExchanges,focused:focusedExchange});exchangeRef.current={show:showExchanges,focused:focusedExchange};
   const feats: Feat[] = useMemo(() => {
-    return globeCountries(topo).map((f: any) => ({ iso: numToIso[String(f.id)], name: f.properties?.name ?? '', bounds:geoBounds(f), f }));
+    return globeCountries(topo).map((f) => ({ iso: numToIso[String(f.id)], name: f.properties?.name ?? '', bounds:geoBounds(f), f }));
   }, [topo, numToIso]);
   const fillRef = useRef(fill); fillRef.current = fill;
   const selRef = useRef(selected); selRef.current = selected;
@@ -85,9 +85,9 @@ export function Globe3D({ topo, numToIso, fill, selected, onSelect, onHover, hei
       // ocean with a soft light from the upper left
       const o = ctx.createRadialGradient(W / 2 - r * 0.35, height / 2 - r * 0.4, r * 0.1, W / 2, height / 2, r);
       o.addColorStop(0, '#152b40'); o.addColorStop(1, '#091623');
-      ctx.fillStyle = o; ctx.beginPath(); path({ type: 'Sphere' } as any); ctx.fill();
+      ctx.fillStyle = o; ctx.beginPath(); path({ type: 'Sphere' }); ctx.fill();
       ctx.strokeStyle = '#294052'; ctx.lineWidth = 0.5;
-      ctx.beginPath(); path(grat as any); ctx.stroke();
+      ctx.beginPath(); path(grat); ctx.stroke();
       // countries
       const bg = '#102332';
       for (const ft of feats) {
@@ -97,7 +97,7 @@ export function Globe3D({ topo, numToIso, fill, selected, onSelect, onHover, hei
       }
       const sel = selRef.current && feats.find((x) => x.iso === selRef.current);
       if (sel) { ctx.beginPath(); path(sel.f); ctx.strokeStyle = '#fff2ce'; ctx.lineWidth = 1.6; ctx.stroke(); }
-      ctx.beginPath(); path({ type: 'Sphere' } as any); ctx.strokeStyle = '#41596b'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.beginPath(); path({ type: 'Sphere' }); ctx.strokeStyle = '#41596b'; ctx.lineWidth = 1; ctx.stroke();
       if(exchangeRef.current.show){
         const centre:[number,number]=[-rot.current[0],-rot.current[1]];
         const points=EXCHANGES.filter(e=>geoDistance(e.point,centre)<Math.PI/2-.025).map(e=>{const p=proj(e.point)!;return {...e,x:p[0],y:p[1]};});
@@ -130,7 +130,7 @@ export function Globe3D({ topo, numToIso, fill, selected, onSelect, onHover, hei
       const centre:[number,number]=[-rot.current[0],-rot.current[1]];
       return EXCHANGES.filter(e=>geoDistance(e.point,centre)<Math.PI/2-.025).map(e=>({e,p:proj(e.point)!})).filter(e=>Math.hypot(e.p[0]-p[0],e.p[1]-p[1])<9).sort((a,b)=>Math.hypot(a.p[0]-p[0],a.p[1]-p[1])-Math.hypot(b.p[0]-p[0],b.p[1]-p[1]))[0]?.e;
     };
-    const down = (e: PointerEvent) => { drag.current = { x: e.clientX, y: e.clientY, r: [...rot.current] as any, moved: false }; anim.current = null; cv.setPointerCapture(e.pointerId); };
+    const down = (e: PointerEvent) => { drag.current = { x: e.clientX, y: e.clientY, r: [...rot.current] as [number, number, number], moved: false }; anim.current = null; cv.setPointerCapture(e.pointerId); };
     let hovered='',hoverFrame=0;
     let pointer:[number,number]|null=null;
     const hoverAt=()=>{

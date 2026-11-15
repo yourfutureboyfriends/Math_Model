@@ -5,16 +5,17 @@ import { Chg, ErrorBox, Loading, Panel, Spark } from './shared';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { OverviewResponse } from '@/types/markets/misc';
 
 export function OverviewView({ onOpen }: { onOpen: (s: string) => void }) {
-  const { data, error, loading } = useJSON<any>('/api/v1/mkt/overview', 120_000);
+  const { data, error, loading } = useJSON<OverviewResponse>('/api/v1/mkt/overview', 120_000);
   if (loading && !data) return <Loading label="Loading world markets…" />;
   if (error && !data) return <ErrorBox msg={error} />;
   if (!data) return null;
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-        {data.groups.map((g: any) => (
+        {data.groups.map((g) => (
           <Panel key={g.group} title={g.group}>
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs">
               <thead><tr className="text-text-tertiary">
@@ -22,7 +23,7 @@ export function OverviewView({ onOpen }: { onOpen: (s: string) => void }) {
                 <th className="text-right font-normal">1D</th><th className="text-right font-normal hidden sm:table-cell">1M</th>
                 <th className="text-right font-normal">YTD</th><th className="text-right font-normal hidden md:table-cell">3M</th></tr></thead>
               <tbody>
-                {g.rows.map((r: any) => (
+                {g.rows.map((r) => (
                   <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3"
                     title={`${r.symbol}${r.date ? ` · ${r.date}` : ''} — open workstation`} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                     <td className="py-1"><span className="text-text-primary">{r.name}</span> <span className="font-mono text-text-tertiary">{r.symbol}</span></td>

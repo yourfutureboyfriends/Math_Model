@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {DataContracts,ExperimentsForecasts,JobsHealth} from './Operations';
 
 const q=(data?:unknown,error?:Error)=>({data,isError:!!error,error,refetch:vi.fn()});
-const state=vi.hoisted(()=>({sent:[] as any[],reply:{} as any,reject:null as Error|null,map:{} as Record<string,any>}));
+const state=vi.hoisted(()=>({sent:[] as unknown[],reply:{} as unknown,reject:null as Error|null,map:{} as Record<string,unknown>}));
 
 vi.mock('./ui/EChart',()=>({EChart:({ariaLabel}:{ariaLabel:string})=><div data-chart={ariaLabel}/>}));
 vi.mock('./api',()=>({

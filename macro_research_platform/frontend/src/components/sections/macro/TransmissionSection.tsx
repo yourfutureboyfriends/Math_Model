@@ -11,7 +11,7 @@ interface TransmissionSectionProps {
 
 export function TransmissionSection({ data }: TransmissionSectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
-  if (!data) data = (_fullDash as any)?.["transmissionAnalysis"] as any;
+  if (!data) data = _fullDash?.transmissionAnalysis;
 
   // Explicit empty state instead of a blank panel when no channels are computed yet.
   if (!data?.channels?.length) {
@@ -89,7 +89,7 @@ export function TransmissionSection({ data }: TransmissionSectionProps) {
           <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">
             Summary
           </div>
-          <p className="text-xs text-text-primary">{data.summary || channelSummary(data.channels as any[])}</p>
+          <p className="text-xs text-text-primary">{data.summary || channelSummary(data.channels)}</p>
         </div>
       </div>
     </div>

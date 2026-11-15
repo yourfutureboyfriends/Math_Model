@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // Labelled fixture: a two-strike option chain, not market data.
-const state = vi.hoisted(() => ({ data: null as any }));
-vi.mock('./shared.lib', async () => ({ ...(await vi.importActual<any>('./shared.lib')), useJSON: () => ({ data: state.data, loading: false, error: null, retry: vi.fn() }) }));
+const state = vi.hoisted(() => ({ data: null as unknown }));
+vi.mock('./shared.lib', async () => ({ ...(await vi.importActual<typeof import('./shared.lib')>('./shared.lib')), useJSON: () => ({ data: state.data, loading: false, error: null, retry: vi.fn() }) }));
 vi.mock('@/components/charts/EChart', () => ({ EChart: () => <div data-chart /> }));
 import { OsaView } from './AnalyticsViews';
 
@@ -40,7 +40,7 @@ it('does not invent a volatility when none is reported', async () => {
 });
 
 it('names the kind of data failure', async () => {
-  const { classifyFailure } = await vi.importActual<any>('./shared.lib');
+  const { classifyFailure } = await vi.importActual<typeof import('./shared.lib')>('./shared.lib');
   expect(classifyFailure(403, 'x')).toMatch(/^Not permitted/);
   expect(classifyFailure(429, 'x')).toMatch(/^Rate limited/);
   expect(classifyFailure(503, 'x')).toMatch(/^Source unavailable \(HTTP 503\)/);

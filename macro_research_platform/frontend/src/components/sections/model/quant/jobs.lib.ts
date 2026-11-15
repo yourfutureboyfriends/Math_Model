@@ -3,7 +3,7 @@
  * failures. A poll that fails is retried with back-off up to `maxConsecutiveErrors` times; the wait gives up after
  * `timeoutMs` (the job keeps running on the server and stays in the run queue); an AbortSignal stops waiting at once.
  */
-export interface JobView { id: string; state: string; message?: string; error?: string | null; elapsed_s?: number; result?: any;
+export interface JobView<R = unknown> { id: string; state: string; message?: string; error?: string | null; elapsed_s?: number; result?: R;
   cancel_requested?: boolean; cancel_acknowledged?: boolean; recovery?: string | null; resubmittable?: boolean; storage_warning?: string }
 
 export const TERMINAL = ['done', 'failed', 'cancelled', 'interrupted'];
@@ -18,15 +18,15 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej)
   signal?.addEventListener('abort', () => { clearTimeout(t); rej(new JobWaitError('Stopped waiting.', 'aborted')); }, { once: true });
 });
 
-export async function waitForJob(jobId: string, fetchJob: (id: string, signal?: AbortSignal) => Promise<JobView>, opts: {
-  onUpdate?: (j: JobView) => void; signal?: AbortSignal; timeoutMs?: number; intervalMs?: number; maxConsecutiveErrors?: number; now?: () => number;
-} = {}): Promise<JobView> {
+export async function waitForJob<R = unknown>(jobId: string, fetchJob: (id: string, signal?: AbortSignal) => Promise<JobView<R>>, opts: {
+  onUpdate?: (j: JobView<R>) => void; signal?: AbortSignal; timeoutMs?: number; intervalMs?: number; maxConsecutiveErrors?: number; now?: () => number;
+} = {}): Promise<JobView<R>> {
   const { onUpdate, signal, timeoutMs = 30 * 60_000, intervalMs = 2000, maxConsecutiveErrors = 5, now = Date.now } = opts;
   const t0 = now();
   let errors = 0;
   for (;;) {
     if (signal?.aborted) throw new JobWaitError('Stopped waiting.', 'aborted');
-    let j: JobView | null = null;
+    let j: JobView<R> | null = null;
     try { j = await fetchJob(jobId, signal); errors = 0; } catch (e) {
       if (signal?.aborted) throw new JobWaitError('Stopped waiting.', 'aborted');
       errors += 1;

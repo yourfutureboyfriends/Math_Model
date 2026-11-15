@@ -31,6 +31,9 @@ export interface BackendSignalScorecard {
   signal: string;
   value: number | string;
   status: string;
+  /** Not in the current payload; the scorecard table shows '—' without them. */
+  category?: string;
+  confidence?: string;
 }
 
 export interface BackendRecommendationsResponse {

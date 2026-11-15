@@ -17,13 +17,20 @@ import { ArchitectureOperations, DecisionThresholds, InputAudit } from '@/compon
  */
 import { useEffect, useMemo, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import type { ColumnDef } from '@tanstack/react-table';
 import { PanelGroup, PanelResizeHandle, Panel as RPanel } from 'react-resizable-panels';
 import { Download, Pause, Play, RefreshCw } from 'lucide-react';
 import { fixedDp, pct } from '@/lib/format';
 import { EChart } from '@/components/ml/ui/EChart';
 import { axisStyle, chartTheme } from '@/components/ml/ui/chartHelpers';
-import { DataGrid } from '@/components/ml/ui/DataGrid';
+import { DataGrid, type GridColumns } from '@/components/ml/ui/DataGrid';
+import type { InputCheck, MlFeaturesResponse, MlFitState, MlKnowledgeResponse, MlRegistryResponse, MlTaskResult, MlTaskRow, ModelRecord, SectionsDetail } from '@/types/ml';
+/** Row types of the page's grids. */
+type ImportanceRow = MlTaskResult['importance'][string]['top'][number];
+type CheckRow = MlTaskResult['features'][number] & InputCheck;
+type FeatureRow = { key: string } & MlFeaturesResponse['features'][string];
+type StageRow = { task: string; title: string; models: Record<string, MlRegistryResponse['stages'][number]> };
+type KnowledgeRow = NonNullable<MlKnowledgeResponse['scan']>['results'][number];
+type SectionRow = SectionsDetail['sections'][number];
 import { Hint, Panel, RangeSlider, Segmented, Stat } from '@/components/ml/ui/Controls';
 import { DriftBullet } from '@/components/ml/DriftBullet';
 import { StreamBadge } from '@/components/ml/StreamBadge';
@@ -58,7 +65,13 @@ function usePicked() {
 const colourFor = (picked: string[], m: string) => { const i = picked.indexOf(m); return i >= 0 ? chartTheme().series[i] : chartTheme().muted; };
 
 function Skeleton({ h = 280 }: { h?: number }) { return <div className="ml-skeleton" style={{ height: h }} />; }
-function Training({ d, onRetry }: { d: any; onRetry?: () => void }) {
+/** Anything that can stand in for a not-yet-available result: a pending task or visualizer, or just an error. */
+type PendingLike = { training?: boolean; inspection_only?: boolean; elapsed_s?: number; reason?: string; fit?: MlFitState | null };
+type Period = 'all' | '2000' | '2013';
+/** A task row: the summary once trained, or just its name while the list loads. */
+type TaskRow = MlTaskRow & { notes?: string[] };
+type HeatParam = { value: [number, number, number, number | null] };
+function Training({ d, onRetry }: { d: PendingLike | null | undefined; onRetry?: () => void }) {
   if (d?.training) return (
     <div className="ml-panel"><div className="ml-panel-body flex items-center gap-3 text-xs text-text-secondary" role="status">
       <span className="w-2 h-2 rounded-full bg-bloomberg animate-pulse" />{d.inspection_only?`Preparing the interactive shallow network — ${d.elapsed_s ?? 0}s`:d.fit?`${d.fit.state === 'queued' ? 'Fit queued for the background worker' : `Fitting in the background worker (${d.fit.stage ?? 'starting'})`}. The rest of the platform stays usable`:'Training models and building their walk-forward records'}. This page updates by itself.
@@ -68,7 +81,7 @@ function Training({ d, onRetry }: { d: any; onRetry?: () => void }) {
 
 // ── Toolbar ───────────────────────────────────────────────────────────────────
 function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, stream }: {
-  tasks: any[] | undefined; period: string; setPeriod: (p: any) => void; picked: string[]; toggle: (m: string) => void; models: string[]; onExport?: () => void; stream: ReturnType<typeof useNeuralStream>;
+  tasks: TaskRow[] | undefined; period: string; setPeriod: (p: Period) => void; picked: string[]; toggle: (m: string) => void; models: string[]; onExport?: () => void; stream: ReturnType<typeof useNeuralStream>;
 }) {
   const sel = useMlTask();
   const tab = useMlTab();
@@ -82,8 +95,8 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
       <div className="ml-toolbar-title"><h1>Machine learning</h1><span>{t.desc}</span></div>
       <div className="ml-auto flex flex-wrap items-center gap-2 ml-auto" style={{ marginLeft: 'auto' }}>
         {perTask && <select value={sel} onChange={(e) => setMlTask(e.target.value)} aria-label="Forecast task" className="ml-btn pr-6">
-          {(tasks?.length ? tasks : KNOWN_TASKS).map((x: any) => <option key={x.task} value={x.task}>{x.title}{x.ready === false ? ' (training)' : ''}</option>)}</select>}
-        {tab === 'lab' && <Segmented label="Period" value={period} onChange={setPeriod} options={[{ value: 'all', label: 'All' }, { value: '2000', label: '2000–' }, { value: '2013', label: '2013–' }]} />}
+          {(tasks?.length ? tasks : KNOWN_TASKS as TaskRow[]).map((x) => <option key={x.task} value={x.task}>{x.title}{x.ready === false ? ' (training)' : ''}</option>)}</select>}
+        {tab === 'lab' && <Segmented label="Period" value={period} onChange={(v) => setPeriod(v as Period)} options={[{ value: 'all', label: 'All' }, { value: '2000', label: '2000–' }, { value: '2013', label: '2013–' }]} />}
         {notReady.length > 0 && <button className="ml-btn" data-variant="primary" disabled={busy} onClick={async () => { setBusy(true); await Promise.all(notReady.map((x) => fetch(`/api/v1/ml/tasks/${x.task}`).catch(() => null))); setBusy(false); mlQueryClient.invalidateQueries({ queryKey: ['ml'] }); }}>
           <Play className="w-3 h-3" />{busy ? 'Starting…' : `Train ${notReady.length}`}</button>}
         {onExport && <button className="ml-btn" onClick={onExport}><Download className="w-3 h-3" />Export CSV</button>}
@@ -100,31 +113,31 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
 }
 
 // ── Overview ──────────────────────────────────────────────────────────────────
-function Overview({ tasks }: { tasks: any[] | undefined }) {
+function Overview({ tasks }: { tasks: TaskRow[] | undefined }) {
   const reg = useRegistryQ();
   const [deepBusy,setDeepBusy]=useState(false),[deepMessage,setDeepMessage]=useState('');
   const deep=reg.data?.deep_sequence_training;
   const ready = (tasks ?? []).filter((t) => t.ready);
   const models = MODEL_ORDER.filter((m) => ready.some((t) => t.models?.[m]));
-  const rows = (tasks?.length ? tasks : KNOWN_TASKS) as any[];
+  const rows: TaskRow[] = tasks?.length ? tasks : KNOWN_TASKS;
   const warnings = ready.reduce((s, t) => s + (t.flags?.length ?? 0), 0);
   const heat = useMemo(() => {
     const t = chartTheme();
-    const data: any[] = [];
-    rows.forEach((r, yi) => models.forEach((m, xi) => { const v = r.models?.[m]?.probability; if (v != null) data.push([xi, yi, Math.round(v * 1000) / 10, r.models[m].skill]); }));
+    const data: HeatParam['value'][] = [];
+    rows.forEach((r, yi) => models.forEach((m, xi) => { const v = r.models?.[m]?.probability; if (v != null) data.push([xi, yi, Math.round(v * 1000) / 10, r.models?.[m]?.skill ?? null]); }));
     return {
-      tooltip: { formatter: (p: any) => { const r = rows[p.value[1]]; return `${r.title}${r.question ? `<br/>${r.question}` : ''}<br/>${SHORT[models[p.value[0]]]}: <b>${fixedDp(p.value[2], 1)}%</b><br/>walk-forward skill ${skillText(p.value[3])}`; } },
+      tooltip: { formatter: (p: HeatParam) => { const r = rows[p.value[1]]; return `${r.title}${r.question ? `<br/>${r.question}` : ''}<br/>${SHORT[models[p.value[0]]]}: <b>${fixedDp(p.value[2], 1)}%</b><br/>walk-forward skill ${skillText(p.value[3])}`; } },
       grid: { left: 210, right: 70, top: 10, bottom: 56 },
       xAxis: { type: 'category', data: models.map((m) => SHORT[m]), ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, interval: 0, rotate: 30 }, splitArea: { show: false } },
       yAxis: { type: 'category', data: rows.map((r) => r.title), inverse: true, ...axisStyle(t) },
       visualMap: { min: 0, max: 100, calculable: false, orient: 'vertical', right: 0, top: 'center', itemHeight: 140, text: ['100%', '0%'], textStyle: { color: t.mutedText, fontSize: 10 },
         inRange: { color: ['rgba(57,135,229,0.12)', t.series[0]] } },
       toolbox: { show: false }, legend: { show: false },
-      series: [{ type: 'heatmap', data, label: { show: true, color: t.textStrong, fontSize: 10, formatter: (p: any) => `${fixedDp(p.value[2], 0)}%` },
+      series: [{ type: 'heatmap', data, label: { show: true, color: t.textStrong, fontSize: 10, formatter: (p: HeatParam) => `${fixedDp(p.value[2], 0)}%` },
         itemStyle: { borderColor: t.surface, borderWidth: 2, borderRadius: 4 }, emphasis: { itemStyle: { borderColor: t.textStrong, borderWidth: 1 } } }],
     };
   }, [rows, models]);
-  const cols: ColumnDef<any, any>[] = [
+  const cols: GridColumns<TaskRow> = [
     { header: 'Question', accessorKey: 'title', cell: (c) => (
       // The engine serves the exact event each task is trained on; the short title alone is
       // ambiguous for recession_12m, where "within 12 months" does not say whether the question is
@@ -138,7 +151,7 @@ function Overview({ tasks }: { tasks: any[] | undefined }) {
       : <span className="ml-pill" data-tone="prod">{short(c.getValue())}</span>) : <span className="text-text-tertiary">training…</span> },
     { header: 'Skill', accessorFn: (r) => r.signal?.skill_vs_base_rate, meta: { numeric: true, title: 'Out-of-sample Brier skill vs the base rate' }, cell: (c) => <span className={toneOf(c.getValue())}>{skillText(c.getValue())}</span> },
     { header: 'Best record', accessorFn: (r) => r.best_by_record, cell: (c) => c.getValue() ? `${short(c.getValue())} (${skillText(c.row.original.models?.[c.getValue()]?.skill)})` : '—' },
-    { header: 'Network range', accessorFn: (r) => r.network_probability, meta: { numeric: true }, cell: (c) => c.getValue() == null ? '—' : `${pct(c.getValue())} (${pct(c.row.original.network_range[0])}–${pct(c.row.original.network_range[1])})` },
+    { header: 'Network range', accessorFn: (r) => r.network_probability, meta: { numeric: true }, cell: (c) => c.getValue() == null ? '—' : `${pct(c.getValue())} (${pct(c.row.original.network_range?.[0])}–${pct(c.row.original.network_range?.[1])})` },
     { header: 'Data', accessorFn: (r) => r.flags?.length ?? 0, cell: (c) => c.row.original.ready ? (c.getValue() ? <span className="ml-pill" data-tone="warn">⚠ {c.getValue()}</span> : <span className="ml-pill" data-tone="ok">✓ OK</span>) : '—' },
     { header: 'Used for', accessorKey: 'used_for', cell: (c) => <span className="text-text-tertiary">{c.getValue()}</span> },
   ];
@@ -149,32 +162,32 @@ function Overview({ tasks }: { tasks: any[] | undefined }) {
         <Stat label="Tasks live" value={`${ready.length}/${rows.length}`} delta={ready.length < rows.length ? 'training or queued' : 'all trained this month'} />
         <Stat label="Models per task" value={models.length || '—'} delta={models.length ? 'simple → deep, walk-forward' : 'none trained yet'} />
         <Stat label="Signals with skill" value={`${ready.filter((t) => t.signal?.useful).length}/${ready.length}`} tone="good" delta="beat the base rate out of sample" />
-        <Stat label="Promotions" value={reg.data?.promotions ? reg.data.promotions.filter((p:any)=>p.active!==false).length : '—'} delta="challengers serving" />
-        <Stat label="Forecasts logged" value={reg.data ? new Set(reg.data.recent_forecasts.map((r: any) => `${r.task}${r.month}`)).size : '—'} delta="task-months, never rewritten" />
+        <Stat label="Promotions" value={reg.data?.promotions ? reg.data.promotions.filter((p) =>p.active!==false).length : '—'} delta="challengers serving" />
+        <Stat label="Forecasts logged" value={reg.data ? new Set(reg.data.recent_forecasts.map((r) => `${r.task}${r.month}`)).size : '—'} delta="task-months, never rewritten" />
         <Stat label="Data warnings" value={warnings} tone={warnings ? 'warn' : 'good'} delta="inputs out of range or shifted" />
       </div>
       {deep&&<Panel title="Neural capacity & continual refinement" sub="Research profiles are versioned challengers. Training updates do not promote a model.">
        <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-2"><Stat label="Configured profile" value={deep.configured.profile} delta={`${deep.configured.hidden} units × ${deep.configured.layers} GRU layers`}/><Stat label="Temporal attention" value={deep.configured.attention_heads} delta="heads over past observations"/><Stat label="Ensemble" value={deep.configured.seeds} delta={`up to ${deep.configured.epochs} epochs / seed`}/><Stat label="Training state" value={deep.training?'Rebuilding':'Ready / idle'} delta={`Version ${deep.fingerprint}`}/></div>
        <p className="text-xs text-text-secondary mt-3">{deep.learning}</p><p className="text-xs text-text-tertiary mt-2">{deep.validation}</p><p className="text-xs text-text-tertiary mt-2">{deep.promotion}</p>
-       {deep.stages&&<div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2 mt-4" aria-label="Neural processing pipeline">{deep.stages.map((stage:any,i:number)=><div key={stage.name} className="border border-border rounded-lg p-3"><p className="text-xs font-medium">{i+1}. {stage.name}</p><p className="text-[11px] text-text-secondary mt-1">{stage.detail}</p></div>)}</div>}
+       {deep.stages&&<div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2 mt-4" aria-label="Neural processing pipeline">{deep.stages.map((stage,i) =><div key={stage.name} className="border border-border rounded-lg p-3"><p className="text-xs font-medium">{i+1}. {stage.name}</p><p className="text-[11px] text-text-secondary mt-1">{stage.detail}</p></div>)}</div>}
        {deep.continual&&<div className="mt-3 text-xs space-y-2"><p>Automatic learning: {deep.continual.enabled?'On':'Off'} · {deep.continual.action??'Awaiting first check'} · Architecture: {deep.configured.architecture}</p><p className="text-text-tertiary">{deep.continual.schedule} Research refits are normally weekly; newly matured outcomes can permit a daily update. All incoming data must pass quality checks.</p><p className="text-text-tertiary">{deep.continual.policy}</p>{deep.continual.observation&&<p>Latest learning inputs: {deep.continual.observation.as_of} · {deep.continual.observation.months} months · {deep.continual.observation.tasks?.length} tasks. {deep.continual.observation.limitation}</p>}{deep.continual.error&&<p role="alert">{deep.continual.error}</p>}</div>}
-       {deep.routing?.length>0&&<div className="mt-3"><p className="text-xs font-medium">Latest specialist routing</p><div className="grid sm:grid-cols-3 gap-2 mt-2">{Object.keys(deep.routing[0]).map((name:string)=>{const weight=deep.routing.reduce((sum:number,row:any)=>sum+(row[name]??0),0)/deep.routing.length;return <div key={name} className="text-xs border border-border rounded p-2"><span>{name.replace(/_/g,' ')}</span><span className="float-right font-mono">{fixedDp((weight*100), 1)}%</span><div className="h-1 bg-border rounded mt-2"><div className="h-1 bg-amber rounded" style={{width:`${Math.max(0,Math.min(100,weight*100))}%`}}/></div></div>;})}</div><p className="text-[10px] text-text-tertiary mt-2">Learned internal routing weights averaged across seeds; these are not causal importance or portfolio allocations.</p></div>}
-       <details className="mt-3 text-xs"><summary>Available capacity profiles</summary><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>Profile</th><th>Hidden units</th><th>Layers</th><th>Attention</th></tr></thead><tbody>{Object.entries(deep.profiles).map(([name,c]:[string,any])=><tr key={name}><td>{name}</td><td>{c.hidden}</td><td>{c.layers}</td><td>{c.attention_heads}</td></tr>)}</tbody></table></div><p className="text-text-tertiary mt-2">{deep.limits} The server’s configuration selects the profile; no profile is certified more accurate before testing.</p></details>
+       {deep.routing&&deep.routing.length>0&&<div className="mt-3"><p className="text-xs font-medium">Latest specialist routing</p><div className="grid sm:grid-cols-3 gap-2 mt-2">{Object.keys((deep.routing??[])[0]).map((name:string)=>{const weight=(deep.routing??[]).reduce((sum:number,row)=>sum+(row[name]??0),0)/(deep.routing??[]).length;return <div key={name} className="text-xs border border-border rounded p-2"><span>{name.replace(/_/g,' ')}</span><span className="float-right font-mono">{fixedDp((weight*100), 1)}%</span><div className="h-1 bg-border rounded mt-2"><div className="h-1 bg-amber rounded" style={{width:`${Math.max(0,Math.min(100,weight*100))}%`}}/></div></div>;})}</div><p className="text-[10px] text-text-tertiary mt-2">Learned internal routing weights averaged across seeds; these are not causal importance or portfolio allocations.</p></div>}
+       <details className="mt-3 text-xs"><summary>Available capacity profiles</summary><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th>Profile</th><th>Hidden units</th><th>Layers</th><th>Attention</th></tr></thead><tbody>{Object.entries(deep.profiles).map(([name,c])=><tr key={name}><td>{name}</td><td>{c.hidden}</td><td>{c.layers}</td><td>{c.attention_heads}</td></tr>)}</tbody></table></div><p className="text-text-tertiary mt-2">{deep.limits} The server’s configuration selects the profile; no profile is certified more accurate before testing.</p></details>
        <button className="ml-btn mt-3" disabled={deepBusy||deep.training} onClick={async()=>{setDeepBusy(true);setDeepMessage('');try{await send('/api/v1/ml/deep/retrain','POST');setDeepMessage('Research rebuild queued. Existing promotion gates remain in force.');reg.refetch();}catch(e){setDeepMessage(e instanceof Error?e.message:'Could not queue training.');}finally{setDeepBusy(false);}}}>Rebuild research record</button><button className="ml-btn mt-3 ml-2" disabled={deepBusy} title="Check for changed validated inputs or newly matured answers and run a research refit if due (PM or quant)"
-         onClick={async()=>{setDeepBusy(true);setDeepMessage('');try{const r:any=await send('/api/v1/ml/deep/learn','POST');setDeepMessage(r?.action?`Learning cycle: ${r.action}.`:'Learning cycle checked. Promotion gates are unchanged.');reg.refetch();}catch(e){setDeepMessage(e instanceof Error?e.message:'Could not run the learning cycle.');}finally{setDeepBusy(false);}}}>Run learning cycle</button>{deepMessage&&<p role="status" className="text-xs mt-2">{deepMessage}</p>}{deep.error&&<p role="alert" className="text-xs text-red mt-2">{deep.error}</p>}
+         onClick={async()=>{setDeepBusy(true);setDeepMessage('');try{const r=await send('/api/v1/ml/deep/learn','POST') as {action?:string}|null;setDeepMessage(r?.action?`Learning cycle: ${r.action}.`:'Learning cycle checked. Promotion gates are unchanged.');reg.refetch();}catch(e){setDeepMessage(e instanceof Error?e.message:'Could not run the learning cycle.');}finally{setDeepBusy(false);}}}>Run learning cycle</button>{deepMessage&&<p role="status" className="text-xs mt-2">{deepMessage}</p>}{deep.error&&<p role="alert" className="text-xs text-red mt-2">{deep.error}</p>}
       </Panel>}
       <AutonomousStatus/>
       <OnlineDataStatus/>
       <div className="ml-grid-12">
         <div style={span(7)} className="ml-span-7"><Panel title="Probability — every task × every model" sub="Shade = today's probability. Hover for the model's walk-forward skill; click a cell to open the model lab.">
           {ready.length ? <EChart option={heat} height={300} ariaLabel="Heatmap of probabilities by task and model"
-            onReady={(c) => c.on('click', (p: any) => { setMlTask(rows[p.value[1]].task); setMlTab('lab'); })} /> : <Skeleton h={300} />}
+            onReady={(c) => c.on('click', (p) => { setMlTask(rows[(p as unknown as HeatParam).value[1]].task); setMlTab('lab'); })} /> : <Skeleton h={300} />}
         </Panel></div>
         <div style={span(5)} className="ml-span-5"><Panel title="Skill vs the base rate — served model per task" sub="Out-of-sample Brier skill; right of zero beats always guessing the average. A task with no bar has no walk-forward skill recorded yet — that is not skill of zero.">
           {ready.length ? <EChart height={300} ariaLabel="Skill by task" option={(() => { const t = chartTheme();
             // An unrecorded skill plots as no bar. Defaulting it to 0 drew a bar exactly on the
             // zero line, which reads as the specific claim "no better than the base rate".
-            const d = ready.map((r) => ({ name: r.title, v: r.signal.skill_vs_base_rate ?? null }));
+            const d = ready.map((r) => ({ name: r.title, v: r.signal?.skill_vs_base_rate ?? null }));
             return { grid: { left: 210, right: 20, top: 10, bottom: 30 }, tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => skillText(v) }, toolbox: { show: false }, legend: { show: false },
               xAxis: { type: 'value', ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } },
               yAxis: { type: 'category', data: d.map((x) => x.name), inverse: true, ...axisStyle(t) },
@@ -203,13 +216,13 @@ function ModelLab({ period, picked }: { period: string; picked: string[] }) {
   const H = useMemo(() => {
     const h = hq.data; if (!h) return null;
     const cut = period === 'all' ? '' : `${period}-01`;
-    const keep = h.months.map((m: string, i: number) => [m, i] as const).filter(([m]: any) => m >= cut).map(([, i]: any) => i);
+    const keep = h.months.map((m: string, i: number) => [m, i] as const).filter(([m]) => m >= cut).map(([, i]) => i);
     return { months: keep.map((i: number) => h.months[i]), outcome: keep.map((i: number) => h.outcome[i]),
-      models: Object.fromEntries(Object.entries(h.models).map(([k, v]: any) => [k, keep.map((i: number) => v[i])])) as Record<string, number[]> };
+      models: Object.fromEntries(Object.entries(h.models).map(([k, v]) => [k, keep.map((i: number) => v[i])])) as Record<string, number[]> };
   }, [hq.data, period]);
   if (!ready) return q.isLoading ? <Skeleton /> : <Training d={d ?? { reason: (q.error as Error)?.message }} onRetry={() => q.refetch()} />;
   const t = chartTheme();
-  const bands = H ? (() => { const out: any[] = []; let s: number | null = null; H.outcome.forEach((y: number, i: number) => { if (y === 1 && s === null) s = i; if ((y !== 1 || i === H.outcome.length - 1) && s !== null) { out.push([{ xAxis: H.months[s] }, { xAxis: H.months[y === 1 ? i : i - 1] }]); s = null; } }); return out; })() : [];
+  const bands = H ? (() => { const out: [{ xAxis: string }, { xAxis: string }][] = []; let s: number | null = null; H.outcome.forEach((y: number, i: number) => { if (y === 1 && s === null) s = i; if ((y !== 1 || i === H.outcome.length - 1) && s !== null) { out.push([{ xAxis: H.months[s] }, { xAxis: H.months[y === 1 ? i : i - 1] }]); s = null; } }); return out; })() : [];
   // the four compared models in colour (legend + emphasis); the rest thin and muted behind; yes-months as a band
   const lines = H ? [
     ...models.filter((m) => H.models[m] && !sel4.includes(m)).map((m) => ({ name: d.models[m].name, type: 'line', data: H.models[m], showSymbol: false, z: 1, silent: true,
@@ -229,14 +242,14 @@ function ModelLab({ period, picked }: { period: string; picked: string[] }) {
   };
   const rocOf = (p: number[], y: number[]) => { const ix = p.map((_, i) => i).sort((a, b) => p[b] - p[a]); const P = y.filter((v) => v === 1).length, N = y.length - P; let tp = 0, fp = 0, auc = 0, pf = 0, pt = 0; const pts: number[][] = [[0, 0]];
     for (const i of ix) { if (y[i] === 1) tp++; else fp++; const f = fp / (N || 1), tr = tp / (P || 1); auc += (f - pf) * (tr + pt) / 2; pf = f; pt = tr; pts.push([f, tr]); } return { pts, auc }; };
-  const roc = H && { tooltip: { trigger: 'item', formatter: (p: any) => `${p.seriesName}<br/>catches ${fixedDp((p.value[1] * 100), 0)}% of yes-months at ${fixedDp((p.value[0] * 100), 0)}% false alarms` },
+  const roc = H && { tooltip: { trigger: 'item', formatter: (p: { seriesName: string; value: number[] }) => `${p.seriesName}<br/>catches ${fixedDp((p.value[1] * 100), 0)}% of yes-months at ${fixedDp((p.value[0] * 100), 0)}% false alarms` },
     grid: { left: 44, right: 12, top: 40, bottom: 40 }, legend: { top: 4, left: 0 },
     xAxis: { type: 'value', min: 0, max: 1, name: 'false-alarm rate', nameLocation: 'middle', nameGap: 24, ...axisStyle(t) },
     yAxis: { type: 'value', min: 0, max: 1, name: 'hit rate', nameLocation: 'middle', nameGap: 30, ...axisStyle(t) },
     series: [...sel4.filter((m) => H.models[m]).map((m) => { const r = rocOf(H.models[m], H.outcome); return { name: `${SHORT[m]} · AUC ${fixedDp(r.auc, 3)}`, type: 'line', data: r.pts, showSymbol: false, lineStyle: { width: 2, color: colourFor(sel4, m) }, itemStyle: { color: colourFor(sel4, m) } }; }),
       { name: 'coin flip', type: 'line', data: [[0, 0], [1, 1]], showSymbol: false, lineStyle: { type: 'dashed', color: t.mutedText, width: 1 }, itemStyle: { color: t.mutedText }, silent: true, tooltip: { show: false } }] };
   const relOf = (p: number[], y: number[]) => { const out: number[][] = []; for (let b = 0; b < 8; b++) { const ix = p.map((_, i) => i).filter((i) => p[i] >= b / 8 && (p[i] < (b + 1) / 8 || b === 7)); if (ix.length) out.push([ix.reduce((s, i) => s + p[i], 0) / ix.length, ix.reduce((s, i) => s + y[i], 0) / ix.length, ix.length]); } return out; };
-  const rel = H && { tooltip: { trigger: 'item', formatter: (p: any) => `${p.seriesName}<br/>forecasts ~${fixedDp((p.value[0] * 100), 0)}% → yes ${fixedDp((p.value[1] * 100), 0)}% (${p.value[2]} months)` },
+  const rel = H && { tooltip: { trigger: 'item', formatter: (p: { seriesName: string; value: number[] }) => `${p.seriesName}<br/>forecasts ~${fixedDp((p.value[0] * 100), 0)}% → yes ${fixedDp((p.value[1] * 100), 0)}% (${p.value[2]} months)` },
     grid: { left: 44, right: 12, top: 40, bottom: 40 }, legend: { top: 4, left: 0 },
     xAxis: { type: 'value', min: 0, max: 1, name: 'forecast probability', nameLocation: 'middle', nameGap: 24, ...axisStyle(t) },
     yAxis: { type: 'value', min: 0, max: 1, name: 'observed frequency', nameLocation: 'middle', nameGap: 30, ...axisStyle(t) },
@@ -245,10 +258,11 @@ function ModelLab({ period, picked }: { period: string; picked: string[] }) {
       { name: 'perfect', type: 'line', data: [[0, 0], [1, 1]], showSymbol: false, lineStyle: { type: 'dashed', color: t.mutedText, width: 1 }, itemStyle: { color: t.mutedText }, silent: true, tooltip: { show: false } }] };
   const eraOpt = { tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => skillText(v) }, legend: { top: 4, left: 0 }, grid: { left: 48, right: 12, top: 40, bottom: 28 },
     xAxis: { type: 'category', data: eras, ...axisStyle(t) }, yAxis: { type: 'value', ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } },
-    series: sel4.map((m) => ({ name: SHORT[m], type: 'bar', barMaxWidth: 18, barGap: '15%', data: eras.map((e) => d.backtest.by_era[e]?.[m]?.skill_vs_base_rate ?? null), itemStyle: { color: colourFor(sel4, m), borderRadius: [3, 3, 0, 0] } })) };
-  const lb = models.map((m) => { const r = d.models[m]?.record ?? {}; return { m, name: d.models[m].name, what: d.models[m].what, now: d.models[m].probability, skill: r.skill_vs_base_rate, recent: d.backtest?.by_era?.[recentEra]?.[m]?.skill_vs_base_rate,
+    series: sel4.map((m) => ({ name: SHORT[m], type: 'bar', barMaxWidth: 18, barGap: '15%', data: eras.map((e) => d.backtest?.by_era[e]?.[m]?.skill_vs_base_rate ?? null), itemStyle: { color: colourFor(sel4, m), borderRadius: [3, 3, 0, 0] } })) };
+  const lb = models.map((m) => { const r: Partial<ModelRecord> = d.models[m]?.record ?? {}; return { m, name: d.models[m].name, what: d.models[m].what, now: d.models[m].probability, skill: r.skill_vs_base_rate, recent: d.backtest?.by_era?.[recentEra]?.[m]?.skill_vs_base_rate,
     auroc: r.auroc, brier: r.brier, hit: r.hit_rate, p: d.models[m]?.gain?.p_no_gain, gate: d.models[m].gate, serving: d.signal.model === m }; });
-  const cols: ColumnDef<any, any>[] = [
+  type LeaderRow = (typeof lb)[number];
+  const cols: GridColumns<LeaderRow> = [
     { id: 'model', header: 'Model', accessorKey: 'name', enableHiding: false, cell: (c) => <Hint text={c.row.original.what}><span className="inline-flex items-center gap-2"><span className="ml-dot" style={{ background: sel4.includes(c.row.original.m) ? colourFor(sel4, c.row.original.m) : 'var(--border)' }} /><span className="text-text-primary">{c.getValue()}</span></span></Hint> },
     { header: 'Today', accessorKey: 'now', meta: { numeric: true }, cell: (c) => pct(c.getValue()) },
     { header: 'Skill', accessorKey: 'skill', meta: { numeric: true, title: 'Brier skill vs the base rate, whole period' }, cell: (c) => <span className={toneOf(c.getValue())}>{skillText(c.getValue())}</span> },
@@ -302,7 +316,7 @@ function ShallowVisualizer() {
   const [idx, setIdx] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<'1' | '3' | '8'>('3');
-  useEffect(() => { if (d?.available) { setX(d.features.map((f: any) => d.inputs[f.key])); setCurve(0); setNetIdx(0); } }, [d?.available, d?.month, d?.task, sel]); // eslint-disable-line react-hooks/exhaustive-deps -- reset the what-if inputs once per task/month, not on every refetch
+  useEffect(() => { if (d?.available) { setX(d.features.map((f) => d.inputs[f.key])); setCurve(0); setNetIdx(0); } }, [d?.available, d?.available ? d.month : undefined, d?.task, sel]); // eslint-disable-line react-hooks/exhaustive-deps -- reset the what-if inputs once per task/month, not on every refetch
   useEffect(() => { setIdx(null); setPlaying(false); }, [sel]);
   useEffect(() => {
     const n = hq.data?.months?.length ?? 0;
@@ -324,13 +338,13 @@ function ShallowVisualizer() {
   if(!validWeights(d.network?.weights,d.features.length)) return <Panel title="Network export unavailable"><p role="alert">The exported weights are incomplete or incompatible. Refresh the model before replaying it.</p></Panel>;
   const w: Weights = d.network.weights, cal = d.network.calibration;
   const selectedNet=Math.min(netIdx,w.nets.length-1);
-  const labels: string[] = d.features.map((f: any) => f.label), keys: string[] = d.features.map((f: any) => f.key);
+  const labels: string[] = d.features.map((f) => f.label), keys: string[] = d.features.map((f) => f.key);
   const ranges = keys.map((k) => d.data_checks.inputs[k]);
   const now = ensemble(w, cal, x);
   const t = chartTheme();
   const lo = ranges[curve].train_min, hi = ranges[curve].train_max;
   const pts = Array.from({ length: 61 }, (_, k) => { const v = lo + ((hi - lo) * k) / 60; const xx = [...x]; xx[curve] = v; const e = ensemble(w, cal, xx); return [v, e.p, e.lo, e.hi]; });
-  const respOpt = { tooltip: { trigger: 'axis', formatter: (p: any) => `${labels[curve]} = ${fixedDp(p[0].value[0], 2)}<br/>probability <b>${fixedDp((p[0].value[1] * 100), 1)}%</b>` },
+  const respOpt = { tooltip: { trigger: 'axis', formatter: (p: { value: number[] }[]) => `${labels[curve]} = ${fixedDp(p[0].value[0], 2)}<br/>probability <b>${fixedDp((p[0].value[1] * 100), 1)}%</b>` },
     grid: { left: 48, right: 16, top: 16, bottom: 40 }, legend: { show: false },
     xAxis: { type: 'value', min: lo, max: hi, name: labels[curve], nameLocation: 'middle', nameGap: 24, ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, showMinLabel: false, showMaxLabel: false } },
     yAxis: { type: 'value', min: 0, max: 1, ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } },
@@ -339,7 +353,7 @@ function ShallowVisualizer() {
       { type: 'line', data: pts.map((p) => [p[0], p[3]]), showSymbol: false, lineStyle: { width: 1, type: 'dashed', color: t.series[0], opacity: 0.5 }, silent: true },
       { type: 'line', data: pts.map((p) => [p[0], p[1]]), showSymbol: false, lineStyle: { width: 2, color: t.series[0] },
         markLine: { symbol: 'none', silent: true, data: [{ xAxis: x[curve] }], lineStyle: { color: t.mutedText, type: 'dashed' }, label: { formatter: 'now', color: t.mutedText } } }] };
-  const ensOpt = { toolbox: { show: false }, tooltip: { trigger: 'item', formatter: (p: any) => `network ${p.dataIndex + 1}: ${fixedDp((p.value[0] * 100), 1)}%` }, grid: { left: 16, right: 16, top: 24, bottom: 26 }, legend: { show: false },
+  const ensOpt = { toolbox: { show: false }, tooltip: { trigger: 'item', formatter: (p: { dataIndex: number; value: number[] }) => `network ${p.dataIndex + 1}: ${fixedDp((p.value[0] * 100), 1)}%` }, grid: { left: 16, right: 16, top: 24, bottom: 26 }, legend: { show: false },
     xAxis: { type: 'value', min: 0, max: 1, ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } }, yAxis: { type: 'value', show: false, min: -1, max: 1 },
     series: [{ type: 'scatter', data: now.each.map((p) => [p, 0]), symbolSize: 12, itemStyle: { color: t.series[0], opacity: 0.75, borderColor: t.surface, borderWidth: 2 },
       markLine: { symbol: 'none', silent: true, data: [{ xAxis: now.p }], lineStyle: { color: t.textStrong, width: 2 }, label: { formatter: `average ${fixedDp((now.p * 100), 1)}%`, color: t.textStrong } } }] };
@@ -417,7 +431,7 @@ function Explain() {
   const d = q.data;
   if (!d?.available) return q.isLoading ? <Skeleton /> : <Training d={d} onRetry={() => q.refetch()} />;
   const t = chartTheme();
-  const lab = Object.fromEntries(d.features.map((f: any) => [f.key, f.label]));
+  const lab = Object.fromEntries(d.features.map((f) => [f.key, f.label]));
   const diverging = (title: string, a: Record<string, number>, scale = 100, unit = 'pts') => {
     const e = Object.entries(a).sort((p, q2) => Math.abs(p[1]) - Math.abs(q2[1]));
     return { tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${v > 0 ? '+' : ''}${fixedDp((v * scale), 2)} ${unit}` }, legend: { show: false }, title: { show: false, text: title },
@@ -426,18 +440,18 @@ function Explain() {
       series: [{ type: 'bar', barMaxWidth: 14, data: e.map(([, v]) => ({ value: v, itemStyle: { color: v >= 0 ? t.red : t.green, borderRadius: v >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3] } })),
         markLine: { symbol: 'none', silent: true, data: [{ xAxis: 0 }], lineStyle: { color: t.mutedText }, label: { show: false } } }] };
   };
-  const groupOpt = (k: string) => { const g = Object.entries(d.importance[k].by_group).sort((a: any, b: any) => a[1] - b[1]);
+  const groupOpt = (k: string) => { const g = Object.entries(d.importance[k].by_group).sort((a, b) => a[1] - b[1]);
     return { tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => pct(v) }, legend: { show: false }, grid: { left: 150, right: 30, top: 10, bottom: 24 },
       xAxis: { type: 'value', ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } },
       yAxis: { type: 'category', data: g.map(([n]) => n), ...axisStyle(t) },
       series: [{ type: 'bar', data: g.map(([, v]) => v), barMaxWidth: 14, itemStyle: { color: t.series[0], borderRadius: [0, 3, 3, 0] } }] }; };
   const regime = d.regime?.history;
   const regOpt = regime && { tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${fixedDp((v * 100), 1)}%` }, legend: { show: false }, grid: { left: 44, right: 16, top: 16, bottom: 56 },
-    xAxis: { type: 'category', data: regime.map((r: any) => r.month), boundaryGap: false, ...axisStyle(t) },
+    xAxis: { type: 'category', data: regime.map((r) => r.month), boundaryGap: false, ...axisStyle(t) },
     yAxis: { type: 'value', min: 0, max: 1, ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } },
     dataZoom: [{ type: 'inside', zoomOnMouseWheel: 'shift', moveOnMouseWheel: false }, { type: 'slider', height: 16, bottom: 10, borderColor: t.border }],
-    series: [{ type: 'line', data: regime.map((r: any) => r.p), showSymbol: false, lineStyle: { width: 2, color: t.series[1] }, areaStyle: { color: t.series[1], opacity: 0.15 }, name: 'low-growth state' }] };
-  const topCols: ColumnDef<any, any>[] = [
+    series: [{ type: 'line', data: regime.map((r) => r.p), showSymbol: false, lineStyle: { width: 2, color: t.series[1] }, areaStyle: { color: t.series[1], opacity: 0.15 }, name: 'low-growth state' }] };
+  const topCols: GridColumns<ImportanceRow> = [
     { header: 'Series', accessorKey: 'label', cell: (c) => <span className="text-text-primary">{c.getValue()}</span> },
     { header: 'Group', accessorKey: 'group' },
     { header: 'Share', accessorKey: 'share', meta: { numeric: true }, cell: (c) => pct(c.getValue()) },
@@ -455,7 +469,7 @@ function Explain() {
           <EChart option={groupOpt(k)} height={240} ariaLabel={`${k} importance by group`} />
           <div className="mt-2"><DataGrid data={d.importance[k].top} columns={topCols} initialSort={[{ id: 'share', desc: true }]} maxHeight={220} filterPlaceholder="Filter series…" /></div>
         </Panel></div>))}</div>}
-      {regOpt && <Panel title="Regime-switching model — probability of the low-growth state (real time)" sub={`Two-state Markov model of production, payrolls, real income and consumption (Hamilton; Chauvet & Piger). Now ${pct(d.regime.low_growth_state_probability)}; mapped to this question ${pct(d.models?.regime_switch?.probability)}.`}>
+      {regOpt && <Panel title="Regime-switching model — probability of the low-growth state (real time)" sub={`Two-state Markov model of production, payrolls, real income and consumption (Hamilton; Chauvet & Piger). Now ${pct(d.regime?.low_growth_state_probability)}; mapped to this question ${pct(d.models?.regime_switch?.probability)}.`}>
         <EChart option={regOpt} height={260} ariaLabel="Low-growth state probability" /></Panel>}
     </div>
   );
@@ -469,13 +483,13 @@ function Monitoring() {
   const reg = useRegistryQ();
   const cov = useFeaturesQ();
   const t = chartTheme();
-  const checks = d?.available ? d.features.map((f: any) => ({ ...f, ...d.data_checks.inputs[f.key] })) : [];
+  const checks = d?.available ? d.features.map((f) => ({ ...f, ...d.data_checks.inputs[f.key] })) : [];
   const shiftOpt = d?.available && { tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${v > 0 ? '+' : ''}${fixedDp(v, 2)} sd` }, legend: { show: false },
     grid: { left: 190, right: 30, top: 10, bottom: 24 }, xAxis: { type: 'value', min: -3, max: 3, ...axisStyle(t) },
-    yAxis: { type: 'category', data: checks.map((c: any) => c.label), ...axisStyle(t) },
-    series: [{ type: 'bar', barMaxWidth: 12, data: checks.map((c: any) => ({ value: Math.max(-3, Math.min(3, c.shift_12m_sd)), itemStyle: { color: Math.abs(c.shift_12m_sd) > 1.5 || c.outside_training_range ? t.amber : t.series[0], borderRadius: 3 } })),
+    yAxis: { type: 'category', data: checks.map((c) => c.label), ...axisStyle(t) },
+    series: [{ type: 'bar', barMaxWidth: 12, data: checks.map((c) => ({ value: Math.max(-3, Math.min(3, c.shift_12m_sd)), itemStyle: { color: Math.abs(c.shift_12m_sd) > 1.5 || c.outside_training_range ? t.amber : t.series[0], borderRadius: 3 } })),
       markArea: { silent: true, itemStyle: { color: t.outcome }, data: [[{ xAxis: -1.5 }, { xAxis: 1.5 }]] }, markLine: { symbol: 'none', silent: true, data: [{ xAxis: 0 }], lineStyle: { color: t.mutedText }, label: { show: false } } }] };
-  const checkCols: ColumnDef<any, any>[] = [
+  const checkCols: GridColumns<CheckRow> = [
     { header: 'Input', accessorKey: 'label', cell: (c) => <span className="text-text-primary">{c.getValue()} <span className="text-text-tertiary">{c.row.original.unit}</span></span> },
     { header: 'Today', accessorKey: 'value', meta: { numeric: true } },
     { header: 'Train min', accessorKey: 'train_min', meta: { numeric: true } }, { header: 'Train max', accessorKey: 'train_max', meta: { numeric: true } },
@@ -483,13 +497,13 @@ function Monitoring() {
     { header: '12m shift', accessorKey: 'shift_12m_sd', cell: (c) => <span className="inline-flex items-center gap-2"><DriftBullet shift={c.getValue()} outside={c.row.original.outside_training_range} /><span className="font-mono">{c.getValue() > 0 ? '+' : ''}{c.getValue()}σ</span></span> },
     { header: 'Status', id: 'status', accessorFn: (r) => (r.outside_training_range ? 2 : Math.abs(r.shift_12m_sd) > 1.5 ? 1 : 0), cell: (c) => c.getValue() === 2 ? <span className="ml-pill" data-tone="warn">outside range</span> : c.getValue() === 1 ? <span className="ml-pill" data-tone="warn">shifted</span> : <span className="ml-pill" data-tone="ok">OK</span> },
   ];
-  const retrainCols: ColumnDef<any, any>[] = [
+  const retrainCols: GridColumns<MlRegistryResponse['retrains'][number]> = [
     { header: 'Task', accessorKey: 'task' }, { header: 'Month', accessorKey: 'month' },
     { header: 'Trained', accessorKey: 'trained_at', cell: (c) => c.getValue()?.slice(0, 16).replace('T', ' ') },
     { header: 'Months', accessorKey: 'training_months', meta: { numeric: true } },
     { header: 'Checks', accessorKey: 'data_ok', cell: (c) => c.getValue() ? <span className="ml-pill" data-tone="ok">pass</span> : <Hint text={(c.row.original.flags ?? []).join('; ')}><span className="ml-pill" data-tone="warn">{c.row.original.flags?.length} warnings</span></Hint> },
   ];
-  const featCols: ColumnDef<any, any>[] = [
+  const featCols: GridColumns<FeatureRow> = [
     { header: 'Feature', accessorKey: 'label', cell: (c) => <span className="text-text-primary">{c.getValue()}</span> }, { header: 'Source', accessorKey: 'source' },
     { header: 'From', accessorKey: 'from' }, { header: 'To', accessorKey: 'to' }, { header: 'Months', accessorKey: 'months', meta: { numeric: true } },
   ];
@@ -498,7 +512,7 @@ function Monitoring() {
       {!d?.available ? (q.isLoading ? <Skeleton /> : <Training d={d} onRetry={() => q.refetch()} />) : (
         <div className="ml-grid-12">
           <div style={span(5)} className="ml-span-5"><Panel title="Input drift — last 12 months vs training" sub="Shift of each input's recent average in training standard deviations; the band is the ±1.5 alarm zone.">
-            <EChart option={shiftOpt} height={300} ariaLabel="Input drift" /></Panel></div>
+            <EChart option={shiftOpt || {}} height={300} ariaLabel="Input drift" /></Panel></div>
           <div style={span(7)} className="ml-span-7"><Panel title={`Input checks — ${d.title}`} sub={`Inputs as of ${d.as_of_inputs}. Networks extrapolate badly outside their training range.`}
             actions={d.data_checks.ok ? <span className="ml-pill" data-tone="ok">all checks pass</span> : <span className="ml-pill" data-tone="warn">{d.data_checks.flags.length} warnings</span>}>
             <DataGrid data={checks} columns={checkCols} filterPlaceholder="Filter inputs…" /></Panel></div>
@@ -506,8 +520,8 @@ function Monitoring() {
       <div className="ml-grid-12">
         <div style={span(5)} className="ml-span-5"><Panel title="Retraining log" sub="Every monthly retrain and whether its input checks passed.">
           {reg.data ? <DataGrid data={reg.data.retrains} columns={retrainCols} maxHeight={320} initialSort={[{ id: 'trained_at', desc: true }]} /> : <Skeleton h={200} />}</Panel></div>
-        <div style={span(7)} className="ml-span-7"><Panel title="Feature store" sub={d?.panel ? `${d.panel.series} panel series · ${Object.entries(d.panel.groups).map(([g, n]: any) => `${g} ${n}`).join(' · ')}` : 'Every input, as known at the time.'}>
-          {cov.data ? <DataGrid data={Object.entries(cov.data.features).map(([k, v]: any) => ({ key: k, ...v }))} columns={featCols} maxHeight={320} filterPlaceholder="Filter features…" /> : <Skeleton h={200} />}</Panel></div>
+        <div style={span(7)} className="ml-span-7"><Panel title="Feature store" sub={d?.available && d.panel ? `${d.panel.series} panel series · ${Object.entries(d.panel.groups).map(([g, n]) => `${g} ${n}`).join(' · ')}` : 'Every input, as known at the time.'}>
+          {cov.data ? <DataGrid data={Object.entries(cov.data.features).map(([k, v]) => ({ key: k, ...v }))} columns={featCols} maxHeight={320} filterPlaceholder="Filter features…" /> : <Skeleton h={200} />}</Panel></div>
       </div>
     </div>
   );
@@ -519,17 +533,17 @@ function Registry() {
   const [msg, setMsg] = useState<string | null>(null);
   if (!reg.data) return reg.isError ? <Training d={{ reason: (reg.error as Error).message }} onRetry={() => reg.refetch()} /> : <Skeleton />;
   const act = async (task: string, method: 'POST' | 'DELETE') => { setMsg(null); try { await send(`/api/v1/ml/tasks/${task}/promote`, method); setMsg(method === 'POST' ? `Promoted for ${task}.` : `${task} returned to its champion.`); } catch (e) { setMsg(errorMessage(e)); } };
-  const byTask: Record<string, any> = {};
+  const byTask: Record<string, StageRow> = {};
   for (const s of reg.data.stages) (byTask[s.task] ??= { task: s.task, title: s.task_title, models: {} }).models[s.model] = s;
   const rows = Object.values(byTask);
-  const stageCols: ColumnDef<any, any>[] = [
+  const stageCols: GridColumns<StageRow> = [
     { header: 'Task', accessorKey: 'title', enableHiding: false, cell: (c) => <span className="text-text-primary whitespace-nowrap">{c.getValue()}</span> },
-    ...MODEL_ORDER.map((m): ColumnDef<any, any> => ({ id: m, header: SHORT[m], accessorFn: (r) => r.models[m]?.stage, cell: (c) => { const s = c.row.original.models[m]; if (!s) return '—';
+    ...MODEL_ORDER.map((m): GridColumns<StageRow>[number] => ({ id: m, header: SHORT[m], accessorFn: (r) => r.models[m]?.stage, cell: (c) => { const s = c.row.original.models[m]; if (!s) return '—';
       return <Hint text={<>{s.model_name}<br />skill {skillText(s.skill)} · today {pct(s.probability)}<br />{s.gate}</>}><span className="ml-pill" data-tone={s.stage === 'production' ? 'prod' : s.gate === 'eligible' ? 'eligible' : 'shadow'}>{s.stage === 'production' ? 'production' : s.gate === 'eligible' ? 'eligible' : 'shadow'}</span></Hint>; } })),
-    { id: 'action', header: 'Action', cell: (c) => { const r = c.row.original; const prom = reg.data.promotions.find((p: any) => p.task === r.task); const el = Object.values(r.models).filter((s: any) => s.gate === 'eligible') as any[];
+    { id: 'action', header: 'Action', cell: (c) => { const r = c.row.original; const prom = reg.data.promotions.find((p) => p.task === r.task); const el = Object.values(r.models).filter((s) => s.gate === 'eligible');
       return prom ? <button className="ml-btn" onClick={() => act(r.task, 'DELETE')}>Demote</button> : el.length ? <button className="ml-btn" data-variant="primary" onClick={() => act(r.task, 'POST')}>Promote {SHORT[el[0].model]}</button> : <span className="text-text-tertiary">none eligible</span>; } },
   ];
-  const auditCols: ColumnDef<any, any>[] = [
+  const auditCols: GridColumns<MlRegistryResponse['recent_forecasts'][number]> = [
     { header: 'Logged', accessorKey: 'logged_at', cell: (c) => c.getValue()?.slice(0, 16).replace('T', ' ') }, { header: 'Task', accessorKey: 'task' },
     { header: 'Model', accessorKey: 'model', cell: (c) => short(c.getValue()) }, { header: 'Month', accessorKey: 'month' },
     { header: 'Probability', accessorKey: 'probability', meta: { numeric: true }, cell: (c) => pct(c.getValue()) },
@@ -544,7 +558,7 @@ function Registry() {
         <UnifiedRegistry />
       </Panel>
       <div className="ml-grid-12">
-        <div style={span(4)} className="ml-span-4"><Panel title="Approvals">{reg.data.promotions.length ? reg.data.promotions.map((p: any) => <div key={p.task} className="text-xs py-0.5">{p.task}: <b>{SHORT[p.model] ?? p.model}</b> — {p.approved_by}, {p.approved_at?.slice(0, 10)}</div>) : <div className="text-xs text-text-tertiary">No promotions — every task is served by its champion.</div>}</Panel></div>
+        <div style={span(4)} className="ml-span-4"><Panel title="Approvals">{reg.data.promotions.length ? reg.data.promotions.map((p) => <div key={p.task} className="text-xs py-0.5">{p.task}: <b>{SHORT[p.model] ?? p.model}</b> — {p.approved_by}, {p.approved_at?.slice(0, 10)}</div>) : <div className="text-xs text-text-tertiary">No promotions — every task is served by its champion.</div>}</Panel></div>
         <div style={span(8)} className="ml-span-8"><Panel title="Forecast audit log" sub="One forecast per model per task per month, written once and never rewritten — scored when the answer is known.">
           <DataGrid data={reg.data.recent_forecasts} columns={auditCols} maxHeight={360} initialSort={[{ id: 'logged_at', desc: true }]} filterPlaceholder="Filter log…" /></Panel></div>
       </div>
@@ -561,10 +575,10 @@ function Knowledge() {
   const res = k.data.scan?.results ?? [];
   const t = chartTheme();
   const opt = { tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => (v == null ? '—' : fixedDp(v, 4)) }, legend: { top: 4, left: 0 }, grid: { left: 210, right: 20, top: 40, bottom: 24 },
-    xAxis: { type: 'value', ...axisStyle(t) }, yAxis: { type: 'category', data: res.map((r: any) => r.label), inverse: true, ...axisStyle(t) },
-    series: [{ name: 'Brier gain, all', type: 'bar', data: res.map((r: any) => r.brier_gain), itemStyle: { color: t.series[0], borderRadius: 3 }, barMaxWidth: 10 },
-      { name: 'since 2005', type: 'bar', data: res.map((r: any) => r.brier_gain_since_2005), itemStyle: { color: t.series[1], borderRadius: 3 }, barMaxWidth: 10 }] };
-  const cols: ColumnDef<any, any>[] = [
+    xAxis: { type: 'value', ...axisStyle(t) }, yAxis: { type: 'category', data: res.map((r) => r.label), inverse: true, ...axisStyle(t) },
+    series: [{ name: 'Brier gain, all', type: 'bar', data: res.map((r) => r.brier_gain), itemStyle: { color: t.series[0], borderRadius: 3 }, barMaxWidth: 10 },
+      { name: 'since 2005', type: 'bar', data: res.map((r) => r.brier_gain_since_2005), itemStyle: { color: t.series[1], borderRadius: 3 }, barMaxWidth: 10 }] };
+  const cols: GridColumns<KnowledgeRow> = [
     { header: 'Indicator', accessorKey: 'label', cell: (c) => <Hint text={c.row.original.why}><span className="text-text-primary">{c.getValue()} <span className="text-text-tertiary">{c.row.original.series}</span></span></Hint> },
     { header: 'Gain', accessorKey: 'brier_gain', meta: { numeric: true }, cell: (c) => <span className={toneOf(c.getValue())}>{c.getValue() ?? '—'}</span> },
     { header: 'Since 2005', accessorKey: 'brier_gain_since_2005', meta: { numeric: true }, cell: (c) => <span className={toneOf(c.getValue())}>{c.getValue() ?? '—'}</span> },
@@ -580,7 +594,7 @@ function Knowledge() {
           {res.length ? <EChart option={opt} height={340} ariaLabel="Candidate indicator gains" /> : <div className="text-xs text-text-tertiary">No scan yet — it runs on the 2nd of each month.</div>}</Panel></div>
         <div style={span(6)} className="ml-span-6"><Panel title="Scan results" sub="A person approves a proposal; it then joins the networks' inputs and is re-tested there.">
           <DataGrid data={res} columns={cols} initialSort={[{ id: 'p_no_gain', desc: false }]} filterPlaceholder="Filter indicators…" />
-          <div className="mt-2 text-2xs text-text-tertiary">Approved: {k.data.approved?.length ? k.data.approved.map((a: any) => <span key={a.series} className="mr-2">{a.series} <button className="underline" onClick={() => act(a.series, 'DELETE')}>remove</button></span>) : 'none yet'}</div>
+          <div className="mt-2 text-2xs text-text-tertiary">Approved: {k.data.approved?.length ? k.data.approved.map((a) => <span key={a.series} className="mr-2">{a.series} <button className="underline" onClick={() => act(a.series, 'DELETE')}>remove</button></span>) : 'none yet'}</div>
         </Panel></div>
       </div>
     </div>
@@ -652,9 +666,9 @@ function Method() {
 
 /** Shown wherever a task's served signal came from the autonomous model, which is promoted by automated evidence gates
  *  rather than the PM / risk approval the other challengers need. */
-function AutonomousNotice({ d }: { d: any }) {
+function AutonomousNotice({ d }: { d: Partial<MlTaskResult> | null | undefined }) {
   if (d?.promotion?.requires_human_approval !== false && d?.signal?.model !== 'autonomous_tft') return null;
-  const prov = d.autonomous_provenance ?? {};
+  const prov: Partial<NonNullable<MlTaskResult['autonomous_provenance']>> = d.autonomous_provenance ?? {};
   return (
     <div className="ml-panel" role="note"><div className="ml-panel-body text-xs flex flex-wrap items-center gap-2">
       <span className="ml-pill" data-tone="warn">Autonomous model serving</span>
@@ -679,30 +693,30 @@ function Sections() {
     <Panel title="Section experts not computed for this month yet">
       <p className="text-xs text-text-secondary">They are built with the task's monthly retrain. After a backend update the first request retrains the task, and this view fills in once it finishes.</p>
     </Panel>);
-  const rows = [...sx.sections].sort((a: any, b: any) => (b.weight_now ?? 0) - (a.weight_now ?? 0));
+  const rows = [...sx.sections].sort((a, b) => (b.weight_now ?? 0) - (a.weight_now ?? 0));
   const ax = axisStyle(t);
   const weightOpt = {
     legend: { show: false }, toolbox: { show: false },
     grid: { left: 8, right: 48, top: 8, bottom: 8, containLabel: true },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: any[]) => { const r = rows[rows.length - 1 - ps[0].dataIndex];
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: (ps: { dataIndex: number }[]) => { const r = rows[rows.length - 1 - ps[0].dataIndex];
       return `<b>${r.label}</b><br/>weight now ${pct(r.weight_now ?? 0)}<br/>section says ${r.probability == null ? 'no reading' : pct(r.probability)}`; } },
     xAxis: { type: 'value', max: 1, ...ax, axisLabel: { ...ax.axisLabel, formatter: (v: number) => `${Math.round(v * 100)}%` } },
-    yAxis: { type: 'category', data: [...rows].reverse().map((r: any) => r.label), ...ax },
-    series: [{ type: 'bar', barMaxWidth: 14, data: [...rows].reverse().map((r: any) => ({ value: r.weight_now ?? 0,
+    yAxis: { type: 'category', data: [...rows].reverse().map((r) => r.label), ...ax },
+    series: [{ type: 'bar', barMaxWidth: 14, data: [...rows].reverse().map((r) => ({ value: r.weight_now ?? 0,
       itemStyle: { color: r.available ? t.series[0] : t.muted, borderRadius: [0, 3, 3, 0] } })),
-      label: { show: true, position: 'right', fontSize: 10, color: t.text, formatter: (p: any) => { const r = rows[rows.length - 1 - p.dataIndex]; return r.probability == null ? 'n/a' : pct(r.probability); } } }],
+      label: { show: true, position: 'right', fontSize: 10, color: t.text, formatter: (p: { dataIndex: number }) => { const r = rows[rows.length - 1 - p.dataIndex]; return r.probability == null ? 'n/a' : pct(r.probability); } } }],
   };
-  const contrib = [...sx.sections].filter((r: any) => r.available).sort((a: any, b: any) => Math.abs(a.contribution) - Math.abs(b.contribution));
+  const contrib = [...sx.sections].filter((r) => r.available).sort((a, b) => Math.abs(a.contribution) - Math.abs(b.contribution));
   const contribOpt = {
     legend: { show: false }, toolbox: { show: false },
     grid: { left: 8, right: 16, top: 8, bottom: 8, containLabel: true },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => `${v > 0 ? '+' : ''}${fixedDp(v, 3)} log-odds` },
     xAxis: { type: 'value', ...ax },
-    yAxis: { type: 'category', data: contrib.map((r: any) => r.label), ...ax },
-    series: [{ type: 'bar', barMaxWidth: 14, data: contrib.map((r: any) => ({ value: r.contribution, itemStyle: { color: r.contribution >= 0 ? t.red : t.green } })),
+    yAxis: { type: 'category', data: contrib.map((r) => r.label), ...ax },
+    series: [{ type: 'bar', barMaxWidth: 14, data: contrib.map((r) => ({ value: r.contribution, itemStyle: { color: r.contribution >= 0 ? t.red : t.green } })),
       markLine: { symbol: 'none', silent: true, data: [{ xAxis: 0 }], lineStyle: { color: t.borderStrong }, label: { show: false } } }],
   };
-  const cols: ColumnDef<any, any>[] = [
+  const cols: GridColumns<SectionRow> = [
     { header: 'Section', accessorKey: 'label', enableHiding: false, cell: (c) => <span className="text-text-primary">{c.getValue()}</span> },
     { header: 'Inputs', accessorKey: 'inputs', meta: { numeric: true } },
     { header: 'Reading now', accessorKey: 'probability', meta: { numeric: true }, cell: (c) => (c.getValue() == null ? <span className="text-text-tertiary">no data</span> : pct(c.getValue())) },
@@ -711,21 +725,21 @@ function Sections() {
       cell: (c) => (c.getValue() == null ? '—' : <span className={toneOf(c.getValue())}>{skillText(c.getValue())}</span>) },
     { header: 'AUROC', accessorFn: (r) => r.record?.auroc, meta: { numeric: true }, cell: (c) => c.getValue() ?? '—' },
     { header: 'Record from', accessorFn: (r) => r.record?.from, cell: (c) => c.getValue() ?? '—' },
-    { header: 'Strongest inputs', accessorFn: (r) => (r.top_inputs ?? []).map((x: any) => x.label).join(', '), enableSorting: false,
-      cell: (c) => <span className="text-text-secondary">{(c.row.original.top_inputs ?? []).slice(0, 3).map((x: any) => `${x.label} (${x.coef > 0 ? '↑' : '↓'})`).join(' · ') || '—'}</span> },
+    { header: 'Strongest inputs', accessorFn: (r) => (r.top_inputs ?? []).map((x) => x.label).join(', '), enableSorting: false,
+      cell: (c) => <span className="text-text-secondary">{(c.row.original.top_inputs ?? []).slice(0, 3).map((x) => `${x.label} (${x.coef > 0 ? '↑' : '↓'})`).join(' · ') || '—'}</span> },
   ];
-  const on = sx.situation.filter((s: any) => s.on);
+  const on = sx.situation.filter((s) => s.on);
   return (
     <div className="space-y-2.5">
       <AutonomousNotice d={d} />
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <Stat label="Sections model" value={m?.probability != null ? pct(m.probability) : '—'} delta={`raw ${pct(sx.probability_raw)} · calibrated on its own record`} />
         <Stat label="Walk-forward skill" value={skillText(m?.record?.skill_vs_base_rate)} tone={(m?.record?.skill_vs_base_rate ?? 0) > 0 ? 'good' : 'warn'} delta={m?.gate ? 'promotion gate: ' + m.gate : 'shadow challenger'} />
-        <Stat label="Inputs" value={sx.inputs_total} delta={`${sx.sections.filter((r: any) => r.available).length} of ${sx.sections.length} sections reading now`} />
+        <Stat label="Inputs" value={sx.inputs_total} delta={`${sx.sections.filter((r) => r.available).length} of ${sx.sections.length} sections reading now`} />
         <Stat label="Gate" value={sx.method === 'gate' ? 'Track record' : 'Anchor only'} delta={sx.method === 'gate' ? 'weights from each section\'s earlier out-of-sample skill' : 'not enough history for the gate yet'} />
       </div>
       <Panel title={`Situation now · ${sx.as_of}`} sub="Point-in-time rules. In each situation the gate weights the sections by how they did in earlier months with the same situation (shrunk towards their overall record when a situation is rare).">
-        <div className="flex flex-wrap gap-1.5">{sx.situation.map((s: any) => <span key={s.key} className="ml-pill" data-tone={s.on ? 'warn' : undefined}>{s.on ? '● ' : '○ '}{s.label}</span>)}</div>
+        <div className="flex flex-wrap gap-1.5">{sx.situation.map((s) => <span key={s.key} className="ml-pill" data-tone={s.on ? 'warn' : undefined}>{s.on ? '● ' : '○ '}{s.label}</span>)}</div>
         <p className="text-2xs text-text-tertiary mt-2">{on.length ? `${on.length} situation${on.length > 1 ? 's' : ''} active — the weights reflect the sections' record in such months.` : 'No situation active — the weights reflect each section\'s overall record.'}</p>
       </Panel>
       <div className="ml-grid-12">
@@ -749,7 +763,8 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments'].includes(tab));
   const [period, setPeriod] = useState<'all' | '2000' | '2013'>('all');
   const { picked, toggle } = usePicked();
-  const models = taskQ.data?.available ? MODEL_ORDER.filter((m) => taskQ.data.models?.[m]) : [];
+  const task = taskQ.data?.available ? taskQ.data : null;
+  const models = task ? MODEL_ORDER.filter((m) => task.models?.[m]) : [];
   const hist = useHistoryQ(sel, tab === 'lab' && !!taskQ.data?.available);
   const exportCsv = tab === 'lab' && hist.data ? () => {
     const h = hist.data; const ks = Object.keys(h.models);

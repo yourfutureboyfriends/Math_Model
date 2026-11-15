@@ -1,11 +1,12 @@
 // TECH (technical analysis), SPRD (pairs / spreads), CBRT (central bank rates), ECOS (FRED explorer).
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { LineChart } from '@/components/ui/LineChart';
+import { type ChartLine, LineChart } from '@/components/ui/LineChart';
 import { ErrorBox, Loading, Panel } from './shared';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
+import type { CbrtResponse, EcosSearchResponse, EcosSeriesResponse, EtfarbResponse, SignalSummary, SprdResponse, TechResponse } from '@/types/markets/insights';
 
 const enc = encodeURIComponent;
 const pc = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
@@ -30,7 +31,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 const SIG_CLS: Record<string, string> = { buy: 'text-green', sell: 'text-red', neutral: 'text-text-tertiary' };
 const LABEL_CLS = (l: string) => (/buy/i.test(l) ? 'text-green' : /sell/i.test(l) ? 'text-red' : 'text-text-secondary');
 
-function Gauge({ title, s }: { title: string; s: any }) {
+function Gauge({ title, s }: { title: string; s: SignalSummary }) {
   const pos = ((s.score + 1) / 2) * 100;
   return (
     <div className="border border-border bg-surface-1 rounded-md px-3 py-2">
@@ -44,7 +45,7 @@ function Gauge({ title, s }: { title: string; s: any }) {
 }
 
 export function TechView({ symbol }: { symbol: string }) {
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/tech/${enc(symbol)}`, 900_000);
+  const { data: d, error, loading } = useJSON<TechResponse>(`/api/v1/mkt/tech/${enc(symbol)}`, 900_000);
   if (loading && !d) return <Loading label="Computing indicators and ten years of signal history…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
@@ -69,7 +70,7 @@ export function TechView({ symbol }: { symbol: string }) {
           lines={[{ key: 'close', label: 'Close', color: 'rgb(var(--c-text-primary))' }, { key: 'sma50', label: '50-day', color: 'rgb(var(--c-blue))' },
             { key: 'sma200', label: '200-day', color: 'rgb(var(--c-amber))' }, { key: 'bb_up', label: 'Bollinger upper', color: 'rgb(var(--c-text-tertiary) / 0.6)' },
             { key: 'bb_lo', label: 'Bollinger lower', color: 'rgb(var(--c-text-tertiary) / 0.6)' }]}
-          refs={[L.swings.find((x: any) => x.kind === 'support'), L.swings.find((x: any) => x.kind === 'resistance')].filter(Boolean).map((s: any) => ({ value: s.level, label: `${s.kind} ${fmtPrice(s.level)}`, color: s.kind === 'support' ? 'rgb(var(--c-green) / 0.7)' : 'rgb(var(--c-red) / 0.7)' }))} /></div>
+          refs={[L.swings.find((x) => x.kind === 'support'), L.swings.find((x) => x.kind === 'resistance')].filter((x): x is TechResponse['levels']['swings'][number] => x != null).map((s) => ({ value: s.level, label: `${s.kind} ${fmtPrice(s.level)}`, color: s.kind === 'support' ? 'rgb(var(--c-green) / 0.7)' : 'rgb(var(--c-red) / 0.7)' }))} /></div>
       </Panel>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         <Panel title="RSI (14)"><div className="mkt-chart-surface"><LineChart rows={d.chart} x="date" height={170} controls={false} fmt={(v) => fixedDp(v, 1)}
@@ -80,19 +81,19 @@ export function TechView({ symbol }: { symbol: string }) {
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-3">
         <Panel title="Oscillators">
-          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.oscillators.map((o: any) => (
+          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.oscillators.map((o) => (
             <tr key={o.name} className="border-t border-border-subtle first:border-0" title={o.detail}><td className="py-1 text-text-secondary">{o.name}</td>
               <td className="text-right font-mono">{fixedDp(o.value, 1) ?? '—'}</td><td className={cn('text-right w-16 capitalize font-semibold', SIG_CLS[o.signal])}>{o.signal}</td></tr>))}</tbody></table></div>
         </Panel>
         <Panel title="Moving averages">
-          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.moving_averages.map((o: any) => (
+          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.moving_averages.map((o) => (
             <tr key={o.name} className="border-t border-border-subtle first:border-0"><td className="py-1 text-text-secondary">{o.name}</td>
               <td className="text-right font-mono">{f(o.value)}</td><td className={cn('text-right font-mono w-16', tone(o.distance))}>{sp(o.distance)}</td>
               <td className={cn('text-right w-14 capitalize font-semibold', SIG_CLS[o.signal])}>{o.signal}</td></tr>))}</tbody></table></div>
         </Panel>
         <Panel title="Support & resistance">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>
-            {[...L.swings].sort((a: any, b: any) => b.level - a.level).map((s: any) => (
+            {[...L.swings].sort((a, b) => b.level - a.level).map((s) => (
               <tr key={`${s.kind}${s.level}`} className="border-t border-border-subtle first:border-0"><td className={cn('py-1 capitalize', s.kind === 'support' ? 'text-green' : 'text-red')}>{s.kind}</td>
                 <td className="text-right font-mono">{f(s.level)}</td><td className="text-right text-text-tertiary">{s.touches} touch{s.touches > 1 ? 'es' : ''}</td>
                 <td className="text-right font-mono">{sp(s.level / d.price - 1)}</td></tr>))}
@@ -105,7 +106,7 @@ export function TechView({ symbol }: { symbol: string }) {
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono tabular-nums">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Signal</th><th className="text-right font-normal">Times</th><th className="text-right font-normal">Last</th>
             <th className="text-right font-normal">Avg 20 days</th><th className="text-right font-normal">Up after 20d</th><th className="text-right font-normal">Avg 60 days</th><th className="text-right font-normal">Up after 60d</th><th className="text-left font-normal pl-3">vs a typical day</th></tr></thead>
-          <tbody>{d.study.map((s: any) => {
+          <tbody>{d.study.map((s) => {
             const edge = s.avg_20d != null && s.base_20d != null ? s.avg_20d - s.base_20d : null;
             return (
               <tr key={s.signal} className="border-t border-border-subtle"><td className="py-1 font-sans text-text-primary">{s.signal}</td><td className="text-right">{s.count}</td>
@@ -130,7 +131,7 @@ export function SprdView({ seed }: { seed?: string }) {
   const [ia, setIa] = useState(a), [ib, setIb] = useState(b);
   const [yrs, setYrs] = useState(5);
   const [entry, setEntry] = useState(2);
-  const { data: d, error, loading } = useJSON<any>(`/api/v1/mkt/sprd?a=${enc(a)}&b=${enc(b)}&years=${yrs}&entry=${entry}`);
+  const { data: d, error, loading } = useJSON<SprdResponse>(`/api/v1/mkt/sprd?a=${enc(a)}&b=${enc(b)}&years=${yrs}&entry=${entry}`);
   const go = () => { setA(ia.trim().toUpperCase()); setB(ib.trim().toUpperCase()); };
   const PAIRS = [['KO', 'PEP'], ['XOM', 'CVX'], ['GLD', 'SLV'], ['V', 'MA'], ['HD', 'LOW'], ['SPY', 'QQQ'], ['EWA', 'EWC'], ['BHP', 'RIO']];
   return (
@@ -174,7 +175,7 @@ export function SprdView({ seed }: { seed?: string }) {
           </div>
           {d.backtest.open && <div className="text-2xs text-amber mb-1">Open position: {d.backtest.open.side} since {d.backtest.open.open} (entered at z {fixedDp(d.backtest.open.z, 2)}), {sp(d.backtest.open.ret)} so far.</div>}
           {d.backtest.recent.length > 0 && <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Opened</th><th className="text-left font-normal">Closed</th><th className="text-left font-normal">Side</th><th className="text-right font-normal">Entry z</th><th className="text-left font-normal pl-3">Exit</th><th className="text-right font-normal">Return</th></tr></thead>
-            <tbody>{d.backtest.recent.map((t: any) => (
+            <tbody>{d.backtest.recent.map((t) => (
               <tr key={t.open} className="border-t border-border-subtle"><td className="py-0.5">{t.open}</td><td>{t.close}</td><td className="font-sans text-text-secondary">{t.side}</td>
                 <td className="text-right">{fixedDp(t.z, 2)}</td><td className="pl-3 font-sans text-text-tertiary">{t.reason}</td><td className={cn('text-right', tone(t.ret))}>{sp(t.ret)}</td></tr>))}</tbody></table></div>}
           <div className="text-[10px] text-text-tertiary mt-1">{d.backtest.rules}</div>
@@ -189,15 +190,15 @@ export function SprdView({ seed }: { seed?: string }) {
 const CB_COLORS = ['rgb(var(--c-blue))', 'rgb(var(--c-amber))', 'rgb(var(--c-red))', 'rgb(var(--c-green))', 'rgb(168 85 247)', 'rgb(20 184 166)', 'rgb(234 88 12)', 'rgb(var(--c-text-secondary))'];
 
 export function CbrtView() {
-  const { data: d, error, loading } = useJSON<any>('/api/v1/mkt/cbrt', 3_600_000);
+  const { data: d, error, loading } = useJSON<CbrtResponse>('/api/v1/mkt/cbrt', 3_600_000);
   const [sel, setSel] = useState<string[]>(['US', 'XM', 'GB', 'JP', 'CA', 'AU']);
   const [sort, setSort] = useState<'rate' | 'last_move' | 'change_1y_bp'>('rate');
   if (loading && !d) return <Loading label="Loading BIS policy rates…" />;
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return null;
-  const rows = [...d.banks].sort((x: any, y: any) => sort === 'last_move' ? String(y.last_move ?? '').localeCompare(String(x.last_move ?? '')) : (y[sort] ?? -1e9) - (x[sort] ?? -1e9));
+  const rows = [...d.banks].sort((x, y) => sort === 'last_move' ? String(y.last_move ?? '').localeCompare(String(x.last_move ?? '')) : (y[sort] ?? -1e9) - (x[sort] ?? -1e9));
   const toggle = (c: string) => setSel(sel.includes(c) ? sel.filter((x) => x !== c) : sel.length >= 8 ? sel : [...sel, c]);
-  const name = (c: string) => d.banks.find((b: any) => b.code === c)?.country ?? c;
+  const name = (c: string) => d.banks.find((b) => b.code === c)?.country ?? c;
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -211,7 +212,7 @@ export function CbrtView() {
           <div className="max-h-[520px] overflow-auto"><table className="w-full text-2xs font-mono tabular-nums">
             <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Central bank</th><th className="text-right font-normal">Rate</th>
               <th className="text-right font-normal">Last move</th><th className="text-right font-normal">Size</th><th className="text-right font-normal">1 year</th><th className="text-right font-normal">Moves (12m)</th></tr></thead>
-            <tbody>{rows.map((b: any) => (
+            <tbody>{rows.map((b) => (
               <tr key={b.code} onClick={() => toggle(b.code)} className={cn('border-t border-border-subtle cursor-pointer hover:bg-surface-2', sel.includes(b.code) && 'bg-bloomberg/5')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                 <td className="py-1 font-sans"><span className="text-text-primary">{b.country}</span> <span className="text-text-tertiary">{b.bank}</span></td>
                 <td className="text-right text-text-primary">{fixedDp(b.rate, 2)}%</td><td className="text-right text-text-secondary">{b.last_move ?? '—'}</td>
@@ -222,7 +223,7 @@ export function CbrtView() {
         </Panel>
         <div className="space-y-3">
           <Panel title="Latest decisions">
-            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.recent_moves.map((b: any) => (
+            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><tbody>{d.recent_moves.map((b) => (
               <tr key={b.code} className="border-t border-border-subtle first:border-0"><td className="py-1 text-text-tertiary font-mono">{b.last_move}</td><td className="text-text-primary">{b.bank}</td>
                 <td className={cn('text-right font-mono', b.last_change_bp > 0 ? 'text-red' : 'text-green')}>{bp(b.last_change_bp)}</td><td className="text-right font-mono">{fixedDp(b.rate, 2)}%</td></tr>))}</tbody></table></div>
           </Panel>
@@ -272,22 +273,22 @@ export function EcosView({ seed }: { seed?: string }) {
   const [tf, setTf] = useState<Tf>('level');
   useEffect(() => { const t = setTimeout(() => setDq(q), 350); return () => clearTimeout(t); }, [q]);
   useEffect(() => { try { localStorage.setItem(EKEY, JSON.stringify(ids)); } catch { /* storage unavailable */ } }, [ids]);
-  const search = useJSON<any>(dq.length >= 2 ? `/api/v1/mkt/ecos/search?q=${enc(dq)}` : null);
-  const s0 = useJSON<any>(ids[0] ? `/api/v1/mkt/ecos/series/${enc(ids[0])}` : null);
-  const s1 = useJSON<any>(ids[1] ? `/api/v1/mkt/ecos/series/${enc(ids[1])}` : null);
-  const s2 = useJSON<any>(ids[2] ? `/api/v1/mkt/ecos/series/${enc(ids[2])}` : null);
-  const s3 = useJSON<any>(ids[3] ? `/api/v1/mkt/ecos/series/${enc(ids[3])}` : null);
+  const search = useJSON<EcosSearchResponse>(dq.length >= 2 ? `/api/v1/mkt/ecos/search?q=${enc(dq)}` : null);
+  const s0 = useJSON<EcosSeriesResponse>(ids[0] ? `/api/v1/mkt/ecos/series/${enc(ids[0])}` : null);
+  const s1 = useJSON<EcosSeriesResponse>(ids[1] ? `/api/v1/mkt/ecos/series/${enc(ids[1])}` : null);
+  const s2 = useJSON<EcosSeriesResponse>(ids[2] ? `/api/v1/mkt/ecos/series/${enc(ids[2])}` : null);
+  const s3 = useJSON<EcosSeriesResponse>(ids[3] ? `/api/v1/mkt/ecos/series/${enc(ids[3])}` : null);
   const series = [s0, s1, s2, s3].slice(0, ids.length);
   const add = (id: string) => setIds((cur) => (cur.includes(id) ? cur : [...cur, id].slice(-4)));
   const merged = useMemo(() => {
-    const loaded = series.map((s) => s.data).filter(Boolean) as any[];
+    const loaded = series.map((s) => s.data).filter((x): x is EcosSeriesResponse => x != null);
     if (!loaded.length) return [];
     const maps = loaded.map((d) => new Map(transform(d.rows, tf).map((r) => [r.date, r.value])));
     const dates = [...new Set(maps.flatMap((m) => [...m.keys()]))].sort();
     const last: (number | null)[] = loaded.map(() => null);
     const ends = loaded.map((d) => d.rows[d.rows.length - 1]?.date ?? '');
     return dates.map((dt) => {
-      const row: Record<string, any> = { date: dt };
+      const row: Record<string, string | number | null> = { date: dt };
       maps.forEach((m, i) => { const v = m.get(dt); if (v != null && Number.isFinite(v)) last[i] = v; row[loaded[i].id] = dt <= ends[i] ? last[i] : null; });
       return row;
     });
@@ -304,7 +305,7 @@ export function EcosView({ seed }: { seed?: string }) {
       {dq.length >= 2 && (
         <Panel title={`Search results for “${dq}” — click to chart, + to add (up to four)`}>
           {search.loading && !search.data ? <Loading /> : search.error ? <ErrorBox msg={search.error} /> : (
-            <div className="max-h-64 overflow-auto"><table className="w-full text-2xs"><tbody>{(search.data?.results ?? []).map((r: any) => (
+            <div className="max-h-64 overflow-auto"><table className="w-full text-2xs"><tbody>{(search.data?.results ?? []).map((r) => (
               <tr key={r.id} className={cn('border-t border-border-subtle first:border-0 hover:bg-surface-2', !r.active && 'opacity-50')}>
                 <td className="py-1 pr-2"><button onClick={() => { setIds([r.id]); setQ(''); }} className="text-left"><span className="font-mono text-bloomberg">{r.id}</span> <span className="text-text-primary">{r.title}</span></button></td>
                 <td className="text-text-tertiary whitespace-nowrap">{r.frequency} · {r.units}{r.sa && r.sa !== 'NSA' ? ` · ${r.sa}` : ''}</td>
@@ -320,7 +321,7 @@ export function EcosView({ seed }: { seed?: string }) {
         {s0.loading && !first ? <Loading label="Loading from FRED…" /> : s0.error && !first ? <ErrorBox msg={s0.error} /> : merged.length > 0 && (
           <div className="mkt-chart-surface"><LineChart rows={merged} x="date" height={340} defaultRange="10y" fmt={(v) => (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : fixedDp(v, 2))}
             baseline={tf === 'level' ? undefined : tf === 'index' ? 100 : 0}
-            lines={series.map((s, i) => s.data && { key: s.data.id, label: `${s.data.id}${tf === 'level' ? ` (${s.data.units})` : ''}`, color: SER_COLORS[i] }).filter(Boolean) as any} /></div>)}
+            lines={series.map((s, i) => s.data && { key: s.data.id, label: `${s.data.id}${tf === 'level' ? ` (${s.data.units})` : ''}`, color: SER_COLORS[i] }).filter((x): x is ChartLine => !!x)} /></div>)}
         {first && <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mt-2">
           <Tile label="Latest" value={lastObs?.value.toLocaleString(undefined, { maximumFractionDigits: 3 })} sub={`${lastObs?.date ?? '—'} · ${first.units}`} />
           <Tile label="Frequency" value={first.frequency} sub={first.sa} />
@@ -337,20 +338,20 @@ export function EcosView({ seed }: { seed?: string }) {
 
 // ── ETFA: ETF premium / discount to NAV ─────────────────────────────────────
 export function EtfaView({ onOpen }: { onOpen?: (s: string) => void }) {
-  const { data: d, error } = useJSON<any>('/api/v1/mkt/etfarb', 900_000);
+  const { data: d, error } = useJSON<EtfarbResponse>('/api/v1/mkt/etfarb', 900_000);
   const [group, setGroup] = useState('');
   if (error && !d) return <ErrorBox msg={error} />;
   if (!d) return <Loading label="Reading ETF NAVs…" />;
-  const rows = d.rows.filter((r: any) => !group || r.group === group);
+  const rows = d.rows.filter((r) => !group || r.group === group);
   const bp = (v: number | null) => (v == null ? '—' : `${v > 0 ? '+' : ''}${fixedDp(v, 1)}bp`);
   const bn = (v: number | null) => (v == null ? '—' : v >= 1e9 ? `$${fixedDp((v / 1e9), 1)}bn` : `$${fixedDp((v / 1e6), 0)}m`);
-  const why = d.groups.find((g: any) => g.group === group)?.why;
+  const why = d.groups.find((g) => g.group === group)?.why;
   return (
     <div className="space-y-2">
       <Panel title="ETF premium / discount to NAV">
         <div className="mkt-controls flex flex-wrap gap-1 text-[11px] mb-2">
           <button onClick={() => setGroup('')} className={cn('px-2 py-0.5 border rounded-sm', !group ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>All</button>
-          {d.groups.map((g: any) => (
+          {d.groups.map((g) => (
             <button key={g.group} onClick={() => setGroup(g.group)} className={cn('px-2 py-0.5 border rounded-sm', group === g.group ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>
               {g.group} <span className="font-mono text-text-tertiary">{bp(g.median_bp)}</span>
             </button>))}
@@ -361,7 +362,7 @@ export function EtfaView({ onOpen }: { onOpen?: (s: string) => void }) {
             <thead><tr className="text-text-tertiary">
               {['ETF', 'Name', 'Group', 'Close', 'NAV', 'Premium', 'Since close', 'AUM', 'Expense'].map((h, i) => <th key={h} className={cn('font-normal px-1.5', i < 3 ? 'text-left' : 'text-right')}>{h}</th>)}
             </tr></thead>
-            <tbody>{rows.map((r: any) => {
+            <tbody>{rows.map((r) => {
               const flag = d.flagged.includes(r.symbol);
               return (
                 <tr key={r.symbol} className="border-t border-border-subtle hover:bg-surface-2">
@@ -378,7 +379,7 @@ export function EtfaView({ onOpen }: { onOpen?: (s: string) => void }) {
           </table>
         </div>
         <div className="text-[10px] text-text-tertiary mt-2">{d.note}{d.missing.length ? ` No NAV from Yahoo for: ${d.missing.join(', ')}.` : ''}
-          {d.unreliable?.length ? ` Set aside (NAV looks stale): ${d.unreliable.map((u: any) => `${u.symbol} NAV ${u.nav} vs close ${u.close}`).join('; ')}.` : ''}</div>
+          {d.unreliable?.length ? ` Set aside (NAV looks stale): ${d.unreliable.map((u) => `${u.symbol} NAV ${u.nav} vs close ${u.close}`).join('; ')}.` : ''}</div>
       </Panel>
     </div>
   );

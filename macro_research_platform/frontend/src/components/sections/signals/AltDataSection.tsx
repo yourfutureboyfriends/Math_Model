@@ -9,9 +9,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Radar, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
+import type { AltPositioningResponse } from '@/types/signals';
 
 export function AltDataSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AltPositioningResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
@@ -51,7 +52,7 @@ export function AltDataSection() {
             <div className="flex items-end justify-between gap-1 h-16 mb-2">
               {(['9d', 'spot', '3m', '6m'] as const).map((k) => {
                 const v = t?.points?.[k];
-                const maxv = Math.max(...Object.values(t?.points || {}).filter((x: any) => x) as number[], 1);
+                const maxv = Math.max(...Object.values(t?.points ?? {}).filter((x) => x) as number[], 1);
                 return (
                   <div key={k} className="flex-1 flex flex-col items-center justify-end h-full">
                     <span className="text-2xs font-mono text-text-secondary mb-0.5">{v != null ? fixedDp(v, 1) : '—'}</span>
@@ -69,7 +70,7 @@ export function AltDataSection() {
           <div className="p-3 bg-surface-1 border border-border">
             <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Cross-Market Correlations (63d)</div>
             <div className="space-y-1.5">
-              {alerts.map((a: any) => (
+              {alerts.map((a) => (
                 <div key={a.pair} className="flex items-center justify-between text-xs">
                   <span className="text-text-secondary flex items-center gap-1">
                     {a.breakdown && <AlertTriangle className="w-3 h-3 text-amber" />}{a.pair}

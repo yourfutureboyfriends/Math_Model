@@ -2,7 +2,7 @@ import { fixedDp } from '@/lib/format';
 
 /** JSON request for the Quant workspace. Errors are explicit: the server's `detail`, the HTTP status, or "could not
  *  reach the server" — never a silent empty result. `timeoutMs` bounds the request (aborts and says so). */
-export async function api(url: string, init?: RequestInit & { json?: unknown; timeoutMs?: number; }) {
+export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown; timeoutMs?: number; }): Promise<T> {
   const { json, timeoutMs, ...rest } = init ?? {};
   let signal = rest.signal ?? undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -24,9 +24,12 @@ export async function api(url: string, init?: RequestInit & { json?: unknown; ti
   } finally {
     if (timer) clearTimeout(timer);
   }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : j?.detail?.message || `HTTP ${r.status}${r.status === 503 ? ' — the service is temporarily unavailable' : ''}`);
-  return j;
+  const j: unknown = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const detail = (j as { detail?: unknown } | null)?.detail;
+    throw new Error(typeof detail === 'string' ? detail : (detail as { message?: string } | null | undefined)?.message || `HTTP ${r.status}${r.status === 503 ? ' — the service is temporarily unavailable' : ''}`);
+  }
+  return j as T;
 }
 export const usd = (v: number | null | undefined, d = 0) => v == null ? '—' : `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d })}`;
 /** An amount in any currency (ISO code), e.g. money(1.2e6, 'JPY') → ¥1,200,000. */

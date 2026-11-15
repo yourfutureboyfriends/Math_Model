@@ -1,9 +1,9 @@
 import {act} from 'react';import {createRoot} from 'react-dom/client';import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {LiveModularFlow} from './LiveModularFlow';
 import {type StreamFrame,useMlStreamStore} from '@/store/mlStreamStore';
-const state=vi.hoisted(()=>({data:{} as any,isError:false,live:null as boolean|null,refresh:vi.fn().mockResolvedValue({})}));
+const state=vi.hoisted(()=>({data:{} as unknown,isError:false,live:null as boolean|null,refresh:vi.fn().mockResolvedValue({})}));
 vi.mock('./api',()=>({useLiveStateQ:(live=false)=>{state.live=live;return {data:state.data,isError:state.isError};},refreshLiveState:state.refresh}));
-vi.mock('./ui/EChart',()=>({EChart:({ariaLabel}:any)=><div role="img" aria-label={ariaLabel}/>}));
+vi.mock('./ui/EChart',()=>({EChart:({ariaLabel}:{ariaLabel?:string})=><div role="img" aria-label={ariaLabel}/>}));
 vi.mock('./ui/chartHelpers',()=>({axisStyle:()=>({}),chartTheme:()=>({series:['#00f','#f90'],textStrong:'#fff',muted:'#888',surface:'#000'})}));
 const measured={job:{running:false},cadence:'Measured state is polled every two seconds.',trace:{purpose:'inspection_preview',trained_at:'2026-11-05',as_of:'2026-11',inferred_at:'2026-11-05T10:00:00Z',input_digest:'v1',inputs_changed:false,note:'Raw research-model states.',months:['2026-10','2026-11'],tasks:['oil_up_3m'],seeds:[{modules:['news'],routing:[[1],[1]],module_rms:[[.2],[.3]],memory_rms:[.1,.2],hidden:[[.1,.2],[.2,.3]],attention:[[1],[.4,.6]],probabilities:[[.4],[.5]]}]}};
 const frame=(ok:boolean,payload:unknown,error:string|null=null):StreamFrame=>

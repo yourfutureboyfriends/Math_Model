@@ -144,11 +144,11 @@ export function UserAdminPanel() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const act = async (fn: () => Promise<any>) => {
+  const act = async (fn: () => Promise<unknown>) => {
     setError(null);
     try {
-      const j = await fn();
-      if (j?.temporary_password) setSecret({ username: j.username, password: j.temporary_password });
+      const j = (await fn()) as { username?: string; temporary_password?: string } | null;
+      if (j?.temporary_password) setSecret({ username: j.username ?? '', password: j.temporary_password });
       await load();
     } catch (e) { setError((e as Error).message); }
   };

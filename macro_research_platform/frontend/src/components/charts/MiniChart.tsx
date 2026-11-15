@@ -36,7 +36,7 @@ export function MiniChart({ values, width, height = 20, labels, fmt, colour, are
       grid: { left: 1, right: dot ? 3 : 1, top: 2, bottom: 2 },
       tooltip: { trigger: 'axis', appendTo: 'body', confine: false, axisPointer: { type: 'line', lineStyle: { color: t.mutedText, type: 'dashed' } },
         padding: [3, 6], textStyle: { fontSize: 10, color: t.textStrong }, extraCssText: 'box-shadow:0 4px 12px rgba(0,0,0,.25);border-radius:4px;',
-        formatter: (ps: any[]) => `${labels?.[ps[0].dataIndex] ? `<span style="opacity:.6">${labels[ps[0].dataIndex]}</span> ` : ''}<b>${f(ps[0].value)}</b>` },
+        formatter: (ps: { dataIndex: number; value: number }[]) => `${labels?.[ps[0].dataIndex] ? `<span style="opacity:.6">${labels[ps[0].dataIndex]}</span> ` : ''}<b>${f(ps[0].value)}</b>` },
       xAxis: { type: 'category', show: false, boundaryGap: false, data: v.map((_, i) => i) },
       yAxis: { type: 'value', show: false, min: flat ? lo - 1 : lo, max: flat ? hi + 1 : hi },
       series: [{ type: 'line', data: v, showSymbol: false, symbol: 'circle', symbolSize: 4, lineStyle: { width: 1.3, color: c }, itemStyle: { color: c },

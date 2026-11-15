@@ -17,12 +17,15 @@ import { MiniChart } from '@/components/charts/MiniChart';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { symbolOf } from '@/components/layout/HoverCard.lib';
+import type { MarketQuote } from '@/types/markets/quote';
 
 const DWELL_MS = 450, CLOSE_MS = 220, TTL_MS = 60_000;
-type Quote = Record<string, any>;
+type Quote = MarketQuote;
+/** A fund position as /api/v1/portfolio/positions lists it (the fields the card shows). */
+type HeldPosition = { symbol: string; book: string; quantity: number; avg_cost: number | null; unrealized_pnl: number | null };
 const quoteCache = new Map<string, { at: number; q: Quote | null }>();
 const sparkCache = new Map<string, { at: number; s: number[] }>();
-let positionsCache: { at: number; rows: any[] } | null = null;
+let positionsCache: { at: number; rows: HeldPosition[] } | null = null;
 
 async function getQuote(sym: string): Promise<Quote | null> {
   const hit = quoteCache.get(sym);
@@ -30,7 +33,7 @@ async function getQuote(sym: string): Promise<Quote | null> {
   let q: Quote | null = null;
   try {
     const r = await fetch(`/api/v1/mkt/quote/${encodeURIComponent(sym)}`);
-    q = r.ok ? await r.json() : null;
+    q = r.ok ? ((await r.json()) as Quote) : null;
     if (q && q.price == null) q = null;
   } catch { q = null; }
   quoteCache.set(sym, { at: Date.now(), q });
@@ -41,17 +44,17 @@ async function getSpark(sym: string): Promise<number[]> {
   const hit = sparkCache.get(sym);
   if (hit && Date.now() - hit.at < 10 * TTL_MS) return hit.s;
   try {
-    const j = await (await fetch(`/api/v1/mkt/hp/${encodeURIComponent(sym)}?period=1y&interval=1wk`)).json();
-    const s = (j.rows ?? []).map((r: any) => r.close).filter((v: any) => typeof v === 'number');
+    const j = (await (await fetch(`/api/v1/mkt/hp/${encodeURIComponent(sym)}?period=1y&interval=1wk`)).json()) as { rows?: { close: number | null }[] };
+    const s = (j.rows ?? []).map((r) => r.close).filter((v): v is number => typeof v === 'number');
     sparkCache.set(sym, { at: Date.now(), s });
     return s;
   } catch { return []; }
 }
 
-async function getPosition(sym: string): Promise<any[]> {
+async function getPosition(sym: string): Promise<HeldPosition[]> {
   if (!positionsCache || Date.now() - positionsCache.at > TTL_MS) {
     try {
-      const j = await (await fetch('/api/v1/portfolio/positions')).json();
+      const j = (await (await fetch('/api/v1/portfolio/positions')).json()) as { positions?: HeldPosition[] };
       positionsCache = { at: Date.now(), rows: j.positions ?? [] };
     } catch { positionsCache = { at: Date.now(), rows: [] }; }
   }
@@ -68,7 +71,7 @@ function Spark({ s }: { s: number[] }) {
   return <MiniChart values={s} fill height={40} ariaLabel="One-year price" fmt={(v) => fmt(v, decimals(v))} />;
 }
 
-function Range({ lo, hi, v, label }: { lo?: number; hi?: number; v?: number; label: string }) {
+function Range({ lo, hi, v, label }: { lo?: number | null; hi?: number | null; v?: number | null; label: string }) {
   if (lo == null || hi == null || v == null || hi <= lo) return null;
   const x = Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
   const d = decimals(v);
@@ -121,7 +124,7 @@ export function HoverCards() {
   const [card, setCard] = useState<Card | null>(null);
   const [q, setQ] = useState<Quote | null>(null);
   const [spark, setSpark] = useState<number[]>([]);
-  const [pos, setPos] = useState<any[]>([]);
+  const [pos, setPos] = useState<HeldPosition[]>([]);
   const [alertOpen, setAlertOpen] = useState(false);
   const dwell = useRef<ReturnType<typeof setTimeout>>();
   const closer = useRef<ReturnType<typeof setTimeout>>();
@@ -169,7 +172,7 @@ export function HoverCards() {
   const left = Math.min(Math.max(8, card.rect.left), window.innerWidth - W - 8);
   const style: React.CSSProperties = below ? { top: card.rect.bottom + 6, left, width: W } : { bottom: window.innerHeight - card.rect.top + 6, left, width: W };
   const d = decimals(q.price);
-  const chg = q.change_pct;
+  const chg = q.change_pct ?? null;
   const sym = card.sym;
   const isSecurity = q.type === 'EQUITY' || q.type === 'ETF';
   return (
@@ -184,8 +187,8 @@ export function HoverCards() {
       <div className="text-[11px] text-text-secondary truncate">{q.name}</div>
       <div className="flex items-baseline gap-2 mt-1">
         <span className="font-mono text-xl font-semibold text-text-primary">{fmt(q.price, d)}</span>
-        <span className={cn('font-mono text-xs', chg > 0 ? 'text-green' : chg < 0 ? 'text-red' : 'text-text-tertiary')}>
-          {chg > 0 ? '▲' : chg < 0 ? '▼' : ''} {q.change != null ? `${q.change > 0 ? '+' : ''}${fmt(q.change, d)}` : ''} ({chg != null ? `${chg > 0 ? '+' : ''}${fixedDp((chg * 100), 2)}%` : '—'})
+        <span className={cn('font-mono text-xs', chg != null && chg > 0 ? 'text-green' : chg != null && chg < 0 ? 'text-red' : 'text-text-tertiary')}>
+          {chg != null && chg > 0 ? '▲' : chg != null && chg < 0 ? '▼' : ''} {q.change != null ? `${q.change > 0 ? '+' : ''}${fmt(q.change, d)}` : ''} ({chg != null ? `${chg > 0 ? '+' : ''}${fixedDp((chg * 100), 2)}%` : '—'})
         </span>
       </div>
       <Spark s={spark} />

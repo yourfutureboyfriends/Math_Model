@@ -5,7 +5,7 @@ export interface Topology {
   type: 'Topology';
   transform?: { scale: [number, number]; translate: [number, number] };
   arcs: number[][][];
-  objects: Record<string, { type: string; geometries: { type: string; id?: string; arcs: any; properties?: Record<string, any> }[] }>;
+  objects: Record<string, { type: string; geometries: { type: string; id?: string; arcs: unknown; properties?: Record<string, unknown> }[] }>;
 }
 
 function decodeArcs(t: Topology): [number, number][][] {
@@ -57,7 +57,7 @@ export function countryPaths(t: Topology, width: number): { shapes: CountryShape
   };
   const shapes: CountryShape[] = [];
   for (const g of t.objects.countries.geometries) {
-    const polys: number[][][] = g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : [];
+    const polys = (g.type === 'Polygon' ? [g.arcs] : g.type === 'MultiPolygon' ? g.arcs : []) as number[][][];
     let d = '', bestArea = 0, cx = 0, cy = 0;
     for (const poly of polys) {
       for (let r = 0; r < poly.length; r++) {
@@ -79,7 +79,7 @@ export function countryPaths(t: Topology, width: number): { shapes: CountryShape
         }
       }
     }
-    if (d) shapes.push({ id: String(g.id ?? ''), name: g.properties?.name ?? '', path: d, centroid: [cx, cy], area: bestArea / 2 });
+    if (d) shapes.push({ id: String(g.id ?? ''), name: (g.properties?.name as string | undefined) ?? '', path: d, centroid: [cx, cy], area: bestArea / 2 });
   }
   return { shapes, height };
 }

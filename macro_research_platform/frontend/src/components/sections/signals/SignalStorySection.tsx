@@ -11,6 +11,7 @@ import { BookOpen, ChevronDown, RefreshCw } from 'lucide-react';
 import { DataLineagePopover } from '@/components/ui/DataLineagePopover';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
+import type { SignalAttributionResponse } from '@/types/signals';
 
 const TREND_TONE: Record<string, string> = {
   improving: 'text-green', steepening: 'text-green', loose: 'text-green', complacent: 'text-green', normal: 'text-green',
@@ -19,7 +20,7 @@ const TREND_TONE: Record<string, string> = {
 };
 
 export function SignalStorySection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<SignalAttributionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [reason, setReason] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function SignalStorySection() {
   useEffect(() => { load(); }, [load]);
 
   const signals = data?.signals ?? [];
-  const maxContrib = (s: any) => Math.max(...s.contributions.map((c: any) => Math.abs(c.contribution)), 0.0001);
+  const maxContrib = (s: SignalAttributionResponse['signals'][number]) => Math.max(...s.contributions.map((c) => Math.abs(c.contribution)), 0.0001);
 
   return (
     <div id="signal-story" className="terminal-section">
@@ -61,7 +62,7 @@ export function SignalStorySection() {
 
       {data && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          {signals.map((s: any) => {
+          {signals.map((s) => {
             const isOpen = open === s.signal;
             return (
               <div key={s.signal} className="border border-border bg-surface-1">
@@ -83,7 +84,7 @@ export function SignalStorySection() {
                 {isOpen && (
                   <div className="px-3 pb-3 pt-1 border-t border-border-subtle space-y-1.5">
                     <div className="text-2xs text-text-tertiary uppercase tracking-wider">Contributions · driver: <span className="text-bloomberg">{s.driver}</span></div>
-                    {s.contributions.map((c: any) => (
+                    {s.contributions.map((c) => (
                       <div key={c.input} className="flex items-center gap-2 text-2xs">
                         <span className="w-32 text-text-secondary truncate">{c.input}</span>
                         <span className="font-mono text-text-primary tabular-nums w-16 text-right">{c.value}{c.unit}</span>

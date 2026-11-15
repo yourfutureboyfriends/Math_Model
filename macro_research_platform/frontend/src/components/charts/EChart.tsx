@@ -15,8 +15,10 @@ export type { ECharts } from '@/components/charts/echartsCore';
 
 /** The chart's option over the base: legend, tooltip and toolbox merge one level deep so a chart keeps the theme. */
 function withBase(option: EChartsCoreOption): EChartsCoreOption {
-  const base = baseOption() as Record<string, any>, o = option as Record<string, any>;
-  const out: Record<string, any> = { ...base, ...o };
+  // Options are plain objects merged by key; the component keys read here are objects, so they are indexed loosely.
+  type Opt = Record<string, Record<string, unknown> | undefined> & { yAxis?: { type?: string }; grid?: { top?: number } & Record<string, unknown> };
+  const base = baseOption() as Opt, o = option as Opt;
+  const out: Opt = { ...base, ...o };
   for (const k of ['legend', 'tooltip', 'toolbox']) if (o[k] && !Array.isArray(o[k])) out[k] = { ...base[k], ...o[k] };
   if (o.yAxis?.type === 'category') out.grid = { ...o.grid, left: 8, containLabel: true };   // size the label column to the labels
   if ((o.grid?.top ?? 36) < 28) out.toolbox = { ...out.toolbox, show: false };   // compact chart: no room above the plot

@@ -13,9 +13,9 @@ interface Props {
 }
 
 export function TradeIdeasSection({ data }: Props) {
-  const { data: _apiData, loading: _apiLoading, error: _apiError } = useApiData<any>("/api/business/trade-ideas");
+  const { data: _apiData, loading: _apiLoading, error: _apiError } = useApiData<TradeIdeasData>("/api/business/trade-ideas");
   // Merge API data into prop: prop takes priority
-  if (!data) data = _apiData as any;
+  if (!data) data = _apiData;
   if (!data) return (
     <div className="terminal-section">
       <div className="section-header">
@@ -119,7 +119,7 @@ export function TradeIdeasSection({ data }: Props) {
                 </div>
 
                 {/* Trade thesis */}
-                <p className="text-sm text-text-secondary mb-3">{idea.thesis ?? (idea as any).rationale}</p>
+                <p className="text-sm text-text-secondary mb-3">{idea.thesis ?? idea.rationale}</p>
 
                 {/* Price levels and sizing */}
                 <div className="grid grid-cols-3 md:grid-cols-6 gap-3 text-sm mb-3">
@@ -209,7 +209,7 @@ export function TradeIdeasSection({ data }: Props) {
       <div className="mt-3 text-2xs text-text-tertiary flex items-center justify-between">
         <span>Regime: {data.regime || 'Unknown'}</span>
         {(() => {
-          const ts = (data as any).generated_at ?? (data as any).lastUpdated ?? (data as any).timestamp;
+          const ts = data.generated_at ?? data.lastUpdated ?? data.timestamp;
           return ts ? <span>Updated {new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span> : null;
         })()}
       </div>

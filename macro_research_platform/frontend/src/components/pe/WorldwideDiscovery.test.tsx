@@ -1,5 +1,5 @@
 import { act } from 'react'; import { createRoot } from 'react-dom/client'; import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-const state = vi.hoisted(() => ({ calls: [] as string[], responses: {} as Record<string, any>, hang: new Set<string>() }));
+const state = vi.hoisted(() => ({ calls: [] as string[], responses: {} as Record<string, unknown>, hang: new Set<string>() }));
 vi.mock('./peShared.lib', async (load) => {
   const real = await load<typeof import('./peShared.lib')>();
   return { ...real, api: vi.fn((url: string, _b?: unknown, _m?: string, opts?: { signal?: AbortSignal }) => {
@@ -14,17 +14,19 @@ vi.mock('./peShared.lib', async (load) => {
 vi.mock('../markets/shared.lib', () => ({ useJSON: () => ({ data: null, loading: false, error: null, retry: vi.fn() }) }));
 vi.mock('@/context/AuthContext.lib', () => ({ useAuth: () => ({ user: { username: 'pe-test' } }) }));
 import { ApiError } from './peShared.lib';
-import { WorldwideDiscovery, searchQuery, unsupported } from './WorldwideDiscovery';
-import { InvestmentSourcing, fromRecord } from './InvestmentSourcing';
+import { type Rec, WorldwideDiscovery } from './WorldwideDiscovery';
+import { searchQuery, unsupported } from './WorldwideDiscovery.lib';
+import { InvestmentSourcing } from './InvestmentSourcing';
+import { fromRecord } from './InvestmentSourcing.lib';
 
-const prov = (id: string, j: string[], filters: string[], extra: any = {}) => ({ id, name: id, jurisdictions: j, region: 'x', docs: 'https://example.org', licence: 'open', configured: true, setup: null, search: true, lookup: true, filters, financials: 'none', ownership: 'none', employees: 'none', limitations: '', health: { last_success: null, last_failure: null, last_error_code: null, state: 'never used' }, ...extra });
+const prov = (id: string, j: string[], filters: string[], extra: Record<string, unknown> = {}) => ({ id, name: id, jurisdictions: j, region: 'x', docs: 'https://example.org', licence: 'open', configured: true, setup: null, search: true, lookup: true, filters, financials: 'none', ownership: 'none', employees: 'none', limitations: '', health: { last_success: null, last_failure: null, last_error_code: null, state: 'never used' }, ...extra });
 const coverage = { note: 'per source', categories: { private_evidence: 'Private company (legal form evidenced by the source)', private_subsidiary: 'Private subsidiary', private_group_member: 'Private company in a group', unknown: 'Classification unknown', public_company: 'Public company form', listed: 'Listed' },
   regions: { Europe: ['FR', 'NO'], 'Asia-Pacific': ['JP'] },
   countries: [{ country: 'FR', name: 'France', region: 'Europe', level: 'discovery', national_discovery: ['fr_recherche'], national_lookup: [] },
     { country: 'NO', name: 'Norway', region: 'Europe', level: 'discovery', national_discovery: ['no_brreg'], national_lookup: [] },
     { country: 'JP', name: 'Japan', region: 'Asia-Pacific', level: 'LEI holders only (GLEIF) + manual records', national_discovery: [], national_lookup: [], note: 'needs an application ID' }],
   providers: [prov('fr_recherche', ['FR'], ['name', 'number', 'industry', 'employees']), prov('no_brreg', ['NO'], ['name', 'number']), prov('gleif', ['*'], ['name', 'number', 'status', 'form'])] };
-const rec = (name: string, key: string, number: string, j = 'FR', script = 'Latin'): any => ({ identity: { key, jurisdiction: j, registry: key.split(':')[1], authority: 'x', number }, name,
+const rec = (name: string, key: string, number: string, j = 'FR', script = 'Latin'): Rec => ({ identity: { key, jurisdiction: j, registry: key.split(':')[1], authority: 'x', number }, name,
   names: { legal: { value: name, script }, transliterated: [], trading: [], former: [] }, identifiers: {}, status: 'active', addresses: { incorporation_jurisdiction: j, registered_office: null, headquarters: null, operating: [] },
   industries: [], employees: null, financials: [], classification: { legal_form: { value: 'private', label: 'Private', source: 's', field: 'f', retrieved_at: '2026-11-14T12:00:00' }, exchange_listing: { value: 'unknown', label: 'Unknown', source: null, field: null, retrieved_at: 'x' },
     ownership_control: { value: 'unknown', label: 'u', source: null, field: null, retrieved_at: 'x' }, parent_relationship: { value: 'unknown', label: 'u', source: null, field: null, retrieved_at: 'x' },

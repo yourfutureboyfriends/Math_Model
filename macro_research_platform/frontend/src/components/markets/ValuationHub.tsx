@@ -13,10 +13,12 @@ import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 import { PriceOutlook } from './SecurityFunctions';
 import { fixedDp } from '@/lib/format';
+import type { AnyDcfResponse, Wacc } from '@/types/markets/valuation';
+import type { RvResponse } from '@/types/markets/security';
 
 const enc = encodeURIComponent;
 type Driver = { key: string; label: string; short?: string; hint: string; min: number; max: number; step: number; pct: boolean };
-type Vals = Record<string, number | undefined>;
+type Vals = Record<string, number | null | undefined>;
 
 const FCFF_DRIVERS: Driver[] = [
   { key: 'growth', label: 'Revenue growth, next 3 years', short: 'Growth y1–3', hint: 'The biggest lever for growth companies. Default: analyst consensus.', min: -0.2, max: 0.6, step: 0.005, pct: true },
@@ -41,11 +43,11 @@ const DDM_DRIVERS: Driver[] = [
   { key: 'discount', label: 'Cost of equity', short: 'Discount rate', hint: 'The return shareholders require.', min: 0.04, max: 0.18, step: 0.0025, pct: true },
 ];
 
-function defaultsFor(d: any): Vals {
+function defaultsFor(d: AnyDcfResponse | null | undefined): Vals {
   if (!d) return {};
-  const a = d.valuation.assumptions, w = d.valuation.wacc ?? {};
-  if (d.model === 'excess_return') return { roe: a.roe_now, terminal_roe: a.roe_terminal, discount: a.cost_of_equity, terminal_growth: a.terminal_growth, working_capital_ratio: a.working_capital_ratio };
-  if (d.model === 'ddm') return { growth: a.growth, terminal_growth: a.terminal_growth, discount: a.cost_of_equity };
+  const a = d.valuation.assumptions, w: Partial<Wacc> = d.valuation.wacc ?? {};
+  if (d.model === 'excess_return') { return { roe: a.roe_now, terminal_roe: a.roe_terminal, discount: a.cost_of_equity, terminal_growth: a.terminal_growth, working_capital_ratio: a.working_capital_ratio }; }
+  if (d.model === 'ddm') { return { growth: a.growth, terminal_growth: a.terminal_growth, discount: a.cost_of_equity }; }
   return a.method === 'three_stage'
     ? { growth: a.growth, target_margin: a.target_margin, discount: w.wacc, fade_years: a.fade_years, working_capital_ratio: a.working_capital_ratio }
     : { growth: a.growth, target_margin: a.target_margin, discount: w.wacc, terminal_growth: a.terminal_growth, working_capital_ratio: a.working_capital_ratio };
@@ -98,10 +100,10 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
   const [optsKey, setOptsKey] = useState('');
   const [scenarioDraft,setScenarioDraft]=useState<Opts>({scenario_profile:'reported',bear_probability:.25,base_probability:.5,bull_probability:.25});
   const probabilitySum=(scenarioDraft.bear_probability??.25)+(scenarioDraft.base_probability??.5)+(scenarioDraft.bull_probability??.25);
-  const base = useValuationJSON<any>(`/api/v1/mkt/dcf/${enc(symbol)}${optsKey}`);
-  const rv = useValuationJSON<any>(`/api/v1/mkt/rv/${enc(symbol)}`);
+  const base = useValuationJSON<AnyDcfResponse>(`/api/v1/mkt/dcf/${enc(symbol)}${optsKey}`);
+  const rv = useValuationJSON<RvResponse>(`/api/v1/mkt/rv/${enc(symbol)}`);
   const primaryModel: string | null = base.data ? (base.data.model === 'ddm' ? (base.data.inputs.is_financial ? 'excess_return' : 'fcff') : base.data.model) : null;
-  const hasDdm = !!(base.data?.ddm || base.data?.model === 'ddm');
+  const hasDdm = base.data?.ddm != null || base.data?.model === 'ddm';
   const [ov, setOv] = useState<Vals>({});           // primary-model overrides
   const [dv, setDv] = useState<Vals>({});           // dividend-model overrides
   const [hl, setHl] = useState(3);
@@ -117,9 +119,9 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
   useEffect(() => { setOv({}); }, [opts.method, opts.ke_method]);
 
   // defaults: from the primary model's own response (fetch it explicitly when the server chose the DDM)
-  const primDefaultsReq = useValuationJSON<any>(base.data && primaryModel && base.data.model !== primaryModel ? urlFor(symbol, primaryModel, {}, opts) : null);
+  const primDefaultsReq = useValuationJSON<AnyDcfResponse>(base.data && primaryModel && base.data.model !== primaryModel ? urlFor(symbol, primaryModel, {}, opts) : null);
   const primBase = base.data?.model === primaryModel ? base.data : primDefaultsReq.data;
-  const ddmBaseReq = useValuationJSON<any>(base.data && hasDdm && base.data.model !== 'ddm' ? urlFor(symbol, 'ddm', {}, opts) : null);
+  const ddmBaseReq = useValuationJSON<AnyDcfResponse>(base.data && hasDdm && base.data.model !== 'ddm' ? urlFor(symbol, 'ddm', {}, opts) : null);
   const ddmBase = base.data?.model === 'ddm' ? base.data : ddmBaseReq.data;
   const pDef = useMemo(() => defaultsFor(primBase), [primBase]);
   const dDef = useMemo(() => defaultsFor(ddmBase), [ddmBase]);
@@ -128,12 +130,12 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
   const pEff = { ...pDef, ...ovD };
   const erp0: number = primBase?.valuation?.wacc?.erp ?? primBase?.valuation?.assumptions?.erp ?? 0.045;
   const primUrl = primaryModel && primBase ? (Object.keys(ovD).length ? urlFor(symbol, primaryModel, ovD, opts) : null) : null;
-  const prim = useValuationJSON<any>(primUrl);
+  const prim = useValuationJSON<AnyDcfResponse>(primUrl);
   const primary = (Object.keys(ovD).length ? prim.data : primBase) ?? null;
   const bbKe = primBase?.valuation?.wacc?.ke_method === 'building_block';
-  const bear = useValuationJSON<any>(primaryModel && primBase ? urlFor(symbol, primaryModel, shift(primaryModel, pEff, ovD, erp0, -1, bbKe), opts) : null);
-  const bull = useValuationJSON<any>(primaryModel && primBase ? urlFor(symbol, primaryModel, shift(primaryModel, pEff, ovD, erp0, 1, bbKe), opts) : null);
-  const ddmReq = useValuationJSON<any>(hasDdm && Object.keys(dvD).length ? urlFor(symbol, 'ddm', dvD, opts) : null);
+  const bear = useValuationJSON<AnyDcfResponse>(primaryModel && primBase ? urlFor(symbol, primaryModel, shift(primaryModel, pEff, ovD, erp0, -1, bbKe), opts) : null);
+  const bull = useValuationJSON<AnyDcfResponse>(primaryModel && primBase ? urlFor(symbol, primaryModel, shift(primaryModel, pEff, ovD, erp0, 1, bbKe), opts) : null);
+  const ddmReq = useValuationJSON<AnyDcfResponse>(hasDdm && Object.keys(dvD).length ? urlFor(symbol, 'ddm', dvD, opts) : null);
   const ddm = (Object.keys(dvD).length ? ddmReq.data : ddmBase) ?? null;
 
   if (base.loading && !base.data) return <Loading label="Filling in the model — financials, cost of capital, peers, dividends…" />;
@@ -144,7 +146,7 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
   const ccy = inp.price_currency ?? inp.currency ?? '';
   const home = rv.data?.home_region;
   const imp = rv.data?.implied_price ?? {};
-  const peerVals = ['forward_pe', 'pe', 'ev_ebitda'].map((k) => imp[k]?.[home] ?? imp[k]?.global).filter((x: any) => x != null && x > 0) as number[];
+  const peerVals = ['forward_pe', 'pe', 'ev_ebitda'].map((k) => (home ? imp[k]?.[home] : undefined) ?? imp[k]?.global).filter((x): x is number => x != null && x > 0);
   const peer = peerVals.length ? [...peerVals].sort((a, b) => a - b)[Math.floor(peerVals.length / 2)] : null;
   const pv = primary?.valuation?.equity_negative ? null : primary?.valuation?.per_share;
   const dval = ddm?.valuation?.per_share;
@@ -231,10 +233,10 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
         <div className="overflow-x-auto"><table className="w-full text-2xs text-right">
           <thead><tr className="text-text-tertiary"><th className="text-left py-1">Scenario</th><th>Fundamental value</th><th>Current-market value</th></tr></thead>
           <tbody>{(['base', 'expansion', 'recession', 'inflation_shock'] as const).map((regime) => {
-            const f = primary.market_views.fundamental.scenarios[regime];
-            const m = primary.market_views.current_market.scenarios[regime];
+            const f = primary.market_views?.fundamental.scenarios[regime];
+            const m = primary.market_views?.current_market.scenarios[regime];
             return <tr key={regime} className="border-t border-border-subtle"><td className="text-left py-1 capitalize">{regime.replace('_', ' ')}</td>
-              <td title={f.error}>{fmtPrice(f.per_share)}</td><td title={m.error}>{fmtPrice(m.per_share)}</td></tr>;
+              <td title={f?.error}>{fmtPrice(f?.per_share)}</td><td title={m?.error}>{fmtPrice(m?.per_share)}</td></tr>;
           })}</tbody>
         </table></div>
         <div className="text-[10px] text-text-tertiary mt-2">Mature-market ERP: normalized {pc(primary.market_views.fundamental.mature_erp)}; current {pc(primary.market_views.current_market.mature_erp)}. {primary.market_views.note}</div>
@@ -242,21 +244,21 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
 
       {details && <Panel title={`Calculation breakdown — amounts in ${inp.currency}`}>
         {!!details.asset_references?.length && <div className="text-2xs text-text-secondary mb-3 space-y-1">
-          {details.asset_references.map((ref: any) => <div key={ref.metric}><a href={ref.source} target="_blank" rel="noreferrer" className="text-bloomberg hover:underline">{ref.metric}</a>: {fmtPrice(ref.per_share)} {ref.currency} · {ref.as_of} ({ref.age_days} days old{ref.stale ? ', stale' : ''}). Historical asset reference, excluded from the blend.</div>)}
+          {details.asset_references.map((ref) => <div key={ref.metric}><a href={ref.source} target="_blank" rel="noreferrer" className="text-bloomberg hover:underline">{ref.metric}</a>: {fmtPrice(ref.per_share)} {ref.currency} · {ref.as_of} ({ref.age_days} days old{ref.stale ? ', stale' : ''}). Historical asset reference, excluded from the blend.</div>)}
         </div>}
         {details.issuer_adjustment && <div className="text-2xs text-text-secondary mb-2">Operating profit uses a <a href={details.issuer_adjustment.source} target="_blank" rel="noreferrer" className="text-bloomberg hover:underline">verified issuer source</a> for {details.issuer_adjustment.as_of}; the provider-defined figure is retained in the audit trail.</div>}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-1 text-2xs">
           {([['Operating profit after tax', details.cashflow?.nopat], ['Capital expenditure', details.cashflow?.capex],
             ['Depreciation and amortization', details.cashflow?.dna], ['Working-capital investment', details.cashflow?.working_capital_investment],
             ['Reconstructed period FCFF', details.cashflow?.observed_fcff], ['Operating cash flow (reported)', details.cashflow?.cfo],
-            ['Stock compensation', details.cashflow?.sbc], ['Funding gap after cash', details.funding_gap_after_cash]] as [string, any][]).map(([label, value]) => (
+            ['Stock compensation', details.cashflow?.sbc], ['Funding gap after cash', details.funding_gap_after_cash]] as [string, number | null | undefined][]).map(([label, value]) => (
               <div key={label} className="flex justify-between gap-2 border-b border-border-subtle py-1"><span className="text-text-tertiary">{label}</span><span className="font-mono">{fmtBig(value)}</span></div>))}
         </div>
         <div className="text-[10px] text-text-tertiary mt-2">FCFF = operating profit after tax − (capital expenditure − depreciation) − working-capital investment. Positive working-capital investment uses cash. SBC stays expensed in operating profit.</div>
         <div className="text-[10px] text-text-tertiary mt-1">{details.cashflow?.status === 'matched' ? `${details.cashflow.as_of}: ${details.cashflow.source}. ${details.cashflow.working_capital_basis}.` : details.cashflow?.reason}</div>
         {!!details.forecast_steps?.length && <div className="overflow-x-auto mt-3"><table className="w-full text-2xs text-right font-mono">
           <thead className="text-text-tertiary"><tr><th className="text-left">Year</th><th>Revenue</th><th>EBIT</th><th>Modeled tax</th><th>Reinvestment</th><th>FCFF</th><th>PV</th></tr></thead>
-          <tbody>{details.forecast_steps.map((row: any) => <tr key={row.year} className="border-t border-border-subtle"><td className="text-left py-1">{row.year}</td>
+          <tbody>{details.forecast_steps.map((row) => <tr key={row.year} className="border-t border-border-subtle"><td className="text-left py-1">{row.year}</td>
             {[row.revenue, row.ebit, row.modeled_tax, row.reinvestment, row.fcff, row.present_value].map((v, n) => <td key={n}>{fmtBig(v)}</td>)}</tr>)}</tbody>
         </table></div>}
         <div className="text-[10px] text-text-tertiary mt-2">{details.checks?.join(' ')} {details.note}</div>
@@ -293,7 +295,7 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Scenario</th>
             {drivers.map((d) => <th key={d.key} className="text-right font-normal px-1.5 whitespace-nowrap" title={d.label}>{d.short ?? d.label}</th>)}
             <th className="text-right font-normal px-1.5">Value / share</th><th className="text-right font-normal px-1.5">vs price</th></tr></thead>
-          <tbody>{([['Bear', bear], ['Base', { data: primary, loading: prim.loading }], ['Bull', bull]] as const).map(([n, r]: any) => {
+          <tbody>{([['Bear', bear], ['Base', { data: primary, loading: prim.loading }], ['Bull', bull]] as const).map(([n, r]: readonly [string, { data: AnyDcfResponse | null; loading: boolean }]) => {
             const x = r.data?.valuation?.per_share;
             const v = defaultsFor(r.data);
             return (
@@ -348,7 +350,7 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-1 mt-2 text-2xs">
           {([['Revenue (valuation base)', fmtBig(inp.revenue)], ['Operating margin', pc(inp.margin)], ['Shares', fmtBig(inp.shares)], ['Debt', fmtBig(inp.debt)], ['Cash', fmtBig(inp.cash)],
             ['Beta', fixedDp(inp.beta, 2)], ['Risk-free rate', pc(inp.risk_free, 2)], ['Equity risk premium', pc(inp.erp, 2)], ['Tax (marginal)', pc(inp.tax_marginal, 0)],
-            ['Sales-to-capital', fixedDp(inp.sales_to_capital, 2)], ['ROIC', pc(inp.roic)], ['Payout ratio', pc(inp.payout_ratio, 0)]] as [string, any][]).map(([k, x]) => (
+            ['Sales-to-capital', fixedDp(inp.sales_to_capital, 2)], ['ROIC', pc(inp.roic)], ['Payout ratio', pc(inp.payout_ratio, 0)]] as [string, React.ReactNode][]).map(([k, x]) => (
             <div key={k} className="flex justify-between border-b border-border-subtle py-0.5"><span className="text-text-tertiary">{k}</span><span className="font-mono text-text-primary">{x ?? '—'}</span></div>))}
         </div>
         <div className="mt-2 text-[10px] text-text-tertiary space-y-0.5">
@@ -376,7 +378,7 @@ function Tile({ label, v, price, sub }: { label: string; v: number | null | unde
   );
 }
 
-function Slider({ d, value, def, implied, onChange }: { d: Driver; value: number | undefined; def: number | undefined; implied?: number | null; onChange: (x: number) => void }) {
+function Slider({ d, value, def, implied, onChange }: { d: Driver; value: number | null | undefined; def: number | null | undefined; implied?: number | null; onChange: (x: number) => void }) {
   const v = value ?? def ?? 0;
   const lo = Math.min(d.min, v, def ?? v), hi = Math.max(d.max, v, def ?? v);
   const pos = (x: number) => `${((x - lo) / (hi - lo)) * 100}%`;

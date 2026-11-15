@@ -13,7 +13,7 @@ import { CodeLab, STARTER } from './quant/CodeLab';
 import { Library } from './quant/Library';
 import { OptionsEngine } from './quant/OptionsEngine';
 import { OptionsResearch } from './quant/OptionsResearch';
-import { RelValue } from './quant/RelValue';
+import { RelValue, type Meta as RelValueMeta } from './quant/RelValue';
 import { Runs } from './quant/Runs';
 import { ErrorNote } from './quant/shared';
 import { api } from './quant/shared.lib';
@@ -21,6 +21,7 @@ import { errorMessage } from '@/lib/errors';
 import { currentFund } from '@/lib/fund';
 import { dismissLegacy, importLegacy, isUnsaved, legacyOffer, loadDraft, loadUi, saveDraft, saveUi, scopeKey } from './quant/drafts.lib';
 import { CapabilityMatrix } from './quant/Capabilities';
+import type { SavedStrategy } from '@/types/quant/codelab';
 
 const TABS = [
   ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
@@ -55,16 +56,16 @@ function QuantLab({ scope }: { scope: string }) {
   const [strategyId, setStrategyId] = useState<number | null>(boot.draft?.id ?? null);
   const [savedCode, setSavedCode] = useState<string | null>(boot.draft?.savedCode ?? (boot.draft ? null : STARTER));
   const [kept, setKept] = useState(true);
-  const [mine, setMine] = useState<any[]>([]);
+  const [mine, setMine] = useState<SavedStrategy[]>([]);
   const [mineErr, setMineErr] = useState<string | null>(null);
-  const [meta, setMeta] = useState<any>(null);
+  const [meta, setMeta] = useState<RelValueMeta | null>(null);
   const [metaErr, setMetaErr] = useState<string | null>(null);
 
   useEffect(() => { setKept(saveDraft(scope, { code, name, id: strategyId, savedCode })); }, [scope, code, name, strategyId, savedCode]);
   const unsaved = isUnsaved({ code, savedCode });
-  const loadMine = useCallback(() => { setMineErr(null); api('/api/v1/quant/strategies').then((j) => setMine(j.strategies)).catch((e) => setMineErr(errorMessage(e))); }, []);
+  const loadMine = useCallback(() => { setMineErr(null); api<{ strategies: SavedStrategy[] }>('/api/v1/quant/strategies').then((j) => setMine(j.strategies)).catch((e) => setMineErr(errorMessage(e))); }, []);
   useEffect(loadMine, [loadMine]);
-  useEffect(() => { if (tab === 'relval' && !meta && !metaErr) api('/api/v1/quant/meta').then(setMeta).catch((e) => setMetaErr(errorMessage(e))); }, [tab, meta, metaErr]);
+  useEffect(() => { if (tab === 'relval' && !meta && !metaErr) api<RelValueMeta>('/api/v1/quant/meta').then(setMeta).catch((e) => setMetaErr(errorMessage(e))); }, [tab, meta, metaErr]);
 
   const [dialog, ask] = useConfirm();
   const openCode = async (c: string, n: string, id: number | null = null) => {
@@ -116,7 +117,7 @@ function QuantLab({ scope }: { scope: string }) {
       {tab === 'runs' && <Runs onOpenCode={(c, n) => openCode(c, n)} scope={scope} />}
       {tab === 'library' && <Library onOpenCode={(c, n) => openCode(c, n)} canDeploy={canDeploy} />}
       {tab === 'mine' && <ErrorNote msg={mineErr} />}
-      {tab === 'mine' && <Mine rows={mine} me={user?.username} isAdmin={user?.role === 'admin'} onOpen={(s) => openCode(s.spec.code, s.name, s.id)} onChanged={loadMine} />}
+      {tab === 'mine' && <Mine rows={mine} me={user?.username} isAdmin={user?.role === 'admin'} onOpen={(s) => openCode(s.spec.code ?? "", s.name, s.id)} onChanged={loadMine} />}
       {tab === 'relval' && (meta ? <RelValue meta={meta} /> : metaErr ? <ErrorNote msg={`Could not load the market data catalogue: ${metaErr}`} /> : <div className="text-2xs text-text-tertiary">Loading…</div>)}
       {tab === 'research' && <Research />}
       {tab === 'options' && <OptionsResearch />}
@@ -125,10 +126,10 @@ function QuantLab({ scope }: { scope: string }) {
   );
 }
 
-function Mine({ rows, me, isAdmin, onOpen, onChanged }: { rows: any[]; me?: string; isAdmin: boolean; onOpen: (s: any) => void; onChanged: () => void }) {
+function Mine({ rows, me, isAdmin, onOpen, onChanged }: { rows: SavedStrategy[]; me?: string; isAdmin: boolean; onOpen: (s: SavedStrategy) => void; onChanged: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const [dialog, ask] = useConfirm();
-  const del = async (s: any) => {
+  const del = async (s: SavedStrategy) => {
     if (!(await ask({ title: `Delete “${s.name}”?`, body: 'The saved code is removed. Deployments already running keep their frozen copy.', confirmLabel: 'Delete', danger: true }))) return;
     try { await api(`/api/v1/quant/strategies/${s.id}`, { method: 'DELETE' }); onChanged(); } catch (e) { setErr(errorMessage(e)); }
   };

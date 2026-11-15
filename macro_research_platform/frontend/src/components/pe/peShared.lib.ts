@@ -99,7 +99,7 @@ export function onOpenDeal(fn: (id: number) => void) {
  *  the server may have applied it, so reconcile before retrying. */
 export class ApiError extends Error {
   constructor(message: string, readonly status: number | null, readonly code: string | null = null,
-              readonly body: any = null, readonly uncertain = false) { super(message); this.name = 'ApiError'; }
+              readonly body: unknown = null, readonly uncertain = false) { super(message); this.name = 'ApiError'; }
 }
 export const PE_TIMEOUT_MS = 20_000;
 const READ_RETRY_DELAYS = [1000, 3000];               // reads only: two bounded retries for transient failures
@@ -107,9 +107,10 @@ const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej)
   const t = setTimeout(res, ms); signal?.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('Aborted', 'AbortError')); }, { once: true });
 });
 
-function failure(status: number, j: any): ApiError {
-  const detail = typeof j?.detail === 'string' ? j.detail : null;
-  const code = typeof j?.code === 'string' ? j.code : null;
+function failure(status: number, j: unknown): ApiError {
+  const body = (j && typeof j === 'object' ? j : {}) as { detail?: unknown; code?: unknown };
+  const detail = typeof body.detail === 'string' ? body.detail : null;
+  const code = typeof body.code === 'string' ? body.code : null;
   const msg = status === 401 ? 'Your session has expired or you are signed out — sign in again.'
     : status === 403 ? `Your role cannot do this${detail ? `: ${detail}` : '.'}`
     : status === 429 ? `Rate limited by the data source — try again shortly.${detail ? ` (${detail})` : ''}`
@@ -119,7 +120,7 @@ function failure(status: number, j: any): ApiError {
 
 /** JSON request with a timeout, cancellation (pass `signal`), explicit malformed-response errors and bounded retries
  *  for reads (GET) on network errors, timeouts, 429 and 5xx. Writes are never retried automatically. */
-export async function api<T = any>(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST',
+export async function api<T = unknown>(url: string, body?: unknown, method = body === undefined ? 'GET' : 'POST',
                                    opts: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<T> {
   const read = method === 'GET';
   for (let attempt = 0; ; attempt++) {
@@ -142,7 +143,7 @@ export async function api<T = any>(url: string, body?: unknown, method = body ==
     }
     clearTimeout(timer); opts.signal?.removeEventListener('abort', onAbort);
     const text = await r.text().catch(() => '');
-    let j: any = null, parsed = true;
+    let j: unknown = null, parsed = true;
     try { j = text ? JSON.parse(text) : null; } catch { parsed = false; }
     if (!r.ok) {
       if (read && (r.status === 429 || r.status >= 500) && r.status !== 501 && attempt < READ_RETRY_DELAYS.length) {

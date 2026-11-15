@@ -25,6 +25,7 @@ import { revealNear } from '../ui/WhenNear.lib';
 import { revealPanel } from '@/lib/focusMode';
 import { scrollToPanel } from '@/lib/scrollToPanel';
 import { ErrorBoundary } from '../ErrorBoundary';
+import type { DashboardData } from '@/types/dashboard';
 
 interface TerminalShellProps {
   children: React.ReactNode;
@@ -37,7 +38,8 @@ interface TerminalShellProps {
   alertCount?: number;
   onRefresh?: () => void;
   loading?: boolean;
-  data?: any;
+  /** The dashboard payload; the detail panel reads its ensemble model breakdown. */
+  data?: Pick<DashboardData, 'ensembleSignal'> | null;
   activeSection?: string;
   onNavigate?: (sectionId: string) => void;
 }

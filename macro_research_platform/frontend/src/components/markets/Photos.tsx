@@ -2,15 +2,16 @@
 // Commons images are freely licensed; airframe photos come from airport-data.com via adsbdb).
 import { useState } from 'react';
 import { useJSON } from './shared.lib';
+import type { Photo, PhotosResponse } from '@/types/markets/tracking';
 
 export function Photos({ kind, imo, name, hex, registration }: { kind: 'ship' | 'aircraft'; imo?: string | number | null; name?: string | null; hex?: string; registration?: string | null }) {
   const q = kind === 'ship'
     ? (imo ? `kind=ship&imo=${encodeURIComponent(String(imo))}${name ? `&name=${encodeURIComponent(name)}` : ''}` : null)
     : `kind=aircraft&hex_id=${encodeURIComponent(hex ?? '')}${registration ? `&registration=${encodeURIComponent(registration)}` : ''}`;
-  const { data, loading } = useJSON<any>(q ? `/api/v1/mkt/photos?${q}` : null);
+  const { data, loading } = useJSON<PhotosResponse>(q ? `/api/v1/mkt/photos?${q}` : null);
   const [i, setI] = useState(0);
   const [broken, setBroken] = useState<Set<string>>(new Set());
-  const photos: any[] = (data?.photos ?? []).filter((p: any) => !broken.has(p.url));
+  const photos: Photo[] = (data?.photos ?? []).filter((p) => !broken.has(p.url));
   if (!q) return <p className="text-[10px] text-text-tertiary">No IMO number on record, so no photo can be matched.</p>;
   if (loading && !data) return <div className="h-40 bg-surface-3 animate-pulse" aria-label="Loading photo" />;
   if (!photos.length) return <p className="text-[10px] text-text-tertiary">{data?.note ?? 'No photo found.'}</p>;

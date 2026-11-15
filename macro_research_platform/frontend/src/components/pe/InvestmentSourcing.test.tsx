@@ -2,12 +2,12 @@ import {act} from 'react';import {createRoot} from 'react-dom/client';import {af
 import {InvestmentSourcing} from './InvestmentSourcing';
 vi.mock('@/context/AuthContext',()=>({useAuth:()=>({user:{username:'sourcing-test'}})}));
 vi.mock('@/context/AuthContext.lib', ()=>({useAuth:()=>({user:{username:'sourcing-test'}})}));
-const state=vi.hoisted(()=>({post:vi.fn(),feeds:{} as Record<string,any>}));
+const state=vi.hoisted(()=>({post:vi.fn(),feeds:{} as Record<string,unknown>}));
 vi.mock('../markets/shared',()=>({useJSON:(url:string)=>({data:state.feeds[url]??null,loading:false,error:null,retry:vi.fn()})}));
 vi.mock('../markets/useSort', ()=>({useJSON:(url:string)=>({data:state.feeds[url]??null,loading:false,error:null,retry:vi.fn()})}));
 vi.mock('../markets/shared.lib', ()=>({useJSON:(url:string)=>({data:state.feeds[url]??null,loading:false,error:null,retry:vi.fn()})}));
-vi.mock('./peShared',async load=>({...await load<typeof import('./peShared')>(),api:(...a:any[])=>state.post(...a)}));
-vi.mock('./peShared.lib', async load=>({...await load<typeof import('./peShared.lib')>(),api:(...a:any[])=>String(a[0]).includes('/pe/registry/')?Promise.resolve({note:'',categories:{private_evidence:'Private'},regions:{},countries:[],providers:[]}):state.post(...a)}));
+vi.mock('./peShared',async load=>({...await load<typeof import('./peShared')>(),api:(...a:unknown[])=>state.post(...a) as Promise<unknown>}));
+vi.mock('./peShared.lib', async load=>({...await load<typeof import('./peShared.lib')>(),api:(...a:unknown[])=>String(a[0]).includes('/pe/registry/')?Promise.resolve({note:'',categories:{private_evidence:'Private'},regions:{},countries:[],providers:[]}):state.post(...a) as Promise<unknown>}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
 beforeEach(()=>{vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);state.post.mockReset();state.feeds={'/api/v1/pe/sourcing/catalogue':{fields:{company:[['investment','New primary equity','money']],fund:[],property:[]},checks:{company:[],fund:[],property:[]},stages:['Research','Diligence'],markets:[],sources:[],fund_seeds:[],methodology:[]},'/api/v1/pe/opportunities?kind=company':{opportunities:[]}};host=document.createElement('div');document.body.append(host);root=createRoot(host);});
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();});

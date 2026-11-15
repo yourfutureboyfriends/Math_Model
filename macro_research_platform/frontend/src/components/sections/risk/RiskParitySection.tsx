@@ -6,15 +6,16 @@ import { Donut } from '@/components/ui/Donut';
 import { BarList } from '@/components/ui/BarList';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import type { RiskParityAsset, RiskParityData, RiskParityHolding } from '@/types/signals';
 
 interface RiskParitySectionProps {
-  data?: any;
+  data?: RiskParityData;
 }
 
 export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
   const _fullDash = useMacroStore((s) => s.fullDashboard);
   let data = dataProp;
-  if (!data) data = (_fullDash as any)?.riskParityAllocation as any;
+  if (!data) data = _fullDash?.riskParityAllocation;
   if (!data) return null;
 
   // Missing values render as '—' (no default vol / leverage is assumed).
@@ -22,7 +23,7 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
     typeof val === 'number' && isFinite(val) ? `${fixedDp((val * 100), 1)}%` : '—';
 
   // Handle both old and new data formats
-  const holdings = data.holdings || data.assets || [];
+  const holdings: Partial<RiskParityHolding & RiskParityAsset>[] = data.holdings ?? data.assets ?? [];
   const targetVolatility: number | null = data.targetVolatility ?? null;
   const portfolioVolatility: number | null = data.portfolioVolatility ?? data.portfolioVol ?? null;
   const leverage: number | null = data.leverage ?? null;
@@ -90,13 +91,13 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
             <div className="p-3 bg-surface-1 border border-border">
               <Donut title="Target allocation" fmt={(v) => `${fixedDp(v, 1)}%`}
                 centerValue={formatPercent(portfolioVolatility)} centerLabel="portfolio vol"
-                data={holdings.map((h: any) => ({ label: h.ticker || h.asset, value: h.targetAllocationPct ?? (h.adjustedWeight ?? 0) * 100 }))} />
+                data={holdings.map((h) => ({ label: h.ticker ?? h.asset ?? '', value: h.targetAllocationPct ?? (h.adjustedWeight ?? 0) * 100 }))} />
             </div>
             <div className="p-3 bg-surface-1 border border-border">
               <BarList title="Annualised volatility — the higher, the smaller the weight" color="#c98500" labelWidth="4.5rem"
                 fmt={(v) => `${fixedDp((v * 100), 1)}%`}
-                data={[...holdings].sort((a: any, b: any) => (b.annualisedVol ?? b.volatility ?? 0) - (a.annualisedVol ?? a.volatility ?? 0))
-                  .map((h: any) => ({ label: h.ticker || h.asset, value: h.annualisedVol ?? h.volatility ?? null }))} />
+                data={[...holdings].sort((a, b) => (b.annualisedVol ?? b.volatility ?? 0) - (a.annualisedVol ?? a.volatility ?? 0))
+                  .map((h) => ({ label: h.ticker ?? h.asset ?? '', value: h.annualisedVol ?? h.volatility ?? null }))} />
             </div>
           </div>
         )}
@@ -121,7 +122,7 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
                 </tr>
               </thead>
               <tbody>
-                {holdings.map((item: any) => (
+                {holdings.map((item) => (
                   <tr key={item.ticker || item.asset} className="border-b border-border-subtle last:border-0">
                     <td className="py-2 px-3 text-sm font-medium text-text-primary">
                       <div>{item.ticker || item.asset}</div>
@@ -143,7 +144,7 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
                     </td>
                     <td className="py-2 px-3 text-right font-mono text-xs text-text-secondary">
                       {leverage != null && (item.targetAllocationPct != null || item.adjustedWeight != null)
-                        ? `${fixedDp(((item.targetAllocationPct ?? item.adjustedWeight * 100) * leverage), 1)}%` : '—'}
+                        ? `${fixedDp(((item.targetAllocationPct ?? (item.adjustedWeight ?? 0) * 100) * leverage), 1)}%` : '—'}
                     </td>
                   </tr>
                 ))}
@@ -170,7 +171,7 @@ export function RiskParitySection({ data: dataProp }: RiskParitySectionProps) {
         {/* Last Rebalanced */}
         <div className="text-2xs text-text-tertiary text-right">
           {/* FIXED (BUG 8): Use ISO date format */}
-          Last: {new Date(lastRebalanced).toISOString().split('T')[0]}
+          Last: {new Date(lastRebalanced as string).toISOString().split('T')[0]}
         </div>
       </div>
     </div>

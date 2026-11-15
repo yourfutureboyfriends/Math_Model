@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Globe2, Search, X } from 'lucide-react';
 import { ApiError, api, isAbort } from './peShared.lib';
 import { Card } from './peShared';
+import { type Filters, PAGE, searchQuery, unsupported } from './WorldwideDiscovery.lib';
 
 export type Rec = {
   identity: { key: string; jurisdiction: string; registry: string; authority: string; number: string };
@@ -16,8 +17,11 @@ export type Rec = {
   website?: { value: string; verified: boolean; label: string } | null;
   classification: Record<string, { value: string; label: string; source: string | null; field: string | null; retrieved_at: string; as_of?: string | null }> & { category: { value: string; label: string; caveats: string[] } };
   source: { provider: string; name: string; url?: string | null; retrieved_at: string; licence: string };
-  ownership?: any; filings?: any; accounts?: any; charges?: any;
+  /** Provider-specific detail, shown as captured. */
+  ownership?: unknown; filings?: unknown; accounts?: unknown; charges?: unknown;
 };
+/** GET /pe/registry/providers/{provider}/search: one page of company records. */
+type RegistrySearchResponse = { items: Rec[]; total_label?: string; has_more?: boolean; hidden_on_this_page?: Record<string, number>; unapplied_filters?: string[]; note?: string };
 type Addr = { kind: string; label: string; lines: string[]; city?: string | null; postal_code?: string | null; country?: string | null };
 type Prov = { id: string; name: string; jurisdictions: string[]; region: string; docs: string; licence: string; configured: boolean; setup: string | null;
   search: boolean; lookup: boolean; filters: string[]; financials: string; ownership: string; employees: string; limitations: string;
@@ -29,25 +33,12 @@ type Job = { key: string; country: string; provider: string; state: 'queued' | '
 
 const btn = 'px-3 py-2 rounded-md border border-border text-xs hover:bg-surface-2 disabled:opacity-40';
 const input = 'w-full min-w-0 rounded-md border border-border bg-bg/40 p-2 text-xs';
-const CONCURRENCY = 3, PAGE = 20;
+const CONCURRENCY = 3;
 const CAT_STYLE: Record<string, string> = { private_evidence: 'text-green', private_subsidiary: 'text-amber', private_group_member: 'text-amber', unknown: 'text-text-tertiary', public_company: 'text-red', listed: 'text-red' };
 const when = (s?: string | null) => (s ? s.replace('T', ' ').slice(0, 16) : '—');
 
-export type Filters = { name: string; number: string; location: string; industry: string; status: 'active' | 'any'; form: 'private' | 'any';
-  incorporated_from: string; incorporated_to: string; employees_min: string };
 const blankFilters: Filters = { name: '', number: '', location: '', industry: '', status: 'active', form: 'private', incorporated_from: '', incorporated_to: '', employees_min: '' };
 
-/** Which of the entered filters a provider cannot apply (it would refuse them). */
-export function unsupported(f: Filters, p: Pick<Prov, 'filters'>): string[] {
-  const used: [string, boolean][] = [['name', !!f.name.trim()], ['number', !!f.number.trim()], ['location', !!f.location.trim()],
-    ['industry', !!f.industry.trim()], ['incorporated', !!(f.incorporated_from || f.incorporated_to)], ['employees', !!f.employees_min]];
-  return used.filter(([k, on]) => on && !p.filters.includes(k)).map(([k]) => k);
-}
-export function searchQuery(f: Filters, country: string, start: number, include: string[]) {
-  const q = new URLSearchParams({ country, start: String(start), size: String(PAGE), status: f.status, form: f.form, include: include.join(',') });
-  for (const k of ['name', 'number', 'location', 'industry', 'incorporated_from', 'incorporated_to', 'employees_min'] as const) if (f[k].trim()) q.set(k, f[k].trim());
-  return q.toString();
-}
 const stateOf = (e: unknown): Job['state'] => {
   if (!(e instanceof ApiError)) return 'error';
   if (e.code === 'missing_credentials') return 'setup';
@@ -85,7 +76,7 @@ function Profile({ provider, number, onPick, onClose }: { provider: string; numb
     <div><h4 className="font-medium">Financial evidence</h4>{rec.financials.length === 0 ? <p className="text-text-tertiary">None from this source. Missing figures stay unknown; nothing is estimated from public peers.</p> :
       <div className="overflow-x-auto"><table className="w-full"><thead><tr>{['Metric', 'Value', 'Currency', 'Period', 'Scope', 'Basis', 'Kind', 'Extraction'].map((h) => <th key={h} className="text-left">{h}</th>)}</tr></thead>
         <tbody>{rec.financials.map((f, i) => <tr key={i}><td>{f.metric.replace('_', ' ')}</td><td className="font-mono">{f.value.toLocaleString()}</td><td>{f.currency}</td><td>{f.period}</td><td>{f.scope}</td><td>{f.accounting_basis}</td><td>{f.kind.replace(/_/g, ' ')}</td><td>{f.extraction}</td></tr>)}</tbody></table></div>}</div>
-    {rec.ownership && <div><h4 className="font-medium">Ownership / group</h4><pre className="whitespace-pre-wrap text-[11px]">{JSON.stringify(rec.ownership, null, 1)}</pre></div>}
+    {rec.ownership != null && <div><h4 className="font-medium">Ownership / group</h4><pre className="whitespace-pre-wrap text-[11px]">{JSON.stringify(rec.ownership, null, 1)}</pre></div>}
     <p className="text-text-tertiary">Source: {rec.source.name} · {rec.source.licence} · retrieved {when(rec.source.retrieved_at)} UTC. Registry facts are as filed, not audited or verified here.</p>
   </section>;
 }
@@ -117,7 +108,7 @@ export function WorldwideDiscovery({ onPick, ListedTool }: { onPick: (r: Rec) =>
   const fetchJob = async (j: { key: string; country: string; provider: string }, start: number, signal: AbortSignal) => {
     update(j.key, { state: 'loading' });
     try {
-      const r = await api<any>(`/api/v1/pe/registry/providers/${j.provider}/search?${searchQuery(f, j.country, start, include)}`, undefined, 'GET', { signal });
+      const r = await api<RegistrySearchResponse>(`/api/v1/pe/registry/providers/${j.provider}/search?${searchQuery(f, j.country, start, include)}`, undefined, 'GET', { signal });
       update(j.key, { state: 'ok', items: r.items, total_label: r.total_label, next: start + PAGE, has_more: r.has_more, hidden: r.hidden_on_this_page, unapplied: r.unapplied_filters, note: r.note }, start > 0);
     } catch (e) { if (isAbort(e)) update(j.key, { state: 'cancelled' }); else update(j.key, { state: stateOf(e), message: e instanceof Error ? e.message : String(e) }); }
   };

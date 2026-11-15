@@ -143,7 +143,8 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
     lastSaved.current = { symbol, present: hist.present };
     saveDrawings(symbol, hist.present);
   }, [symbol, hist.present]);
-  useEffect(()=>{if(linkedContext)setRange(linkedContext.start&&linkedContext.end?{start:linkedContext.start,end:linkedContext.end}:null);},[linkedContext?.start,linkedContext?.end]);
+  const ctxLinked=!!linkedContext,ctxStart=linkedContext?.start,ctxEnd=linkedContext?.end;
+  useEffect(()=>{if(ctxLinked)setRange(ctxStart&&ctxEnd?{start:ctxStart,end:ctxEnd}:null);},[ctxLinked,ctxStart,ctxEnd]);
   const chartRef = useRef<ECharts | null>(null);
   const [confirmDialog, ask] = useConfirm();
   const t = useChartTheme();

@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {CampaignCentre,EfficiencyReport,MaturityCalendar} from './Campaigns';
 
 const q=(data?:unknown,error?:Error)=>({data,isError:!!error,error,refetch:vi.fn()});
-const state=vi.hoisted(()=>({sent:[] as any[],reject:null as Error|null,map:{} as Record<string,any>}));
+const state=vi.hoisted(()=>({sent:[] as unknown[],reject:null as Error|null,map:{} as Record<string,unknown>}));
 vi.mock('./ui/EChart',()=>({EChart:({ariaLabel}:{ariaLabel:string})=><div data-chart={ariaLabel}/>}));
 vi.mock('./api',()=>({
  send:vi.fn(async(url:string,method:string,body?:unknown)=>{state.sent.push({url,method,body});if(state.reject)throw state.reject;return {campaign_id:'c1',frozen_digest:'abcdef1234567'};}),

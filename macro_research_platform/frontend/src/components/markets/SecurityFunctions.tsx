@@ -21,8 +21,18 @@ import { ExpectationsPanel } from './ExpectationsPanel';
 import { DcfScenarioLab } from './DcfScenarioLab';
 import { earningsInsights } from '@/lib/earningsInsights';
 import { fixedDp } from '@/lib/format';
+import type { AnrResponse, BetaResponse, DvdResponse, ErnResponse, FundResponse, HdsResponse, HolderRow, HpResponse, OmonResponse, OmonTermResponse, OptionContract, PeerMedian, PeerMetrics, PeerRow, RvResponse } from '@/types/markets/security';
+import type { DcfResponse, DdmDcfResponse, ExcessReturnDcfResponse, PriceOutlookData } from '@/types/markets/valuation';
 
 const enc = encodeURIComponent;
+const GRADES = ['strongBuy', 'buy', 'hold', 'sell', 'strongSell'] as const;
+const GRADE_LABEL: Record<(typeof GRADES)[number], string> = { strongBuy: 'strong buy', buy: 'buy', hold: 'hold', sell: 'sell', strongSell: 'strong sell' };
+type ChainColumn = 'bid' | 'ask' | 'iv' | 'delta' | 'gamma' | 'theta' | 'vega' | 'open_interest' | 'volume';
+type RvColumn = 'market_cap_usd' | keyof PeerMetrics;
+type PeerMultiple = 'ev_ebitda' | 'pe' | 'forward_pe' | 'price_to_sales' | 'price_to_book';
+type PeerQuality = 'operating_margin' | 'roe' | 'revenue_growth' | 'gross_margin';
+/** A peer on the valuation map: both plotted metrics present. */
+type MapPoint = PeerRow & Record<PeerMultiple | PeerQuality, number>;
 const n2 = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? '—' : fixedDp(v, d));
 
 function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'up' | 'down' | null }) {
@@ -46,7 +56,7 @@ function Bars({ data, height = 160, fmt = (v: number) => fixedDp(v, 2) }: { data
       legend: paired ? { top: 0, left: 0, data: ['Reported', 'Estimate'] } : { show: false }, toolbox: { show: false },
       grid: { left: 8, right: 8, top: paired ? 26 : 10, bottom: 4, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: alpha(t.textStrong, 0.04) } },
-        formatter: (ps: any[]) => { const d = data[ps[0].dataIndex]; let s = `<b>${d.label}</b>`;
+        formatter: (ps: { dataIndex: number }[]) => { const d = data[ps[0].dataIndex]; let s = `<b>${d.label}</b>`;
           if (d.a != null) s += `<br/>${paired ? 'Reported ' : ''}${fmt(d.a)}`; if (d.b != null) s += `<br/>Estimate ${fmt(d.b)}`;
           if (d.a != null && d.b != null && d.b !== 0) s += `<br/><b style="color:${d.a >= d.b ? t.green : t.red}">${d.a >= d.b ? 'Beat' : 'Missed'} by ${fixedDp(Math.abs((d.a / d.b - 1) * 100), 1)}%</b>`;
           return s; } },
@@ -66,7 +76,7 @@ function Bars({ data, height = 160, fmt = (v: number) => fixedDp(v, 2) }: { data
 
 // ── ERN ──────────────────────────────────────────────────────────────────────
 export function ErnView({ symbol }: { symbol: string }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/ern/${enc(symbol)}`);
+  const { data, error, loading } = useJSON<ErnResponse>(`/api/v1/mkt/ern/${enc(symbol)}`);
   if (loading && !data) return <Loading label="Loading earnings…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -76,15 +86,15 @@ export function ErnView({ symbol }: { symbol: string }) {
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Stat label="Next report" value={up ? up.date : '—'} sub={up?.eps_estimate != null ? `EPS estimate ${n2(up.eps_estimate)} ${data.currency ?? ''}` : 'No date announced'} />
-        <Stat label="Beat rate" value={data.beat_rate != null ? fmtPct(data.beat_rate, 0).replace('+', '') : '—'} sub={data.history.length ? `of ${data.surprise_sample ?? data.history.filter((h: any) => h.surprise_pct != null).length} reports with surprise data` : 'No recent reports'} />
+        <Stat label="Beat rate" value={data.beat_rate != null ? fmtPct(data.beat_rate, 0).replace('+', '') : '—'} sub={data.history.length ? `of ${data.surprise_sample ?? data.history.filter((h) => h.surprise_pct != null).length} reports with surprise data` : 'No recent reports'} />
         <Stat label="Average surprise" value={data.avg_surprise_pct != null ? `${data.avg_surprise_pct > 0 ? '+' : ''}${fixedDp(data.avg_surprise_pct, 1)}%` : '—'}
-          tone={data.avg_surprise_pct > 0 ? 'up' : data.avg_surprise_pct < 0 ? 'down' : null} />
+          tone={(data.avg_surprise_pct ?? 0) > 0 ? 'up' : (data.avg_surprise_pct ?? 0) < 0 ? 'down' : null} />
         <Stat label="Last report" value={hist.length ? hist[hist.length - 1].date : '—'} sub={hist.length ? `EPS ${n2(hist[hist.length - 1].eps_reported)} vs ${n2(hist[hist.length - 1].eps_estimate)} est.` : ''} />
       </div>
       {data.note && <div className="text-2xs text-amber">{data.note}</div>}
       <Panel title="Earnings expectations · 30-day changes">
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
-          {earningsInsights(data.estimates).map((r: any) => <div key={r.period} className="p-3 border border-border rounded-lg">
+          {earningsInsights(data.estimates).map((r) => <div key={r.period} className="p-3 border border-border rounded-lg">
             <div className="font-mono text-sm text-text-primary">{r.period} · {r.analysts ?? '—'} analysts</div>
             <div className="text-xs mt-2">EPS revision: {r.change == null ? 'Unavailable' : `${r.change > 0 ? '+' : ''}${fixedDp(r.change, 1)}%`}</div>
             <div className="text-xs">Revision balance: {r.breadth == null ? 'Unavailable' : `${fixedDp(r.breadth, 0)}%`}</div>
@@ -97,7 +107,7 @@ export function ErnView({ symbol }: { symbol: string }) {
       </Panel>
 
       {hist.length > 0 && <Panel title="Reported EPS vs estimate — green = beat, red = miss (grey = estimate)">
-        <Bars data={hist.map((h: any) => ({ label: h.date.slice(2, 7), a: h.eps_reported, b: h.eps_estimate }))} />
+        <Bars data={hist.map((h) => ({ label: h.date.slice(2, 7), a: h.eps_reported, b: h.eps_estimate }))} />
       </Panel>}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel title="Consensus estimates">
@@ -115,28 +125,28 @@ export function ErnView({ symbol }: { symbol: string }) {
   );
 }
 
-function EstTable({ rows, cols }: { rows: any[]; cols: [string, string, string?][] }) {
+function EstTable({ rows, cols }: { rows: ({ period: string } & Record<string, unknown>)[] | undefined; cols: [string, string, string?][] }) {
   if (!rows?.length) return <div className="text-2xs text-text-tertiary">Not available.</div>;
-  const f = (v: any, kind?: string) => v == null ? '—' : kind === 'pct' ? fmtPct(v, 1) : kind === 'big' ? fmtBig(v) : kind === 'int' ? String(Math.round(v)) : n2(v);
+  const f = (v: number | null | undefined, kind?: string) => v == null ? '—' : kind === 'pct' ? fmtPct(v, 1) : kind === 'big' ? fmtBig(v) : kind === 'int' ? String(Math.round(v)) : n2(v);
   return (
     <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono">
       <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Period</th>{cols.map(([, l]) => <th key={l} className="text-right font-normal">{l}</th>)}</tr></thead>
       <tbody>{rows.map((r) => (
         <tr key={r.period} className="border-t border-border-subtle"><td className="text-text-secondary">{r.period}</td>
-          {cols.map(([k, l, kind]) => <td key={l} className="text-right">{f(r[k], kind)}</td>)}</tr>))}</tbody>
+          {cols.map(([k, l, kind]) => <td key={l} className="text-right">{f(r[k] as number | null | undefined, kind)}</td>)}</tr>))}</tbody>
     </table></div>
   );
 }
 
 // ── ANR ──────────────────────────────────────────────────────────────────────
 export function AnrView({ symbol }: { symbol: string }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/anr/${enc(symbol)}`);
+  const { data, error, loading } = useJSON<AnrResponse>(`/api/v1/mkt/anr/${enc(symbol)}`);
   if (loading && !data) return <Loading label="Loading analyst data…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
-  const t = data.targets ?? {};
+  const t: Partial<NonNullable<AnrResponse['targets']>> = data.targets ?? {};
   const now = data.summary?.[0];
-  const total = now ? ['strongBuy', 'buy', 'hold', 'sell', 'strongSell'].reduce((a, k) => a + (now[k] ?? 0), 0) : 0;
+  const total = now ? GRADES.reduce((a, k) => a + (now[k] ?? 0), 0) : 0;
   const up = t.mean && t.current ? t.mean / t.current - 1 : null;
   const pos = (v: number) => (t.high && t.low && t.high > t.low ? ((v - t.low) / (t.high - t.low)) * 100 : 50);
   return (
@@ -162,8 +172,8 @@ export function AnrView({ symbol }: { symbol: string }) {
       )}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.4fr] gap-3">
         <Panel title="Ratings over the last 4 months">
-          <div className="space-y-2">{(data.summary ?? []).map((r: any) => {
-            const tot = ['strongBuy', 'buy', 'hold', 'sell', 'strongSell'].reduce((a, k) => a + (r[k] ?? 0), 0) || 1;
+          <div className="space-y-2">{(data.summary ?? []).map((r) => {
+            const tot = GRADES.reduce((a, k) => a + (r[k] ?? 0), 0) || 1;
             const segs: [string, number, string][] = [['Strong buy', r.strongBuy, 'rgb(var(--c-green))'], ['Buy', r.buy, 'rgb(var(--c-green) / 0.55)'],
               ['Hold', r.hold, 'var(--text-tertiary)'], ['Sell', r.sell, 'rgb(var(--c-red) / 0.6)'], ['Strong sell', r.strongSell, 'rgb(var(--c-red))']];
             return (
@@ -184,7 +194,7 @@ export function AnrView({ symbol }: { symbol: string }) {
           <div className="max-h-80 overflow-y-auto"><table className="w-full text-2xs">
             <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Date</th><th className="text-left font-normal">Firm</th>
               <th className="text-left font-normal">Rating</th><th className="text-right font-normal pr-3">Target</th></tr></thead>
-            <tbody>{data.changes.map((c: any, i: number) => (
+            <tbody>{data.changes.map((c, i) => (
               <tr key={i} className="border-t border-border-subtle">
                 <td className="font-mono text-text-tertiary py-1 whitespace-nowrap pr-2">{c.date}</td><td className="text-text-primary truncate max-w-[9rem]" title={c.Firm}>{c.Firm}</td>
                 <td className="text-text-secondary">{c.FromGrade && c.FromGrade !== c.ToGrade ? <>{c.FromGrade} → </> : null}
@@ -195,33 +205,33 @@ export function AnrView({ symbol }: { symbol: string }) {
           </table></div>
         </Panel>
       </div>
-      {(data.analyst_actions?.length > 0 || data.fmp) && (
+      {((data.analyst_actions?.length ?? 0) > 0 || data.fmp) && (
         <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-3">
-          {data.analyst_actions?.length > 0 && (
+          {data.analyst_actions && data.analyst_actions.length > 0 && (
             <Panel title="Analyst actions — firm and analyst (Benzinga)">
               <div className="max-h-80 overflow-y-auto"><table className="w-full text-2xs">
                 <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Date</th><th className="text-left font-normal">Firm · analyst</th>
                   <th className="text-left font-normal">Action</th><th className="text-right font-normal pr-3">Target</th></tr></thead>
-                <tbody>{data.analyst_actions.map((a: any, i: number) => (
+                <tbody>{data.analyst_actions.map((a, i) => (
                   <tr key={i} className="border-t border-border-subtle">
                     <td className="font-mono text-text-tertiary py-1 whitespace-nowrap pr-2">{a.date}</td>
                     <td className="text-text-primary truncate max-w-[14rem]" title={`${a.firm}${a.analyst ? ` · ${a.analyst}` : ''}`}>{a.firm}{a.analyst ? <span className="text-text-tertiary"> · {a.analyst}</span> : null}</td>
                     <td className={/upgrade/i.test(a.action) ? 'text-green' : /downgrade/i.test(a.action) ? 'text-red' : 'text-text-secondary'}>
                       {a.action}{a.rating ? `: ${a.rating_prior && a.rating_prior !== a.rating ? `${a.rating_prior} → ` : ''}${a.rating}` : ''}</td>
                     <td className="text-right font-mono whitespace-nowrap pr-3">{a.pt ? <>{a.pt_prior ? <span className="text-text-tertiary">{fmtPrice(a.pt_prior)} → </span> : null}
-                      <span className={a.pt_change > 0 ? 'text-green' : a.pt_change < 0 ? 'text-red' : ''}>{fmtPrice(a.pt)}</span></> : '—'}</td>
+                      <span className={(a.pt_change ?? 0) > 0 ? 'text-green' : (a.pt_change ?? 0) < 0 ? 'text-red' : ''}>{fmtPrice(a.pt)}</span></> : '—'}</td>
                   </tr>))}</tbody>
               </table></div>
             </Panel>)}
           {data.fmp && (
             <Panel title="Target trend and grade consensus (FMP)">
               <div className="grid grid-cols-3 gap-2 text-2xs">
-                {data.fmp.target_trend.map((t: any) => (
+                {data.fmp.target_trend.map((t) => (
                   <div key={t.window} className="border border-border-subtle p-2"><div className="text-text-tertiary">Avg new target, {t.window}</div>
                     <div className="font-mono text-sm text-text-primary">{fmtPrice(t.average)}</div><div className="text-text-tertiary">{t.count ?? 0} targets</div></div>))}
               </div>
               <div className="text-2xs text-text-secondary mt-2">Target consensus {fmtPrice(data.fmp.target?.consensus)} (median {fmtPrice(data.fmp.target?.median)}, range {fmtPrice(data.fmp.target?.low)}–{fmtPrice(data.fmp.target?.high)})</div>
-              <div className="text-2xs text-text-secondary mt-1">Grades: {['strongBuy', 'buy', 'hold', 'sell', 'strongSell'].map((k) => `${({ strongBuy: 'strong buy', buy: 'buy', hold: 'hold', sell: 'sell', strongSell: 'strong sell' } as any)[k]} ${data.fmp.consensus?.[k] ?? 0}`).join(' · ')} → <span className="text-text-primary">{data.fmp.consensus?.label ?? '—'}</span></div>
+              <div className="text-2xs text-text-secondary mt-1">Grades: {GRADES.map((k) => `${GRADE_LABEL[k]} ${data.fmp?.consensus?.[k] ?? 0}`).join(' · ')} → <span className="text-text-primary">{data.fmp.consensus?.label ?? '—'}</span></div>
               <div className="text-[10px] text-text-tertiary mt-1">A falling average of new targets (month below quarter below year) means analysts are cutting.</div>
             </Panel>)}
         </div>)}
@@ -231,14 +241,14 @@ export function AnrView({ symbol }: { symbol: string }) {
 
 // ── HDS ──────────────────────────────────────────────────────────────────────
 export function HdsView({ symbol }: { symbol: string }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/hds/${enc(symbol)}`);
+  const { data, error, loading } = useJSON<HdsResponse>(`/api/v1/mkt/hds/${enc(symbol)}`);
   if (loading && !data) return <Loading label="Loading holders…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
   const b = data.breakdown;
   const inst = b.institutionsPercentHeld, ins = b.insidersPercentHeld;
   const other = inst != null && ins != null ? Math.max(0, 1 - inst - ins) : null;
-  const table = (rows: any[]) => (
+  const table = (rows: HolderRow[]) => (
     <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs">
       <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Holder</th><th className="text-right font-normal">% held</th>
         <th className="text-right font-normal">Shares</th><th className="text-right font-normal">Value{data.value_currency ? ` (${data.value_currency})` : ''}</th><th className="text-right font-normal">Change</th></tr></thead>
@@ -265,7 +275,7 @@ export function HdsView({ symbol }: { symbol: string }) {
           {data.insiders.length ? <div className="max-h-80 overflow-y-auto"><table className="w-full text-2xs">
             <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary"><th className="text-left font-normal">Date</th><th className="text-left font-normal">Insider</th>
               <th className="text-left font-normal">Transaction</th><th className="text-right font-normal">Shares</th><th className="text-right font-normal pr-3">Value</th></tr></thead>
-            <tbody>{data.insiders.map((r: any, i: number) => (
+            <tbody>{data.insiders.map((r, i) => (
               <tr key={i} className="border-t border-border-subtle" title={r.Text ?? ''}>
                 <td className="font-mono text-text-tertiary py-1">{r['Start Date']}</td><td className="text-text-primary truncate max-w-[10rem]">{r.Insider}<span className="text-text-tertiary"> · {r.Position}</span></td>
                 <td className={cn(/sale|sell/i.test(r.Text ?? r.Transaction ?? '') ? 'text-red' : /purchase|buy/i.test(r.Text ?? r.Transaction ?? '') ? 'text-green' : 'text-text-secondary')}>
@@ -281,7 +291,7 @@ export function HdsView({ symbol }: { symbol: string }) {
 
 // ── DVD ──────────────────────────────────────────────────────────────────────
 export function DvdView({ symbol }: { symbol: string }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/dvd/${enc(symbol)}`);
+  const { data, error, loading } = useJSON<DvdResponse>(`/api/v1/mkt/dvd/${enc(symbol)}`);
   if (loading && !data) return <Loading label="Loading dividends…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -293,20 +303,20 @@ export function DvdView({ symbol }: { symbol: string }) {
         <Stat label="Yield" value={data.dividend_yield != null ? fmtPct(data.dividend_yield, 2).replace('+', '') : '—'}
           sub={data.ttm_dividends ? `${n2(data.ttm_dividends)} ${data.currency} last 12 months${data.forward_rate ? ` · ${n2(data.forward_rate)} indicated` : ''}` : data.forward_rate ? `${n2(data.forward_rate)} ${data.currency} / yr` : ''} />
         <Stat label="Payout ratio" value={data.payout_ratio != null ? fmtPct(data.payout_ratio, 0).replace('+', '') : '—'} sub="of earnings" />
-        <Stat label="Growth 5y / yr" value={g['5y'] != null ? fmtPct(g['5y'], 1) : '—'} tone={g['5y'] > 0 ? 'up' : g['5y'] < 0 ? 'down' : null} sub={g['10y'] != null ? `10y ${fmtPct(g['10y'], 1)}` : ''} />
+        <Stat label="Growth 5y / yr" value={g['5y'] != null ? fmtPct(g['5y'], 1) : '—'} tone={(g['5y'] ?? 0) > 0 ? 'up' : (g['5y'] ?? 0) < 0 ? 'down' : null} sub={g['10y'] != null ? `10y ${fmtPct(g['10y'], 1)}` : ''} />
         <Stat label="Consecutive increases" value={`${data.consecutive_increases} yrs`} sub={data.consecutive_increases >= 50 ? 'Dividend King' : data.consecutive_increases >= 25 ? 'Dividend Aristocrat territory' : ''} />
         <Stat label="Last payment" value={`${n2(data.payments[0].amount, 4)}`} sub={data.payments[0].date} />
       </div>
       <Panel title={`Dividends per share by year (${data.currency})`}>
-        <Bars data={data.annual.map((a: any) => ({ label: String(a.year).slice(2), a: a.total }))} fmt={(v) => fixedDp(v, 3)} />
+        <Bars data={data.annual.map((a) => ({ label: String(a.year).slice(2), a: a.total }))} fmt={(v) => fixedDp(v, 3)} />
       </Panel>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel title="Payment history">
-          <div className="max-h-72 overflow-y-auto"><table className="w-full text-2xs font-mono"><tbody>{data.payments.map((p: any) => (
+          <div className="max-h-72 overflow-y-auto"><table className="w-full text-2xs font-mono"><tbody>{data.payments.map((p) => (
             <tr key={p.date} className="border-t border-border-subtle"><td className="text-text-tertiary py-0.5">{p.date}</td><td className="text-right">{n2(p.amount, 4)}</td></tr>))}</tbody></table></div>
         </Panel>
         <Panel title="Stock splits">
-          {data.splits.length ? <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono"><tbody>{data.splits.map((s: any) => (
+          {data.splits.length ? <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs font-mono"><tbody>{data.splits.map((s) => (
             <tr key={s.date} className="border-t border-border-subtle"><td className="text-text-tertiary py-0.5">{s.date}</td><td className="text-right">{s.ratio >= 1 ? `${s.ratio}-for-1` : `1-for-${fixedDp((1 / s.ratio), 0)}`}</td></tr>))}</tbody></table></div>
             : <div className="text-2xs text-text-tertiary">No splits.</div>}
         </Panel>
@@ -319,7 +329,7 @@ export function DvdView({ symbol }: { symbol: string }) {
 // ── OMON ─────────────────────────────────────────────────────────────────────
 /** Open interest by strike — calls up, puts down — with the underlying and max pain marked:
  *  where positioning (and often pinning into expiry) is concentrated. */
-function OpenInterest({ data, rows }: { data: any; rows: { k: number; c?: any; p?: any }[] }) {
+function OpenInterest({ data, rows }: { data: OmonResponse; rows: { k: number; c?: OptionContract; p?: OptionContract }[] }) {
   const t = useChartTheme();
   const pts = rows.filter((r) => (r.c?.open_interest ?? 0) + (r.p?.open_interest ?? 0) > 0);
   const option = useMemo(() => {
@@ -357,22 +367,22 @@ function OpenInterest({ data, rows }: { data: any; rows: { k: number; c?: any; p
 export function OmonView({ symbol }: { symbol: string }) {
   const [expiry, setExpiry] = useState<string | null>(null);
   const [range, setRange] = useState(10);
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/omon/${enc(symbol)}${expiry ? `?expiry=${expiry}` : ''}`, 300_000);
-  const term = useJSON<any>(`/api/v1/mkt/omon/${enc(symbol)}/term`);
+  const { data, error, loading } = useJSON<OmonResponse>(`/api/v1/mkt/omon/${enc(symbol)}${expiry ? `?expiry=${expiry}` : ''}`, 300_000);
+  const term = useJSON<OmonTermResponse>(`/api/v1/mkt/omon/${enc(symbol)}/term`);
   const rows = useMemo(() => {
     if (!data) return [];
-    const strikes = Array.from(new Set([...data.calls, ...data.puts].map((r: any) => r.strike))).sort((a: any, b: any) => a - b) as number[];
+    const strikes = Array.from(new Set([...data.calls, ...data.puts].map((r) => r.strike))).sort((a, b) => a - b) as number[];
     const atm = strikes.reduce((b, k) => (Math.abs(k - data.underlying) < Math.abs(b - data.underlying) ? k : b), strikes[0]);
     const i = strikes.indexOf(atm);
     const shown = strikes.slice(Math.max(0, i - range), i + range + 1);
     const above = shown.find((k) => k >= data.underlying);         // the spot line sits just above this strike
-    return shown.map((k) => ({ k, c: data.calls.find((x: any) => x.strike === k), p: data.puts.find((x: any) => x.strike === k), atm: k === atm, spot: k === above && k !== shown[0] }));
+    return shown.map((k) => ({ k, c: data.calls.find((x) => x.strike === k), p: data.puts.find((x) => x.strike === k), atm: k === atm, spot: k === above && k !== shown[0] }));
   }, [data, range]);
   if (loading && !data) return <Loading label="Loading option chain…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
-  const cell = (r: any, k: string, d = 2) => r?.[k] == null ? '—' : k === 'iv' ? `${fixedDp((r[k] * 100), 1)}%` : k === 'open_interest' || k === 'volume' ? fmtBig(r[k]) : n2(r[k], d);
-  const cols: [string, string, number?][] = [['bid', 'Bid'], ['ask', 'Ask'], ['iv', 'IV'], ['delta', 'Δ', 3], ['gamma', 'Γ', 4], ['theta', 'Θ/day', 3], ['vega', 'Vega', 3], ['open_interest', 'OI'], ['volume', 'Vol']];
+  const cell = (r: OptionContract | undefined, k: ChainColumn, d = 2) => r?.[k] == null ? '—' : k === 'iv' ? `${fixedDp((r[k] * 100), 1)}%` : k === 'open_interest' || k === 'volume' ? fmtBig(r[k]) : n2(r[k], d);
+  const cols: [ChainColumn, string, number?][] = [['bid', 'Bid'], ['ask', 'Ask'], ['iv', 'IV'], ['delta', 'Δ', 3], ['gamma', 'Γ', 4], ['theta', 'Θ/day', 3], ['vega', 'Vega', 3], ['open_interest', 'OI'], ['volume', 'Vol']];
   return (
     <div className="space-y-3">
       {data.warning && <div className="px-3 py-2 border border-amber/50 bg-amber/5 text-2xs text-amber">{data.warning}</div>}
@@ -411,11 +421,11 @@ export function OmonView({ symbol }: { symbol: string }) {
       <OpenInterest data={data} rows={rows} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel title="Volatility smile (out-of-the-money IV by strike)">
-          {data.smile.length > 2 ? <div className="mkt-chart-surface"><LineChart rows={data.smile.map((s: any) => ({ ...s, x: fixedDp(s.strike, 0) }))} x="x" height={200}
+          {data.smile.length > 2 ? <div className="mkt-chart-surface"><LineChart rows={data.smile.map((s) => ({ ...s, x: fixedDp(s.strike, 0) }))} x="x" height={200}
             lines={[{ key: 'iv', label: 'IV', color: CATEGORICAL[0] }]} fmt={(v) => `${fixedDp((v * 100), 1)}%`} /></div> : <div className="text-2xs text-text-tertiary">Not enough quotes.</div>}
         </Panel>
         <Panel title="Term structure (ATM IV by expiry)">
-          {term.data?.term?.length > 1 ? <div className="mkt-chart-surface"><LineChart rows={term.data.term.map((t: any) => ({ ...t, x: t.expiry }))} x="x" height={200}
+          {term.data && term.data.term.length > 1 ? <div className="mkt-chart-surface"><LineChart rows={term.data.term.map((t) => ({ ...t, x: t.expiry }))} x="x" height={200}
             lines={[{ key: 'atm_iv', label: 'ATM IV', color: CATEGORICAL[1] }]} fmt={(v) => `${fixedDp((v * 100), 1)}%`} /></div>
             : term.loading ? <Loading /> : <div className="text-2xs text-text-tertiary">Not enough expiries priced.</div>}
         </Panel>
@@ -426,37 +436,37 @@ export function OmonView({ symbol }: { symbol: string }) {
 
 // ── RV ───────────────────────────────────────────────────────────────────────
 export function RvView({ symbol, onOpen }: { symbol: string; onOpen: (s: string) => void }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/rv/${enc(symbol)}`);
-  const [sort, setSort] = useState('market_cap_usd');
+  const { data, error, loading } = useJSON<RvResponse>(`/api/v1/mkt/rv/${enc(symbol)}`);
+  const [sort, setSort] = useState<RvColumn>('market_cap_usd');
   const [area, setArea] = useState<string>('all');
   if (loading && !data) return <Loading label="Finding peers in 17 markets…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
-  const cols: [string, string, 'x' | 'pct' | 'big'][] = [['market_cap_usd', 'Mkt cap $', 'big'], ['pe', 'P/E', 'x'], ['forward_pe', 'Fwd P/E', 'x'], ['ev_ebitda', 'EV/EBITDA', 'x'],
+  const cols: [RvColumn, string, 'x' | 'pct' | 'big'][] = [['market_cap_usd', 'Mkt cap $', 'big'], ['pe', 'P/E', 'x'], ['forward_pe', 'Fwd P/E', 'x'], ['ev_ebitda', 'EV/EBITDA', 'x'],
     ['price_to_book', 'P/B', 'x'], ['price_to_sales', 'P/S', 'x'], ['gross_margin', 'Gross mgn', 'pct'], ['operating_margin', 'Op mgn', 'pct'], ['roe', 'ROE', 'pct'],
     ['revenue_growth', 'Rev growth (qtr y/y)', 'pct'], ['dividend_yield', 'Yield', 'pct']];
-  const f = (v: any, kind: string) => v == null ? <span className="text-text-tertiary">n/m</span> : kind === 'big' ? fmtBig(v) : kind === 'pct' ? `${fixedDp((v * 100), 1)}%` : fixedDp(v, 1);
+  const f = (v: number | null | undefined, kind: string) => v == null ? <span className="text-text-tertiary">n/m</span> : kind === 'big' ? fmtBig(v) : kind === 'pct' ? `${fixedDp((v * 100), 1)}%` : fixedDp(v, 1);
   const regions: string[] = data.regions ?? ['All'];
-  const rmed = data.region_median ?? {};
-  const subj = data.rows.find((r: any) => r.subject);
-  const srt = (rs: any[]) => [...rs].sort((a: any, b: any) => (b[sort] ?? -1e18) - (a[sort] ?? -1e18));
+  const rmed: Record<string, PeerMedian> = data.region_median ?? {};
+  const subj = data.rows.find((r) => r.subject);
+  const srt = (rs: PeerRow[]) => [...rs].sort((a, b) => (b[sort] ?? -1e18) - (a[sort] ?? -1e18));
   const shown = area === 'all' ? regions : [area];
-  const Row = ({ r, med }: { r: any; med: any }) => (
+  const Row = ({ r, med }: { r: PeerRow; med: PeerMedian | undefined }) => (
     <tr onClick={() => !r.subject && onOpen(r.symbol)} className={cn('border-t border-border-subtle', r.subject ? 'bg-bloomberg/10' : 'cursor-pointer hover:bg-surface-3')} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
       <td className="py-1 pr-2"><span className="font-mono text-text-primary">{r.symbol}</span> <span className="text-text-secondary">{r.name}</span>
         {r.country && <span className="text-text-tertiary"> · {r.country}</span>}</td>
       {cols.map(([k, , kind]) => {
-        const v = r[k], m = med?.[k];
+        const v = r[k], m = k === 'market_cap_usd' ? undefined : med?.[k];
         const better = m != null && v != null && k !== 'market_cap_usd' ? (kind === 'x' ? v < m : v > m) : null;
         return <td key={k} className={cn('text-right font-mono px-1.5', better === true && 'text-green', better === false && 'text-text-secondary')}>{f(v, kind)}</td>;
       })}
     </tr>);
-  const MedRow = ({ label, med, strong }: { label: string; med: any; strong?: boolean }) => (
+  const MedRow = ({ label, med, strong }: { label: string; med: PeerMedian | undefined; strong?: boolean }) => (
     <tr className={cn('border-t', strong ? 'border-t-2 border-border font-semibold' : 'border-border-subtle bg-surface-2/60')}>
       <td className="py-1 text-text-secondary">{label}{med?.n != null && <span className="text-text-tertiary font-normal"> ({med.n})</span>}</td>
       {cols.map(([k, , kind]) => <td key={k} className="text-right font-mono px-1.5 text-text-primary">{k === 'market_cap_usd' ? '' : f(med?.[k], kind)}</td>)}</tr>);
   const imp = data.implied_price ?? {};
-  const impKeys: [string, string][] = [['pe', 'P/E'], ['forward_pe', 'Forward P/E'], ['ev_ebitda', 'EV/EBITDA'], ['price_to_book', 'P/B'], ['price_to_sales', 'P/S']];
+  const impKeys: [PeerMultiple, string][] = [['pe', 'P/E'], ['forward_pe', 'Forward P/E'], ['ev_ebitda', 'EV/EBITDA'], ['price_to_book', 'P/B'], ['price_to_sales', 'P/S']];
   return (
     <div className="space-y-3">
     <Panel title={`${data.industry} peers by region — click a column to sort, a row to open`} right={<div className="flex gap-1 text-[11px]">
@@ -466,12 +476,12 @@ export function RvView({ symbol, onOpen }: { symbol: string; onOpen: (s: string)
         <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Company</th>
           {cols.map(([k, l]) => <th key={k} onClick={() => setSort(k)} className={cn('text-right font-normal cursor-pointer hover:text-text-primary px-1.5', sort === k && 'text-bloomberg')}>{l}</th>)}</tr></thead>
         <tbody>
-          {subj && <Row r={subj} med={rmed[subj.region] ?? data.peer_median} />}
+          {subj && <Row r={subj} med={(subj.region ? rmed[subj.region] : undefined) ?? data.peer_median} />}
           {shown.map((a) => {
-            const rs = srt(data.rows.filter((r: any) => !r.subject && (r.region === a || !data.regions)));
+            const rs = srt(data.rows.filter((r) => !r.subject && (r.region === a || !data.regions)));
             return [
               <tr key={`h${a}`}><td colSpan={cols.length + 1} className="pt-3 pb-1 text-[10px] uppercase tracking-wider text-bloomberg font-semibold">{a}{a === data.home_region ? ' — home region' : ''}</td></tr>,
-              ...rs.map((r: any) => <Row key={r.symbol} r={r} med={rmed[a] ?? data.peer_median} />),
+              ...rs.map((r) => <Row key={r.symbol} r={r} med={rmed[a] ?? data.peer_median} />),
               rmed[a] && <MedRow key={`m${a}`} label={`${a} median`} med={rmed[a]} />,
             ];
           })}
@@ -498,21 +508,21 @@ export function RvView({ symbol, onOpen }: { symbol: string; onOpen: (s: string)
 
 /** Peers on a valuation map: a multiple against what usually justifies it (margin, ROE, growth),
  *  with a least-squares line — a point well below the line is cheap for its quality. */
-function ValuationMap({ rows, onOpen }: { rows: any[]; onOpen: (s: string) => void }) {
-  const Y: [string, string][] = [['ev_ebitda', 'EV/EBITDA'], ['pe', 'P/E'], ['forward_pe', 'Fwd P/E'], ['price_to_sales', 'P/S'], ['price_to_book', 'P/B']];
-  const X: [string, string][] = [['operating_margin', 'Operating margin'], ['roe', 'ROE'], ['revenue_growth', 'Revenue growth'], ['gross_margin', 'Gross margin']];
-  const [yk, setYk] = useState('ev_ebitda');
-  const [xk, setXk] = useState('operating_margin');
+function ValuationMap({ rows, onOpen }: { rows: PeerRow[]; onOpen: (s: string) => void }) {
+  const Y: [PeerMultiple, string][] = [['ev_ebitda', 'EV/EBITDA'], ['pe', 'P/E'], ['forward_pe', 'Fwd P/E'], ['price_to_sales', 'P/S'], ['price_to_book', 'P/B']];
+  const X: [PeerQuality, string][] = [['operating_margin', 'Operating margin'], ['roe', 'ROE'], ['revenue_growth', 'Revenue growth'], ['gross_margin', 'Gross margin']];
+  const [yk, setYk] = useState<PeerMultiple>('ev_ebitda');
+  const [xk, setXk] = useState<PeerQuality>('operating_margin');
   const t = useChartTheme();
   const openRef = useRef(onOpen);
   openRef.current = onOpen;
   const label = (k: string, L: [string, string][]) => L.find(([x]) => x === k)?.[1] ?? k;
   const fit = useMemo(() => {
-    const pts = rows.filter((r) => r[xk] != null && r[yk] != null && r[yk] > 0 && r[yk] < 200 && Math.abs(r[xk]) < 3);
+    const pts = rows.filter((r): r is MapPoint => r[xk] != null && r[yk] != null && r[yk] > 0 && r[yk] < 200 && Math.abs(r[xk]) < 3);
     // outliers (above 3× the median multiple, e.g. Tesla) are pinned to the top edge and left out of the fit
     const sortedY = pts.map((p) => p[yk]).sort((a, b) => a - b);
     const medY = sortedY[Math.floor(sortedY.length / 2)];
-    const isOut = (p: any) => p[yk] > 3 * medY;
+    const isOut = (p: MapPoint) => p[yk] > 3 * medY;
     const inl = pts.filter((p) => !isOut(p));
     const xs = pts.map((p) => p[xk]);
     const x0 = Math.min(...xs, 0), x1 = Math.max(...xs), y1 = Math.max(...inl.map((p) => p[yk])) * 1.15;
@@ -528,13 +538,13 @@ function ValuationMap({ rows, onOpen }: { rows: any[]; onOpen: (s: string) => vo
     const { pts, isOut, x0, x1, y1, b, a0 } = fit;
     const ax = axisStyle(t);
     const accent = color('rgb(var(--c-bloomberg))', t.accent), blue = color('rgb(var(--c-blue))', t.series[0]);
-    const pt = (p: any) => ({ value: [p[xk], isOut(p) ? y1 : p[yk]], name: p.symbol, p,
+    const pt = (p: MapPoint) => ({ value: [p[xk], isOut(p) ? y1 : p[yk]], name: p.symbol, p,
       symbolSize: p.subject ? 13 : 8, itemStyle: p.subject ? { color: accent, borderColor: t.surface1, borderWidth: 2 } : { color: alpha(blue, 0.75), borderColor: t.surface1, borderWidth: 1 },
       label: { show: true, position: 'right', fontSize: 9, color: p.subject ? accent : t.text, formatter: `${String(p.symbol).split('.')[0]}${isOut(p) ? ` ↑${fixedDp(p[yk], 0)}` : ''}` } });
     return {
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 8, right: 30, top: 24, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'item', formatter: (q: any) => q.data?.p ? `<b>${q.data.p.name}</b><br/>${label(yk, Y)} ${fixedDp(q.data.p[yk], 1)}<br/>${label(xk, X)} ${fixedDp((q.data.p[xk] * 100), 1)}%${q.data.p.subject ? '' : '<br/><span style="opacity:.6">click to open</span>'}` : '' },
+      tooltip: { trigger: 'item', formatter: (q: { data?: { p?: MapPoint } }) => q.data?.p ? `<b>${q.data.p.name}</b><br/>${label(yk, Y)} ${fixedDp(q.data.p[yk], 1)}<br/>${label(xk, X)} ${fixedDp((q.data.p[xk] * 100), 1)}%${q.data.p.subject ? '' : '<br/><span style="opacity:.6">click to open</span>'}` : '' },
       xAxis: { type: 'value', min: x0, max: x1, name: `${label(xk, X)} →`, nameLocation: 'end', nameGap: 4, ...ax, nameTextStyle: { ...ax.nameTextStyle, verticalAlign: 'top', padding: [14, 0, 0, 0], align: 'right' }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => `${fixedDp((v * 100), 0)}%` } },
       yAxis: { type: 'value', min: 0, max: Math.ceil(y1), name: `↑ ${label(yk, Y)}`, nameLocation: 'end', ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono } },
       series: [
@@ -549,10 +559,10 @@ function ValuationMap({ rows, onOpen }: { rows: any[]; onOpen: (s: string) => vo
   const sel = 'bg-surface-1 border border-border px-1.5 py-0.5 text-[11px] text-text-primary';
   return (
     <Panel title="Valuation map" right={<span className="flex gap-1 items-center text-[10px] text-text-tertiary">
-      <select value={yk} onChange={(e) => setYk(e.target.value)} className={sel}>{Y.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> vs
-      <select value={xk} onChange={(e) => setXk(e.target.value)} className={sel}>{X.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></span>}>
+      <select value={yk} onChange={(e) => setYk(e.target.value as PeerMultiple)} className={sel}>{Y.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> vs
+      <select value={xk} onChange={(e) => setXk(e.target.value as PeerQuality)} className={sel}>{X.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></span>}>
       <EChart option={option} height={320} ariaLabel="Peer valuation scatter"
-        onReady={(c) => c.on('click', (q: any) => { const p = q.data?.p; if (p && !p.subject) openRef.current(p.symbol); })} />
+        onReady={(c) => c.on('click', (q) => { const p = (q.data as { p?: MapPoint } | undefined)?.p; if (p && !p.subject) openRef.current(p.symbol); })} />
       {subj && fair != null && fair > 0 && <div className="text-2xs text-text-secondary mt-1">
         At its {label(xk, X).toLowerCase()} of {fixedDp((subj[xk] * 100), 1)}%, the peer line implies {label(yk, Y)} ≈ <span className="font-mono text-text-primary">{fixedDp(fair, 1)}</span>;
         it trades at <span className="font-mono text-text-primary">{fixedDp(subj[yk], 1)}</span> — <span className={subj[yk] < fair ? 'text-green' : 'text-red'}>{Math.abs(subj[yk] / fair - 1) * 100 < 5 ? 'in line' : `${fixedDp((Math.abs(subj[yk] / fair - 1) * 100), 0)}% ${subj[yk] < fair ? 'below' : 'above'}`}</span> the line.</div>}
@@ -565,10 +575,10 @@ function ValuationMap({ rows, onOpen }: { rows: any[]; onOpen: (s: string) => vo
 export function HpView({ symbol }: { symbol: string }) {
   const [period, setPeriod] = useState('1y');
   const [interval, setInterval_] = useState('1d');
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/hp/${enc(symbol)}?period=${period}&interval=${interval}`);
+  const { data, error, loading } = useJSON<HpResponse>(`/api/v1/mkt/hp/${enc(symbol)}?period=${period}&interval=${interval}`);
   const csv = () => {
     if (!data) return;
-    const lines = ['date,open,high,low,close,volume', ...data.rows.map((r: any) => [r.date, r.open, r.high, r.low, r.close, r.volume].join(','))];
+    const lines = ['date,open,high,low,close,volume', ...data.rows.map((r) => [r.date, r.open, r.high, r.low, r.close, r.volume].join(','))];
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     a.download = `${symbol}_${period}_${interval}.csv`;
@@ -586,7 +596,7 @@ export function HpView({ symbol }: { symbol: string }) {
         <>
           <div className="max-h-[32rem] overflow-y-auto"><table className="w-full text-2xs font-mono tabular-nums">
             <thead className="sticky top-0 bg-surface-1"><tr className="text-text-tertiary">{['Date', 'Open', 'High', 'Low', 'Close', 'Change', 'Volume'].map((h) => <th key={h} className={cn('font-normal py-1', h === 'Date' ? 'text-left' : 'text-right')}>{h}</th>)}</tr></thead>
-            <tbody>{data.rows.map((r: any) => (
+            <tbody>{data.rows.map((r) => (
               <tr key={r.date} className="border-t border-border-subtle"><td className="text-text-secondary py-0.5">{r.date}</td>
                 <td className="text-right">{fmtPrice(r.open)}</td><td className="text-right">{fmtPrice(r.high)}</td><td className="text-right">{fmtPrice(r.low)}</td>
                 <td className="text-right text-text-primary">{fmtPrice(r.close)}</td><td className="text-right"><Chg v={r.change_pct} /></td><td className="text-right">{fmtBig(r.volume)}</td></tr>))}</tbody>
@@ -605,7 +615,7 @@ export function BetaView({ symbol }: { symbol: string }) {
   const [typed, setTyped] = useState('');
   const [period, setPeriod] = useState('2y');
   const [freq, setFreq] = useState('W');
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/beta/${enc(symbol)}?period=${period}&freq=${freq}${bench ? `&benchmark=${enc(bench)}` : ''}`);
+  const { data, error, loading } = useJSON<BetaResponse>(`/api/v1/mkt/beta/${enc(symbol)}?period=${period}&freq=${freq}${bench ? `&benchmark=${enc(bench)}` : ''}`);
   const pickB = (b: string) => { setBench(b); setTyped(b); };
   return (
     <div className="space-y-3">
@@ -628,7 +638,7 @@ export function BetaView({ symbol }: { symbol: string }) {
             <Stat label="Alpha / yr" value={fmtPct(data.alpha_annual, 1)} tone={data.alpha_annual > 0 ? 'up' : 'down'} sub={`${data.observations} observations`} />
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <Panel title={`Returns: ${symbol} (up) vs ${data.benchmark} (across)`}><Scatter pts={data.scatter} beta={data.beta} alpha={data.alpha_annual / ({ D: 252, W: 52, M: 12 } as any)[freq]} /></Panel>
+            <Panel title={`Returns: ${symbol} (up) vs ${data.benchmark} (across)`}><Scatter pts={data.scatter} beta={data.beta} alpha={data.alpha_annual / ({ D: 252, W: 52, M: 12 } as Record<string, number>)[freq]} /></Panel>
             <Panel title="Rolling beta">{data.rolling.length > 2 ? <div className="mkt-chart-surface"><LineChart rows={data.rolling} x="date" height={220} baseline={1}
               lines={[{ key: 'beta', label: 'Beta', color: CATEGORICAL[0] }]} fmt={(v) => fixedDp(v, 2)} /></div> : <div className="text-2xs text-text-tertiary">Not enough history.</div>}</Panel>
           </div>
@@ -651,7 +661,7 @@ function Scatter({ pts, beta, alpha: a }: { pts: { x: number; y: number }[]; bet
     return {
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 40, right: 52, top: 22, bottom: 34 },
-      tooltip: { trigger: 'item', formatter: (q: any) => (q.seriesIndex === 1 ? `market ${pctf(q.value[0])}<br/>stock ${pctf(q.value[1])}` : '') },
+      tooltip: { trigger: 'item', formatter: (q: { seriesIndex: number; value: number[] }) => (q.seriesIndex === 1 ? `market ${pctf(q.value[0])}<br/>stock ${pctf(q.value[1])}` : '') },
       xAxis: axis('market return'), yAxis: axis('stock return'),
       series: [
         { type: 'line', data: [[-m, a + beta * -m], [m, a + beta * m]], showSymbol: false, silent: true, lineStyle: { color: accent, width: 1.75 }, z: 3,
@@ -734,9 +744,9 @@ export function DcfView({ symbol }: { symbol: string }) {
   const [url, setUrlRaw] = useState(() => `/api/v1/mkt/dcf/${enc(symbol)}`);
   // Recalculate always refetches, even with unchanged inputs (e.g. after a failed request)
   const setUrl = (u: string) => setUrlRaw((prev) => (prev.split('&_=')[0].split('?_=')[0] === u ? `${u}${u.includes('?') ? '&' : '?'}_=${Date.now()}` : u));
-  const { data: fresh, error, loading } = useJSON<any>(url);
+  const { data: fresh, error, loading } = useJSON<DcfResponse>(url);
   // keep the last good model on screen when a recalculation fails, so the inputs can be fixed
-  const lastGood = useRef<any>(null);
+  const lastGood = useRef<DcfResponse | null>(null);
   if (fresh) lastGood.current = fresh;
   const data = fresh ?? lastGood.current;
   if (loading && !data) return <Loading label="Building the valuation model…" />;
@@ -745,10 +755,10 @@ export function DcfView({ symbol }: { symbol: string }) {
   const isFin = data.model === 'excess_return';
   const isDdm = data.model === 'ddm';
   modelRef.current = data.model;
-  const inp = data.inputs, v = data.valuation, a = v.assumptions, w = v.wacc ?? {}, sens = data.sensitivity;
+  const inp = data.inputs, val = data.valuation;
   const FIELDS = isFin ? FIN_FIELDS : isDdm ? DDM_FIELDS : DCF_FIELDS;
   const pick = (m: ValModel) => { pinned.current = true; modelRef.current = m; setForm({}); setFormErr(null); setUrl(`/api/v1/mkt/dcf/${enc(symbol)}?model=${m}`); };
-  const available: ValModel[] = [inp.is_financial ? 'excess_return' : 'fcff', ...(data.ddm || isDdm ? ['ddm' as ValModel] : [])];
+  const available: ValModel[] = [inp.is_financial ? 'excess_return' : 'fcff', ...(data.ddm != null || isDdm ?['ddm' as ValModel] : [])];
   const modelBar = (
     <div className="space-y-2">
       <div className="mkt-controls flex flex-wrap items-center gap-1 text-[11px]">
@@ -765,11 +775,11 @@ export function DcfView({ symbol }: { symbol: string }) {
 
   const ccy = inp.currency ?? '';                   // reporting currency (projection, bridge)
   const pccy = inp.price_currency ?? ccy;            // trading currency (value per share)
-  const def: Record<string, number | null> = isFin
-    ? { years: a.years, roe: a.roe_now, terminal_roe: a.roe_terminal, payout: a.payout_now, terminal_growth: a.terminal_growth, beta: a.beta, erp: a.erp, discount: null }
-    : isDdm ? { growth: a.growth, terminal_growth: a.terminal_growth, beta: a.beta, erp: a.erp, discount: null }
-    : { growth: a.growth, target_margin: a.target_margin, years: a.years, terminal_growth: a.terminal_growth,
-        sales_to_capital: a.sales_to_capital, ronic: a.ronic, beta: w.beta, erp: w.erp, discount: null };
+  const def: Record<string, number | null | undefined> = val.model === 'excess_return'
+    ? { years: val.assumptions.years, roe: val.assumptions.roe_now, terminal_roe: val.assumptions.roe_terminal, payout: val.assumptions.payout_now, terminal_growth: val.assumptions.terminal_growth, beta: val.assumptions.beta, erp: val.assumptions.erp, discount: null }
+    : val.model === 'ddm' ? { growth: val.assumptions.growth, terminal_growth: val.assumptions.terminal_growth, beta: val.assumptions.beta, erp: val.assumptions.erp, discount: null }
+    : { growth: val.assumptions.growth, target_margin: val.assumptions.target_margin, years: val.assumptions.years, terminal_growth: val.assumptions.terminal_growth,
+        sales_to_capital: val.assumptions.sales_to_capital, ronic: val.assumptions.ronic, beta: val.wacc?.beta, erp: val.wacc?.erp, discount: null };
   const shown = (k: string, kind: string) => def[k] == null ? 'computed' : kind === 'pct' ? fixedDp((def[k]! * 100), 2) : kind === 'int' ? String(def[k]) : fixedDp(def[k]!, 2);
   const pctS = (x: number | null | undefined, d = 1) => (x == null ? '—' : `${fixedDp((x * 100), d)}%`);
   const formPanel = (
@@ -801,6 +811,7 @@ export function DcfView({ symbol }: { symbol: string }) {
   );
   if (isFin) return <div className="space-y-3">{modelBar}<FinancialValuation data={data} formPanel={formPanel} pctS={pctS} /></div>;
   if (isDdm) return <div className="space-y-3">{modelBar}<DdmValuation data={data} formPanel={formPanel} pctS={pctS} /></div>;
+  const v = data.valuation, a = v.assumptions, w = v.wacc, sens = data.sensitivity;
   return (
     <div className="space-y-3">
       {modelBar}
@@ -831,7 +842,7 @@ export function DcfView({ symbol }: { symbol: string }) {
             <thead><tr className="text-text-tertiary">{['Year', 'Growth', 'Revenue', 'EBIT margin', 'NOPAT', 'Reinvestment', 'FCFF', 'WACC', 'PV'].map((h) => <th key={h} className="text-right font-normal px-1.5 first:text-left">{h}</th>)}</tr></thead>
             <tbody>
               <tr className="border-t border-border-subtle text-text-tertiary"><td className="py-0.5">Now</td><td /><td className="text-right px-1.5">{(inp.revenue / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 })}</td><td className="text-right px-1.5">{pctS(a.margin_now)}</td><td colSpan={5} /></tr>
-              {v.projection.map((r: any) => (
+              {v.projection.map((r) => (
                 <tr key={r.year} className="border-t border-border-subtle">
                   <td className="py-0.5">{r.year}</td><td className="text-right px-1.5">{pctS(r.growth)}</td>
                   <td className="text-right px-1.5">{(r.revenue / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 })}</td><td className="text-right px-1.5">{pctS(r.margin)}</td>
@@ -881,7 +892,7 @@ export function DcfView({ symbol }: { symbol: string }) {
   );
 }
 
-function FinancialValuation({ data, formPanel, pctS }: { data: any; formPanel: React.ReactNode; pctS: (x: number | null | undefined, d?: number) => string }) {
+function FinancialValuation({ data, formPanel, pctS }: { data: ExcessReturnDcfResponse; formPanel: React.ReactNode; pctS: (x: number | null | undefined, d?: number) => string }) {
   const inp = data.inputs, v = data.valuation, a = v.assumptions, sens = data.sensitivity;
   const ccy = inp.currency ?? '', pccy = inp.price_currency ?? ccy;
   const m = (x: number) => (x / 1e6).toLocaleString(undefined, { maximumFractionDigits: 0 });
@@ -902,7 +913,7 @@ function FinancialValuation({ data, formPanel, pctS }: { data: any; formPanel: R
         <Panel title={`Projection (${ccy}, millions) — excess returns`}>
           <div className="overflow-x-auto"><table className="w-full text-2xs font-mono tabular-nums">
             <thead><tr className="text-text-tertiary">{['Year', 'ROE', 'Book value', 'Net income', 'Payout', 'Excess return', 'PV'].map((h) => <th key={h} className="text-right font-normal px-1.5 first:text-left">{h}</th>)}</tr></thead>
-            <tbody>{v.projection.map((r: any) => (
+            <tbody>{v.projection.map((r) => (
               <tr key={r.year} className="border-t border-border-subtle">
                 <td className="py-0.5">{r.year}</td><td className="text-right px-1.5">{pctS(r.roe)}</td><td className="text-right px-1.5">{m(r.book_value_start)}</td>
                 <td className="text-right px-1.5">{m(r.net_income)}</td><td className="text-right px-1.5">{pctS(r.payout, 0)}</td>
@@ -935,7 +946,7 @@ function FinancialValuation({ data, formPanel, pctS }: { data: any; formPanel: R
 /** Expected price over the next 1–24 months: the price earns its cost of equity (net of dividends)
  *  while closing the gap to the model value with a chosen half-life; lognormal bands from realised vol.
  *  Recomputed here from the server's inputs so the half-life can be changed instantly. */
-export function PriceOutlook({ o, ccy, value, halfLife, title }: { o: any; ccy: string; value?: number | null; halfLife?: number; title?: string }) {
+export function PriceOutlook({ o, ccy, value, halfLife, title }: { o: PriceOutlookData; ccy: string; value?: number | null; halfLife?: number; title?: string }) {
   const [hlState, setHl] = useState<number>(o.half_life_years ?? 3);
   const hl = halfLife ?? hlState;
   const [useModel, setUseModel] = useState(true);
@@ -948,7 +959,7 @@ export function PriceOutlook({ o, ccy, value, halfLife, title }: { o: any; ccy: 
     const cdf = (x: number) => 0.5 * (1 + erf(x / Math.SQRT2));
     return { median: med, p10: med * Math.exp(-1.2816 * sd), p90: med * Math.exp(1.2816 * sd), p25: med * Math.exp(-0.6745 * sd), p75: med * Math.exp(0.6745 * sd), up: sd > 0 ? cdf(z) : null };
   };
-  const rows = o.path.map((r: any, k: number) => { const x = at(k / 12); return { date: r.date, median: x.median, p10: x.p10, p90: x.p90, p25: x.p25, p75: x.p75 }; });
+  const rows = o.path.map((r, k) => { const x = at(k / 12); return { date: r.date, median: x.median, p10: x.p10, p90: x.p90, p25: x.p25, p75: x.p75 }; });
   const refs = [{ value: P0, label: `price ${fmtPrice(P0)}`, color: 'rgb(var(--c-text-tertiary))' },
     ...(V && V > 0 ? [{ value: V, label: `model ${fmtPrice(V)}`, color: 'rgb(var(--c-bloomberg))' }] : []),
     ...(o.analyst_target ? [{ value: o.analyst_target, label: `analysts ${fmtPrice(o.analyst_target)}`, color: 'rgb(var(--c-amber))' }] : [])];
@@ -992,14 +1003,14 @@ function erf(x: number) {          // Abramowitz–Stegun 7.1.26
 
 /** Every way of valuing the stock side by side: the cash-flow (or excess-return) model, the dividend
  *  model, and the share price implied by peers' multiples in the home region. */
-function ValuationSummary({ symbol, data }: { symbol: string; data: any }) {
-  const rv = useJSON<any>(`/api/v1/mkt/rv/${enc(symbol)}`);
+function ValuationSummary({ symbol, data }: { symbol: string; data: DcfResponse }) {
+  const rv = useJSON<RvResponse>(`/api/v1/mkt/rv/${enc(symbol)}`);
   const v = data.valuation, price = v.price ?? data.inputs.price;
   const primary = data.model === 'ddm' ? null : v;
-  const ddm = data.model === 'ddm' ? v : data.ddm;
+  const ddm = data.model === 'ddm' ? data.valuation : data.ddm;
   const home = rv.data?.home_region;
   const imp = rv.data?.implied_price ?? {};
-  const peerVals = ['forward_pe', 'pe', 'ev_ebitda'].map((k) => imp[k]?.[home] ?? imp[k]?.global).filter((x: any) => x != null && x > 0) as number[];
+  const peerVals = ['forward_pe', 'pe', 'ev_ebitda'].map((k) => (home ? imp[k]?.[home] : undefined) ?? imp[k]?.global).filter((x) => x != null && x > 0) as number[];
   const peer = peerVals.length ? [...peerVals].sort((a, b) => a - b)[Math.floor(peerVals.length / 2)] : null;
   const items: [string, number | null | undefined, string][] = [
     [data.model === 'excess_return' || data.inputs.is_financial ? 'Excess return' : 'DCF (FCFF)', primary?.per_share ?? null, primary ? '' : 'see the DCF tab'],
@@ -1034,7 +1045,7 @@ function ValuationSummary({ symbol, data }: { symbol: string; data: any }) {
   );
 }
 
-function DdmValuation({ data, formPanel, pctS }: { data: any; formPanel: React.ReactNode; pctS: (x: number | null | undefined, d?: number) => string }) {
+function DdmValuation({ data, formPanel, pctS }: { data: DdmDcfResponse; formPanel: React.ReactNode; pctS: (x: number | null | undefined, d?: number) => string }) {
   const inp = data.inputs, v = data.valuation, a = v.assumptions, sens = data.sensitivity;
   const pccy = inp.price_currency ?? inp.currency ?? '';
   const d2 = (x: number | null | undefined) => (x == null ? '—' : x.toLocaleString(undefined, { maximumFractionDigits: x < 10 ? 3 : 2 }));
@@ -1042,7 +1053,7 @@ function DdmValuation({ data, formPanel, pctS }: { data: any; formPanel: React.R
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
         <Stat label="Intrinsic value / share" value={fmtPrice(v.per_share)} sub={pccy} />
-        <Stat label="vs price" value={fmtPct(v.upside, 1)} tone={v.upside > 0 ? 'up' : 'down'} sub={`price ${fmtPrice(v.price)}`} />
+        <Stat label="vs price" value={fmtPct(v.upside, 1)} tone={(v.upside ?? 0) > 0 ? 'up' : 'down'} sub={`price ${fmtPrice(v.price)}`} />
         <Stat label="Dividend / share" value={d2(v.dps)} sub={`yield ${pctS(v.dividend_yield, 2)}`} />
         <Stat label="Cost of equity" value={`${pctS(a.cost_of_equity, 2)} → ${pctS(a.cost_of_equity_terminal, 2)}`} sub={`rf ${pctS(a.risk_free, 2)} + β ${fixedDp(a.beta, 2)} × ${pctS(a.erp, 1)}`} />
         <Stat label="Dividend growth" value={`${pctS(a.growth)} → ${pctS(a.terminal_growth)}`}
@@ -1056,7 +1067,7 @@ function DdmValuation({ data, formPanel, pctS }: { data: any; formPanel: React.R
             <thead><tr className="text-text-tertiary">{['Year', 'Growth', ...(v.variant === 'payout' ? ['EPS', 'Payout'] : []), 'Dividend', 'Cost of equity', 'PV'].map((h) => <th key={h} className="text-right font-normal px-1.5 first:text-left">{h}</th>)}</tr></thead>
             <tbody>
               <tr className="border-t border-border-subtle text-text-tertiary"><td className="py-0.5">Now</td><td />{v.variant === 'payout' && <><td /><td className="text-right px-1.5">{pctS(a.payout_now, 0)}</td></>}<td className="text-right px-1.5">{d2(v.dps)}</td><td colSpan={2} /></tr>
-              {v.projection.map((r: any) => (
+              {v.projection.map((r) => (
                 <tr key={r.year} className="border-t border-border-subtle"><td className="py-0.5">{r.year}</td><td className="text-right px-1.5">{pctS(r.growth)}</td>
                   {v.variant === 'payout' && <><td className="text-right px-1.5">{d2(r.eps)}</td><td className="text-right px-1.5">{pctS(r.payout, 0)}</td></>}
                   <td className="text-right px-1.5">{d2(r.dividend)}</td><td className="text-right px-1.5 text-text-tertiary">{pctS(r.cost_of_equity, 1)}</td>
@@ -1066,7 +1077,7 @@ function DdmValuation({ data, formPanel, pctS }: { data: any; formPanel: React.R
             </tbody></table></div>
         </Panel>
         <Panel title="Dividend history and value build-up">
-          {v.dividend_history?.length > 1 && <div className="flex items-end gap-1 h-24 mb-2">{(() => { const mx = Math.max(...v.dividend_history.map((h: any) => h.dps)); return v.dividend_history.map((h: any) => (
+          {v.dividend_history?.length > 1 && <div className="flex items-end gap-1 h-24 mb-2">{(() => { const mx = Math.max(...v.dividend_history.map((h) => h.dps)); return v.dividend_history.map((h) => (
             <div key={h.year} className="flex-1 flex flex-col items-center justify-end h-full" title={`${h.year}: ${d2(h.dps)}`}>
               <div className="w-full bg-blue/70 rounded-t-sm" style={{ height: `${(h.dps / mx) * 100}%` }} /><span className="text-[10px] text-text-tertiary mt-0.5">{String(h.year).slice(2)}</span></div>)); })()}</div>}
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>
@@ -1105,13 +1116,13 @@ function SensGrid({ title, rows, cols, grid, price }: { title: string; rows: num
 
 // ── HDS for ETFs and funds: what the fund owns ───────────────────────────────
 export function FundHoldingsView({ symbol, onOpen }: { symbol: string; onOpen: (s: string) => void }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/fund/${enc(symbol)}`);
+  const { data, error, loading } = useJSON<FundResponse>(`/api/v1/mkt/fund/${enc(symbol)}`);
   if (loading && !data) return <Loading label="Loading fund holdings…" />;
   if (error && !data) return <ErrorBox msg={error} />;
   if (!data) return null;
   const f = data.facts ?? {};
-  const maxW = Math.max(...data.holdings.map((h: any) => h.weight ?? 0), 0.0001);
-  const maxS = Math.max(...data.sectors.map((x: any) => x.weight ?? 0), 0.0001);
+  const maxW = Math.max(...data.holdings.map((h) => h.weight ?? 0), 0.0001);
+  const maxS = Math.max(...data.sectors.map((x) => x.weight ?? 0), 0.0001);
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -1123,7 +1134,7 @@ export function FundHoldingsView({ symbol, onOpen }: { symbol: string; onOpen: (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <Panel title="Top holdings">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>
-            {data.holdings.map((h: any, i: number) => (
+            {data.holdings.map((h, i) => (
               <tr key={h.symbol} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3" onClick={() => onOpen(h.symbol)} title={`Open ${h.symbol}`} tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                 <td className="py-1 w-6 text-text-tertiary">{i + 1}</td>
                 <td className="py-1"><span className="text-text-primary">{h.name}</span> <span className="font-mono text-text-tertiary">{h.symbol}</span></td>
@@ -1133,13 +1144,13 @@ export function FundHoldingsView({ symbol, onOpen }: { symbol: string; onOpen: (
         </Panel>
         <Panel title="Sector weights">
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>
-            {data.sectors.map((x: any) => (
+            {data.sectors.map((x) => (
               <tr key={x.sector} className="border-t border-border-subtle">
                 <td className="py-1 text-text-primary">{x.sector}</td>
                 <td className="w-40"><div className="h-1.5 bg-surface-3"><div className="h-full bg-blue" style={{ width: `${(x.weight / maxS) * 100}%` }} /></div></td>
                 <td className="text-right font-mono w-16">{fixedDp((x.weight * 100), 1)}%</td></tr>))}
           </tbody></table></div>
-          {Object.keys(data.assets).length > 0 && <div className="mt-3 text-[11px] text-text-secondary">Asset mix: {Object.entries<number>(data.assets).map(([k, v]) => `${k} ${fixedDp((v * 100), 1)}%`).join(' · ')}</div>}
+          {Object.keys(data.assets).length > 0 && <div className="mt-3 text-[11px] text-text-secondary">Asset mix: {Object.entries(data.assets).map(([k, v]) => `${k} ${fixedDp((v * 100), 1)}%`).join(' · ')}</div>}
         </Panel>
       </div>
       <div className="text-[10px] text-text-tertiary">{data.source}. Click a holding to open it.</div>
@@ -1150,11 +1161,11 @@ export function FundHoldingsView({ symbol, onOpen }: { symbol: string; onOpen: (
 const KIND: Record<string, string> = { ETF: 'an ETF', Fund: 'a fund', Index: 'an index', FX: 'a currency pair', Future: 'a futures contract', Crypto: 'a crypto asset' };
 
 /** Shown instead of an error when a company-only function is opened on something else. */
-export function NotApplicable({ fn, name, q, onGo }: { fn: string; name: string; q: any; onGo: (fn: string, s?: string) => void }) {
+export function NotApplicable({ fn, name, q, onGo }: { fn: string; name: string; q: { symbol: string; type?: string | null }; onGo: (fn: string, s?: string) => void }) {
   const alts = q.type === 'ETF' || q.type === 'Fund' ? ['DES', 'HDS', 'GP', 'DVD', 'OMON', 'HP'] : q.type === 'Index' ? ['DES', 'GP', 'HP', 'BETA', 'CN'] : ['DES', 'GP', 'HP', 'CN'];
   return (
     <div className="border border-border bg-surface-1 p-4 space-y-3">
-      <div className="text-sm text-text-primary"><span className="font-mono text-bloomberg mr-2">{fn}</span>{name} applies to companies — {q.symbol} is {KIND[q.type] ?? q.type?.toLowerCase() ?? 'not a company'}.</div>
+      <div className="text-sm text-text-primary"><span className="font-mono text-bloomberg mr-2">{fn}</span>{name} applies to companies — {q.symbol} is {KIND[q.type ?? ''] ?? q.type?.toLowerCase() ?? 'not a company'}.</div>
       <div className="mkt-controls flex flex-wrap gap-2">{alts.map((a) => (
         <button key={a} onClick={() => onGo(a, q.symbol)} className="px-2.5 py-1 text-xs border border-border hover:border-bloomberg hover:text-bloomberg"><span className="font-mono font-semibold">{a}</span></button>))}</div>
     </div>

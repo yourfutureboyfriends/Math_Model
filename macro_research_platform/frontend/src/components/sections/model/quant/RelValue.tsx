@@ -19,7 +19,9 @@ import { usd } from './shared.lib';
 import { api } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
-type Meta = { universes: { id: string; label: string }[] };
+import type { MmResponse, MmRun, PairBacktestResponse, PairScanResponse } from '@/types/quant/relvalue';
+/** GET /quant/meta: only the pair-scan universes are read here. */
+export type Meta = { universes: { id: string; label: string }[] };
 
 type Sub = 'pairs' | 'mm';
 
@@ -45,22 +47,22 @@ function Pairs({ meta }: { meta: Meta }) {
   const [preset, setPreset] = useState('us_megacaps');
   const [custom, setCustom] = useState('');
   const [years, setYears] = useState(2);
-  const [scan, setScan] = useState<any>(null);
+  const [scan, setScan] = useState<PairScanResponse | null>(null);
   const [p, setP] = useState({ a: 'EWA', b: 'EWC', lookback: 252, entry: 2, exit: 0.5, stop: 4, max_hold: 60, bps: 3 });
-  const [bt, setBt] = useState<any>(null);
+  const [bt, setBt] = useState<PairBacktestResponse | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const runScan = async () => {
     setBusy('scan'); setErr(null);
     const q = preset === 'custom' ? `symbols=${encodeURIComponent(custom)}` : `preset=${preset}`;
-    try { setScan(await api(`/api/v1/quant/pairs/scan?${q}&years=${years}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
+    try { setScan(await api<PairScanResponse>(`/api/v1/quant/pairs/scan?${q}&years=${years}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   const runBt = async (over: Partial<typeof p> = {}) => {
     const q = { ...p, ...over };
     setP(q); setBusy('bt'); setErr(null);
     const qs = new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)])).toString();
-    try { setBt(await api(`/api/v1/quant/pairs/backtest?${qs}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
+    try { setBt(await api<PairBacktestResponse>(`/api/v1/quant/pairs/backtest?${qs}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(null); }
   };
   const set = (k: keyof typeof p) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setP({ ...p, [k]: k === 'a' || k === 'b' ? e.target.value.toUpperCase() : Number(e.target.value) });
@@ -102,7 +104,7 @@ function Pairs({ meta }: { meta: Meta }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {scan.pairs.map((r: any) => (
+                  {scan.pairs.map((r) => (
                     <tr key={r.a + r.b} className="border-b border-border/50 hover:bg-surface-2">
                       <td className="px-1.5 py-1 text-text-primary">{r.a} / {r.b}</td>
                       <td className="px-1.5">{num(r.corr)}</td>
@@ -147,7 +149,7 @@ function Pairs({ meta }: { meta: Meta }) {
   );
 }
 
-function PairResult({ r }: { r: any }) {
+function PairResult({ r }: { r: PairBacktestResponse }) {
   const m = r.metrics;
   return (
     <div className="mt-3 space-y-2">
@@ -180,7 +182,7 @@ function PairResult({ r }: { r: any }) {
           <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full font-mono mt-1">
             <thead className="text-text-tertiary"><tr>{['Side', 'Entry', 'z', 'Exit', 'z', 'Days', 'Why', 'Return'].map((h, i) => <th key={i} className="text-left font-normal px-1.5">{h}</th>)}</tr></thead>
             <tbody>
-              {r.trades.map((t: any, i: number) => (
+              {r.trades.map((t, i) => (
                 <tr key={i} className="border-b border-border/40">
                   <td className="px-1.5">{t.side}</td><td className="px-1.5">{t.entry_date}</td><td className="px-1.5">{num(t.entry_z)}</td>
                   <td className="px-1.5">{t.exit_date}</td><td className="px-1.5">{num(t.exit_z)}</td><td className="px-1.5">{t.days}</td>
@@ -192,7 +194,7 @@ function PairResult({ r }: { r: any }) {
           </table></div>
         </details>
       )}
-      <ul className="text-[10px] text-text-tertiary list-disc pl-4">{r.notes.map((n: string) => <li key={n}>{n}</li>)}</ul>
+      <ul className="text-[10px] text-text-tertiary list-disc pl-4">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>
     </div>
   );
 }
@@ -200,13 +202,13 @@ function PairResult({ r }: { r: any }) {
 // ── Market making ────────────────────────────────────────────────────────────
 function MarketMaking() {
   const [p, setP] = useState({ symbol: 'SPY', interval: '1m', half_spread_bps: 1, aversion: 1, max_inventory: 10, lot: 100, rebate_per_share: 0 });
-  const [r, setR] = useState<any>(null);
+  const [r, setR] = useState<MmResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const run = async () => {
     setBusy(true); setErr(null);
     const qs = new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)])).toString();
-    try { setR(await api(`/api/v1/quant/mm?${qs}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
+    try { setR(await api<MmResponse>(`/api/v1/quant/mm?${qs}`)); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const set = (k: keyof typeof p) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setP({ ...p, [k]: k === 'symbol' ? e.target.value.toUpperCase() : k === 'interval' ? e.target.value : Number(e.target.value) });
@@ -241,9 +243,9 @@ function MarketMaking() {
   );
 }
 
-function MMResult({ r }: { r: any }) {
+function MMResult({ r }: { r: MmResponse }) {
   const a = r.runs.avellaneda_stoikov, s = r.runs.symmetric;
-  const rows: [string, (x: any) => string][] = [
+  const rows: [string, (x: MmRun) => string][] = [
     ['Total P&L', (x) => usd(x.total_pnl)],
     ['  Spread captured', (x) => usd(x.spread_capture)],
     ['  Inventory P&L', (x) => usd(x.inventory_pnl)],
@@ -289,7 +291,7 @@ function MMResult({ r }: { r: any }) {
           </div>
         </div>
       </div>
-      <ul className="text-[10px] text-text-tertiary list-disc pl-4">{r.caveats.map((c: string) => <li key={c}>{c}</li>)}</ul>
+      <ul className="text-[10px] text-text-tertiary list-disc pl-4">{r.caveats.map((c) => <li key={c}>{c}</li>)}</ul>
     </div>
   );
 }

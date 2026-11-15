@@ -12,6 +12,8 @@ import { useJSON } from './shared.lib';
 import { LineChart } from '@/components/ui/LineChart';
 import { useStickyState } from '@/lib/stickyState';
 import { fixedDp } from '@/lib/format';
+import type { EcstResponse, IntlShortInterest, SiResponse, SplcResponse, UsShortInterest } from '@/types/markets/flows';
+import type { EcoEvent, EcoGlobalResponse } from '@/types/markets/insights';
 
 const enc = encodeURIComponent;
 const pc = (v: number | null | undefined, d = 1) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
@@ -33,13 +35,13 @@ export function Bars({ values, height = 120, ref100 }: { values: number[]; heigh
 
 // ── SI ──────────────────────────────────────────────────────────────────────
 export function SiView({ symbol }: { symbol: string }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/si/${enc(symbol)}?days=120`);
+  const { data, error, loading } = useJSON<SiResponse>(`/api/v1/mkt/si/${enc(symbol)}?days=120`);
   if (loading && !data) return <Loading label="Loading short-position data from the regulator (first time: ~10–30 s)…" />;
   if (error && !data) return <ErrorBox msg={error} />;
   if (!data) return null;
   if (data.market) return <div className="space-y-3"><IntlShorts data={data} /><BorrowCard symbol={symbol} /></div>;
-  const o = data.official ?? {};
-  const d = data.daily as any[];
+  const o: Partial<NonNullable<UsShortInterest['official']>> = data.official ?? {};
+  const d = data.daily;
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
@@ -70,9 +72,9 @@ export function SiView({ symbol }: { symbol: string }) {
 
 /** Short positions published by a non-US regulator: the UK FCA's aggregate, Hong Kong SFC's weekly aggregate, or
  *  Japan JPX's disclosed holders. */
-function IntlShorts({ data }: { data: any }) {
+function IntlShorts({ data }: { data: IntlShortInterest }) {
   const reg = ({ UK: 'FCA', HK: 'SFC', JP: 'JPX' } as Record<string, string>)[data.market] ?? data.market;
-  const h = (data.history ?? []).filter((x: any) => x.pct != null);
+  const h = (data.history ?? []).filter((x): x is { date: string; pct: number } => x.pct != null);
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
@@ -84,13 +86,13 @@ function IntlShorts({ data }: { data: any }) {
       </div>
       {h.length > 1 && (
         <Panel title={`Short position, % of shares (${reg})`}>
-          <div className="mkt-chart-surface"><LineChart rows={h.map((x: any) => ({ date: x.date, pct: x.pct * 100 }))} x="date" height={220} fmt={(v) => `${fixedDp(v, 2)}%`}
+          <div className="mkt-chart-surface"><LineChart rows={h.map((x) => ({ date: x.date, pct: x.pct * 100 }))} x="date" height={220} fmt={(v) => `${fixedDp(v, 2)}%`}
             lines={[{ key: 'pct', label: 'Short position', color: 'rgb(var(--c-red))' }]} /></div>
         </Panel>)}
-      {data.holders?.length > 0 && (
+      {data.holders.length > 0 && (
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono tabular-nums border border-border">
           <thead><tr className="text-text-tertiary"><th className="text-left px-2 font-normal">Holder</th><th className="text-right font-normal">% of shares</th><th className="text-right font-normal">Shares</th><th className="text-right px-2 font-normal">Reported</th></tr></thead>
-          <tbody>{data.holders.map((x: any) => (
+          <tbody>{data.holders.map((x) => (
             <tr key={x.holder} className="border-t border-border-subtle"><td className="px-2 font-sans text-text-primary">{x.holder}</td><td className="text-right">{pc(x.pct)}</td>
               <td className="text-right">{fmtBig(x.shares)}</td><td className="text-right px-2 text-text-secondary">{x.date}</td></tr>))}</tbody>
         </table></div>)}
@@ -101,12 +103,12 @@ function IntlShorts({ data }: { data: any }) {
 
 // ── SPLC ────────────────────────────────────────────────────────────────────
 export function SplcView({ symbol, onOpen }: { symbol: string; onOpen: (s: string) => void }) {
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/splc/${enc(symbol)}`);
+  const { data, error, loading } = useJSON<SplcResponse>(`/api/v1/mkt/splc/${enc(symbol)}`);
   const [tab, setTab] = useState<'suppliers' | 'competitors'>('suppliers');
   if (loading && !data) return <Loading label="Searching SEC annual reports…" />;
   if (error && !data) return <ErrorBox msg={error} />;
   if (!data) return null;
-  const rows = data[tab] as any[];
+  const rows = data[tab];
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-1 text-xs">
@@ -120,7 +122,7 @@ export function SplcView({ symbol, onOpen }: { symbol: string; onOpen: (s: strin
             <tbody>{rows.map((r) => (
               <tr key={r.cik} className="border-t border-border-subtle hover:bg-surface-3">
                 <td className="px-2 py-1 text-text-primary">{r.name}</td>
-                <td>{r.ticker ? <button onClick={() => onOpen(r.ticker)} className="font-mono text-bloomberg hover:underline">{r.ticker}</button> : <span className="text-text-tertiary">—</span>}</td>
+                <td>{r.ticker ? <button onClick={() => onOpen(r.ticker ?? '')} className="font-mono text-bloomberg hover:underline">{r.ticker}</button> : <span className="text-text-tertiary">—</span>}</td>
                 <td className={r.confidence === 'weak' ? 'text-text-tertiary' : 'text-text-secondary'}>
                   {r.confidence && r.confidence !== 'strong' && <span className="mr-1.5 px-1 border border-border text-[10px] uppercase"
                     title={r.confidence === 'likely' ? 'Named in the same 10-K as its largest customer — open the filing to confirm' : 'Only a list-style mention — open the filing to confirm'}>{r.confidence}</span>}{r.evidence.slice(0, 3).map((e: string) => `“${e}”`).join(', ')}{r.evidence.length > 3 ? ` +${r.evidence.length - 3}` : ''}</td>
@@ -143,9 +145,9 @@ export function EcoGlobalView() {
   const [showPast, setShowPast] = useStickyState('eco.past', false);
   const area = useRegion();
   const ccyParam = ccy || REGION_CCYS[area].join(',');          // default: the Markets region's currencies
-  const { data, error, loading } = useJSON<any>(`/api/v1/mkt/eco/global?days_back=14&min_impact=${impact}${ccyParam ? `&countries=${ccyParam}` : ''}`, 900_000);
+  const { data, error, loading } = useJSON<EcoGlobalResponse>(`/api/v1/mkt/eco/global?days_back=14&min_impact=${impact}${ccyParam ? `&countries=${ccyParam}` : ''}`, 900_000);
   const days = useMemo(() => {
-    const m = new Map<string, any[]>();
+    const m = new Map<string, EcoEvent[]>();
     // group by the viewer's local day: times are shown in local time, so the day heading must match
     for (const e of data?.events ?? []) {
       const t = new Date(e.date);
@@ -183,7 +185,7 @@ export function EcoGlobalView() {
               <Fragment key={day}>
                 <tr className="bg-surface-2"><td colSpan={7} className={cn('px-2 py-1 text-[11px] font-semibold', day === today ? 'text-bloomberg' : 'text-text-secondary')}>
                   {new Date(day + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}{day === today ? ' — today' : ''}</td></tr>
-                {evs.map((e: any, i: number) => (
+                {evs.map((e, i) => (
                   <tr key={day + i} className="border-t border-border-subtle">
                     <td className="px-2 py-1 font-mono text-text-tertiary">{new Date(e.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</td>
                     <td className="text-text-secondary whitespace-nowrap">{FLAG[e.country] ?? e.country}</td>
@@ -204,7 +206,7 @@ export function EcoGlobalView() {
 
 // Actuals computed from an index (StatCan, ONS) carry more decimals than the published figure: show them, and the
 // surprise, at the precision of the consensus / previous print (0.118% → 0.1%)
-function fmtLike(v: number, e: any): string {
+function fmtLike(v: number, e: EcoEvent): string {
   const ref = String(e.forecast ?? e.previous ?? '');
   const m = ref.match(/\.(\d+)/);
   const dp = m ? m[1].length : /\d/.test(ref) ? 0 : 1;
@@ -213,7 +215,7 @@ function fmtLike(v: number, e: any): string {
 
 // Releases where a lower print is the better news (green)
 const INVERSE = /unemploy|jobless|claims/i;
-function surpriseTone(e: any) {
+function surpriseTone(e: EcoEvent) {
   if (e.surprise == null || e.surprise === 0) return '';
   const good = INVERSE.test(e.title) ? e.surprise < 0 : e.surprise > 0;
   return good ? 'text-green' : 'text-red';
@@ -221,7 +223,7 @@ function surpriseTone(e: any) {
 
 // ── ECST: economic surprise index ───────────────────────────────────────────
 export function EcstView() {
-  const { data, error, loading } = useJSON<any>('/api/v1/mkt/ecst?start=2010-01-01', 3_600_000);
+  const { data, error, loading } = useJSON<EcstResponse>('/api/v1/mkt/ecst?start=2010-01-01', 3_600_000);
   if (loading && !data) return <Loading label="Rebuilding releases as first published (first time ~10 s)…" />;
   if (error && !data) return <ErrorBox msg={error} />;
   if (!data) return null;
@@ -235,7 +237,7 @@ export function EcstView() {
       </Panel>
       <Panel title="Biggest surprises in the last 45 days">
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-xs"><tbody>
-          {data.recent.map((r: any, i: number) => (
+          {data.recent.map((r, i) => (
             <tr key={i} className="border-t border-border-subtle"><td className="py-1 font-mono text-text-tertiary">{r.date}</td><td className="text-text-primary">{SERIES_NAME[r.series] ?? r.series}</td>
               <td className={cn('text-right font-mono', r.z >= 0 ? 'text-green' : 'text-red')}>{r.z >= 0 ? '+' : ''}{fixedDp(r.z, 2)} σ</td></tr>))}
         </tbody></table></div>

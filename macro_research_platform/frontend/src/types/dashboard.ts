@@ -16,6 +16,7 @@ import type {
 
 import type {
   AnomalyDetectionData,
+  BackendEnsemble,
   CorrelationRegimeData,
   EnsembleSignalData,
   ExpectedReturnsData,
@@ -82,7 +83,19 @@ export interface SparklineProps {
 
 // ── Top-level dashboard payload ──────────────────────────────────────────────
 
+/** The dashboard's light regime playbook (the full playbook view falls back to its keyed defaults without it). */
+export interface BackendRegimePlaybook {
+  summary?: string;
+  keyRisks?: string[];
+  opportunities?: string[];
+  positioningGuidance?: unknown;
+  /** Present only when the backend sends the full playbook shape. */
+  assetAllocation?: unknown;
+}
+
 export interface DashboardData {
+  /** When the dashboard payload was built (ISO). */
+  timestamp?: string;
   regime: RegimeData;
   keyMetrics: KeyMetrics;
   scores: Scores;
@@ -113,7 +126,7 @@ export interface DashboardData {
   pureAlpha?: PureAlphaData;
   portfolioAnalytics?: PortfolioAnalytics;
   expectedReturns?: ExpectedReturnsData;
-  factorRotation?: FactorRotationData;
+  factorRotation?: FactorRotationScores;
   geopoliticalRisk?: GeopoliticalRiskData;
   optionsIntelligence?: OptionsIntelligenceData;
   trendSignals?: TrendSignalsData;
@@ -125,6 +138,8 @@ export interface DashboardData {
   anomalyDetection?: AnomalyDetectionData;
   lstmPrediction?: LSTMPredictionData;
   ensembleSignal?: EnsembleSignalData;
+  ensemble?: BackendEnsemble;
+  regimePlaybook?: BackendRegimePlaybook;
   performanceTracking?: PerformanceTrackingData;
   systemHealth?: SystemHealthData;
   portfolioSimulation?: PortfolioSimulationData;
@@ -180,6 +195,8 @@ export interface MorningBriefData {
 // ── Regime ────────────────────────────────────────────────────────────────────
 
 export interface RegimeData {
+  /** The rates-duration call derived from growth and the term spread (api/schemas/models.py RegimeData). */
+  durationTilt?: string | null;
   current: string;
   confidence: string;
   confidenceScore: number;
@@ -249,6 +266,8 @@ export interface PlaybookTradeSetup {
 // ── Key Metrics & Scores ─────────────────────────────────────────────────────
 
 export interface KeyMetrics {
+  /** Instrument → the date its 1-day change is measured from (null when unknown). */
+  changeAsOf?: Record<string, string | null>;
   growth: MetricWithSparkline;
   inflation: MetricWithSparkline;
   liquidity: MetricWithSparkline;
@@ -292,6 +311,9 @@ export interface SignalDetails {
   interpretation: string;
   history: number[];
   historyLabels?: string[];
+  /** Numeric twins of latestScore / threeMonthChange. */
+  score?: number | null;
+  threeMonth?: number | null;
 }
 
 export interface SignalLayer {
@@ -337,6 +359,8 @@ export interface Sector {
   signal: 'Overweight' | 'Slight Overweight' | 'Neutral' | 'Slight Underweight' | 'Underweight';
   conviction: 'High' | 'Medium' | 'Low';
   rationale: string;
+  /** The regime playbook's target weight for the sector. */
+  allocation?: number | null;
   /** The regime playbook's stance before the relative-strength check ("Not in playbook" when absent). */
   playbookStance?: string | null;
 }
@@ -345,6 +369,18 @@ export interface SectorChartPoint {
   sector: string;
   score: number;
   color: string;
+}
+
+/** The dashboard's factor rotation: each style's 0–1 relative-strength percentile and the resulting call. */
+export interface FactorRotationScores {
+  momentum?: number;
+  value?: number;
+  growth?: number;
+  quality?: number;
+  interpretation?: string;
+  rotationSignal?: string;
+  /** Factors left out of the call because they are unstable out of sample. */
+  excludedUnstable?: string[];
 }
 
 export interface FactorRotationData {
@@ -422,8 +458,29 @@ export interface ModelAgreementItem {
   color: 'success' | 'warning' | 'danger' | 'info';
 }
 
+/** A dissenting vote in the live payload. */
+export interface ModelDisagreement { model: string; indicator: string; impact: string; color: string }
+
+/** Model agreement: the live payload scores agreement and lists dissents and the ensemble inputs; `items` is legacy. */
 export interface ModelAgreementData {
-  items: ModelAgreementItem[];
+  agreementScore?: number | null;
+  agreementLabel?: string;
+  rawAgreement?: number | null;
+  effectiveVotes?: number | null;
+  driverShares?: Record<string, number>;
+  disagreements?: ModelDisagreement[];
+  inputs?: { name: string; score: number | null; weight: number; contribution?: number | null; status?: string; reason?: string }[];
+  items?: ModelAgreementItem[];
+}
+
+/** GET /api/v1/signals/composite-history: the composite re-evaluated weekly with data as of each date. */
+export interface CompositeHistoryResponse {
+  available: boolean;
+  points: ({ date: string; composite: number | null; weights?: Record<string, number>; spx?: number | null; spx_fwd_1m?: number | null } & Record<string, unknown>)[];
+  weights?: Record<string, number>;
+  /** State ("composite > 0.6", "all" …) → weeks and the average S&P 500 return over the next month. */
+  forward_return_by_state?: Record<string, { weeks: number; avg_spx_1m: number | null }>;
+  method?: string;
 }
 
 export interface TransmissionChannel {
@@ -450,7 +507,11 @@ export interface DataToWatchItem {
   indicator: string;
   importance: string;
   nextRelease: string;
-  expectedImpact: string;
+  expectedImpact?: string;
+  frequency?: string;
+  /** 'scheduled' from a release calendar, 'estimated' when inferred from the last release. */
+  dateBasis?: string;
+  seriesId?: string;
 }
 
 export interface DataMetadata {
@@ -466,10 +527,13 @@ export interface DataMetadata {
 // ── International Macro & Regime Transitions ───────────────────────────────────
 
 export interface RegionMacroData {
+  /** Region name in the live array payload (US, Europe, UK, Japan …). */
+  region?: string;
   regime: string;
-  growth: number;
-  inflation: number;
-  confidence?: number;
+  growth?: number;
+  inflation?: number;
+  confidence?: number | null;
+  divergence?: number | null;
 }
 
 export interface RegimeDivergence {
@@ -486,13 +550,9 @@ export interface FXImplication {
 }
 
 export interface InternationalMacroData {
-  regions: {
-    US: RegionMacroData;
-    EU: RegionMacroData;
-    UK: RegionMacroData;
-    Japan: RegionMacroData;
-  };
-  globalLiquidityComposite: number;
+  /** An array of regions in the live payload; older payloads keyed them by region. */
+  regions: RegionMacroData[] | Record<'US' | 'EU' | 'UK' | 'Japan', RegionMacroData>;
+  globalLiquidityComposite?: number;
   globalSync?: number;          // 0-1 global-cycle synchronization (optional)
   regimeDivergences: RegimeDivergence[];
   fxImplications: FXImplication[];
@@ -512,11 +572,29 @@ export interface RegimeTransition {
   sampleSize: number;
 }
 
+/**
+ * Regime transitions. Live: `transitions` is a from → to → probability matrix with the most likely next regimes;
+ * older payloads sent an array of transition rows and a separate `matrix`.
+ */
 export interface TransitionMatrixData {
-  transitions: RegimeTransition[];
+  available?: boolean;
+  transitions: Record<string, Record<string, number>> | RegimeTransition[];
   currentRegime: string;
+  cycleRegime?: string;
+  asOfMonth?: string;
+  stayProbability?: number | null;
+  expectedPersistenceMonths?: number | null;
   mostLikelyNext: string;
-  matrix: Record<string, Record<string, number>>;
+  nextRegimeProbability?: number | null;
+  secondMostLikely?: string;
+  secondProbability?: number | null;
+  transitionCounts?: Record<string, Record<string, number>>;
+  monthsAnalysed?: number;
+  warning?: string;
+  taxonomy?: string;
+  source?: string;
+  matrix?: Record<string, Record<string, number>>;
+  lastUpdated?: string;
 }
 
 // ── Debt Cycle ────────────────────────────────────────────────────────────────
@@ -532,19 +610,27 @@ export interface DebtCycleIndicator {
   description: string;
 }
 
+/** Debt cycle. The live payload is flat (phase, debt ratios, trend, interpretation); the rest is the older shape. */
 export interface DebtCycleData {
-  cyclePosition: CyclePosition;
-  cycleScore: number;
-  severity: CycleSeverity;
-  indicators: {
+  phase?: string;
+  privateDebtGDP?: number | null;
+  publicDebtGDP?: number | null;
+  totalDebtGDP?: number | null;
+  debtServiceRatio?: number | null;
+  trend?: string;
+  interpretation?: string;
+  cyclePosition?: CyclePosition;
+  cycleScore?: number;
+  severity?: CycleSeverity;
+  indicators?: {
     realRate: DebtCycleIndicator;
     debtGDP: DebtCycleIndicator;
     debtServiceRatio: DebtCycleIndicator;
     creditImpulse: DebtCycleIndicator;
     m2Growth: DebtCycleIndicator;
   };
-  historicalAnalog: string;
-  implication: string;
+  historicalAnalog?: string;
+  implication?: string;
 }
 
 // ── Equity Research ───────────────────────────────────────────────────────────
@@ -617,6 +703,8 @@ export interface EventCalendarData {
   this_week?: CalendarEvent[];
   blackout_active?: boolean;
   minutes_to_next?: number;
+  /** FRED release-calendar entries behind the upcoming list. */
+  events?: { date: string; event: string; impact: string; release_id: number | null; source: string }[];
 }
 
 // ── Scenario Analysis ─────────────────────────────────────────────────────────

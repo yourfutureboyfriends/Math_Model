@@ -62,7 +62,7 @@ function HistoryRibbon({ rows, i, onPick }: { rows: Row[]; i: number; onPick: (k
     return {
       animation: false, legend: { show: false }, toolbox: { show: false },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.mutedText, type: 'dashed' } },
-        formatter: (ps: any[]) => { const r = rows[ps[0].dataIndex]; return `<b>${monthName(r.month)}</b><br/>Regime called: <b style="color:${color(colorOf(r.top))}">${r.top}</b><br/>Growth ${sig(r.growth)} · Inflation ${sig(r.inflation)}<br/><span style="opacity:.6">click or drag to travel</span>`; } },
+        formatter: (ps: { dataIndex: number }[]) => { const r = rows[ps[0].dataIndex]; return `<b>${monthName(r.month)}</b><br/>Regime called: <b style="color:${color(colorOf(r.top))}">${r.top}</b><br/>Growth ${sig(r.growth)} · Inflation ${sig(r.inflation)}<br/><span style="opacity:.6">click or drag to travel</span>`; } },
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       grid: [{ left: 8, right: 8, top: 30, bottom: 44 }, { left: 8, right: 8, height: 14, bottom: 22 }],
       xAxis: [{ type: 'category', data: months, gridIndex: 0, boundaryGap: false, show: false },
@@ -89,8 +89,8 @@ function HistoryRibbon({ rows, i, onPick }: { rows: Row[]; i: number; onPick: (k
       if (typeof idx === 'number' && Number.isFinite(idx)) pickRef.current(Math.max(0, Math.min(rows.length - 1, Math.round(idx))));
     };
     const zr = c.getZr();
-    zr.on('mousedown', (e: any) => { down = true; pick(e.offsetX); });
-    zr.on('mousemove', (e: any) => { if (down) pick(e.offsetX); });
+    zr.on('mousedown', (e: { offsetX: number }) => { down = true; pick(e.offsetX); });
+    zr.on('mousemove', (e: { offsetX: number }) => { if (down) pick(e.offsetX); });
     zr.on('mouseup', () => { down = false; });
     zr.on('globalout', () => { down = false; });
   };
@@ -120,7 +120,7 @@ function QuadrantMap({ rows, i }: { rows: Row[]; i: number }) {
       axisLine: { show: false, onZero: false }, splitLine: { lineStyle: { color: t.border, opacity: 0.5 } }, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => (v > 0 ? `+${v}` : `${v}`) } });
     return {
       animationDurationUpdate: 250, legend: { show: false }, toolbox: { show: false },
-      tooltip: { trigger: 'item', formatter: (p: any) => { const r = trail[p.dataIndex]; return r ? `<b>${monthName(r.month)}</b><br/>${r.top}<br/>growth ${sig(r.growth)} · inflation ${sig(r.inflation)}` : ''; } },
+      tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => { const r = trail[p.dataIndex]; return r ? `<b>${monthName(r.month)}</b><br/>${r.top}<br/>growth ${sig(r.growth)} · inflation ${sig(r.inflation)}` : ''; } },
       grid: { left: 34, right: 14, top: 14, bottom: 30 },
       xAxis: { ...axis('growth (σ)'), nameLocation: 'end', nameTextStyle: { ...ax.nameTextStyle, padding: [22, 0, 0, 0], align: 'right', verticalAlign: 'top' } },
       yAxis: { ...axis('inflation (σ)'), nameTextStyle: { ...ax.nameTextStyle, align: 'left' } },

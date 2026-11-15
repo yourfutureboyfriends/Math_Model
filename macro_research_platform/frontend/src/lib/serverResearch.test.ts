@@ -1,7 +1,7 @@
 import {afterEach,expect,it,vi} from 'vitest';import {loadServerResearch,saveResearchRecord} from './serverResearch';
 afterEach(()=>{vi.unstubAllGlobals();});
 it('sends optimistic versions and does not serialize server metadata into the record payload',async()=>{
- const fetcher=vi.fn(async(_url:any,init:any)=>({ok:true,status:200,json:async()=>({version:3,updated_at:'now',payload:JSON.parse(init.body).payload})}));vi.stubGlobal('fetch',fetcher);
+ const fetcher=vi.fn(async(_url:string,init:{body:string})=>({ok:true,status:200,json:async()=>({version:3,updated_at:'now',payload:JSON.parse(init.body).payload})}));vi.stubGlobal('fetch',fetcher);
  const saved=await saveResearchRecord('thesis',{id:'one',thesis:'Evidence',_serverVersion:2,_serverReceivedAt:'old'});
  const body=JSON.parse(fetcher.mock.calls[0][1].body);expect(body.expected_version).toBe(2);expect(body.payload._serverVersion).toBeUndefined();expect(saved._serverVersion).toBe(3);
 });

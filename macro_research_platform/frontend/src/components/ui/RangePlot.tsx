@@ -20,15 +20,15 @@ export function RangePlot({ data, fmt = (v) => fixedDp(v, 2), title }:
     return {
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 8, right: 8, top: 6, bottom: 4, containLabel: true },
-      tooltip: { trigger: 'item', formatter: (q: any) => { const d = rows[q.dataIndex];
+      tooltip: { trigger: 'item', formatter: (q: { dataIndex: number }) => { const d = rows[q.dataIndex];
         return `<b>${d.label}</b><br/>${fmt(d.value)} <span style="opacity:.6">[${fmt(d.lo)}, ${fmt(d.hi)}]</span>${d.note ? `<br/><span style="opacity:.7">${d.note}</span>` : ''}`; } },
-      xAxis: { type: 'value', min: (v: any) => Math.min(0, v.min), max: (v: any) => Math.max(0, v.max), ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmt(v) } },
+      xAxis: { type: 'value', min: (v: { min: number }) => Math.min(0, v.min), max: (v: { max: number }) => Math.max(0, v.max), ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono, formatter: (v: number) => fmt(v) } },
       yAxis: [{ type: 'category', data: rows.map((d) => d.label), ...ax, axisLine: { show: false }, splitLine: { show: false }, axisLabel: { ...ax.axisLabel, color: t.text, fontSize: 11 } },
         { type: 'category', data: rows.map((d) => `${fmt(d.value)}  [${fmt(d.lo)}, ${fmt(d.hi)}]`), position: 'right', ...ax, axisLine: { show: false }, splitLine: { show: false },
           axisLabel: { ...ax.axisLabel, fontFamily: t.mono, color: t.text } }],
       series: [
         { type: 'custom', silent: true, z: 1,                                          // interval whiskers with end caps
-          renderItem: (_: any, api: any) => {
+          renderItem: (_: unknown, api: { coord: (p: number[]) => number[]; value: (dim: number) => number }) => {
             const y = api.coord([0, api.value(0)])[1], a = api.coord([api.value(1), 0])[0], b = api.coord([api.value(2), 0])[0];
             const c = tone(api.value(3)), cap = 5;
             const style = { stroke: c, lineWidth: 1.5, opacity: 0.85 };

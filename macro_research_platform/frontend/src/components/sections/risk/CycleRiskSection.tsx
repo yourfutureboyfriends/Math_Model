@@ -19,6 +19,7 @@ import { fixedDp, pct } from '@/lib/format';
 import { setHubMode } from '@/lib/hubMode';
 import { setMlTab, setMlTask } from '@/components/ml/mlShared';
 import { errorMessage } from '@/lib/errors';
+import type { CycleRiskResponse, RecessionChallenger, RecessionData, RecessionScore } from '@/types/risk';
 
 type Point = { date: string; value: number };
 
@@ -30,9 +31,9 @@ function Sparkline({ points, unit = '', zero = false }: { points: Point[]; unit?
       animation: false, legend: { show: false }, toolbox: { show: false },
       grid: { left: 2, right: 2, top: 4, bottom: 2 },
       tooltip: { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: t.mutedText, type: 'dashed' } }, position: (pt: number[]) => [pt[0] + 8, 0],
-        formatter: (ps: any[]) => `${points[ps[0].dataIndex].date} · <b>${fixedDp(points[ps[0].dataIndex].value, 2)}${unit}</b>` },
+        formatter: (ps: { dataIndex: number }[]) => `${points[ps[0].dataIndex].date} · <b>${fixedDp(points[ps[0].dataIndex].value, 2)}${unit}</b>` },
       xAxis: { type: 'category', data: points.map((p) => p.date), show: false, boundaryGap: false },
-      yAxis: { type: 'value', show: false, scale: !zero, min: zero ? (v: any) => Math.min(0, v.min) : undefined, max: zero ? (v: any) => Math.max(0, v.max) : undefined },
+      yAxis: { type: 'value', show: false, scale: !zero, min: zero ? (v: { min: number }) => Math.min(0, v.min) : undefined, max: zero ? (v: { max: number }) => Math.max(0, v.max) : undefined },
       series: [{ type: 'line', data: points.map((p) => p.value), showSymbol: false, symbol: 'circle', symbolSize: 5, lineStyle: { color: accent, width: 1.5 }, itemStyle: { color: accent },
         areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: alpha(accent, 0.2) }, { offset: 1, color: alpha(accent, 0) }] }, origin: 'start' },
         markLine: zero ? { symbol: 'none', silent: true, data: [{ yAxis: 0 }], lineStyle: { color: t.borderStrong, type: [2, 3] }, label: { show: false } } : undefined }],
@@ -61,14 +62,14 @@ function Card({ title, source, children }: { title: string; source: string; chil
 /** The headline recession model (term spread + credit ensemble) with its out-of-sample record, so the number on the
  *  desk comes with the evidence for trusting it — and where it has been wrong. Data: /api/recession. */
 function RecessionRecord() {
-  const [r, setR] = useState<any>(null);
+  const [r, setR] = useState<RecessionData | null>(null);
   useEffect(() => { fetch('/api/recession').then((x) => (x.ok ? x.json() : null)).then(setR).catch(() => setR(null)); }, []);
   const ev = r?.evaluation;
   if (r?.probability == null) return null;
-  const rows: [string, any, any][] = ev ? [
+  const rows: [string, RecessionScore | null | undefined, RecessionScore | null | undefined][] = ev ? [
     ['Headline (ensemble, recalibrated)', ev.models?.ensemble_calibrated ?? ev.models?.ensemble, ev.since_2005?.ensemble_calibrated ?? ev.since_2005?.ensemble],
-    ...(ev.models?.ensemble_calibrated ? [['Ensemble before recalibration', ev.models?.ensemble, ev.since_2005?.ensemble] as [string, any, any]] : []),
-    ...(ev.robustness ? [['Fully real-time variant (Baa spread instead of EBP)', ev.robustness, ev.robustness.since_2005] as [string, any, any]] : []),
+    ...(ev.models?.ensemble_calibrated ? [['Ensemble before recalibration', ev.models?.ensemble, ev.since_2005?.ensemble] as [string, RecessionScore | undefined, RecessionScore | undefined]] : []),
+    ...(ev.robustness ? [['Fully real-time variant (Baa spread instead of EBP)', ev.robustness, ev.robustness.since_2005] as [string, RecessionScore, RecessionScore]] : []),
     ['10Y–3M spread only', ev.models?.term_spread_only, ev.since_2005?.term_spread_only],
     ['Base rate (always the average)', ev.models?.base_rate, null],
   ] : [];
@@ -92,13 +93,13 @@ function RecessionRecord() {
           <tbody>{rows.map(([name, all, s05]) => <tr key={name} className="border-t border-border-subtle">
             <td className="py-1 text-text-secondary">{name}</td>
             <td className="text-right font-mono">{all?.auroc ?? '—'}</td>
-            <td className={`text-right font-mono ${all?.brier_skill_vs_base_rate < 0 ? 'text-red' : ''}`}>{skill(all?.brier_skill_vs_base_rate)}</td>
+            <td className={`text-right font-mono ${(all?.brier_skill_vs_base_rate ?? 0) < 0 ? 'text-red' : ''}`}>{skill(all?.brier_skill_vs_base_rate)}</td>
             <td className="text-right font-mono">{s05?.auroc ?? '—'}</td>
-            <td className={`text-right font-mono ${s05?.brier_skill_vs_base_rate < 0 ? 'text-red' : ''}`}>{skill(s05?.brier_skill_vs_base_rate)}</td>
+            <td className={`text-right font-mono ${(s05?.brier_skill_vs_base_rate ?? 0) < 0 ? 'text-red' : ''}`}>{skill(s05?.brier_skill_vs_base_rate)}</td>
           </tr>)}</tbody></table></div>
-        {ev.calibration?.length > 0 && <div className="text-2xs text-text-tertiary">
+        {ev.calibration && ev.calibration.length > 0 && <div className="text-2xs text-text-tertiary">
           Calibration — when the headline read… (how often a recession followed, 95% range):{' '}
-          {ev.calibration.map((c: any) => <span key={c.range} className="mr-3 font-mono whitespace-nowrap" title={`${c.forecasts} monthly forecasts averaging ${pct(c.mean_probability)}`}>
+          {ev.calibration.map((c) => <span key={c.range} className="mr-3 font-mono whitespace-nowrap" title={`${c.forecasts} monthly forecasts averaging ${pct(c.mean_probability)}`}>
             {c.range}: {pct(c.recession_frequency)}{c.frequency_95 && <span className="opacity-70"> ({pct(c.frequency_95[0])}–{pct(c.frequency_95[1])})</span>}</span>)}
         </div>}
         <div className="text-2xs text-text-tertiary">{ev.method} The headline is recalibrated on the model's own past forecasts; readings of 70%+ have still been over-confident (the 2022–24 inverted curve brought no recession). Payrolls are as first published (ALFRED vintages); the EBP has no vintages, so the fully real-time variant, which swaps it for the never-revised Baa spread, is the lower bound.</div>
@@ -115,14 +116,14 @@ const FEATURE_LABEL: Record<string, string> = {
 /** The machine-learning challenger in shadow mode: its forecast and what drove it, its record against the headline
  *  by era, and why it is (not) eligible for promotion. Data: /api/v1/models/recession/challenger. */
 function ChallengerPanel() {
-  const [c, setC] = useState<any>(undefined);
+  const [c, setC] = useState<RecessionChallenger | null | undefined>(undefined);
   useEffect(() => { fetch('/api/v1/models/recession/challenger').then((x) => (x.ok ? x.json() : null)).then(setC).catch(() => setC(null)); }, []);
   if (c === undefined) return <div className="p-3 bg-surface-1 border border-border text-2xs text-text-tertiary">ML challenger: retraining for this month (about a minute after a restart)…</div>;
   if (!c) return null;
   if (!c.available) return <div className="p-3 bg-surface-1 border border-border text-2xs text-text-tertiary">ML challenger unavailable — {c.reason}</div>;
-  const contrib = Object.entries(c.contributions ?? {}).sort((a: any, b: any) => Math.abs(b[1]) - Math.abs(a[1])) as [string, number][];
+  const contrib = Object.entries(c.contributions ?? {}).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   const maxAbs = Math.max(0.001, ...contrib.map(([, v]) => Math.abs(v)));
-  const eras = Object.entries(c.backtest?.by_era ?? {}) as [string, any][];
+  const eras = Object.entries(c.backtest?.by_era ?? {});
   return (
     <div className="p-3 bg-surface-1 border border-border space-y-2" aria-label="Machine-learning challenger">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -155,7 +156,7 @@ function ChallengerPanel() {
             <tbody>{eras.map(([name, e]) => <tr key={name} className="border-t border-border-subtle">
               <td className="py-0.5 text-text-secondary">{name}</td><td className="text-right font-mono">{e.headline?.brier}</td>
               <td className="text-right font-mono">{e.challenger?.brier}</td>
-              <td className={`text-right font-mono ${e.blend_brier_gain < 0 ? 'text-red' : 'text-green'}`}>{e.blend?.brier}</td></tr>)}</tbody>
+              <td className={`text-right font-mono ${(e.blend_brier_gain ?? 0) < 0 ? 'text-red' : 'text-green'}`}>{e.blend?.brier}</td></tr>)}</tbody>
           </table>
           <div className="text-2xs text-text-tertiary mt-1">
             Chance the gain is luck: {c.backtest?.p_no_gain != null ? pct(c.backtest.p_no_gain) : '—'} (bar: {pct(0.05 / (c.backtest?.variants_tried || 1))}, allowing for {c.backtest?.variants_tried} variants tried) ·
@@ -168,7 +169,7 @@ function ChallengerPanel() {
 }
 
 export function CycleRiskSection() {
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<CycleRiskResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -239,7 +240,7 @@ export function CycleRiskSection() {
                     Fed's EBP-only model: <span className="text-text-primary font-mono">{pct(e.fed_recession_probability_12m)}</span></span>
                   {e.ebp_change_12m_pp != null && <> · 12M change {e.ebp_change_12m_pp > 0 ? '+' : ''}{fixedDp(e.ebp_change_12m_pp, 2)}pp</>}
                 </div>
-                <Sparkline points={(e.history ?? []).map((h: any) => ({ date: h.date, value: h.ebp }))} unit="pp" zero />
+                <Sparkline points={(e.history ?? []).map((h) => ({ date: h.date, value: h.ebp }))} unit="pp" zero />
               </> : <div className="text-2xs text-text-tertiary">{e?.reason ?? 'Unavailable'}</div>}
             </Card>
 

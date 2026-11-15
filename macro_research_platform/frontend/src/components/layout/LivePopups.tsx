@@ -21,6 +21,12 @@ import { KIND_LABEL, type Popup, type PopupKind, dismissPopup, pushPopup, seenBe
   togglePanel, usePopups } from '@/lib/popups';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
+import type { AuditFailure, OpsEvent } from '@/types/macro';
+
+/** A headline on GET /api/v1/mkt/news. */
+type NewsPopupItem = { title: string; url?: string; source?: string; countries?: string[]; sentiment: number };
+/** A high-impact release on GET /api/v1/mkt/eco/global. */
+type EcoPopupEvent = { date: string; country: string; title: string; forecast?: string | null; previous?: string | null; actual?: string | null; unit?: string; surprise?: number | null };
 
 const NEWS_MS = 120_000, ECO_MS = 300_000, REGIME_MS = 30 * 60_000, LIFE_MS = 12_000;
 
@@ -101,8 +107,8 @@ function useNewsWire() {
     const poll = async () => {
       if (document.hidden && !first) return;
       try {
-        const j = await (await fetch('/api/v1/mkt/news?limit=40')).json();
-        const items: any[] = (j.items ?? []).filter((i: any) => i.title);
+        const j = (await (await fetch('/api/v1/mkt/news?limit=40')).json()) as { items?: NewsPopupItem[] };
+        const items = (j.items ?? []).filter((i) => i.title);
         if (!alive) return;                         // a discarded effect must not mark headlines as seen
         const fresh = items.filter((i) => !seenBefore(`news:${String(i.title).trim().toLowerCase().slice(0, 90)}`));
         const show = first ? fresh.slice(0, 2) : fresh.slice(0, 3);   // first look: the latest two, not the whole wire
@@ -152,12 +158,12 @@ function useMarketMoves() {
 }
 
 function useEcoReleases() {
-  const events = useRef<any[]>([]);
+  const events = useRef<EcoPopupEvent[]>([]);
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const j = await (await fetch('/api/v1/mkt/eco/global?days_back=1&min_impact=High')).json();
+        const j = (await (await fetch('/api/v1/mkt/eco/global?days_back=1&min_impact=High')).json()) as { events?: EcoPopupEvent[] };
         if (alive) events.current = j.events ?? [];
       } catch { /* optional */ }
     };
@@ -229,21 +235,21 @@ function useDataIncidents() {
     const KEY = 'popup_ops_seen';
     const poll = async () => {
       try {
-        const j = await (await fetch('/api/v1/ops/monitor')).json();
+        const j = (await (await fetch('/api/v1/ops/monitor')).json()) as { events?: (OpsEvent & { failures?: AuditFailure[] })[] };
         let seen = '';
         try { seen = localStorage.getItem(KEY) || ''; } catch { /* storage unavailable */ }
         const cutoff = seen || new Date(Date.now() - 3600_000).toISOString();     // first visit: only the last hour
-        const fresh = (j.events ?? []).filter((e: any) => e.time > cutoff).reverse();
+        const fresh = (j.events ?? []).filter((e) => e.time > cutoff).reverse();
         for (const e of fresh) {
           if (e.kind === 'feed') {
-            const name = FEED_NAME[e.source] ?? e.source;
+            const name = FEED_NAME[e.source ?? ''] ?? e.source;
             pushPopup({ id: `ops:${e.source}:${e.time}`, kind: 'alert', sticky: e.severity === 'critical', tone: e.severity === 'resolved' ? 'up' : 'down',
               title: e.severity === 'resolved' ? `${name} is back (${e.to})` : `${name} is ${e.to}`,
               body: e.severity === 'resolved' ? 'Data from this source is current again.' : `Screens using it may show older data. ${e.detail ?? ''}`.trim(),
               action: { label: 'System health', run: () => revealResearch('system-health') } });
           } else if (e.kind === 'audit' && e.severity !== 'ok') {
             pushPopup({ id: `ops:audit:${e.time}`, kind: 'alert', sticky: true, tone: 'down',
-              title: 'Accuracy audit found differences', body: `${e.detail}. ${(e.failures ?? []).map((f: any) => f.check).filter(Boolean).slice(0, 2).join(', ')}`,
+              title: 'Accuracy audit found differences', body: `${e.detail}. ${(e.failures ?? []).map((f) => f.check).filter(Boolean).slice(0, 2).join(', ')}`,
               action: { label: 'System health', run: () => revealResearch('system-health') } });
           }
         }

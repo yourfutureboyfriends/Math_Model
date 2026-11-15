@@ -319,7 +319,7 @@ export const BusinessLayerSection = memo(function BusinessLayerSection() {
                     </tr>
                   </thead>
                   <tbody>
-                    {signalScorecard.map((item: any) => (
+                    {signalScorecard.map((item) => (
                       <tr key={item.signal} className="border-b border-border-subtle last:border-0">
                         <td className="py-1.5 px-2 text-xs text-text-primary">{item.signal}</td>
                         <td className="py-1.5 px-2 text-xs text-text-secondary">{item.category}</td>
@@ -327,7 +327,7 @@ export const BusinessLayerSection = memo(function BusinessLayerSection() {
                           <span className={item.status === 'Active' ? 'signal-tag bullish' : 'signal-tag neutral'}>{item.status}</span>
                         </td>
                         <td className="py-1.5 px-2 text-center">
-                          <span className={getConfidenceTag(item.confidence)}>{item.confidence.charAt(0)}</span>
+                          <span className={getConfidenceTag(item.confidence ?? '')}>{item.confidence?.charAt(0) ?? '—'}</span>
                         </td>
                       </tr>
                     ))}

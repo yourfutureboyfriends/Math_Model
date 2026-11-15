@@ -23,9 +23,10 @@ export function ComputedTag({
   staleAfterSeconds = 300,
 }: ComputedTagProps): React.ReactElement {
   const timestamp = useMacroStore((s) => {
-    const fd = s.fullDashboard as any;
+    const fd = s.fullDashboard;
     if (!fd) return undefined;
-    const sub = section ? fd[section] : undefined;
+    // `section` names any dashboard block; each carries its own lastUpdated.
+    const sub = section ? (fd as unknown as Record<string, { lastUpdated?: string } | undefined>)[section] : undefined;
     return (sub?.lastUpdated) || fd.timestamp || undefined;
   });
   return <SourceTag source={source} timestamp={timestamp} staleAfterSeconds={staleAfterSeconds} />;

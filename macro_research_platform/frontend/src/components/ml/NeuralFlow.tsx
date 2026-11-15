@@ -74,7 +74,7 @@ export function NeuralFlow({ w, netIdx, x, labels, cal, recent, month, outcome, 
       legend: { show: false }, toolbox: { show: false },
       grid: { left: 0, right: 0, top: 0, bottom: 0 },
       xAxis: { type: 'value', min: 0, max: 100, show: false }, yAxis: { type: 'value', min: 0, max: 100, inverse: true, show: false },
-      tooltip: { trigger: 'item', formatter: (q: any) => q.data?.tip ?? '' },
+      tooltip: { trigger: 'item', formatter: (q: { data?: { tip?: string } }) => q.data?.tip ?? '' },
       series: [
         ...lineSeries,
         { type: 'scatter', z: 4, zlevel: 2, data: inputs },

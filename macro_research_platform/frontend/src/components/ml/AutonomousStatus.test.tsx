@@ -2,6 +2,7 @@ import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {AutonomousStatus} from './AutonomousStatus';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- fixtures are deliberately partial / malformed payloads, mutated per test
 const state=vi.hoisted(()=>({data:null as any,send:vi.fn().mockResolvedValue({queued:true})}));
 vi.mock('./api',()=>({useAutonomousStatusQ:()=>({data:state.data,refetch:vi.fn(),error:null}),send:state.send}));
 let host:HTMLDivElement,root:ReturnType<typeof createRoot>;
