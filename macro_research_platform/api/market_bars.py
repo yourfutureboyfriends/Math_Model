@@ -109,7 +109,11 @@ def bars(symbol: str, interval: str = "1d", period: str = "1y", start: str | Non
         if first_visible >= len(out_bars):
             raise LookupError(f"no {interval} data for {sym} in the chosen window")
     out = {"symbol": sym, "interval": interval, "period": period, "intraday": intraday, "currency": ccy, "first_visible": first_visible,
-           "timezone": tz, "bars": out_bars, "allowed_periods": allowed_periods(interval)}
+           "timezone": tz, "bars": out_bars, "allowed_periods": allowed_periods(interval),
+           # price basis: daily+ bars are split- and dividend-adjusted (back-adjusted closes), intraday as traded
+           "adjusted": not intraday, "price_basis": "adjusted (splits + dividends)" if not intraday else "as traded",
+           # Yahoo's bars carry no session flag: regular-hours only (prepost=False); timestamps are exchange-local
+           "session": "regular", "source": "Yahoo Finance"}
     with _lock:
         _CACHE[key] = (time.time(), out)
         if len(_CACHE) > 300:

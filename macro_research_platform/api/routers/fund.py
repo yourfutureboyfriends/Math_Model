@@ -600,16 +600,43 @@ async def stage_rebalance(body: StageIn, request: Request):
 
 # ── Orders: four-eyes approval & execution ───────────────────────────────────
 class OrderIn(BaseModel):
-    """An order ticket: symbol, side, quantity, book, thesis and the assessment / pitch / model it is based on."""
+    """An order ticket: symbol, side, quantity, order terms, book, thesis and the assessment / pitch / model it is
+    based on. Unsupported terms are refused with a reason (api/oms/ticket.py), never downgraded."""
     symbol: str
     side: str                      # BUY / SELL
     quantity: float
     book: str = "Macro"
     thesis: Optional[str] = None
     conviction: str = "MEDIUM"
+    order_type: str = "market"     # market | limit | stop | stop_limit
+    limit_price: Optional[float] = None
+    stop_price: Optional[float] = None
+    tif: str = "day"               # day | gtc
+    session: str = "regular"
+    take_profit: Optional[float] = None    # bracket legs (application-managed in the local simulator only)
+    stop_loss: Optional[float] = None
     assessment_id: Optional[int] = None    # the pre-trade assessment the order is based on (else the latest, ≤3 days)
     pitch_id: Optional[int] = None         # the PMC-approved pitch it implements
     model_id: Optional[int] = None         # the approved model (governance G3+) the order comes from
+
+
+class OrderTermsIn(BaseModel):
+    """Amended order terms (only the fields given change). A material change to an Approved order sends it back for
+    approval."""
+    quantity: Optional[float] = None
+    order_type: Optional[str] = None
+    limit_price: Optional[float] = None
+    stop_price: Optional[float] = None
+    tif: Optional[str] = None
+    take_profit: Optional[float] = None
+    stop_loss: Optional[float] = None
+    clear: List[str] = []          # fields to set to null (e.g. limit_price when switching to market)
+    note: Optional[str] = None
+
+
+class ExecuteIn(BaseModel):
+    """Execution request: the mode to use (default: the configured one). Never falls back to another mode."""
+    mode: Optional[str] = None     # local_simulation | broker_paper
 
 
 class DecisionNoteIn(BaseModel):
@@ -617,12 +644,25 @@ class DecisionNoteIn(BaseModel):
     note: Optional[str] = None
 
 
+_TERM_KEYS = ("order_type", "limit_price", "stop_price", "tif", "session", "take_profit", "stop_loss")
+
+
 def _order_view(idea: Dict[str, Any]) -> Dict[str, Any]:
-    return {k: idea.get(k) for k in ("id", "symbol", "side", "quantity", "book", "thesis",
-                                     "conviction", "state", "created_by", "approved_by",
-                                     "approval_note", "executed_trade_id", "created_at",
-                                     "updated_at", "state_history", "assessment_id", "pitch_id",
-                                     "assessment_link", "model_id")}
+    v = {k: idea.get(k) for k in ("id", "symbol", "side", "quantity", "book", "thesis",
+                                  "conviction", "state", "created_by", "approved_by",
+                                  "approval_note", "executed_trade_id", "created_at",
+                                  "updated_at", "state_history", "assessment_id", "pitch_id",
+                                  "assessment_link", "model_id", *_TERM_KEYS)}
+    v["order_type"] = v.get("order_type") or "market"
+    v["tif"] = v.get("tif") or "day"
+    v["session"] = v.get("session") or "regular"
+    return v
+
+
+def _terms_of(o: Dict[str, Any]) -> Dict[str, Any]:
+    from api.oms import ticket
+    return ticket.normalise({"side": o.get("side"), "quantity": o.get("quantity"),
+                             **{k: o.get(k) for k in _TERM_KEYS}})
 
 
 @router.get("/api/v1/orders")
@@ -630,9 +670,18 @@ async def list_orders(state: Optional[str] = None):
     """Orders (trade ideas with a side and quantity), optionally by state, with the execution mode."""
     from api import blotter_store, portfolio_store
     await _thread(blotter_store.init_db)
+    from api.oms import modes, service as oms
     ideas = await _thread(portfolio_store.list_trade_ideas, state)
-    return {"orders": [_order_view(i) for i in ideas if i.get("side") and i.get("quantity")],
-            "execution_mode": execution.execution_mode()}
+    await _thread(oms.init_db)
+    rows = []
+    for i in ideas:
+        if i.get("side") and i.get("quantity"):
+            full = await _thread(blotter_store.get_idea, i["id"])
+            v = _order_view(full or i)
+            v["oms"] = await _thread(oms.summary_for_idea, i["id"])
+            rows.append(v)
+    return {"orders": rows, "execution_mode": execution.execution_mode(), "configured_mode": modes.configured_mode(),
+            "live_execution": "disabled"}
 
 
 @router.post("/api/v1/orders")
@@ -642,7 +691,11 @@ async def create_order(body: OrderIn, request: Request):
     from api import blotter_store, portfolio_store, audit_store
     from api.calculations.blotter import side_to_signed
     from api.core.access import require_roles
+    from api.oms import ticket
     user = require_roles(request, {"pm", "quant", "analyst"})["username"]
+    errs = ticket.errors(body.model_dump())
+    if errs:
+        raise HTTPException(400, {"message": "invalid order ticket", "reasons": errs})
     signed = side_to_signed(body.side, body.quantity)
     web.require(request, "propose_orders")
     from api import governance as gov
@@ -672,7 +725,11 @@ async def create_order(body: OrderIn, request: Request):
     await _thread(lambda: blotter_store.set_order_fields(idea["id"], side=body.side.upper(),
                                                          quantity=abs(body.quantity),
                                                          assessment_id=(a or {}).get("id"), pitch_id=pitch_id,
-                                                         assessment_link=link, model_id=body.model_id))
+                                                         assessment_link=link, model_id=body.model_id,
+                                                         order_type=body.order_type.lower(), limit_price=body.limit_price,
+                                                         stop_price=body.stop_price, tif=body.tif.lower(),
+                                                         session=body.session.lower(), take_profit=body.take_profit,
+                                                         stop_loss=body.stop_loss))
     await _thread(lambda: audit_store.add_decision(
         "order_created", f"{body.side.upper()} {abs(body.quantity):g} {body.symbol.upper()} "
                          f"({body.book}) — pre-trade {check['decision']}",
@@ -735,15 +792,73 @@ async def reject_order(order_id: int, body: DecisionNoteIn, request: Request):
     return {"order": _order_view(await _thread(blotter_store.get_idea, order_id))}
 
 
+@router.patch("/api/v1/orders/{order_id}")
+async def amend_order(order_id: int, body: OrderTermsIn, request: Request):
+    """Amend an order's terms before submission. A material change to an Approved order invalidates the approval
+    (four-eyes again) and is audited with the exact before → after."""
+    from api import blotter_store, portfolio_store, audit_store
+    from api.core.access import require_roles
+    from api.oms import service as oms, ticket
+    user = require_roles(request, {"pm", "quant", "analyst"})["username"]
+    web.require(request, "propose_orders")
+    o = await _thread(blotter_store.get_idea, order_id)
+    if not o or not o.get("side"):
+        raise HTTPException(404, "order not found")
+    if o["state"] not in ("Proposed", "Under Review", "Approved"):
+        raise HTTPException(409, f"order is {o['state']}: its terms can no longer change")
+    latest = await _thread(oms.summary_for_idea, order_id)
+    if latest and not latest["terminal"]:
+        raise HTTPException(409, f"attempt {latest['attempt']} is {latest['state']} at the broker: cancel it first")
+    new = {k: v for k, v in body.model_dump(exclude={"clear", "note"}).items() if v is not None}
+    for k in body.clear:
+        if k in _TERM_KEYS:
+            new[k] = None
+    merged = {**_terms_of(o), **new}
+    errs = ticket.errors(merged)
+    if errs:
+        raise HTTPException(400, {"message": "invalid order ticket", "reasons": errs})
+    changes = ticket.diff(_terms_of(o), merged)
+    if not changes:
+        return {"order": _order_view(o), "changes": {}, "approval_invalidated": False}
+    await _thread(lambda: blotter_store.set_order_fields(order_id, **{k: merged[k] for k in changes}))
+    invalidated = o["state"] == "Approved"
+    if invalidated:
+        await _thread(lambda: portfolio_store.transition_trade_idea(
+            order_id, "Proposed", user, "approval invalidated: terms changed " +
+            ", ".join(f"{k} {a} → {b}" for k, (a, b) in changes.items())))
+        await _thread(lambda: blotter_store.set_order_fields(order_id, approved_by=None, approval_note=None))
+    await _thread(lambda: audit_store.add_decision(
+        "order_amended", f"Order {order_id} terms changed: " + ", ".join(f"{k} {a} → {b}" for k, (a, b) in changes.items())
+        + (" — approval invalidated" if invalidated else ""), user=user, target=f"order:{order_id}",
+        before_state={k: a for k, (a, _) in changes.items()}, after_state={k: b for k, (_, b) in changes.items()}))
+    return {"order": _order_view(await _thread(blotter_store.get_idea, order_id)), "changes": changes,
+            "approval_invalidated": invalidated}
+
+
+def _last_bar_date(sym: str) -> Optional[str]:
+    try:
+        from api.market_bars import bars
+        b = bars(sym, "1d", "1mo")["bars"]
+        return str(b[-1]["t"])[:10] if b else None
+    except Exception:                                                         # noqa: BLE001 — unknown date
+        return None
+
+
 @router.post("/api/v1/orders/{order_id}/execute")
-async def execute_order(order_id: int, request: Request):
-    """Execute an APPROVED order: simulated fill at the latest close (default) or Alpaca PAPER
-    routing when configured; the fill is booked into positions + blotter atomically."""
-    from api import blotter_store, fund_store, portfolio_store, audit_store
+async def execute_order(order_id: int, request: Request, body: Optional[ExecuteIn] = None):
+    """Submit an APPROVED order through the order management system (api/oms).
+
+    Submission-time re-checks: permissions, execution mode and adapter verification (no fallback between modes),
+    instrument support, ticket terms vs the adapter's capabilities, quote status, price collars, governance
+    (halt / model) and pre-trade limits on the CURRENT book including working-order reservations. Then one atomic
+    claim → one submission with a stable client order id. The answer carries the order's state: acknowledged,
+    partially filled, filled, rejected or submission_unknown (uncertain — reconciled by client order id, never
+    re-sent)."""
+    from api import blotter_store, fund_store, audit_store
     from api import execution
-    from api.calculations.blotter import side_to_signed, commission
     from api.handlers.market_handler import _fetch_closes_literal
     from api.core.access import require_roles
+    from api.oms import adapters as oad, instruments, modes, quotes, service as oms, ticket
     user = require_roles(request, {"pm"})["username"]        # execution desk
     web.require(request, "execute_orders")
     o = await _thread(blotter_store.get_idea, order_id)
@@ -751,7 +866,35 @@ async def execute_order(order_id: int, request: Request):
         raise HTTPException(404, "order not found")
     if o["state"] != "Approved":
         raise HTTPException(409, f"only Approved orders can be executed (order is {o['state']})")
-    signed = side_to_signed(o["side"], o["quantity"])
+    mode = (body.mode if body and body.mode else modes.configured_mode())
+    if mode not in modes.available_modes():
+        raise HTTPException(409, {"message": "execution mode refused", "reasons": [
+            "live execution is disabled in this build" if "live" in mode else f"unknown mode {mode!r}"]})
+    try:
+        adapter = modes.adapter_for(mode)
+        verification = await _thread(adapter.verify)
+    except oad.Unavailable as e:
+        raise HTTPException(503, {"message": f"{mode.replace('_', ' ')} unavailable — not submitted, not simulated",
+                                  "reasons": [str(e)]})
+    caps = adapter.capabilities()
+    terms = _terms_of(o)
+    instrument = await _thread(instruments.identify, o["symbol"])
+    reasons = []
+    unsupported = instruments.execution_support(instrument, mode)
+    if unsupported:
+        reasons.append(unsupported)
+    reasons += ticket.errors(terms, caps)
+    price_terms = {k: terms.get(k) for k in ("limit_price", "stop_price", "take_profit", "stop_loss")}
+    bad_terms = instruments.validate_terms(instrument, terms["quantity"], price_terms)
+    if bad_terms:
+        reasons.append(bad_terms)
+    if not unsupported:                                # provider-backed increments (simulation: its declared rule)
+        rules = await _thread(adapter.asset_rules, instrument)
+        instrument["rules"] = rules
+        reasons += instruments.check_rules(rules, terms["quantity"], price_terms)
+    if reasons:
+        raise HTTPException(409, {"message": "order not executable", "reasons": reasons})
+    signed = (1 if terms["side"] == "BUY" else -1) * terms["quantity"]
     from api import governance as gov
     gst = await _thread(gov.settings)
     if gst["enabled"]:                                 # the fund's controls at the point of execution
@@ -761,46 +904,80 @@ async def execute_order(order_id: int, request: Request):
         _, refusal = await _thread(gov.model_for_order, o.get("model_id"))
         if refusal:
             raise HTTPException(409, {"message": "governance", "reasons": [refusal]})
-    mode = execution.execution_mode()
-    if mode == "alpaca_paper":
-        fill = await _thread(lambda: execution.alpaca_paper_fill(o["symbol"], signed))
+    closes = await _fetch_closes_literal(o["symbol"])
+    close = closes[-1] if closes else None
+    bar_date = await _thread(_last_bar_date, o["symbol"])
+    if mode == "local_simulation":
+        arrival = quotes.snapshot_from_close(close, bar_date)
     else:
-        closes = await _fetch_closes_literal(o["symbol"])
+        arrival = await _thread(quotes.live_quote, o["symbol"])
+    if arrival["status"] == "unavailable" or (mode == "broker_paper" and arrival["status"] == "stale") \
+            or (mode == "local_simulation" and arrival["status"] == "stale"):
+        raise HTTPException(409, {"message": "quote check failed", "reasons": [
+            f"reference price is {arrival['status']} ({arrival.get('source')}, {arrival.get('quote_time')})"]})
+    reference = arrival["last"]
+    collar = (gst.get("risk_policy") or {}).get("price_band") if gst["enabled"] else None
+    col = ticket.collar_errors(terms, reference, collar or ticket.DEFAULT_COLLAR)
+    if col:
+        raise HTTPException(409, {"message": "price collar", "reasons": col})
+    reserved = await _thread(oms.reservations, o["symbol"], o["book"])
+    check = await _run_pretrade(o["symbol"], signed + reserved, o["book"])
+    if check["decision"] == "BLOCK":
+        raise HTTPException(409, {"message": "pre-trade compliance BLOCK at submission (risk state changed)",
+                                  "reasons": check["reasons"], "working_reservations": reserved})
+    if mode == "local_simulation":
         m = await _thread(execution.modelled_cost_bps, o["symbol"], signed)
-        fill = execution.simulated_fill(signed, closes[-1] if closes else None,
-                                        cost_bps=m["half_spread_bps"] + m["impact_bps"],
-                                        tax_bps=m["tax_buy_bps"] if signed > 0 else m["tax_sell_bps"])
-    if gst["enabled"] and fill.filled:
-        last_close = closes[-1] if mode != "alpaca_paper" and closes else None
-        band = await _thread(gov.price_band_check, fill.price, last_close)
-        if band:
-            await _thread(lambda: gov.open_incident("price_band", f"Order {order_id}: {band['message']} — not booked",
-                                                    user, "medium"))
-            raise HTTPException(409, {"message": "price band", "reasons": [band["message"]]})
-    if not fill.filled:
+        settings = await _thread(fund_store.get_settings)
+        adapter = oad.LocalSimulator(price_fn=lambda s: (close, bar_date), cost_fn=lambda s, q: m,
+                                     commission_bps=float(settings.get("cost_bps") or 0))
+    decision_price = None
+    if o.get("assessment_id"):
+        from api import trade_lifecycle
+        a = await _thread(trade_lifecycle.get_assessment, o["assessment_id"])
+        decision_price = (a or {}).get("decision_price")
+    try:
+        claimed = await _thread(lambda: oms.claim(order_id, terms, mode, adapter.name, user,
+                                                  verification.get("account"), instrument, arrival, decision_price,
+                                                  {"pretrade": check["decision"], "reserved": reserved,
+                                                   "quote_status": arrival["status"], "verification": verification}))
+    except oms.ClaimRefused as e:
+        raise HTTPException(409, {"message": str(e), "oms": e.existing})
+    ctx = await _thread(oms.fill_context, o["symbol"])
+    try:
+        result = await _thread(lambda: oms.submit(claimed["id"], adapter, user, ctx))
+    except Exception as e:                                                    # noqa: BLE001 — recording failed
+        logger.exception("order %s: recording the submission outcome failed", order_id)
+        err_name = type(e).__name__
         await _thread(lambda: audit_store.add_decision(
-            "order_not_filled", f"Order {order_id} not filled ({fill.source}): {fill.detail}",
+            "order_submission_unrecorded", f"Order {order_id}: outcome not recorded ({err_name}); "
+                                           "reconciliation will settle it by client order id",
             user=user, target=f"order:{order_id}"))
-        raise HTTPException(409, {"message": "not filled", "status": fill.status, "detail": fill.detail,
-                                  "broker_order_id": fill.broker_order_id})
-    settings = await _thread(fund_store.get_settings)
-    comm = commission(signed * fill.price, settings["cost_bps"])
-    from api.calculations import fx_accounting
-    base = settings.get("base_currency") or "USD"
-    ccy, usd_unit, b_per_usd = await _thread(fx_accounting.fill_rates, o["symbol"], base)
-    fx = {"currency": ccy, "usd_per_unit": usd_unit, "base_currency": base, "base_per_usd": b_per_usd,
-          "est_cost_bps": getattr(fill, "est_cost_bps", None), "taxes": getattr(fill, "taxes", None),
-          "reference_price": getattr(fill, "reference_price", None)}
-    trade = await _thread(lambda: blotter_store.book_fill(
-        o["book"], o["symbol"], signed, fill.price, comm, user, fill.source, order_id, fx=fx))
-    await _thread(lambda: portfolio_store.transition_trade_idea(
-        order_id, "Executed", user, f"{fill.source} fill {abs(signed):g} @ {fill.price:.2f}"))
+        return {"order": _order_view(await _thread(blotter_store.get_idea, order_id)),
+                "oms": await _thread(oms.get, claimed["id"]), "execution_mode": mode,
+                "warning": "the adapter answered but recording failed; the order is being reconciled"}
+    trade = None
+    ex = await _thread(oms.executions, result["id"])
+    if ex:
+        tid = ex[-1].get("trade_id")
+        trades = await _thread(lambda: blotter_store.list_trades(500, o["book"]))
+        trade = next((t for t in trades if t["id"] == tid), None)
+    if gst["enabled"] and result["filled_qty"] and result.get("avg_fill_price") and close:
+        band = await _thread(gov.price_band_check, result["avg_fill_price"], close)
+        if band:                                       # booked: a fill the broker made is never hidden from the ledger
+            await _thread(lambda: gov.open_incident("price_band", f"Order {order_id}: {band['message']} — booked, "
+                                                    "review the execution", user, "medium"))
     await _thread(lambda: audit_store.add_decision(
-        "order_executed", f"Executed order {order_id}: {o['side']} {abs(signed):g} {o['symbol']} @ "
-                          f"{fill.price:.2f} ({fill.source}); realized {trade['realized_pnl']:+.2f}",
-        user=user, target=f"order:{order_id}", after_state=trade))
-    return {"trade": trade, "order": _order_view(await _thread(blotter_store.get_idea, order_id)),
-            "execution_mode": mode}
+        "order_submitted", f"Order {order_id} ({o['side']} {terms['quantity']:g} {o['symbol']}, {terms['order_type']}) "
+                           f"via {mode}/{adapter.name}: {result['state']}"
+                           + (f", filled {result['filled_qty']:g} @ {result['avg_fill_price']:.4f}" if result["filled_qty"] else "")
+                           + (f" — {result['reason']}" if result.get("reason") else ""),
+        user=user, target=f"order:{order_id}", after_state={"oms_id": result["id"], "state": result["state"],
+                                                            "client_order_id": result["client_order_id"]}))
+    payload = {"trade": trade, "order": _order_view(await _thread(blotter_store.get_idea, order_id)),
+               "oms": result, "execution_mode": mode, "verification": verification, "arrival_quote": arrival}
+    if result["state"] == "rejected":
+        raise HTTPException(409, {"message": "rejected", "detail": result.get("reason"), "oms": result})
+    return payload
 
 
 @router.get("/api/v1/blotter")

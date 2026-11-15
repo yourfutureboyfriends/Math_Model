@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useConfirm } from '@/components/ui/useConfirm';
 import { apiCall } from '@/lib/http';
 import { errorMessage } from '@/lib/errors';
+import { IbkrMapping } from './IbkrMapping';
 
 const call = apiCall;
 const btn = 'px-2 py-1 border border-border hover:border-bloomberg text-2xs disabled:opacity-40';
@@ -69,12 +70,17 @@ export function BrokerLink() {
         })}>Import positions into the book</button>
         <span className="text-[10px] text-text-tertiary self-center">Read-only link: no orders are sent to IBKR.</span>
       </div>
+      {ready && <IbkrMapping />}
       {rec && (
         <div className={cn('border p-2', rec.ok ? 'border-green/40' : 'border-red/40')}>
           <div className={rec.ok ? 'text-green' : 'text-red'}>{rec.ok ? `Reconciled: ${rec.matched} position(s) match IBKR` : `${rec.breaks.length} break(s) — an incident was opened`}</div>
           {rec.breaks.length > 0 && <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full mt-1"><tbody>{rec.breaks.map((b: any) => (
-            <tr key={b.ticker} className="border-b border-border-subtle"><td className="py-0.5 font-mono">{b.ticker}</td><td>{b.status.replace('_', ' ')}</td>
+            <tr key={`${b.conid ?? 'unmapped'}:${b.ticker}`} className="border-b border-border-subtle"><td className="py-0.5 font-mono">{b.ticker}</td>
+              <td className="font-mono text-[10px] text-text-tertiary">{b.conid ? `conid ${b.conid} · ${b.exchange ?? '—'} · ${b.currency ?? '—'} · ${b.asset_class ?? '—'}` : `no contract id — ${b.candidates?.length ?? 0} candidate(s)`}</td>
+              <td>{b.status.replace('_', ' ')}</td>
               <td className="text-right font-mono">platform {num(b.platform, 4)}</td><td className="text-right font-mono">IBKR {num(b.broker, 4)}</td></tr>))}</tbody></table></div>}
+          {rec.other_account?.length > 0 && <div className="text-[10px] text-text-tertiary mt-1">Left out (another account): {rec.other_account.map((o: any) => `${o.symbol} (${o.account})`).join(', ')}</div>}
+          <div className="text-[10px] text-text-tertiary mt-1">Matched by {rec.identity ?? 'contract id'}; ticker-only positions are never matched — map them below.</div>
         </div>)}
       {snap && (
         <div className="border border-border p-2">

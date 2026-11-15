@@ -166,7 +166,8 @@ def test_side_and_totals():
     with pytest.raises(ValueError):
         side_to_signed("HOLD", 1)
     t = blotter_totals([{"realized_pnl": 10, "commission": 1, "quantity": -5, "price": 20}])
-    assert t == {"realized_pnl": 10.0, "commissions": 1.0, "traded_notional": 100.0, "trades": 1}
+    assert t == {"realized_pnl": 10.0, "commissions": 1.0, "traded_notional": 100.0, "trades": 1,
+                 "face_value_rows": 1, "unconverted_rows": 0}
     assert commission(-100_000, 5) == 50.0
 
 

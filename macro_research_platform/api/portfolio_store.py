@@ -60,6 +60,16 @@ def init_db() -> None:
                     raise
         # 1 when entry_date was not supplied and was stamped with the load date. Pre-existing rows default to 0,
         # so a date fabricated before this column existed is indistinguishable from a real one.
+        # broker contract identity (account-scoped): conid, account, listing exchange, contract currency, and the unit
+        # avg_cost is stored in (e.g. GBp) — written by a broker import or an explicit, validated mapping
+        for col, typ in (("cost_basis_known", "INTEGER DEFAULT 1"), ("broker_contract_id", "TEXT"), ("broker_account", "TEXT"),
+                         ("contract_exchange", "TEXT"), ("contract_currency", "TEXT"), ("price_unit", "TEXT")):
+            if col not in cols:
+                try:
+                    conn.execute(f"ALTER TABLE positions ADD COLUMN {col} {typ}")
+                except Exception as e:
+                    if "duplicate column" not in str(e):
+                        raise
         if "entry_date_assumed" not in cols:
             try:
                 conn.execute("ALTER TABLE positions ADD COLUMN entry_date_assumed INTEGER DEFAULT 0")

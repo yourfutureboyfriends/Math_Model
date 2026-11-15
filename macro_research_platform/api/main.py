@@ -953,6 +953,48 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"[STARTUP] Could not start snapshot loop: {e}")
 
+    # Order reconciliation (api/oms): on startup, settles orders a previous process left `submitting` /
+    # `submission_unknown` / working (lookup by client order id — never re-submission); then every 20 s per fund.
+    # Off under tests and MACRO_NO_BACKGROUND=1 unless OMS_RECONCILER=1.
+    async def _oms_reconcile_loop():
+        from api import funds as _funds
+        from api.oms import modes as _modes, service as _oms
+
+        def _all():
+            out = {}
+            for fid in _funds.for_each():
+                try:
+                    r = _oms.reconcile_all(_modes.adapter_for)
+                    if r["checked"]:
+                        out[fid] = r
+                except Exception as e:                                 # noqa: BLE001 — next fund
+                    out[fid] = {"error": str(e)}
+            return out
+        first = True
+        while True:
+            try:
+                res = await _asyncio.to_thread(_all)
+                if first or any(v.get("changed") or v.get("error") for v in res.values()):
+                    logger.info(f"[oms reconcile] {res}")
+                first = False
+            except Exception as e:
+                logger.warning(f"[oms reconcile] {e}")
+            await _asyncio.sleep(20)
+
+    try:
+        from api.oms import fixture as _fixture
+        if _fixture.enabled():
+            logger.warning("[STARTUP] TEST FIXTURE BROKER ENABLED (OMS_FIXTURE_BROKER=1, scratch DATABASE_URL) — "
+                           "acceptance testing only; not broker paper, not live")
+        elif os.getenv("OMS_FIXTURE_BROKER") == "1":
+            logger.warning("[STARTUP] OMS_FIXTURE_BROKER=1 ignored: it needs an explicit scratch DATABASE_URL")
+    except Exception:
+        pass
+    if os.getenv("OMS_RECONCILER") == "1" or not (os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1"
+                                                  or os.getenv("OMS_RECONCILER") == "0"):
+        _BACKGROUND_TASKS.add(_asyncio.create_task(_oms_reconcile_loop()))
+        logger.info("[STARTUP] OMS reconciliation loop started")
+
     # Durable ML job supervisor: claims queued research jobs (scheduled and manual), renews their leases,
     # and recovers jobs a previous process abandoned. Off under tests and MACRO_NO_BACKGROUND=1.
     # ML_JOB_SUPERVISOR=1 forces it on even with MACRO_NO_BACKGROUND=1 (isolated operations drills); =0 forces it off.
@@ -1121,6 +1163,8 @@ from api.routers.ml_platform import router as ml_platform_router   # durable ML 
 app.include_router(ml_platform_router)
 from api.routers.ops_diagnostics import router as ops_diagnostics_router   # persisted operational summaries
 app.include_router(ops_diagnostics_router)
+from api.routers.oms import router as oms_router   # order management: intents, executions, reconciliation
+app.include_router(oms_router)
 
 @app.middleware("http")
 async def workflow_performance(request: Request, call_next):

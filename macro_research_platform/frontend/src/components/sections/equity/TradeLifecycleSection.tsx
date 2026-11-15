@@ -41,7 +41,7 @@ function Lifecycle() {
         <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full text-xs">
           <thead><tr className="text-2xs text-text-tertiary uppercase border-b border-border-subtle">
             <th className="text-left font-normal py-1">Order</th><th className="text-left font-normal">Pitch</th>
-            <th className="text-left font-normal">Assessment</th><th className="text-left font-normal">State</th>
+            <th className="text-left font-normal">Assessment</th><th className="text-left font-normal" title="The idea's approval workflow; execution state is per order attempt">Workflow</th>
             <th className="text-right font-normal">Fill</th><th className="text-right font-normal">Est. (bp)</th>
             <th className="text-right font-normal">Shortfall (bp)</th></tr></thead>
           <tbody>
@@ -52,7 +52,7 @@ function Lifecycle() {
                   <td className="text-text-secondary">{o.pitch ? (o.pitch.missing ? `#${o.pitch.id} (missing)` : `#${o.pitch.id} ${o.pitch.status}`) : '—'}</td>
                   <td className="text-text-secondary">{o.assessment ? `#${o.assessment.id} ${o.assessment.verdict ?? ''}` : '—'}</td>
                   <td className="text-text-secondary">{o.state}{o.approved_by ? ` · ${o.approved_by}` : ''}</td>
-                  <td className="text-right font-mono">{o.fill ? num(o.fill.price, 4) : '—'}</td>
+                  <td className="text-right font-mono">{o.fill ? num(o.fill.price, 4) : '—'}{o.fill?.complete === false ? <span className="text-amber" title={`Execution ${o.fill.execution_state}: ${num(o.fill.quantity, 0)} of ${num(o.fill.requested_quantity, 0)} filled`}> · {num(o.fill.quantity, 0)}/{num(o.fill.requested_quantity, 0)}</span> : null}</td>
                   <td className="text-right font-mono">{o.assessment ? bp(o.assessment.total_bps) : '—'}</td>
                   <td className={cn('text-right font-mono', costTone(o.tca?.actual?.implementation_shortfall_bps))}>{bp(o.tca?.actual?.implementation_shortfall_bps)}</td>
                 </tr>

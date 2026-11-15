@@ -1,21 +1,16 @@
 """
-Order execution adapters.
+Execution helpers: the modelled cost of a fill and the simulated-fill arithmetic.
 
-* SIMULATED (default): fill at the latest real close, with the fund's cost estimate as
-  commission. Booked straight into the blotter.
-* ALPACA PAPER: market order sent to Alpaca's PAPER trading API only. Enabled solely when
-  BROKER_ROUTING=alpaca_paper AND ALPACA_API_KEY / ALPACA_SECRET_KEY are set. The endpoint is
-  hard-coded to paper-api.alpaca.markets — this module cannot reach a live account.
-  The fill is booked at Alpaca's reported average fill price once the order fills.
+Order submission, broker adapters and execution modes live in api/oms (adapters.py, modes.py, service.py). The
+former `alpaca_paper_fill` (market-only, no client order id, a pending order surfaced as a failure) was replaced by
+api/oms/adapters.AlpacaPaperAdapter; `execution_mode()` no longer falls back to simulation when broker-paper
+credentials are missing — the mode is reported as configured and refused at submission.
 """
 from __future__ import annotations
 
-import os
-import time
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-PAPER_URL = "https://paper-api.alpaca.markets"
 
 
 @dataclass
@@ -34,11 +29,9 @@ class Fill:
 
 
 def execution_mode() -> str:
-    """"alpaca_paper" when BROKER_ROUTING=alpaca_paper and Alpaca keys are set, else "simulated"."""
-    if (os.getenv("BROKER_ROUTING", "").lower() == "alpaca_paper"
-            and os.getenv("ALPACA_API_KEY") and os.getenv("ALPACA_SECRET_KEY")):
-        return "alpaca_paper"
-    return "simulated"
+    """The configured execution mode (api/oms/modes.py): local_simulation | broker_paper | live_refused."""
+    from api.oms import modes
+    return modes.configured_mode()
 
 
 def simulated_fill(signed_qty: float, last_price: Optional[float], cost_bps: float = 0.0,
@@ -80,32 +73,3 @@ def modelled_cost_bps(symbol: str, quantity: float) -> Dict[str, float]:
     b, s_, _ = TAXES.get((classify(symbol).get("country") or "US").upper(), (0.0, 0.0, None))
     out["tax_buy_bps"], out["tax_sell_bps"] = b, s_
     return out
-
-
-def alpaca_paper_fill(symbol: str, signed_qty: float, session=None,
-                      poll_seconds: float = 10.0) -> Fill:
-    """Submit a market order to Alpaca PAPER and wait briefly for the fill."""
-    import requests
-    s = session or requests.Session()
-    headers = {"APCA-API-KEY-ID": os.getenv("ALPACA_API_KEY", ""),
-               "APCA-API-SECRET-KEY": os.getenv("ALPACA_SECRET_KEY", "")}
-    body = {"symbol": symbol, "qty": str(abs(signed_qty)), "side": "buy" if signed_qty > 0 else "sell",
-            "type": "market", "time_in_force": "day"}
-    r = s.post(f"{PAPER_URL}/v2/orders", json=body, headers=headers, timeout=10)
-    if r.status_code >= 300:
-        return Fill(False, None, signed_qty, "alpaca_paper", status="rejected",
-                    detail=f"broker rejected: HTTP {r.status_code} {r.text[:200]}")
-    order = r.json()
-    oid = order.get("id")
-    deadline = time.time() + poll_seconds
-    while True:
-        if order.get("status") == "filled" and order.get("filled_avg_price"):
-            return Fill(True, float(order["filled_avg_price"]), signed_qty, "alpaca_paper", oid)
-        if order.get("status") in ("canceled", "expired", "rejected"):
-            return Fill(False, None, signed_qty, "alpaca_paper", oid, order["status"],
-                        f"broker status {order['status']}")
-        if time.time() >= deadline:
-            return Fill(False, None, signed_qty, "alpaca_paper", oid, "submitted",
-                        "submitted to broker; not filled yet (e.g. market closed)")
-        time.sleep(1.0)
-        order = s.get(f"{PAPER_URL}/v2/orders/{oid}", headers=headers, timeout=10).json()

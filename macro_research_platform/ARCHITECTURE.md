@@ -403,6 +403,41 @@ a symbol or a private-company identity. Deep links: `/api/v1/workflows/workbench
 
 ***
 
+### Order management and execution (api/oms)
+
+Orders start as trade ideas with side, quantity and terms (`api/routers/fund.py`: create → four-eyes approve →
+execute; `PATCH` amends terms and invalidates an approval). Execution goes through the order management system:
+
+- `api/oms/service.py` — durable intents (`oms_orders`, client order id `MM-<fund>-<idea>-<attempt>`), state history
+  (`oms_order_events`), executions (`oms_executions`, `UNIQUE(order_id, exec_id)`). One `BEGIN IMMEDIATE` claims an
+  approved order; each execution, its ledger booking (`blotter_store.book_fill_in`) and the idea's state change commit
+  together. Uncertain submissions become `submission_unknown` and are settled by lookup, never by re-sending.
+- `api/oms/states.py` — normalised states beside the raw broker status; monotone resolution.
+- `api/oms/adapters.py` — `LocalSimulator` (explicit simulation, application-managed brackets) and
+  `AlpacaPaperAdapter` (paper host only, client order id, lookup, cancel). IBKR stays read-only (`api/brokerage/ibkr.py`);
+  the former Alpaca client/router/mock are quarantined in `api/brokerage/_legacy_alpaca` (import raises).
+- `api/oms/modes.py` — local simulation · broker paper · read-only live data · live (disabled). No fallback between modes.
+- `api/oms/{instruments,quotes,ticket}.py` — contract record, quote status (never invented bid/ask), ticket rules and
+  price collars, re-checked at submission with pre-trade limits including working-order reservations.
+- `api/oms/replay.py` — deterministic historical replay with its own simulated account (`replay_sessions`).
+- Application-managed bracket exits are sized to the open position before they are evaluated (`service.size_exit`);
+  reported executions are always booked in full, and unexpected exposure (overfill, an exit reversing a position) opens
+  an incident and, in a governed fund, a halt. Busts replay the position from before the busted fill
+  (`blotter_store.reverse_fill_in`) and write one explicit reversal row.
+- `api/oms/fixture.py` — TEST FIXTURE BROKER for acceptance runs: only with `OMS_FIXTURE_BROKER=1` **and** an explicit
+  scratch `DATABASE_URL`; its own labelled mode and endpoints (`/api/v1/oms/fixture*`, PM/risk only).
+- Routes: `api/routers/oms.py` (`/api/v1/oms/*`, `/api/v1/replay*`). A reconciliation loop runs at startup and every
+  20 s per fund (`OMS_RECONCILER`; off under tests / `MACRO_NO_BACKGROUND=1` unless set to 1).
+- UI: `frontend/src/components/trading/TradingWorkstation.tsx` (Trading → Decide → Trading Workstation) with
+  `components/ui/PriceChart.tsx` (indicators in `lib/chartIndicators.ts`, drawings in `lib/chartDrawings.ts`).
+
+Operating switches: `EXECUTION_MODE` (`local_simulation` default | `broker_paper`; `live` is refused),
+`ALPACA_API_KEY` / `ALPACA_SECRET_KEY` (paper keys, set by the account holder) and `ALPACA_PAPER_ACCOUNT` (pinned
+account), `OMS_RECONCILER` (1 forces the reconciliation loop on, 0 off), `OMS_FIXTURE_BROKER` (acceptance only, as above).
+
+Capability status and evidence: `docs/TRADING_CAPABILITY_AUDIT.md`; broker-paper acceptance and live checklist:
+`docs/LIVE_EXECUTION_READINESS.md`.
+
 ## Performance Considerations
 
 1. **Caching Strategy:** TTL-based with automatic refresh

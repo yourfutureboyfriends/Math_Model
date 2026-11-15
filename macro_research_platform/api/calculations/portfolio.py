@@ -52,12 +52,15 @@ def enrich_position(pos: Dict[str, Any], price: Optional[float]) -> Dict[str, An
             "price_available": False,
         })
         return out
+    known = pos.get("cost_basis_known") in (None, 1, True, "1")
     out.update({
         "current_price": round(float(price), 4),
         "market_value": market_value(qty, price),
-        "unrealized_pnl": unrealized_pnl(qty, avg_cost, price),
-        "unrealized_pnl_pct": unrealized_pnl_pct(avg_cost, price, qty),
+        # cost basis unknown (e.g. a broker import without it): no P&L is presented against the placeholder
+        "unrealized_pnl": unrealized_pnl(qty, avg_cost, price) if known else None,
+        "unrealized_pnl_pct": unrealized_pnl_pct(avg_cost, price, qty) if known else None,
         "price_available": True,
+        "cost_basis_known": known,
     })
     return out
 
@@ -93,6 +96,8 @@ def portfolio_summary(positions: List[Dict[str, Any]]) -> Dict[str, Any]:
     priced = sum(1 for p in positions if p.get("price_available"))
     return {
         "position_count": len(positions),
+        # positions whose cost basis is unknown carry no unrealised P&L (excluded from the total, counted here)
+        "cost_unknown_count": sum(1 for p in positions if p.get("cost_basis_known") is False),
         "priced_count": priced,
         "unpriced_count": len(positions) - priced,
         "long_market_value": round(long_mv, 2),

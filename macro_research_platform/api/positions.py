@@ -188,7 +188,7 @@ def seed(template: str) -> int:
 def _row(r) -> T:
     d = dict(r)
     d["capabilities"] = json.loads(d.get("capabilities") or "[]")
-    d["panels"] = json.loads(d.get("panels") or "[]")
+    d["panels"] = list(dict.fromkeys(json.loads(d.get("panels") or "[]")))   # a panel id is an identity: once each
     return d
 
 
@@ -234,7 +234,7 @@ def upsert_position(p: Dict[str, Any], user: str) -> T:
                   "base_role=excluded.base_role, capabilities=excluded.capabilities, panels=excluded.panels, "
                   "description=excluded.description, seats=excluded.seats",
                   (key, title, int(p["tier"]), p["base_role"], json.dumps(sorted(set(caps))),
-                   json.dumps([str(x)[:40] for x in (p.get("panels") or [])][:12]), str(p.get("description") or "")[:500],
+                   json.dumps(list(dict.fromkeys(str(x).strip()[:40] for x in (p.get("panels") or []) if str(x).strip()))[:12]), str(p.get("description") or "")[:500],
                    int(p.get("seats") or 1), _now()))
         c.commit()
     _bust()

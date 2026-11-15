@@ -110,6 +110,9 @@ def convert_position(p: Dict, base: str, usd_now: Optional[float]) -> Dict:
         p["unrealized_pnl"] = round(p["market_value"] - p["cost_basis"], 2)
         p["fx_pnl"] = round(mv_local * (rate_now - rate_cost), 2)
         p["local_pnl"] = round(p["unrealized_pnl"] - p["fx_pnl"], 2)
+        if p.get("cost_basis_known") in (0, False, "0"):             # placeholder cost: no P&L presented
+            p["unrealized_pnl"] = p["unrealized_pnl_local"] = p["fx_pnl"] = p["local_pnl"] = None
+            p["cost_basis_unknown"] = True
     p["value_currency"] = base
     return p
 

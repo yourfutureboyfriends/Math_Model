@@ -210,6 +210,9 @@ export const EventDatasetSection = lazy(() =>
 export const GovernanceSection = lazy(() =>
   import('./equity/GovernanceSection').then(m => ({ default: m.GovernanceSection }))
 );
+export const TradingWorkstation = lazy(() =>
+  import('../trading/TradingWorkstation').then(m => ({ default: m.TradingWorkstation }))
+);
 export const TradeLifecycleSection = lazy(() =>
   import('./equity/TradeLifecycleSection').then(m => ({ default: m.TradeLifecycleSection }))
 );

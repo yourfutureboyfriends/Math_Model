@@ -12,7 +12,11 @@ from uuid import uuid4
 
 import pytest
 
-from api.brokerage.portfolio_sync import PortfolioSync
+# The legacy Alpaca PortfolioSync (and its order_history table) is quarantined in api/brokerage/_legacy_alpaca: it was never
+# mounted and nothing else reads order_history. Kept for history; re-enable only if that code is revived.
+pytest.skip("legacy Alpaca portfolio sync is quarantined (api/brokerage/_legacy_alpaca)", allow_module_level=True)
+
+from api.brokerage._legacy_alpaca.portfolio_sync import PortfolioSync  # noqa: E402  (unreachable)
 
 # The live schema of order_history in api/macro_terminal.db. Column order is the point.
 ORDER_HISTORY_DDL = """

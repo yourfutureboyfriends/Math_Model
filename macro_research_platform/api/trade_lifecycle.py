@@ -137,6 +137,77 @@ def tca(side: str, quantity: float, assessment: Optional[Dict[str, Any]], trade:
     return out
 
 
+def execution_review(attempts: list, executions: list, decision_price: Optional[float]) -> Dict[str, Any]:
+    """Execution review of one order from its OMS attempts and executions (bps positive = cost).
+
+    decision price     the assessment's (or the order's recorded) price at the decision
+    arrival price      the quote captured at submission, with its status — never reconstructed afterwards; a
+                       simulator's arrival is the last close (status 'snapshot'), labelled as such
+    fill VWAP          over fill executions net of busts / corrections
+    slippage           signed vs arrival and vs decision
+    fees               split by source: broker-reported, modelled, not reported
+    quantities         requested, filled, cancelled / expired / unfilled remainder
+    delay              submission → first fill, seconds"""
+    if not attempts:
+        return {"available": False, "reason": "no order-management record (executed before the OMS)"}
+    entry = [a for a in attempts if a.get("role") == "entry"]
+    o = sorted(entry or attempts, key=lambda a: a["id"])[-1]
+    sign = 1 if o["side"] == "BUY" else -1
+    mine = [e for e in executions if e["order_id"] == o["id"]]
+    qty = sum(float(e["quantity"]) for e in mine)
+    vwap = (sum(float(e["quantity"]) * float(e["price"]) for e in mine) / qty) if qty > 1e-12 else None
+    aq = o.get("arrival_quote") or {}
+    if isinstance(aq, str):
+        try:
+            aq = json.loads(aq)
+        except ValueError:
+            aq = {}
+    arrival = aq.get("last")
+    fees = {"broker": 0.0, "modelled": 0.0, "not_reported_fills": 0}
+    for e in mine:
+        src = e.get("fee_source") or "not_reported"
+        amt = float(e.get("fees") or 0) + float(e.get("taxes") or 0)
+        if src == "broker":
+            fees["broker"] += amt
+        elif src == "modelled":
+            fees["modelled"] += amt
+        else:
+            fees["not_reported_fills"] += 1
+    notional = abs(qty * vwap) if vwap else 0.0
+
+    def bps(ref):
+        return round(sign * (vwap / ref - 1) * 1e4, 2) if vwap and ref else None
+    delay = None
+    if o.get("submitted_at") and o.get("first_fill_at"):
+        try:
+            delay = round((datetime.fromisoformat(o["first_fill_at"].replace("Z", "+00:00"))
+                           - datetime.fromisoformat(o["submitted_at"])).total_seconds(), 3)
+        except ValueError:
+            delay = None
+    requested = float(o["quantity"])
+    out = {"available": True, "oms_id": o["id"], "client_order_id": o.get("client_order_id"),
+           "execution_mode": o.get("execution_mode"), "adapter": o.get("adapter"), "state": o["state"],
+           "order_type": o.get("order_type"), "limit_price": o.get("limit_price"), "stop_price": o.get("stop_price"),
+           "requested_qty": requested, "filled_qty": round(qty, 10),
+           "unfilled_qty": round(max(requested - qty, 0.0), 10),
+           "unfilled_reason": (o["state"] if o["state"] in ("cancelled", "expired", "rejected") and requested - qty > 1e-9
+                               else ("working" if requested - qty > 1e-9 else None)),
+           "fills": len([e for e in mine if e.get("kind") == "fill"]),
+           "corrections": len([e for e in mine if e.get("kind") != "fill"]), "fill_vwap": vwap,
+           "decision_price": decision_price, "arrival_price": arrival, "arrival_status": aq.get("status"),
+           "arrival_source": aq.get("source"),
+           "slippage_vs_arrival_bps": bps(arrival), "slippage_vs_decision_bps": bps(decision_price),
+           "fees_broker": round(fees["broker"], 4), "fees_modelled": round(fees["modelled"], 4),
+           "fills_without_reported_fees": fees["not_reported_fills"],
+           "fees_broker_bps": round(fees["broker"] / notional * 1e4, 2) if notional and fees["broker"] else None,
+           "fees_modelled_bps": round(fees["modelled"] / notional * 1e4, 2) if notional and fees["modelled"] else None,
+           "delay_seconds": delay, "attempts": len(entry)}
+    if aq.get("status") in ("snapshot", "stale"):
+        out["note"] = ("Arrival is the last close used by the simulator, not a live quote: slippage vs arrival "
+                       "measures the modelled spread/impact only.")
+    return out
+
+
 def lifecycle(symbol: Optional[str] = None, pitch_id: Optional[int] = None, limit: int = 100) -> Dict[str, Any]:
     """Orders (newest first) with their pitch, pre-trade assessment, approval trail, fill and TCA."""
     from api import blotter_store, pitches, portfolio_store
@@ -152,6 +223,12 @@ def lifecycle(symbol: Optional[str] = None, pitch_id: Optional[int] = None, limi
         trades = {r["id"]: dict(r) for r in c.execute("SELECT * FROM trades")}
     pitch_cache: Dict[int, Any] = {}
     rows, est, act = [], [], []
+    try:
+        from api.oms import service as oms
+        oms_orders = oms.list_orders(limit=5000)
+        oms_execs = oms.executions(limit=20000)
+    except Exception:                                                          # noqa: BLE001 — no OMS tables yet
+        oms_orders, oms_execs = [], []
     for o in orders:
         a = get_assessment(o["assessment_id"]) if o.get("assessment_id") else None
         pid = o.get("pitch_id") or (a or {}).get("pitch_id")
@@ -179,6 +256,24 @@ def lifecycle(symbol: Optional[str] = None, pitch_id: Optional[int] = None, limi
                               if a else None),
                "fill": ({k: t.get(k) for k in ("id", "ts", "price", "quantity", "commission", "taxes", "source", "currency")}
                         if t else None)}
+        mine = [x for x in oms_orders if x.get("idea_id") == o["id"]]
+        row["execution_review"] = execution_review(mine, [e for e in oms_execs if e["order_id"] in {x["id"] for x in mine}],
+                                                   (a or {}).get("decision_price") or next(
+                                                       (x.get("decision_price") for x in mine if x.get("decision_price")), None))
+        rv = row["execution_review"]
+        if rv.get("available") and rv.get("filled_qty"):
+            # the order's executions in aggregate: VWAP over all fills (net of busts), filled vs requested — the first
+            # trade row alone would show a partial order as if it were the whole fill
+            mine_ex = [e for e in oms_execs if e["order_id"] == rv["oms_id"]]
+            first = (t or {})
+            t = {"id": first.get("id"), "ts": first.get("ts"), "price": rv["fill_vwap"], "quantity": rv["filled_qty"],
+                 "commission": sum(float(e.get("fees") or 0) for e in mine_ex),
+                 "taxes": sum(float(e.get("taxes") or 0) for e in mine_ex),
+                 "source": first.get("source") or rv.get("execution_mode"), "currency": first.get("currency"),
+                 "reference_price": first.get("reference_price")}
+            row["fill"] = {**{k: t.get(k) for k in ("id", "ts", "price", "quantity", "commission", "taxes", "source", "currency")},
+                           "requested_quantity": rv["requested_qty"], "complete": rv["unfilled_qty"] <= 1e-9,
+                           "execution_state": rv["state"], "fills": rv["fills"]}
         if t:
             row["tca"] = tca(o["side"], o["quantity"], a, t)
             if a and row["tca"]["actual"]["implementation_shortfall_bps"] is not None and a.get("total_bps") is not None:
@@ -186,6 +281,7 @@ def lifecycle(symbol: Optional[str] = None, pitch_id: Optional[int] = None, limi
                 act.append(row["tca"]["actual"]["implementation_shortfall_bps"])
         rows.append(row)
     summary = {"orders": len(rows), "executed": sum(1 for r in rows if r["fill"]),
+               "partially_executed": sum(1 for r in rows if r["fill"] and r["fill"].get("complete") is False),
                "with_assessment": sum(1 for r in rows if r["assessment"]),
                "with_pitch": sum(1 for r in rows if r["pitch"]),
                "compared": len(act),

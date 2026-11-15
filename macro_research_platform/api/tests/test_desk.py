@@ -146,3 +146,26 @@ def test_recession_models_keep_the_headline_out_of_the_single_indicator_range():
                          {"yieldCurves": {"US": {"recessionProb": 0.2}}})
     assert r["headline"] == 0.035 and r["min"] == 0.091 and r["max"] == 0.2 and r["median"] == 0.196
     assert [m["role"] for m in r["models"]].count("headline") == 1
+
+
+def test_each_role_desk_lists_a_panel_once():
+    """The analyst desk listed 'regional-macro' twice, so the sidebar and My Desk rendered two items with one React
+    key. Panel ids are identities: a role's desk must name each at most once."""
+    from api.calculations.desk import ROLE_FOCUS
+    for role, spec in ROLE_FOCUS.items():
+        assert len(spec["panels"]) == len(set(spec["panels"])), role
+
+
+def test_position_templates_and_saved_workspaces_list_a_panel_once(tmp_path, monkeypatch):
+    from api import funds, positions
+    for fund_templates in positions.TEMPLATES.values():
+        for t in fund_templates:
+            assert len(t["panels"]) == len(set(t["panels"])), t["key"]
+    path = str(tmp_path / "p.db")
+    monkeypatch.setattr(funds, "db_path", lambda fund_id=None: path)
+    monkeypatch.setattr(positions, "_audit", lambda *a, **k: None)
+    positions.init_db()
+    row = positions.upsert_position({"key": "desk_test", "title": "Desk test", "tier": 3, "base_role": "analyst",
+                                     "capabilities": [], "panels": ["regime", "regional-macro", "regime", " regional-macro "]},
+                                    "admin")
+    assert row["panels"] == ["regime", "regional-macro"]

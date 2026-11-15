@@ -105,6 +105,7 @@ import {
   TradeLifecycleSection,
   TradeRecommendationsSection,
   TradeWorkflowSection,
+  TradingWorkstation,
   TransmissionSection,
   VaRStressSection,
   ValuationSection,
@@ -763,6 +764,14 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Pitch Review"><WhenNear label="Pitch Review" ids={["pitch-review"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PitchReviewSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="trading-workstation" className="terminal-section">
+        <ErrorBoundary sectionName="Trading Workstation"><WhenNear label="Trading Workstation">
+          <Suspense fallback={<SectionSkeleton />}>
+            <TradingWorkstation />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

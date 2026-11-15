@@ -111,6 +111,7 @@ export const navigation: NavSection[] = [
       { id: 'trade-recommendations', label: 'Trade Recommendations', icon: '◆', permission: 'trade_recommendations', highlight: true },
       { id: 'fund-governance', label: 'Fund Governance (mandate, gates, controls)', icon: '◆', permission: 'trade_ideas', highlight: true },
       { id: 'pitch-review', label: 'Pitch Review (PMC)', icon: '◆', permission: 'trade_ideas', highlight: true },
+      { id: 'trading-workstation', label: 'Trading Workstation (chart · ticket · orders)', icon: '◆', permission: 'trade_ideas', highlight: true },
       { id: 'pretrade-desk', label: 'Pre-Trade Desk', icon: '◆', permission: 'trade_ideas', highlight: true },
       { id: 'trade-lifecycle', label: 'Trade Lifecycle & TCA', icon: '◆', permission: 'trade_ideas', highlight: true },
       { id: 'trade-workflow', label: 'Trade Workflow', icon: '⚗', permission: 'trade_ideas', highlight: true },
@@ -168,7 +169,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
       'fx-monitor', 'commodities-dashboard', 'fixed-income-dashboard', 'international', 'reflexivity', 'transmission'] },
   ] },
   { id: 'trading', label: 'Trading', desc: 'Ideas, pre-trade checks, positions, risk and governance', groups: [
-    { title: 'DECIDE', ids: ['trade-ideas', 'trade-recommendations', 'stock-ideas', 'stock-timing', 'pretrade-desk', 'pitch-review',
+    { title: 'DECIDE', ids: ['trading-workstation', 'trade-ideas', 'trade-recommendations', 'stock-ideas', 'stock-timing', 'pretrade-desk', 'pitch-review',
       'trade-workflow', 'trade-lifecycle', 'scenario-analysis', 'momentum-veto'] },
     { title: 'PORTFOLIO', ids: ['portfolio-positions', 'portfolios', 'portfolio', 'position-manager', 'performance-attribution',
       'equity-research', 'business-layer'] },

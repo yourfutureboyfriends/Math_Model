@@ -31,7 +31,7 @@ ROLE_FOCUS: Dict[str, Dict[str, Any]] = {
                         "correlation-matrix", "risk-indicators", "system-audit"]},
     "analyst": {"title": "Macro Analyst",
                 "panels": ["morning-brief", "regime", "cycle-risk", "key-metrics", "nowcast", "economic-calendar", "regional-macro", "stock-ideas", "stock-timing",
-                           "yield-curve", "regional-macro"]},
+                           "yield-curve"]},
     "quant": {"title": "Quant Researcher",
               "panels": ["macro-model", "stock-ideas", "stock-timing", "signal-scorecard", "cycle-risk", "factor-validation", "model-agreement", "stream-agreement",
                          "regime-transition", "data-explorer", "system-health"]},

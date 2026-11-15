@@ -324,7 +324,7 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
   const canApprove = role === 'risk' || role === 'admin';
   const canExecute = role === 'pm' || role === 'admin';
   const [orders, setOrders] = useState<any[]>([]);
-  const [mode, setMode] = useState<string>('simulated');
+  const [mode, setMode] = useState<string>('local_simulation');
   const [blotter, setBlotter] = useState<any>(null);
   const [ticket, setTicket] = useState({ symbol: '', side: 'BUY', quantity: '', book: 'Macro', thesis: '' });
   const [msg, setMsg] = useState<{ text: string; tone: string } | null>(null);
@@ -335,7 +335,7 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
       fetch('/api/v1/orders').then((r) => r.json()).catch(() => null),
       fetch('/api/v1/blotter?limit=50').then((r) => r.json()).catch(() => null),
     ]);
-    setOrders(o?.orders ?? []); setMode(o?.execution_mode ?? 'simulated'); setBlotter(b);
+    setOrders(o?.orders ?? []); setMode(o?.execution_mode ?? 'local_simulation'); setBlotter(b);
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -368,8 +368,10 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
     const body = action === 'execute' ? undefined : { note: notes[id] || null };
     const { ok, j } = await post(`/api/v1/orders/${id}/${action}`, body);
     setMsg(ok ? { text: action === 'execute'
-                    ? `Order #${id} filled: ${j.trade.side} ${j.trade.quantity} ${j.trade.symbol} @ ${fmtPrice(j.trade.price)} (${j.trade.source})`
-                    : `Order #${id} ${action === 'approve' ? 'approved' : 'rejected'}`, tone: 'text-green' }
+                    ? (j.trade
+                      ? `Order #${id} ${j.oms?.state === 'filled' ? 'filled' : (j.oms?.state ?? 'executed')}: ${j.trade.side} ${j.trade.quantity} ${j.trade.symbol} @ ${fmtPrice(j.trade.price)} (${j.trade.source})`
+                      : `Order #${id} submitted — ${String(j.oms?.state ?? 'pending').replace('_', ' ')}${j.oms?.reason ? `: ${j.oms.reason}` : ''} (see Trading Workstation)`)
+                    : `Order #${id} ${action === 'approve' ? 'approved' : 'rejected'}`, tone: j?.oms?.state === 'submission_unknown' ? 'text-red' : 'text-green' }
               : { text: `Order #${id}: ${errText(j)}`, tone: 'text-red' });
     load();
     if (ok && action === 'execute') onBooked();
@@ -385,7 +387,7 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
         <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2 flex items-center">
           Order ticket
           <span className="ml-auto normal-case tracking-normal">
-            Execution: <span className={mode === 'simulated' ? 'text-amber' : 'text-green'}>{mode === 'simulated' ? 'SIMULATED (last close)' : 'ALPACA PAPER'}</span>
+            Execution: <span className={mode === 'broker_paper' ? 'text-blue' : 'text-amber'}>{mode === 'broker_paper' ? 'BROKER PAPER (Alpaca)' : mode === 'live_refused' ? 'LIVE REQUESTED — refused' : 'LOCAL SIMULATION (last close)'}</span>
             {' · '}four-eyes: a different user must approve
           </span>
         </div>

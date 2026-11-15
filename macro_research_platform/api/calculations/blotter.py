@@ -79,14 +79,37 @@ def side_to_signed(side: str, quantity: float) -> float:
 def blotter_totals(trades: Iterable[Dict]) -> Dict[str, float]:
     """Totals over blotter rows in the fund's base currency, each row converted at its own fill rates: realised P&L,
     commissions plus taxes, traded notional and the number of trades.
+
+    Conversion evidence is required: a row without recorded rates is taken at face value only when its currency is
+    unknown (rows booked before currencies were recorded) or equals its base currency. A row in another currency
+    without rates is NOT added — it is counted in `unconverted_rows` (and listed) so totals never mix currencies.
     """
     realized = comm = gross = 0.0
-    n = 0
+    n = face = 0
+    unconverted = []
     for t in trades:                      # each row converted at its own fill rates (pence, yen … → base)
-        realized += to_base(float(t.get("realized_pnl") or 0), t)
-        comm += to_base(float(t.get("commission") or 0) + float(t.get("taxes") or 0), t)
-        gross += abs(to_base(float(t.get("quantity") or 0) * float(t.get("price") or 0), t))
         n += 1
-    return {"realized_pnl": round(realized, 2), "commissions": round(comm, 2),
-            "traded_notional": round(gross, 2), "trades": n}
+        ccy, base = t.get("currency"), t.get("base_currency")
+        if t.get("usd_per_unit") and t.get("base_per_usd"):
+            k = float(t["usd_per_unit"]) * float(t["base_per_usd"])
+        elif not ccy:
+            k = 1.0                       # legacy row: currency never recorded — face value, counted
+            face += 1
+        else:
+            from api.markets import minor_unit_factor
+            major, div = minor_unit_factor(ccy)
+            if base and major == base:
+                k = 1.0 / div             # same currency (pence → pounds is a unit change, not FX)
+            else:
+                unconverted.append({"id": t.get("id"), "symbol": t.get("symbol"), "currency": ccy})
+                continue
+        realized += float(t.get("realized_pnl") or 0) * k
+        comm += (float(t.get("commission") or 0) + float(t.get("taxes") or 0)) * k
+        gross += abs(float(t.get("quantity") or 0) * float(t.get("price") or 0) * k)
+    out = {"realized_pnl": round(realized, 2), "commissions": round(comm, 2),
+           "traded_notional": round(gross, 2), "trades": n, "face_value_rows": face,
+           "unconverted_rows": len(unconverted)}
+    if unconverted:
+        out["unconverted"] = unconverted[:50]
+    return out
 

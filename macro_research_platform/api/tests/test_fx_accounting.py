@@ -75,3 +75,15 @@ def test_simulated_fill_pays_modelled_costs_and_taxes():
     sell = execution.simulated_fill(-100, 12800.0, cost_bps=3.0)
     assert sell.price == pytest.approx(12800 * 0.9997) and sell.taxes == 0.0
     assert not execution.simulated_fill(10, None).filled
+
+
+def test_blotter_totals_never_mix_currencies_without_rates():
+    """A JPY fill without recorded rates used to be added to a GBP fund's totals at face value (yen as pounds)."""
+    trades = [{"id": 1, "symbol": "7203.T", "realized_pnl": 10000.0, "commission": 100.0, "quantity": 1, "price": 3000,
+               "currency": "JPY", "base_currency": "GBP"},
+              {"id": 2, "symbol": "AZN.L", "realized_pnl": 500.0, "commission": 0.0, "quantity": 1, "price": 12000,
+               "currency": "GBp", "base_currency": "GBP"},                       # pence → pounds: a unit, not FX
+              {"id": 3, "symbol": "OLD", "realized_pnl": 7.0, "commission": 0.0, "quantity": 1, "price": 10}]
+    t = blotter_totals(trades)
+    assert t["realized_pnl"] == pytest.approx(5.0 + 7.0) and t["unconverted_rows"] == 1 and t["face_value_rows"] == 1
+    assert t["unconverted"][0]["symbol"] == "7203.T"
