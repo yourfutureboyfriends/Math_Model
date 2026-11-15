@@ -147,8 +147,11 @@ def store(tmp_path, monkeypatch):
     return S
 
 
+FIXTURE_CODE = 'UNIVERSE = ["SPY"]\n\n\ndef strategy(data):\n    return data.close * 0 + 1.0\n'
+
+
 def _dep(S, spec=None, sid=7, name="Trend"):
-    d = S.deploy("quant", name, spec or {"kind": "code", "name": name, "code": "x = 1"}, "2026-11-02", 1e6, sid,
+    d = S.deploy("quant", name, spec or {"kind": "code", "name": name, "code": FIXTURE_CODE}, "2026-11-02", 1e6, sid,
                  {"pending": True}, "macro", engine_version="codelab:test")
     c = S._conn()                                         # frozen on 2026-11-02, before the fixtures' decisions
     c.execute("UPDATE quant_deployments SET created_at = '2026-11-02T20:00:00+00:00' WHERE id = ?", (d["id"],))
@@ -167,28 +170,23 @@ def test_deployments_are_versioned_and_specs_immutable(store):
     assert store.get_deployment(a["id"])["handoff"] == {"mode": "paper_simulation"}
 
 
-def test_prospective_record_is_not_changed_by_later_backtest_reruns(store, tmp_path, monkeypatch):
+def test_prospective_record_comes_from_the_ledger_not_later_reruns(store, tmp_path, monkeypatch):
     from api.quant import evidence, proof
-    today = date.today()
-    d1, d2 = (today - timedelta(days=2)).isoformat(), (today - timedelta(days=1)).isoformat()
-    dep = store.deploy("quant", "vrp", {"kind": "library", "library": "vrp"}, (today - timedelta(days=3)).isoformat(), 1e6,
-                       None, {}, "macro", engine_version="codelab:test")
-    d0 = (today - timedelta(days=3)).isoformat()
-    store.log_decision(dep["id"], d0, {"SPY": 1.0}, dep["spec_hash"], "codelab:test", f"{d0}T21:30:00+00:00")
-    store.log_decision(dep["id"], d1, {"SPY": 1.0}, dep["spec_hash"], "codelab:test", f"{d1}T21:30:00+00:00")
-    store.append_live(dep["id"], [(d1, 0.01, 0.01), (d2, -0.002, -0.002)],
-                      {"spec_hash": dep["spec_hash"], "engine_version": "codelab:test", "data_last": d2, "execution": "next open"},
-                      {d1: d0, d2: d1})
+    dep = _dep(store, name="vrp")
+    store.ledger_insert(dep["id"], "2026-11-03", {"session": "2026-11-03", "status": "final", "ret": 0.01, "nav": 1.01e6,
+                                                   "decision": {"id": 1, "eligible": True}, "execution": {"simulated": True}}, "h1")
+    store.ledger_insert(dep["id"], "2026-11-04", {"session": "2026-11-04", "status": "final", "ret": -0.002, "nav": 1.008e6,
+                                                   "decision": {"id": None}, "execution": None}, "h2")
     lib = tmp_path / "processed" / "quant" / "library"
     lib.mkdir(parents=True)
     (tmp_path / "processed" / "quant" / "proof").mkdir(parents=True)
     monkeypatch.setattr(proof, "ROOT", tmp_path / "processed")
     monkeypatch.setattr(proof, "WATCH", tmp_path / "processed" / "quant" / "proof" / "watch.json")
-    proof.watch_add("vrp", (today - timedelta(days=3)).isoformat(), "test")
+    proof.watch_add(str(dep["id"]), "2026-11-02", "test")
 
     def rerun(ret):
-        (lib / "vrp.json").write_text(json.dumps({"dates": [d1, d2], "returns": [ret, ret], "benchmark": [0.0, 0.0],
-                                                  "evaluated_at": today.isoformat()}))
+        (lib / f"{dep['id']}.json").write_text(json.dumps({"dates": ["2026-11-03", "2026-11-04"], "returns": [ret, ret],
+                                                           "benchmark": [0.0, 0.0], "evaluated_at": "2026-11-05"}))
     rerun(0.05)
     before_p, before_f = proof.prospective_record(), proof.forward_record()
     rerun(-0.05)                                                  # a later re-run with revised data / code
@@ -197,12 +195,14 @@ def test_prospective_record_is_not_changed_by_later_backtest_reruns(store, tmp_p
     assert before_f[0]["evidence"]["category"] == "retrospective_post_freeze"
     assert before_p == after_p and after_p[0]["prospective_return"] == pytest.approx(1.01 * 0.998 - 1)
     ev = after_p[0]["evidence"]
-    assert ev["category"] == "prospective_paper" and ev["prospective_observations"] == 2 and ev["late_results"] == 0
+    assert ev["ledger_sessions"] == 2 and ev["executed_decisions"] == 1 and ev["sessions_without_decision"] == 1
+    assert not ev["capture_enabled"] and any("not enabled" in x for x in ev["limitations"])
     assert evidence.CATEGORIES["broker_execution"]["limitations"]
 
 
 def _meta(dep):
-    return {"spec_hash": dep["spec_hash"], "engine_version": "codelab:test", "deployed_created_at": dep["created_at"]}
+    return {"spec_hash": dep["spec_hash"], "engine_version": "codelab:test", "deployed_created_at": dep["created_at"],
+            "calendar_group": "US"}
 
 
 def test_recording_within_four_days_is_not_enough(store):
@@ -270,8 +270,8 @@ def test_restart_catch_up_does_not_make_reconstructed_days_prospective(store):
     rows = {x["date"]: x for x in store.live_rows(dep["id"])}
     assert rows["2026-11-04"]["evidence"] == "prospective_paper"
     assert rows["2026-11-03"]["evidence"] == rows["2026-11-05"]["evidence"] == "retrospective_reconstruction"
-    trader._log_decision(dep, dates, {"positions": [{"symbol": "SPY", "target_weight": 1.0}]})   # the catch-up's own decision
-    assert "2026-11-06" in store.decisions(dep["id"])                                              # only for the NEXT session
+    assert not hasattr(trader, "_log_decision")              # reading the book never records a decision any more
+    assert set(store.decisions(dep["id"])) == {"2026-11-03"}
 
 
 def test_revised_input_data_preserves_record_and_classification(store):

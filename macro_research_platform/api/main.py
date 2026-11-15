@@ -667,6 +667,24 @@ async def lifespan(app: FastAPI):
             from api.ml import jobs as _jobs
             _jobs.submit('retrain_check', 'scheduler', {}, idempotency_key='retrain_check:' + _dt.now(_tz.utc).strftime('%Y-%m-%d'),
                          source='schedule')
+        def _quant_paper_capture():
+            # opt-in scheduled decision capture for local paper deployments (api/quant/paper_schedule.py);
+            # MACRO_PAPER_CAPTURE=0 disables it
+            if os.getenv("MACRO_PAPER_CAPTURE") == "0":
+                return
+            from api.quant import paper_schedule
+            paper_schedule.tick()
+        _scheduler.add_job(func=_quant_paper_capture, trigger="interval", minutes=5, id="quant_paper_capture",
+                           replace_existing=True, max_instances=1, coalesce=True)
+
+        def _quant_sandbox_reconcile():
+            # owned Quant sandbox containers past their wall-clock deadline or whose job ended (api/quant/sandbox.py)
+            from api.quant import jobs as _qjobs
+            _qjobs.reconcile_sandboxes()
+        _scheduler.add_job(func=_quant_sandbox_reconcile, trigger="date", id="quant_sandbox_reconcile_startup",
+                           replace_existing=True)
+        _scheduler.add_job(func=_quant_sandbox_reconcile, trigger="interval", minutes=2, id="quant_sandbox_reconcile",
+                           replace_existing=True, max_instances=1, coalesce=True)
         _scheduler.add_job(func=_retrain_check, trigger=CronTrigger(hour=9, minute=0), id='ml_retrain_check',
                            replace_existing=True, max_instances=1, coalesce=True)
         _scheduler.add_job(func=_discover_factors,kwargs={'shadow_only':True},trigger=CronTrigger(hour=8,minute=30),

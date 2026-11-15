@@ -2,9 +2,14 @@
 Isolated Quant acceptance environment: a throwaway app database with two test accounts and, optionally, clearly
 labelled paper-evidence fixtures (rendering / classification only — NOT real performance).
 
-    python scripts/quant_iso_env.py /tmp/quant-iso [--evidence-fixtures]
+    python scripts/quant_iso_env.py /tmp/quant-iso [--evidence-fixtures] [--paper-fixtures] [--second-fund]
     DATABASE_URL=sqlite:////tmp/quant-iso/app.db MACRO_NO_BACKGROUND=1 python -m uvicorn api.main:socket_app --port 8030
     (frontend: cd frontend && VITE_API_PORT=8030 npx vite --port 5190 --strictPort)
+
+--paper-fixtures adds two US paper deployments with scheduled capture enabled: "TEST FIXTURE ledger" with labelled
+decisions dated in the past (to trace ledger rows to decisions against real observed prices; NOT real decisions) and
+"TEST FIXTURE failing capture" whose strategy raises (to show a capture failure). --second-fund creates fund "isoqa"
+(its database is api/funds/isoqa.db — gitignored; delete it afterwards).
 
 Passwords are generated at random and written to <dir>/credentials.txt (outside the repository); nothing secret is
 stored in the repository. The live app database is never touched: DATABASE_URL must point inside <dir>.
@@ -50,6 +55,31 @@ def main() -> None:
                   (d["id"], "2026-11-09", 0.0, 0.0, "2026-11-10T00:00:00+00:00"))                       # legacy
         c.commit()
         store.record_correction(d["id"], "2026-11-03", 0.004, 0.0052, meta)
+    if "--paper-fixtures" in sys.argv:
+        from api.quant import paper_schedule, store
+        code = 'UNIVERSE = ["SPY", "TLT"]\n\n\ndef strategy(data):\n    return data.close * 0 + 0.5\n'
+        d = store.deploy("quant", "TEST FIXTURE ledger (not real decisions)", {"kind": "code", "name": "TEST FIXTURE ledger",
+                         "code": code}, "2026-11-04", 100_000.0, None, {"currency": "USD"}, "macro", engine_version="fixture")
+        c = store._conn()
+        c.execute("UPDATE quant_deployments SET created_at='2026-11-04T20:00:00+00:00' WHERE id=?", (d["id"],))
+        c.commit()
+        d = store.get_deployment(d["id"])
+        paper_schedule.set_capture(d["id"], "quant", enabled=True)
+        base = {"calendar_group": "US", "costs": {"cost_bps": 1.35}, "account_currency": "USD",
+                "fx_convention": paper_schedule.FX_CONVENTION, "spec_hash": d["spec_hash"], "fixture": "TEST FIXTURE"}
+        for asof, at, w, note in (("2026-11-04", "2026-11-04T22:00:00+00:00", {"SPY": 0.6, "TLT": 0.4}, "timely"),
+                                  ("2026-11-06", "2026-11-06T21:50:00+00:00", {"SPY": 1.0, "TLT": 0.0}, "timely"),
+                                  ("2026-11-10", "2026-11-11T15:00:00+00:00", {"SPY": 0.0, "TLT": 1.0}, "late: after the open")):
+            ctx = {**base, "execution": {"convention": "next_open"}, "data_last": asof, "inputs_asof": asof, "note": note}
+            store.log_decision(d["id"], asof, w, d["spec_hash"], "fixture", at, ctx)
+        bad = 'UNIVERSE = ["SPY"]\n\n\ndef strategy(data):\n    raise RuntimeError("TEST FIXTURE: deliberate failure")\n'
+        f = store.deploy("quant", "TEST FIXTURE failing capture", {"kind": "code", "name": "TEST FIXTURE failing", "code": bad},
+                         "2026-11-04", 100_000.0, None, {"currency": "USD"}, "macro", engine_version="fixture")
+        paper_schedule.set_capture(f["id"], "quant", enabled=True)
+    if "--second-fund" in sys.argv:
+        from api import funds
+        if not funds.get("isoqa"):
+            funds.create("isoqa", "ISO QA Fund", "quant", ["quant", "analyst"])
     print(f"Isolated database: {target / 'app.db'}; credentials in {target / 'credentials.txt'}")
 
 

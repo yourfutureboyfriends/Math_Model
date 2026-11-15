@@ -13,7 +13,7 @@ positions and reconciliation belong to the OMS only.
 
 | Requirement | Required content | Status today |
 |---|---|---|
-| Frozen strategy version | deployment id, `version`, `spec_hash`, `engine_version`, code hash, the decision record (`paper_decisions` id, `inputs_asof`, `weights_hash`) the order implements | Available in Quant (`quant_deployments`, `paper_decisions`) |
+| Frozen strategy version | deployment id, `version`, `spec_hash`, `engine_version`, code hash, the decision record (`paper_decisions` id, `inputs_asof`, `weights_hash`, context with calendar, convention, cutoff) the order implements | Available in Quant (`quant_deployments`, `paper_decisions` from scheduled capture) |
 | Account and execution mode | fund, OMS account/book, `execution_mode` ∈ {local_simulation, broker_paper}; never `live` | Not mapped: Quant deployments have a fund and a Quant book, not an OMS account |
 | Instrument identity | each target symbol resolved by `api/oms/instruments.identify()` to a contract record (asset class, venue, currency, price unit, tick / lot when known); blocked classes (FX, futures, options, indices) refused; unresolved symbols block the whole intent | Not done: Quant symbols (Yahoo convention, option columns, FX) have no mapping status recorded |
 | Sizing | target weights × the OMS account's NAV → share quantities with lot rounding, against the OMS's own positions (not the Quant paper NAV) | Not done |
@@ -21,5 +21,8 @@ positions and reconciliation belong to the OMS only.
 | Idempotent intent identifiers | `QNT-<deployment>-<inputs_asof>-<symbol>` stored on the trade idea, so re-running a decision cannot create a second idea; the OMS client order id remains the OMS's own | Not done |
 | Ownership of executions / positions / reconciliation | the OMS ledger only; Quant reads fills back for reporting (broker-execution evidence) and never books them | Quant has no execution ledger (kept that way) |
 | Evidence summary on the idea | evidence category counts (prospective / retrospective), last decision time, corrections, capability card | Available in Quant |
+
+The Quant paper ledger's simulated fills are local paper accounting and must never be imported into the OMS ledger
+as executions.
 
 Until then: no broker-paper or live order is created from Quant, and no UI offers to send one.

@@ -110,3 +110,49 @@ Accepted for **local research use**: runs, comparisons, statistics, jobs and evi
 fail visibly. Not accepted as a track-record system: no prospective record exists yet, decisions are not captured on a
 schedule, and no data snapshots are stored (reproduction is checkable, not guaranteed). Nothing here shows predictive
 alpha, and the workspace is not institutionally ready.
+
+
+---
+
+# Third pass — decision-based paper accounting, scheduled capture, bounded sandbox (2026-11-15)
+
+Operations reference: `docs/QUANT_PAPER_OPERATIONS.md`. Findings: Q17–Q19 in `docs/QUANT_UPGRADE_AUDIT.md`.
+
+## Verified against the code first
+
+* Paper returns were produced by re-running the frozen strategy (`trader._one` → `_frozen_live`); decisions were logged
+  as a side effect of opening the book. Confirmed and fixed (Q17).
+* Prospective eligibility used a UTC date boundary. Confirmed and replaced with exchange calendars (Q18).
+* A Docker sandbox outlived a dead API (CPU-only limit in the container). Confirmed and fixed (Q19).
+
+## Browser acceptance (isolated database, test accounts, labelled fixtures — not real history)
+
+* Deployment card: simulation-record labels, capture state ("capture on, 1 missed · 6 ledger sessions stored").
+* Decision ledger trace (fixture decisions dated in the past, real observed prices): #1 executed at the 11-05 open
+  (SPY 78.38 @ 765.47, TLT 490.50 @ 81.55, cost $13.50); 11-06 no decision, holdings carried; #2 executed at the
+  11-09 open (TLT sold, SPY bought); #3 recorded 15:00 UTC on 11-11, after the 14:30 UTC open → "NOT executed" with the
+  reason; 11-13 provisional.
+* Capture status: window (inputs 2026-11-13, cutoff 2026-11-16 14:25 UTC), last success, 1 missed window (from a
+  clock-driven fixture tick), the failing fixture deployment's last failure text. One real scheduled tick ran in the
+  isolated database and recorded a decision for the 11-13 inputs; it is an isolated test record, not history.
+* Pause → "Capture paused"; resume → "Capture on" (persisted, verified via the API). Buttons are native, focusable,
+  with accessible names (e.g. "Refresh the paper account of …"); the capture controls form a labelled group.
+* Fund switching with two funds: the second fund showed its own starter draft (`quantlab.draft.quant@isoqa`) and the
+  main fund's draft stayed separate. (The fund was switched by the same storage update + reload `switchFund` performs;
+  the command palette could not be driven while the browser pane was hidden.)
+* Observed outside Quant: the Trading mode page produced hundreds of thousands of console messages in the isolated
+  run (other panels); the login screen labels both funds "Macro Fund". Not changed here.
+
+## Separately reported
+
+* **Local research acceptance**: unchanged from the second pass — accepted for local research use.
+* **Scheduled local paper operation**: implemented and tested with an injected clock and in one real tick; it records a
+  decision only between the inputs close + 45 min and the cutoff, and only for opted-in single-calendar deployments.
+  No genuine elapsed-time history exists yet.
+* **Performance from recorded decisions**: yes for the decision ledger (the paper account shown in the ledger and the
+  scorecard); the older simulation re-run record remains, labelled.
+* **Sandbox timeout guarantee**: wall-clock deadline enforced inside the container / by SIGALRM, independent of the
+  API; tested for timeout, cancellation, parent SIGKILL without restart, and restart reconciliation.
+* **Release gate**: `npm run lint` still fails (`--max-warnings 0`: 0 errors, 2,357 pre-existing warnings; this round
+  added none and removed the previous round's 8). The gate does not pass until that command succeeds.
+* **OMS**: unavailable; dependencies unchanged (`docs/QUANT_OMS_HANDOFF_CONTRACT.md`).

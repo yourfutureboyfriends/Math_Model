@@ -3,7 +3,13 @@
  * failures. A poll that fails is retried with back-off up to `maxConsecutiveErrors` times; the wait gives up after
  * `timeoutMs` (the job keeps running on the server and stays in the run queue); an AbortSignal stops waiting at once.
  */
-export interface JobView { id: string; state: string; message?: string; error?: string | null; elapsed_s?: number; result?: any;
+/** The fields of a job result the Code Lab reads (the engine's result JSON; other keys pass through). */
+export interface CodeRunResult {
+  dates?: string[]; returns?: number[]; benchmark?: (number | null)[] | null; benchmark_label?: string;
+  provenance?: Record<string, unknown>; codelab?: CodeRunResult; [key: string]: unknown;
+}
+
+export interface JobView { id: string; state: string; message?: string; error?: string | null; elapsed_s?: number; result?: CodeRunResult;
   cancel_requested?: boolean; cancel_acknowledged?: boolean; recovery?: string | null; resubmittable?: boolean; storage_warning?: string }
 
 export const TERMINAL = ['done', 'failed', 'cancelled', 'interrupted'];

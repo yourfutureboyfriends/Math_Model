@@ -206,28 +206,36 @@ export function ProofView({ onGo }: { onGo: (fn: string, s?: string) => void }) 
           <p className="text-[10px] text-text-tertiary mt-2">These days are cut from the latest re-run (current code, engine and data), so they change when the library re-runs. Prospective evidence comes only from paper deployments recorded at the time. A few weeks is noise.</p>
         </Panel>
       )}
-      <Panel title="Prospective paper record — recorded at the time by frozen, versioned deployments" right={<span className="text-[11px] text-text-tertiary">evidence: prospectively recorded paper (simulated fills)</span>}>
-        {!d.prospective?.length ? <p className="text-2xs text-text-tertiary">No paper deployment has a recorded day yet. Nothing here is a prospective track record until days are recorded after deployment.</p> : (
-          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Prospective paper record"><table className="w-full text-2xs font-mono tabular-nums">
-            <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Deployment</th><th className="text-left font-normal">Since</th>
-              <th className="text-right font-normal px-1">Prospective days</th><th className="text-right font-normal px-1" title="No decision recorded before the session">Retrospective</th>
-              <th className="text-right font-normal px-1" title="Prospective days whose return was written more than 4 days late">Late results</th><th className="text-right font-normal px-1" title="Recorded before decision logging">Legacy</th>
-              <th className="text-right font-normal px-1">Unrecorded</th><th className="text-right font-normal px-1" title="Later recomputations that differ; the record is kept">Corrections</th>
-              <th className="text-right font-normal px-1" title="Compounds the prospective days only — not a continuous record when other days are retrospective">Return (prospective days only)</th><th className="text-right font-normal px-1">Last record</th><th className="text-left font-normal pl-3">Limitations</th></tr></thead>
-            <tbody>{d.prospective.map((p: any) => (
-              <tr key={p.deployment_id} className="border-t border-border-subtle align-top">
-                <td className="py-1 font-sans text-text-primary">{p.name} <span className="text-text-tertiary">v{p.version ?? 1}{p.active ? '' : ' · stopped'}</span></td><td>{p.deployed_at}</td>
-                <td className="text-right px-1">{p.evidence.prospective_observations}</td>
-                <td className="text-right px-1 text-text-secondary">{p.evidence.retrospective_observations ?? 0}</td>
-                <td className="text-right px-1 text-text-secondary">{p.evidence.late_results ?? 0}</td>
-                <td className="text-right px-1 text-text-secondary">{p.evidence.legacy_unbound}</td>
-                <td className="text-right px-1 text-text-secondary">{p.evidence.missing_sessions}</td>
-                <td className="text-right px-1 text-text-secondary">{p.corrections}</td>
-                <td className={cn('text-right px-1', sign(p.prospective_return))}>{p.prospective_return == null ? '—' : pct(p.prospective_return, 2)}</td>
-                <td className="text-right px-1 text-text-secondary">{p.evidence.days_since_last_record == null ? '—' : `${p.evidence.days_since_last_record}d ago`}</td>
-                <td className="pl-3 font-sans text-text-tertiary">{(p.evidence.limitations ?? []).join(' ')}</td></tr>))}</tbody>
-          </table></div>)}
-        <p className="text-[10px] text-text-tertiary mt-2">Categories: in-sample research · historical out-of-sample (walk-forward / holdout) · retrospective post-freeze · prospectively recorded paper · broker execution (none exists in this workspace). The verdict table below is historical evidence only.</p>
+      <Panel title="Prospective paper record — decision ledger of local paper deployments" right={<span className="text-[11px] text-text-tertiary">recorded decisions × declared execution model · simulated fills</span>}>
+        {!d.prospective?.length ? <p className="text-2xs text-text-tertiary">No paper deployment yet. Nothing here is a prospective track record until scheduled decisions have been recorded and executed.</p> : (
+          <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Prospective paper record">
+            <table className="w-full text-2xs font-mono tabular-nums">
+              <thead><tr className="text-text-tertiary"><th className="text-left font-normal py-1">Deployment</th><th className="text-left font-normal">Since</th>
+                <th className="text-left font-normal px-1">Capture</th>
+                <th className="text-right font-normal px-1" title="Stored final ledger sessions">Sessions</th>
+                <th className="text-right font-normal px-1" title="Recorded decisions executed in time">Executed</th>
+                <th className="text-right font-normal px-1" title="Recorded but not eligible (late, other spec, inputs not closed)">Ineligible</th>
+                <th className="text-right font-normal px-1" title="Sessions with no recorded decision: holdings carried">No decision</th>
+                <th className="text-right font-normal px-1" title="Capture windows that passed their cutoff without a decision">Missed</th>
+                <th className="text-right font-normal px-1" title="Later recomputations that differ; the stored row is kept">Corrections</th>
+                <th className="text-right font-normal px-1">Ledger return</th><th className="text-right font-normal px-1">Last session</th>
+                <th className="text-left font-normal pl-3">Limitations</th></tr></thead>
+              <tbody>{d.prospective.map((p: any) => (
+                <tr key={p.deployment_id} className="border-t border-border-subtle align-top">
+                  <td className="py-1 font-sans text-text-primary">{p.name} <span className="text-text-tertiary">v{p.version ?? 1}{p.active ? '' : ' · stopped'}</span></td><td>{p.deployed_at}</td>
+                  <td className="px-1 font-sans">{p.evidence.capture_enabled ? (p.evidence.capture_paused ? 'paused' : 'on') : 'off'}</td>
+                  <td className="text-right px-1">{p.evidence.ledger_sessions}</td>
+                  <td className="text-right px-1">{p.evidence.executed_decisions}</td>
+                  <td className="text-right px-1 text-text-secondary">{p.evidence.ineligible_decisions}</td>
+                  <td className="text-right px-1 text-text-secondary">{p.evidence.sessions_without_decision}</td>
+                  <td className="text-right px-1 text-text-secondary">{p.evidence.missed_windows}</td>
+                  <td className="text-right px-1 text-text-secondary">{p.corrections}</td>
+                  <td className={cn('text-right px-1', sign(p.prospective_return))}>{p.prospective_return == null ? '—' : pct(p.prospective_return, 2)}</td>
+                  <td className="text-right px-1 text-text-secondary">{p.evidence.last_session ?? '—'}</td>
+                  <td className="pl-3 font-sans text-text-tertiary">{(p.evidence.limitations ?? []).join(' ')}</td></tr>))}</tbody>
+            </table>
+          </div>)}
+        <p className="text-[10px] text-text-tertiary mt-2">Evidence categories: in-sample research · historical out-of-sample (walk-forward / holdout) · retrospective post-freeze · prospectively recorded paper (this ledger) · broker execution (none exists in this workspace). The verdict table below is historical evidence only. Software acceptance and fixtures are not a track record.</p>
       </Panel>
       <div className="flex flex-wrap gap-1">
         <Chip on={filter === 'all'} onClick={() => setFilter('all')}>All ({d.rows.length})</Chip>

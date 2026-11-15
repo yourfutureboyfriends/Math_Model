@@ -309,10 +309,10 @@ def forward_record() -> List[Dict[str, Any]]:
 
 
 def prospective_record() -> List[Dict[str, Any]]:
-    """Paper deployments' recorded days as evidence (api/quant/evidence.paper) — never recomputed from a later backtest.
-    `prospective_return` compounds only days classified prospective when recorded (decision logged before the
-    session); it is the product of those days alone, not a continuous record when other days are retrospective."""
-    from api.quant import store
+    """Each paper deployment's decision-ledger record (api/quant/paper_ledger.py): stored final sessions computed from
+    decisions recorded before their execution, valued with observed prices — never from a later backtest. Reads stored
+    rows only (no market data, no recomputation). The simulation re-run record (paper_daily) is summarised beside it."""
+    from api.quant import paper_schedule, store
     out = []
     try:
         deps = store.list_deployments(active_only=False)
@@ -320,14 +320,31 @@ def prospective_record() -> List[Dict[str, Any]]:
         return out
     for d in deps:
         try:
-            rows = store.live_rows(d["id"])
+            led = sorted(store.ledger_rows(d["id"]).values(), key=lambda r: r["session"])
+            decs = store.decisions(d["id"])
+            cap = paper_schedule.status(d["id"])
+            sim = evidence.paper(d["deployed_at"], store.live_rows(d["id"]))
         except Exception:                                       # noqa: BLE001
             continue
-        ev = evidence.paper(d["deployed_at"], rows)
-        pros = [r for r in rows if r.get("evidence") == "prospective_paper"]
+        rows = [json.loads(r["payload"]) for r in led]
+        g = 1.0
+        for r in rows:
+            g *= 1 + float(r.get("ret") or 0.0)
+        last = rows[-1]["session"] if rows else None
+        ev = evidence.describe("prospective_paper")
+        ev.update(basis="decision ledger: recorded decisions executed with the declared local paper model (simulated fills)",
+                  ledger_sessions=len(rows), decisions_recorded=len(decs),
+                  executed_decisions=sum(1 for r in rows if r.get("execution")),
+                  ineligible_decisions=sum(1 for r in rows if (r.get("decision") or {}).get("id") and not r["decision"].get("eligible")),
+                  sessions_without_decision=sum(1 for r in rows if not (r.get("decision") or {}).get("id")),
+                  missed_windows=cap.get("missed", 0), capture_enabled=bool(cap.get("enabled")), capture_paused=bool(cap.get("paused")),
+                  last_session=last, simulation_record=sim)
+        if not cap.get("enabled"):
+            ev["limitations"].append("Scheduled decision capture is not enabled for this deployment: no decisions are recorded.")
+        if not rows:
+            ev["limitations"].append("No stored ledger session yet.")
         out.append({"deployment_id": d["id"], "name": d["name"], "owner": d["owner"], "deployed_at": d["deployed_at"],
                     "active": bool(d["active"]), "version": d.get("version"), "spec_hash": d.get("spec_hash"),
-                    "engine_version": d.get("engine_version"),
-                    "prospective_return": float(np.prod([1 + r["ret"] for r in pros]) - 1) if pros else None,
+                    "engine_version": d.get("engine_version"), "prospective_return": g - 1 if rows else None,
                     "corrections": len(store.corrections(d["id"])), "evidence": ev})
     return out

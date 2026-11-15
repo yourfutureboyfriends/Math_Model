@@ -265,6 +265,32 @@ Evidence: the first fix moved the pre-upgrade shared draft into whichever accoun
 Fix: no automatic assignment. Every account is offered an explicit import (name and size only) or "Not mine"; the
 legacy copy and any backup from the earlier migration are kept. The lab remounts per account and fund scope.
 
+## Q17 — Paper returns came from strategy re-runs, not from recorded decisions (High, third pass)
+
+Evidence (a8af2faa): `trader._one` recomputed every paper day by re-running the frozen strategy; logged decisions were
+only used to label days, and a decision was logged as a side effect of opening the book (`trader._log_decision`).
+
+Fix: `api/quant/paper_ledger.py` executes recorded decisions under a declared model and values holdings with observed
+prices (decision / simulated execution / holdings / valuation / return / corrections kept apart; pending, never zero,
+when an input is missing). Decisions are recorded only by the opt-in scheduler (`api/quant/paper_schedule.py`), never by
+a page read. Tests: `test_quant_paper_ledger.py` (hand-computed accounting: rebalancing, unchanged positions, costs,
+FX, missing prices / FX, corrections, eligibility), `test_quant_paper_schedule.py` (injected clock),
+`test_quant_api.py::test_reading_the_paper_account_never_records_a_decision`.
+
+## Q18 — "Before 00:00 UTC of the session date" is not a market boundary (High, third pass)
+
+Fix: eligibility uses the instrument group's exchange calendar and the declared convention (`api/quant/calendars.py`):
+recorded after the inputs session closed and ≥ 5 minutes before the execution instant; DST via zoneinfo; mixed
+calendars and unsupported instruments rejected. Applied to both the ledger and the simulation-record classifier.
+
+## Q19 — Sandbox containers outlived a dead API (High, third pass)
+
+Evidence: the wall-clock limit was enforced only by the API's polling loop; the in-container limit was CPU time, so a
+sleeping or blocked strategy kept running after the API died (observed in the second pass).
+
+Fix: in-container `timeout -s KILL`, ownership labels, reconciliation of owned containers only, SIGALRM in the process
+sandbox. See `docs/QUANT_PAPER_OPERATIONS.md` §4.
+
 ## Not changed (verified, no duplication)
 
 Walk-forward selection, holdout handling, block bootstrap, deflated / probabilistic Sharpe, PBO / CPCV, the trial

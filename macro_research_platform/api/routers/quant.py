@@ -852,6 +852,51 @@ async def quant_undeploy(did: int, request: Request):
     return {"stopped": did}
 
 
+class CaptureIn(BaseModel):
+    """Scheduled decision capture settings for one paper deployment."""
+    enabled: Optional[bool] = None
+    paused: Optional[bool] = None
+    convention: Optional[str] = None
+
+
+@router.get("/api/v1/quant/trader/deployments/{did}/paper")
+async def quant_paper(did: int, request: Request):
+    """A deployment's decision capture status and decision ledger (read-only: never records a decision or stores
+    ledger rows; final rows are stored by the scheduler)."""
+    from api.quant import paper_ledger, paper_schedule, store
+    _user(request)
+    d = await asyncio.to_thread(store.get_deployment, did)
+    if not d:
+        raise HTTPException(404, "deployment not found")
+    cap = await asyncio.to_thread(paper_schedule.status, did)
+    try:
+        led = await _bt(paper_schedule.build_ledger, d, _timeout=120, _fast=True)
+        view = await asyncio.to_thread(paper_ledger.view, did, led)
+    except Exception as e:                                      # noqa: BLE001 — prices unavailable: say so
+        view = {"rows": [], "status": "unavailable", "pending_reason": f"market data unavailable: {str(e)[:200]}"}
+    return {"deployment_id": did, "name": d["name"], "capture": cap, "ledger": view,
+            "decisions": list((await asyncio.to_thread(store.decisions, did)).values())}
+
+
+@router.put("/api/v1/quant/trader/deployments/{did}/capture")
+async def quant_capture(did: int, body: CaptureIn, request: Request):
+    """Opt a paper deployment in / out of scheduled decision capture, pause / resume it (owner or admin)."""
+    from api.quant import paper_schedule, store
+    u = _user(request, ("pm", "quant"))
+    d = await asyncio.to_thread(store.get_deployment, did)
+    if not d:
+        raise HTTPException(404, "deployment not found")
+    if d["owner"] != u["username"] and u["role"] != "admin":
+        raise HTTPException(403, "only the owner (or an administrator) can change decision capture")
+    try:
+        out = await asyncio.to_thread(paper_schedule.set_capture, did, u["username"], body.enabled, body.paused, body.convention)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    await asyncio.to_thread(_audit, u["username"], "quant_capture",
+                            f"Decision capture for '{d['name']}': enabled={out['enabled']} paused={out['paused']} {out['convention']}")
+    return out
+
+
 # ── Macro Trader ─────────────────────────────────────────────────────────────
 class MacroSettingsIn(BaseModel):
     """Macro trader settings."""
