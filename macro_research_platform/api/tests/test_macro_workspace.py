@@ -479,6 +479,10 @@ def test_trading_draft_refuses_stale_evidence_unless_acknowledged(db, monkeypatc
         mw.trading_draft("A", "alice", _draft(handoff_key="hk-bad-0001", symbol="tlt; drop", acknowledge_stale=True), now=now)
     unknown = mw.trading_draft("A", "alice", _draft(handoff_key="hk-unknown-1", symbol="QWERTYUI", acknowledge_stale=True), now=now)
     assert unknown["instrument"]["identity_verified"] is False and "instrument identity verification" in unknown["unresolved"]
+    # A name in the instrument registry is verified. The registry is the global universe (a local cache in a working
+    # checkout); stub one row so the check does not depend on that cache.
+    from api.quant import instruments
+    monkeypatch.setattr(instruments, "_universe_rows", lambda: {"AAPL": {"name": "Apple Inc.", "sector": "Technology", "country": "US"}})
     known = mw.trading_draft("A", "alice", _draft(handoff_key="hk-known-01", symbol="AAPL", acknowledge_stale=True), now=now)
     assert known["instrument"]["identity_verified"] is True and known["instrument"]["registry_name"]
 
