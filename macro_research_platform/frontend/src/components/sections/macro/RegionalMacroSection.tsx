@@ -10,13 +10,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarList } from '@/components/ui/BarList';
 import { CsvButton } from '@/components/ui/CsvButton';
-import { Sparkline } from '@/components/ui/Sparkline';
 import { useApiData } from '@/hooks/useApiData';
 import { Globe, RefreshCw } from 'lucide-react';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { useStickyState } from '@/lib/stickyState';
 import { Drawer } from './workspace/shared';
+import { MacroSeriesChart, RangeControl } from './workspace/MacroSeriesChart';
+import type { Range } from './workspace/seriesChart.lib';
 import { type Cell, type Common, type Field, type Mode, type Point, commonPeriod, commonStatusText, definitionNotes, display, exportTable } from './RegionalMacroSection.lib';
 
 interface Economy {
@@ -63,10 +64,12 @@ function V({ c, d = 1, suffix = '%', shown }: { c: Cell; d?: number; suffix?: st
   const unit = c.unit ? ` · ${c.unit.label}${c.unit.measure ? ` (${c.unit.measure})` : ''}${c.unit.adjustment && c.unit.adjustment !== 'n/a' ? `, ${c.unit.adjustment.toUpperCase()}` : ''}` : '';
   const title = value == null ? (shown?.reason ?? 'Not available for this economy')
     : `${c.source}${unit} · period ${period}${c.state !== 'CURRENT' ? ` · ${c.state.toLowerCase().replace('_', ' ')}` : ''}`
-      + (c.next_expected_release ? ` · next ~${c.next_expected_release}` : '');
+      + (c.next_expected_release ? ` · next ~${c.next_expected_release}` : '')
+      + (c.retained ? ` · RETAINED: source ${c.retained.source} failed (${c.retained.source_status}); value from the copy fetched ${c.retained.fetched_at ? new Date(c.retained.fetched_at * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'at an unknown time'}` : '');
   return (
     <span title={title} aria-label={title} className="inline-flex items-center justify-end gap-1">
       {STALE_DOT[c.state] && value != null && <span className={`text-[9px] ${STALE_DOT[c.state].replace('bg-', 'text-')}`} aria-hidden>{STATE_GLYPH[c.state]}</span>}
+      {c.retained && value != null && <span className="text-[9px] text-amber" aria-hidden>⟲</span>}
       <span className={value == null ? 'text-text-tertiary' : ''}>{num(value, d, value == null ? '' : suffix)}</span>
       {period && value != null && <span className="text-text-tertiary text-[10px]">{shortPeriod(period)}</span>}
     </span>
@@ -90,6 +93,7 @@ export function RegionalMacroSection() {
   const [selected, setSelected] = useStickyState<string[]>('globalMacro.selected', []);
   const [onlySelected, setOnlySelected] = useStickyState<boolean>('globalMacro.onlySelected', false);
   const [mode, setMode] = useStickyState<Mode>('globalMacro.mode', 'latest');
+  const [range, setRange] = useStickyState<Range>('globalMacro.range', '1Y');
   const inflight = useRef<AbortController | null>(null);
 
   // One request at a time: a refresh cancels the one in flight; a failed refresh keeps the last good data on screen.
@@ -264,20 +268,21 @@ export function RegionalMacroSection() {
 
           {multiples.length > 0 && (
             <section aria-label="History by economy">
-              <h3 className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">History · {selected.length ? 'selected economies' : 'first 12 shown'} · CPI % y/y (monthly) and policy rate % (month-end)</h3>
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <h3 className="text-2xs text-text-tertiary uppercase tracking-wider">History · {selected.length ? 'selected economies' : 'first 12 shown'} · CPI and policy rate</h3>
+                <RangeControl value={range} onChange={setRange} label="Global Macro history" />
+                <span className="text-[10px] text-text-tertiary">Cursors link across charts of the same indicator and frequency. OECD/BIS supply no publication timestamps here, so no release markers are drawn.</span>
+              </div>
               <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2">
-                {multiples.map((e) => {
-                  const cpi = e.history?.cpi ?? [], pol = e.history?.policy ?? [];
-                  return (
-                    <div key={e.code} className="border border-border bg-surface-1 p-1.5">
-                      <div className="text-2xs text-text-secondary">{e.name}</div>
-                      <div className="text-[10px] text-text-tertiary">CPI {cpi.length ? `${cpi[0].period}–${cpi[cpi.length - 1].period}` : 'no monthly history (quarterly or unavailable)'}</div>
-                      <Sparkline data={cpi.map((p) => p.value)} labels={cpi.map((p) => p.period)} height={28} format={(v: number) => `${fixedDp(v, 1)}%`} />
-                      <div className="text-[10px] text-text-tertiary">Policy {pol.length ? `${pol[0].period}–${pol[pol.length - 1].period}` : 'no BIS series'}</div>
-                      <Sparkline data={pol.map((p) => p.value)} labels={pol.map((p) => p.period)} height={22} format={(v: number) => `${fixedDp(v, 2)}%`} />
-                    </div>
-                  );
-                })}
+                {multiples.map((e) => (
+                  <div key={e.code} className="border border-border bg-surface-1 p-1.5">
+                    <div className="text-2xs text-text-secondary">{e.name}</div>
+                    <MacroSeriesChart title="CPI" indicator="cpi" unitLabel={e.cpi.unit?.label ?? '% y/y'} range={range} height={70}
+                      points={(e.history?.cpi ?? []).map((p) => ({ period: p.period, value: p.value }))} />
+                    <MacroSeriesChart title="Policy rate" indicator="policy" unitLabel="% (month-end)" range={range} height={60} digits={2}
+                      points={(e.history?.policy ?? []).map((p) => ({ period: p.period, value: p.value }))} />
+                  </div>
+                ))}
               </div>
             </section>
           )}

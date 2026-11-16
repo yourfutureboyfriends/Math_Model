@@ -139,6 +139,16 @@ def connect() -> sqlite3.Connection:
     CREATE TABLE IF NOT EXISTS macro_scenarios (
       fund TEXT NOT NULL, owner TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT NOT NULL,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(fund, owner, id));
+    CREATE TABLE IF NOT EXISTS macro_monitor_schedule (
+      fund TEXT NOT NULL, owner TEXT NOT NULL, enabled INTEGER NOT NULL, interval_minutes INTEGER NOT NULL,
+      next_run_at TEXT, last_run_at TEXT, last_success_at TEXT, last_status TEXT, last_error TEXT,
+      missed_runs INTEGER NOT NULL DEFAULT 0, consecutive_failures INTEGER NOT NULL DEFAULT 0, updated_at TEXT,
+      PRIMARY KEY(fund, owner));
+    CREATE TABLE IF NOT EXISTS macro_monitor_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, fund TEXT NOT NULL, owner TEXT NOT NULL, origin TEXT NOT NULL,
+      due_at TEXT, started_at TEXT NOT NULL, finished_at TEXT, status TEXT NOT NULL, fired INTEGER, suppressed INTEGER,
+      missed INTEGER, snapshot_id INTEGER, detail TEXT);
+    CREATE INDEX IF NOT EXISTS macro_monitor_runs_scope ON macro_monitor_runs(fund, owner, id);
     CREATE TABLE IF NOT EXISTS workflow_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT, fund TEXT NOT NULL, owner TEXT NOT NULL,
       fingerprint TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(fund, owner, fingerprint));
@@ -530,14 +540,15 @@ def _triggers(rule: Dict[str, Any], view: Dict[str, Any]) -> List[Tuple[str, str
     return out
 
 
-def evaluate(fund: str, owner: str, view: Optional[Dict[str, Any]] = None, now: Optional[datetime] = None) -> Dict[str, Any]:
+def evaluate(fund: str, owner: str, view: Optional[Dict[str, Any]] = None, now: Optional[datetime] = None,
+             categories: Optional[set] = None) -> Dict[str, Any]:
     """Run this account/fund's rules against the current overview. Inserts inbox events; fingerprints dedupe exact
     repeats and the cooldown suppresses new keys for the same rule until it has elapsed."""
     view = view or overview("previous")
     now = now or datetime.now(timezone.utc)
     fired, suppressed = [], []
     for rule in rules(fund, owner):
-        if not rule["enabled"]:
+        if not rule["enabled"] or (categories is not None and rule["category"] not in categories):
             continue
         for key, statement in _triggers(rule, view):
             last = rule.get("last_fired_at")
@@ -718,3 +729,222 @@ def handoff(fund: str, owner: str, body: Dict[str, Any]) -> Dict[str, Any]:
                "trade_idea_ref": (str(body["trade_idea_id"])[:128] if body.get("trade_idea_id") else None),
                "execution": "none — research record only; no order is created or routed"}
     return store.put(fund, owner, rid, "thesis", payload, 0)
+
+
+# ── Scheduled monitoring ─────────────────────────────────────────────────────
+# Each account/fund has one schedule. The APScheduler job (api/main.py) calls tick() every few minutes; tick claims a
+# due schedule with a conditional UPDATE (only one runner wins, also across restarts), advances next_run_at BEFORE
+# evaluating, records every run, and counts runs missed while the server was down without replaying them. Reading
+# the overview never evaluates rules.
+STALE_INPUT_HOURS = 6
+MIN_INTERVAL, MAX_INTERVAL = 5, 24 * 60
+
+
+def schedule_set(fund: str, owner: str, enabled: bool, interval_minutes: int, now: Optional[datetime] = None) -> Dict[str, Any]:
+    if not MIN_INTERVAL <= int(interval_minutes) <= MAX_INTERVAL:
+        raise ValueError(f"Interval must be {MIN_INTERVAL}–{MAX_INTERVAL} minutes")
+    now = now or datetime.now(timezone.utc)
+    with connect() as c:
+        prior = c.execute("SELECT * FROM macro_monitor_schedule WHERE fund=? AND owner=?", (fund, owner)).fetchone()
+        nxt = now.isoformat() if enabled and (not prior or not prior["enabled"]) else (prior["next_run_at"] if prior else None)
+        c.execute("INSERT INTO macro_monitor_schedule(fund,owner,enabled,interval_minutes,next_run_at,updated_at) VALUES(?,?,?,?,?,?) "
+                  "ON CONFLICT(fund,owner) DO UPDATE SET enabled=excluded.enabled, interval_minutes=excluded.interval_minutes, "
+                  "next_run_at=excluded.next_run_at, updated_at=excluded.updated_at",
+                  (fund, owner, int(bool(enabled)), int(interval_minutes), nxt, now.isoformat()))
+    return schedule_get(fund, owner, now)
+
+
+def schedule_get(fund: str, owner: str, now: Optional[datetime] = None) -> Dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    with connect() as c:
+        r = c.execute("SELECT * FROM macro_monitor_schedule WHERE fund=? AND owner=?", (fund, owner)).fetchone()
+        runs = [dict(x) for x in c.execute("SELECT * FROM macro_monitor_runs WHERE fund=? AND owner=? ORDER BY id DESC LIMIT 20",
+                                            (fund, owner))]
+    if not r:
+        return {"configured": False, "enabled": False, "state": "not_configured", "runs": runs,
+                "note": "Monitoring is off until enabled. Rules are evaluated only by the schedule or 'Check now'."}
+    sched = dict(r)
+    late = (sched["enabled"] and sched["next_run_at"] and
+            now > datetime.fromisoformat(sched["next_run_at"]) + timedelta(minutes=max(10, sched["interval_minutes"])))
+    state = ("paused" if not sched["enabled"] else "failing" if sched["last_status"] == "failed"
+             else "overdue" if late else "stale_input" if sched["last_status"] == "stale_input"
+             else "no_snapshot" if sched["last_status"] == "no_snapshot" else "scheduled")
+    return {**sched, "configured": True, "enabled": bool(sched["enabled"]), "state": state, "runs": runs,
+            "note": "Runs on the server scheduler while the API is running; runs missed while it was down are counted, not replayed."}
+
+
+def run_once(fund: str, owner: str, now: Optional[datetime] = None, origin: str = "manual", due_at: Optional[str] = None,
+             missed: int = 0, view: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Evaluate one account/fund's rules once and record the run (and the schedule's last run / success)."""
+    now = now or datetime.now(timezone.utc)
+    with connect() as c:
+        rid = c.execute("INSERT INTO macro_monitor_runs(fund,owner,origin,due_at,started_at,status,missed) VALUES(?,?,?,?,?,?,?)",
+                        (fund, owner, origin, due_at, now.isoformat(), "running", missed)).lastrowid
+    status, detail, fired, suppressed, snap = "ok", None, 0, 0, None
+    try:
+        view = view if view is not None else overview("previous")
+        cur = view.get("current") or {}
+        snap = cur.get("id")
+        if not view.get("available"):
+            status, detail = "no_snapshot", view.get("reason")
+        else:
+            seen = datetime.fromisoformat(cur["last_seen_at"])
+            stale = now - seen > timedelta(hours=STALE_INPUT_HOURS)
+            # Stale inputs: data-quality rules still run; economic rules are not evaluated against stale data.
+            res = evaluate(fund, owner, view, now, categories={"data_quality"} if stale else None)
+            fired, suppressed = len(res["fired"]), len(res["suppressed"])
+            if stale:
+                status = "stale_input"
+                detail = f"Latest snapshot last confirmed {cur['last_seen_at']} (> {STALE_INPUT_HOURS} h old); economic rules skipped."
+                with connect() as c:
+                    c.execute("INSERT OR IGNORE INTO workflow_events(fund,owner,fingerprint,payload,created_at) VALUES(?,?,?,?,?)",
+                              (fund, owner, f"macro_monitor:stale_input:{snap}",
+                               json.dumps({"kind": "macro_monitor", "category": "data_quality", "rule_kind": "stale_input",
+                                           "summary": detail, "symbol": "", "evidence": {"snapshot": snap}}), now.isoformat()))
+    except Exception as e:                                  # noqa: BLE001 — recorded as a failed run
+        status, detail = "failed", str(e)[:300]
+    with connect() as c:
+        c.execute("UPDATE macro_monitor_runs SET finished_at=?, status=?, fired=?, suppressed=?, snapshot_id=?, detail=? WHERE id=?",
+                  (datetime.now(timezone.utc).isoformat(), status, fired, suppressed, snap, detail, rid))
+        ok = status in ("ok", "stale_input", "no_snapshot")
+        c.execute("UPDATE macro_monitor_schedule SET last_run_at=?, last_status=?, last_error=?, "
+                  "last_success_at=CASE WHEN ? THEN ? ELSE last_success_at END, "
+                  "consecutive_failures=CASE WHEN ? THEN 0 ELSE consecutive_failures+1 END, missed_runs=missed_runs+? "
+                  "WHERE fund=? AND owner=?",
+                  (now.isoformat(), status, None if ok else detail, ok, now.isoformat(), ok, missed, fund, owner))
+    return {"run_id": rid, "status": status, "fired": fired, "suppressed": suppressed, "missed": missed, "detail": detail}
+
+
+def tick(now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Run every due, enabled schedule once. Safe to call concurrently and after a restart."""
+    now = now or datetime.now(timezone.utc)
+    with connect() as c:
+        due = [dict(r) for r in c.execute("SELECT * FROM macro_monitor_schedule WHERE enabled=1 AND next_run_at IS NOT NULL "
+                                           "AND next_run_at<=?", (now.isoformat(),))]
+    out = []
+    for d in due:
+        interval = timedelta(minutes=d["interval_minutes"])
+        last_due = datetime.fromisoformat(d["next_run_at"])
+        missed = max(0, int((now - last_due) / interval))      # whole intervals that passed with no run
+        with connect() as c:
+            claimed = c.execute("UPDATE macro_monitor_schedule SET next_run_at=? WHERE fund=? AND owner=? AND enabled=1 "
+                                "AND next_run_at=?", ((now + interval).isoformat(), d["fund"], d["owner"], d["next_run_at"])).rowcount
+        if not claimed:                                         # another runner took it
+            continue
+        out.append({"fund": d["fund"], "owner": d["owner"],
+                    **run_once(d["fund"], d["owner"], now, "schedule", d["next_run_at"], missed)})
+    return out
+
+
+# ── Macro → Trading draft idea ───────────────────────────────────────────────
+# Creates a PROPOSED idea in the existing trade-idea workflow (api/portfolio_store.py) of the current fund. Review and
+# approval stay in that workflow (risk role, four-eyes). The draft carries no side, quantity or size, so it is not an
+# order and cannot be executed from here; size and conviction are left visibly unresolved.
+import re as _re
+
+_SYMBOL = _re.compile(r"^[A-Z0-9][A-Z0-9.^=_-]{0,31}$")
+
+
+def _handoff_table(c) -> None:
+    c.execute("CREATE TABLE IF NOT EXISTS macro_trade_handoffs (fund TEXT NOT NULL, owner TEXT NOT NULL, handoff_key TEXT NOT NULL, "
+              "idea_id INTEGER, record_id TEXT, payload TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(fund, owner, handoff_key))")
+
+
+def trading_draft(fund: str, owner: str, body: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
+    from api import portfolio_store
+    from api.oms.instruments import identify
+    from api.workflows import store
+    now = now or datetime.now(timezone.utc)
+    key = str(body.get("handoff_key") or "").strip()
+    if not _re.fullmatch(r"[A-Za-z0-9_-]{8,64}", key):
+        raise ValueError("handoff_key (8–64 letters, digits, - or _) is required so a repeated click cannot create a second draft")
+    # Reserve the key atomically BEFORE creating anything: concurrent duplicate requests (a double click) cannot both
+    # pass a check-then-insert. The reservation is removed if creation fails, so the user can retry.
+    with connect() as c:
+        _handoff_table(c)
+        won = c.execute("INSERT OR IGNORE INTO macro_trade_handoffs(fund,owner,handoff_key,idea_id,record_id,payload,created_at) "
+                        "VALUES(?,?,?,NULL,NULL,'{}',?)", (fund, owner, key, now.isoformat())).rowcount
+        prior = None if won else c.execute("SELECT * FROM macro_trade_handoffs WHERE fund=? AND owner=? AND handoff_key=?",
+                                            (fund, owner, key)).fetchone()
+    if prior is not None:
+        if prior["idea_id"] is None:
+            from api.workflows.store import Conflict
+            raise Conflict("This hand-off is already being created; reload to see the draft")
+        return {**json.loads(prior["payload"]), "idea_id": prior["idea_id"], "record_id": prior["record_id"], "duplicate_request": True}
+    try:
+        return _create_draft(fund, owner, key, body, now)
+    except BaseException:
+        with connect() as c:
+            c.execute("DELETE FROM macro_trade_handoffs WHERE fund=? AND owner=? AND handoff_key=? AND idea_id IS NULL", (fund, owner, key))
+        raise
+
+
+def _create_draft(fund: str, owner: str, key: str, body: Dict[str, Any], now: datetime) -> Dict[str, Any]:
+    from api import portfolio_store
+    from api.oms.instruments import identify
+    from api.workflows import store
+    symbol = str(body.get("symbol") or "").strip().upper()
+    if not _SYMBOL.fullmatch(symbol):
+        raise ValueError("Choose an instrument explicitly (a listed ticker); Macro does not map views to instruments")
+    identity = identify(symbol)
+    if identity.get("asset_class") in (None, "", "unknown"):
+        raise ValueError(f"'{symbol}' is not a recognised instrument; no mapping was invented")
+    # Offline verification: only names in the instrument registry carry a name; anything else is a ticker-convention
+    # identity and stays visibly UNVERIFIED (to be confirmed in review), never presented as confirmed.
+    try:
+        from api.quant.instruments import meta
+        registry_name = (meta([symbol]).get(symbol) or {}).get("name")
+    except Exception:                                     # noqa: BLE001
+        registry_name = None
+    identity = {**identity, "registry_name": registry_name, "identity_verified": bool(registry_name or identity.get("broker_contract_id"))}
+    direction = str(body.get("direction") or "").upper()
+    if direction not in ("LONG", "SHORT"):
+        raise ValueError("Direction must be chosen explicitly (LONG or SHORT)")
+    thesis = str(body.get("thesis") or "").strip()
+    invalidation = str(body.get("invalidation") or "").strip()
+    if len(thesis) < 10 or len(invalidation) < 10:
+        raise ValueError("Thesis and invalidation conditions are required (at least 10 characters each)")
+    source = body.get("source")
+    if source == "scenario":
+        sc = scenario_get(fund, owner, str(body.get("scenario_id")))
+        evidence = {"scenario": {"id": sc["id"], "version": sc["version"], "updated_at": sc["updated_at"], "label": sc["label"],
+                                 "horizon": sc["horizon"], "baseline_date": sc["baseline_date"], "shocks": sc["shocks"],
+                                 "transmission_assumptions": sc["transmission_assumptions"]}}
+        stale = False
+    elif source == "overview":
+        view = overview(str(body.get("compare") or "previous"))
+        if not view.get("available"):
+            raise ValueError("No Macro snapshot exists to attach as evidence")
+        cur = view["current"]
+        age = now - datetime.fromisoformat(cur["last_seen_at"])
+        stale = age > timedelta(hours=STALE_INPUT_HOURS)
+        if stale and not body.get("acknowledge_stale"):
+            raise ValueError(f"Macro evidence is stale (snapshot #{cur['id']} last confirmed {cur['last_seen_at']}); "
+                             "refresh it or acknowledge the staleness explicitly")
+        evidence = {"snapshot": {"id": cur["id"], "captured_at": cur["captured_at"], "last_seen_at": cur["last_seen_at"],
+                                 "model_version": cur["model_version"], "server_status": cur["server_status"]},
+                    "comparison_base": view.get("base"),
+                    "items": [{k: i.get(k) for k in ("type", "statement", "series_id", "output", "observation_period")} for i in view.get("items", [])][:30],
+                    "model_cards": {k: {"name": v["name"], "output_type": v["output_type"]} for k, v in MODEL_CARDS.items()}}
+    else:
+        raise ValueError("source must be 'overview' or 'scenario'")
+    unresolved = ["position size", "conviction", "entry/exit levels",
+                  "execution instrument contract (broker id)" if not identity.get("broker_contract_id") else None,
+                  "instrument identity verification" if not identity["identity_verified"] else None]
+    unresolved = [u for u in unresolved if u]
+    rationale = (f"Macro hand-off {key} ({source}). Invalidation: {invalidation}. "
+                 f"Evidence: {json.dumps({k: (v.get('id') if isinstance(v, dict) else None) for k, v in evidence.items() if isinstance(v, dict)})}. "
+                 f"Unresolved (set during review): {', '.join(unresolved)}. Draft only — no order, no size.")
+    idea = portfolio_store.add_trade_idea({"symbol": symbol, "direction": direction, "thesis": thesis, "conviction": "UNRESOLVED",
+                                           "rationale": rationale, "suggested_size": None, "book": "Macro"}, owner)
+    payload = {"kind": "macro_trade_handoff", "handoff_key": key, "fund": fund, "created_by": owner, "created_at": now.isoformat(),
+               "source": source, "evidence": evidence, "evidence_stale_acknowledged": bool(stale),
+               "instrument": identity, "direction": direction, "thesis": thesis, "invalidation": invalidation,
+               "unresolved": unresolved, "idea_id": idea["id"], "idea_state": idea["state"],
+               "linked_existing_idea": bool(idea.get("duplicate")),
+               "execution": "none — Proposed idea in the existing review/approval workflow; no order, size or broker routing"}
+    rec = store.put(fund, owner, "macro-trade-handoff:" + key, "thesis", payload, 0)
+    with connect() as c:
+        c.execute("UPDATE macro_trade_handoffs SET idea_id=?, record_id=?, payload=? WHERE fund=? AND owner=? AND handoff_key=?",
+                  (idea["id"], rec["id"], json.dumps(payload), fund, owner, key))
+    return {**payload, "record_id": rec["id"], "duplicate_request": False}

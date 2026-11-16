@@ -6,7 +6,8 @@
 // quarterly); a value that cannot be placed on the common period is shown as unavailable with the reason, never moved.
 export type UnitDesc = { units: string; transformation: string; adjustment: string; basis: string; measure: string | null; label: string };
 export type Cell = { value: number | null; period: string | null; source: string; state: string; status: string;
-                     next_expected_release?: string | null; qoq?: number | null; unit?: UnitDesc };
+                     next_expected_release?: string | null; qoq?: number | null; unit?: UnitDesc;
+                     retained?: { source: string; source_status: string; fetched_at: number | null; reason?: string | null } };
 export type Point = { period: string; value: number };
 export type Row = { code: string; name: string; region: string; cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
                     history?: Partial<Record<Field | 'policy', Point[]>> };
@@ -84,7 +85,7 @@ export function display(row: Row, field: Field, mode: Mode, common: Common):
 /** CSV rows carrying units, measure, period, source and freshness state for every exported value. */
 export function exportTable(rows: Row[], fields: Field[], mode: Mode): { columns: string[]; rows: (string | number | null)[][] } {
   const columns = ['economy', 'code', 'region', 'indicator', 'value', 'units', 'transformation', 'seasonal_adjustment', 'measure',
-                   'reference_period', 'comparison_mode', 'common_period_status', 'definitions_note', 'source', 'release_state', 'note'];
+                   'reference_period', 'comparison_mode', 'common_period_status', 'definitions_note', 'source', 'source_status', 'retrieved_at', 'release_state', 'note'];
   const out: (string | number | null)[][] = [];
   for (const f of fields) {
     const common = commonPeriod(rows, f);
@@ -94,7 +95,8 @@ export function exportTable(rows: Row[], fields: Field[], mode: Mode): { columns
       const d = display(r, f, mode, common), c = r[f];
       out.push([r.name, r.code, r.region, f, d.value, c?.unit?.label ?? null, c?.unit?.transformation ?? null, c?.unit?.adjustment ?? null,
                 c?.unit?.measure ?? null, d.period, mode, mode === 'common' ? `${common.status}: ${commonStatusText(common)}` : null,
-                defNote, c?.source ?? null, c?.state ?? null, d.reason]);
+                defNote, c?.source ?? null, c?.retained ? `${c.retained.source_status} (retained copy)` : (c?.value != null ? 'ok' : null),
+                c?.retained?.fetched_at ? new Date(c.retained.fetched_at * 1000).toISOString() : null, c?.state ?? null, d.reason]);
     }
   }
   return { columns, rows: out };

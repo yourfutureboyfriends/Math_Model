@@ -6,6 +6,8 @@ import { CsvButton } from '@/components/ui/CsvButton';
 import { openPanel } from '@/lib/commands';
 import { useStickyState } from '@/lib/stickyState';
 import { Drawer, PanelHeader, States } from './shared';
+import { MacroSeriesChart, RangeControl } from './MacroSeriesChart';
+import type { Marker, Range } from './seriesChart.lib';
 import { RELEASES_API, fmtNum, fmtTime, send, useWorkspaceJSON, zonedWallTimeToUtc } from './shared.lib';
 
 type Entry = { id: string; entry_type: string; value: number | null; source: string; forecast_basis?: string; server_received_at: string;
@@ -45,6 +47,24 @@ function EventDetail({ id }: { id: string }) {
   );
 }
 
+/** One indicator series from the ledger: value per reference period (latest actual/revision) and markers at each
+ *  recorded publication time. Series are grouped by full identity (country, indicator, units, transformation, SA). */
+function seriesFromLedger(events: Ev[]) {
+  const groups = new Map<string, { label: string; unit: string; points: { period: string; value: number | null }[]; markers: Marker[] }>();
+  for (const e of events) {
+    const id = e.identity;
+    const key = [id.country, id.indicator, id.units, id.transformation, id.seasonal_adjustment].join('|');
+    const g = groups.get(key) ?? { label: `${id.country} ${id.indicator}`, unit: `${id.units}, ${id.transformation}, ${id.seasonal_adjustment}`, points: [], markers: [] };
+    const values = e.entries.filter((x) => x.entry_type === 'actual' || x.entry_type === 'revision');
+    if (values.length) {
+      g.points.push({ period: id.reference_period, value: values[values.length - 1].value });
+      for (const x of values) if (x.published_at) g.markers.push({ at: x.published_at, kind: x.entry_type === 'revision' ? 'revision' : 'release', label: `${id.indicator} ${x.value}`, period: id.reference_period });
+    }
+    groups.set(key, g);
+  }
+  return [...groups.entries()].filter(([, g]) => g.points.length).map(([key, g]) => ({ key, ...g, points: g.points.sort((a, b) => a.period.localeCompare(b.period)) }));
+}
+
 export function MacroReleasesSection() {
   const load = useWorkspaceJSON<Ledger>(`${RELEASES_API}?limit=500`);
   const [country, setCountry] = useStickyState('macro.releases.country', 'All');
@@ -53,6 +73,8 @@ export function MacroReleasesSection() {
   const [views, setViews] = useStickyState<View[]>('macro.releases.views', []);
   const [open, setOpen] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [seriesKey, setSeriesKey] = useStickyState('macro.releases.series', '');
+  const [range, setRange] = useStickyState<Range>('macro.releases.range', '2Y');
   const filter = (events: Ev[]) => events.filter((e) => (country === 'All' || e.identity.country === country)
     && (!text || `${e.identity.indicator} ${e.identity.reference_period}`.toLowerCase().includes(text.toLowerCase()))
     && (status === 'all' || (status === 'actual' ? e.comparisons.length > 0 || e.entries.some((x) => x.entry_type === 'actual') : e.schedule.event_status === status)));
@@ -126,6 +148,21 @@ export function MacroReleasesSection() {
               </table>
             </div>
             <p className="text-2xs text-text-tertiary mt-1">{d.note}</p>
+            {(() => {
+              const series = seriesFromLedger(d.events);
+              if (!series.length) return <p className="text-2xs text-text-tertiary mt-2">No recorded actuals yet, so there is no series to chart.</p>;
+              const cur = series.find((x) => x.key === seriesKey) ?? series[0];
+              return (
+                <div className="mt-2 border border-border-subtle p-2">
+                  <div className="flex flex-wrap items-center gap-2 mb-1 text-2xs">
+                    <label>Series <select value={cur.key} onChange={(e) => setSeriesKey(e.target.value)} className="bg-surface-2 border border-border">
+                      {series.map((x) => <option key={x.key} value={x.key}>{x.label} ({x.unit})</option>)}</select></label>
+                    <RangeControl value={range} onChange={setRange} label="Release series" />
+                  </div>
+                  <MacroSeriesChart title={cur.label} indicator={cur.key} unitLabel={cur.unit} points={cur.points} markers={cur.markers} range={range} height={140} link={false} digits={2} />
+                </div>
+              );
+            })()}
           </>
         )}
       </States>

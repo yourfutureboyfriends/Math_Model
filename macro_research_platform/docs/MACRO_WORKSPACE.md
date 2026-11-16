@@ -134,3 +134,27 @@ hand-off, unit re-annotation of legacy dashboard panels. Forecast evidence has n
   here lint clean (RegionalMacroSection.tsx keeps its 4 pre-existing warnings).
 * `npm run build` regenerates `src/types/api-generated.ts`; that file is left uncommitted because it also reflects other
   sessions' uncommitted routes.
+
+
+## Round 4 — remaining scope and environment isolation (2026-11-15)
+
+Status per requirement: `docs/MACRO_SCOPE_CHECKLIST.md`.
+
+* **Isolation**: REST and the price WebSocket now always reach the same backend. In the browser app the socket uses the
+  page origin (ws/wss to match http/https) and the Vite dev server proxies `/ws` to the same API as `/api`; an absolute
+  `VITE_API_URL` drives both; `VITE_WS_URL` still overrides. Isolated runs: `scripts/isolated_env.sh backend|frontend|seed`.
+* **Units**: `frontend/src/lib/metricUnits.ts` — every headline number's unit traced to the backend (a test reads the schema).
+* **Daily Brief**: an evidence block from snapshots + the release ledger, data-driven vs model/config-driven changes
+  separated, every line linked; "comparison history unavailable" when there is no earlier snapshot.
+* **Charts**: `workspace/MacroSeriesChart.tsx` — date range, linked cursors (same indicator/frequency/units), release and
+  revision markers at publication time (date-only precision kept), marker list for keyboard/screen readers.
+* **Scheduled monitoring**: `macro_workspace.tick()` on APScheduler every 5 min (`MACRO_MONITOR=0` disables);
+  enable/pause and interval in the Monitoring panel; run log; states scheduled / paused / overdue / failing /
+  stale_input / no_snapshot. Reading the overview no longer evaluates rules.
+* **Trading hand-off**: `POST /workspace/handoff/trading-draft` creates a Proposed idea in the existing trade-idea
+  workflow with evidence, invalidation and an idempotent key; size, conviction, levels (and unverified identity) stay
+  unresolved; approval remains risk-only with four-eyes; no order.
+* **Fault injection** (tests/isolated runs only): `MACRO_FAULT_INJECT=gdp` fails that Global Macro source without
+  contacting providers.
+
+Decisions: see the round-4 close-out in the commit message and the final report.

@@ -217,6 +217,9 @@ let ws: WebSocket | null = null;
 let fetchGeneration = 0;
 let inflight: AbortController | null = null;
 export const DASHBOARD_TIMEOUT_MS = 8000;
+// First load (nothing on screen yet): a cold server build can take tens of seconds; cancelling it at 8 s left the
+// page on "unavailable" although the build would have landed. Background refreshes keep the short deadline.
+export const FIRST_LOAD_TIMEOUT_MS = 45000;
 
 export const initialHealth = (): MacroHealth => ({
   connection: 'disconnected', request: 'idle', freshness: 'unavailable', serverStatus: null, serverWarning: null,
@@ -299,7 +302,8 @@ export const useMacroStore = create<MacroState>()(
       });
 
       let timedOut = false;
-      const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, DASHBOARD_TIMEOUT_MS);
+      const deadline = hasData ? DASHBOARD_TIMEOUT_MS : FIRST_LOAD_TIMEOUT_MS;
+      const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, deadline);
       const fail = (message: string, request: RequestHealth) => {
         if (gen !== fetchGeneration) return;             // a newer request owns the state
         const h = get().health ?? initialHealth();
@@ -440,7 +444,7 @@ export const useMacroStore = create<MacroState>()(
         if (gen !== fetchGeneration) return;                // superseded: the newer request reports its own outcome
         inflight = null;
         if (timedOut) {
-          console.warn(`[MacroStore] Dashboard fetch timed out after ${DASHBOARD_TIMEOUT_MS / 1000}s (request cancelled)`);
+          console.warn(`[MacroStore] Dashboard fetch timed out after ${deadline / 1000}s (request cancelled)`);
           fail('Data unavailable — service did not respond in time', 'timeout');
         } else {
           console.error('[MacroStore] Dashboard fetch failed:', e);

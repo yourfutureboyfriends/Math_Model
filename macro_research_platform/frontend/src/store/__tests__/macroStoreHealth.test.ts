@@ -1,7 +1,7 @@
 // Macro store: connection / request / freshness kept apart, zero preservation, superseded responses, retained data.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@/lib/apiClient';
-import { DASHBOARD_TIMEOUT_MS, initialHealth, useMacroStore } from '../macroStore';
+import { DASHBOARD_TIMEOUT_MS, FIRST_LOAD_TIMEOUT_MS, initialHealth, useMacroStore } from '../macroStore';
 import { finiteOrNull, parseChange, rollup, seriesFreshness, serverFreshness, takeOrRetain } from '@/lib/macroFreshness';
 
 type Dash = Awaited<ReturnType<typeof api.dashboard.get>>;
@@ -160,5 +160,24 @@ describe('WebSocket connectivity vs macro freshness', () => {
     expect(s.health.freshness).toBe('stale');
     useMacroStore.getState().stopWebSocket();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('first-load deadline', () => {
+  it('gives a cold first load the longer deadline, then still cancels it', async () => {
+    vi.useFakeTimers();
+    let seen: AbortSignal | undefined;
+    vi.spyOn(api.dashboard, 'get').mockImplementation((_m, signal) => {
+      seen = signal;
+      return new Promise<Dash>((_r, reject) => signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+    });
+    const p = useMacroStore.getState().fetchDashboard();
+    await vi.advanceTimersByTimeAsync(DASHBOARD_TIMEOUT_MS + 10);
+    expect(seen?.aborted).toBe(false);                       // a slow cold build is not cut off at 8 s
+    await vi.advanceTimersByTimeAsync(FIRST_LOAD_TIMEOUT_MS);
+    await p;
+    expect(seen?.aborted).toBe(true);
+    expect(useMacroStore.getState().health.request).toBe('timeout');
+    expect(useMacroStore.getState().health.freshness).toBe('unavailable');   // nothing to retain on a first load
   });
 });

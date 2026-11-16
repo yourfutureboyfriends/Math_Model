@@ -3,6 +3,7 @@
 // settings, positions or orders.
 import { useState } from 'react';
 import { PanelHeader, States } from './shared';
+import { TradingDraftForm } from './TradingDraftForm';
 import { WS_API, fmtNum, fmtTime, send, useWorkspaceJSON } from './shared.lib';
 
 type Shock = { kind: string; magnitude: number; units: string; assumed_10y_passthrough_bp?: number };
@@ -19,6 +20,7 @@ export function MacroScenariosSection() {
   const [shocks, setShocks] = useState<Shock[]>([{ kind: 'curve_parallel', magnitude: 25, units: 'bp' }]);
   const [msg, setMsg] = useState<string | null>(null);
   const [runs, setRuns] = useState<Record<string, Run | string>>({});
+  const [drafting, setDrafting] = useState<string | null>(null);
   const kinds = load.data ? { ...Object.fromEntries(Object.entries(load.data.supported).map(([k, v]) => [k, v.units])),
                               ...Object.fromEntries(Object.entries(load.data.unsupported).map(([k, v]) => [k, v.units])) } : {};
   const save = async (form: HTMLFormElement) => {
@@ -53,9 +55,11 @@ export function MacroScenariosSection() {
                     <b>{s.name}</b><span className="text-text-tertiary">horizon {s.horizon} · baseline {s.baseline_date} · v{s.version} · {fmtTime(s.updated_at)}</span>
                     <button type="button" className="underline ml-auto" onClick={() => run(s.id)}>Run</button>
                     <button type="button" className="underline" onClick={() => handoff(s)}>Attach to research note</button>
+                    <button type="button" className="underline" onClick={() => setDrafting(s.id)}>Draft Trading idea</button>
                   </div>
                   <p className="text-text-secondary">Shocks: {s.shocks.map((x) => `${x.kind} ${x.magnitude > 0 ? '+' : ''}${x.magnitude} ${x.units}`).join(', ')}</p>
                   <p className="text-text-tertiary">Transmission assumptions (user): {s.transmission_assumptions}</p>
+                  {drafting === s.id && <TradingDraftForm source="scenario" scenarioId={s.id} onClose={() => setDrafting(null)} />}
                   {typeof r === 'string' && r && <p role="status">{r}</p>}
                   {r && typeof r !== 'string' && (
                     <div className="mt-1 space-y-0.5" data-testid="scenario-result">

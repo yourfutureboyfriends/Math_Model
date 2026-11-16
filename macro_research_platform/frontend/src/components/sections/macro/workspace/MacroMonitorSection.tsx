@@ -3,16 +3,27 @@
 // economic signals. No external messages are sent.
 import { useState } from 'react';
 import { PanelHeader, States } from './shared';
-import { WS_API, send, useWorkspaceJSON } from './shared.lib';
+import { WS_API, fmtTime, send, useWorkspaceJSON } from './shared.lib';
 
 type Rule = { id: string; kind: string; category: string; params: Record<string, unknown>; cooldown_minutes: number; enabled: boolean; last_fired_at: string | null };
-type Eval = { fired: { rule: string; summary: string; category: string }[]; suppressed: { rule: string; reason: string }[]; delivery: string };
+type Run = { id?: number; run_id?: number; origin?: string; status: string; fired: number | null; suppressed: number | null; missed: number | null;
+             started_at?: string; due_at?: string | null; detail: string | null; delivery?: string };
+type Schedule = { configured: boolean; enabled: boolean; state: string; interval_minutes?: number; next_run_at?: string | null;
+                  last_run_at?: string | null; last_success_at?: string | null; last_error?: string | null; missed_runs?: number;
+                  consecutive_failures?: number; runs: Run[]; note: string };
+const STATE: Record<string, string> = { not_configured: '○ not enabled', paused: '‖ paused', scheduled: '● scheduled', overdue: '▲ overdue (scheduler not running?)',
+  failing: '▲ last run failed', stale_input: '◐ inputs stale — economic rules skipped', no_snapshot: '○ no snapshot yet' };
 
 export function MacroMonitorSection() {
   const load = useWorkspaceJSON<{ rules: Rule[] }>(`${WS_API}/rules`);
   const [kind, setKind] = useState('release');
   const [msg, setMsg] = useState<string | null>(null);
-  const [result, setResult] = useState<Eval | null>(null);
+  const [result, setResult] = useState<Run | null>(null);
+  const sched = useWorkspaceJSON<Schedule>(`${WS_API}/monitor`);
+  const setSchedule = async (enabled: boolean, interval: number) => {
+    try { await send(`${WS_API}/monitor`, 'POST', { enabled, interval_minutes: interval }); sched.reload(); }
+    catch (e) { setMsg(`Not saved: ${e instanceof Error ? e.message : e}`); }
+  };
   const add = async (form: HTMLFormElement) => {
     const f = new FormData(form);
     const params: Record<string, unknown> = {};
@@ -22,12 +33,34 @@ export function MacroMonitorSection() {
     catch (e) { setMsg(`Not saved: ${e instanceof Error ? e.message : e}`); }
   };
   const evaluate = async () => {
-    try { setResult(await send<Eval>(`${WS_API}/rules/evaluate`, 'POST')); } catch (e) { setMsg(`Evaluation failed: ${e instanceof Error ? e.message : e}`); }
+    try { setResult(await send<Run>(`${WS_API}/rules/evaluate`, 'POST')); sched.reload(); } catch (e) { setMsg(`Evaluation failed: ${e instanceof Error ? e.message : e}`); }
   };
   const remove = async (id: string) => { try { await send(`${WS_API}/rules/${encodeURIComponent(id)}`, 'DELETE'); load.reload(); } catch (e) { setMsg(String(e)); } };
   return (
     <div>
-      <PanelHeader title="Macro Monitoring" sub="in-app alerts · dedupe + cooldown" right={<button type="button" className="text-2xs underline" onClick={evaluate}>Check now</button>} />
+      <PanelHeader title="Macro Monitoring" sub="scheduled · in-app alerts · dedupe + cooldown" right={<button type="button" className="text-2xs underline" onClick={evaluate}>Check now</button>} />
+      <States load={sched} empty={null}>
+        {(sc) => (
+          <div className="mb-2 text-xs border border-border bg-surface-1 p-2 space-y-1" data-testid="monitor-schedule">
+            <div className="flex flex-wrap items-center gap-2">
+              <b>{STATE[sc.state] ?? sc.state}</b>
+              <label className="text-2xs">every <select aria-label="Monitoring interval" value={sc.interval_minutes ?? 60}
+                onChange={(e) => setSchedule(sc.enabled, Number(e.target.value))} className="bg-surface-2 border border-border">
+                {[15, 30, 60, 240, 1440].map((m) => <option key={m} value={m}>{m >= 60 ? `${m / 60} h` : `${m} min`}</option>)}</select></label>
+              <button type="button" className="border border-border px-2 py-0.5 text-2xs" onClick={() => setSchedule(!sc.enabled, sc.interval_minutes ?? 60)}>
+                {sc.enabled ? 'Pause' : sc.configured ? 'Resume' : 'Enable'}</button>
+            </div>
+            {sc.configured && <p className="text-2xs text-text-tertiary">Next run {fmtTime(sc.next_run_at)} · last run {fmtTime(sc.last_run_at)} · last successful {fmtTime(sc.last_success_at)}
+              {sc.missed_runs ? ` · ${sc.missed_runs} run(s) missed while the server was down (not replayed)` : ''}</p>}
+            {sc.last_error && <p className="text-2xs text-red" role="alert">▲ {sc.last_error} ({sc.consecutive_failures} consecutive failure(s))</p>}
+            <p className="text-2xs text-text-tertiary">{sc.note}</p>
+            {sc.runs.length > 0 && (
+              <details><summary className="text-2xs cursor-pointer">Recent runs ({sc.runs.length})</summary>
+                <ul className="text-2xs font-mono">{sc.runs.map((r) => <li key={r.id}>{fmtTime(r.started_at)} · {r.origin} · {r.status} · fired {r.fired ?? 0} · suppressed {r.suppressed ?? 0}{r.missed ? ` · missed ${r.missed}` : ''}{r.detail ? ` — ${r.detail}` : ''}</li>)}</ul>
+              </details>)}
+          </div>
+        )}
+      </States>
       <States load={load} empty="No monitoring rules yet." isEmpty={(d) => d.rules.length === 0}>
         {(d) => (
           <table className="w-full text-xs"><thead><tr className="text-2xs text-text-tertiary text-left"><th>Rule</th><th>Category</th><th>Parameters</th><th>Cooldown</th><th>Last fired</th><th /></tr></thead>
@@ -40,7 +73,7 @@ export function MacroMonitorSection() {
       </States>
       {result && (
         <div role="status" className="text-xs mt-2">
-          {result.fired.length ? result.fired.map((f, k) => <p key={k}>{f.category === 'data_quality' ? '▲' : '◆'} {f.summary}</p>) : <p>No new alerts ({result.suppressed.length} suppressed as duplicates or in cooldown).</p>}
+          <p>Manual run: {result.status} — {result.fired ?? 0} new alert(s) in your inbox, {result.suppressed ?? 0} suppressed as duplicates or in cooldown.{result.detail ? ` ${result.detail}` : ''}</p>
           <p className="text-2xs text-text-tertiary">{result.delivery}</p>
         </div>
       )}

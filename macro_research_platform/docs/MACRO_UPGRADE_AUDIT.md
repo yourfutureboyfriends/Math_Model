@@ -74,3 +74,14 @@ Implementation status and results: see `docs/MACRO_WORKSPACE.md` (§ Close-out).
 | F27 | `EnsembleData.score` defaults to 0.0, so a missing ensemble looks like a low score | Medium | Recorded, not changed (shared schema) |
 
 Scope state per original request item: `docs/MACRO_SCOPE_CHECKLIST.md`.
+
+## Round 4 findings
+
+| # | Finding | Sev | Status |
+|---|---|---|---|
+| F28 | Same-origin API base (`''`) made the WebSocket fall back to `ws://localhost:8000` — isolated or proxied frontends streamed prices from a different backend than their REST | High | Fixed (`wsBaseFor`, Vite `/ws` proxy), tested, verified in browser |
+| F29 | Signal cards labelled "Inflation", "Growth" showed signed scores that read as rates; `vixChange` is a % change despite its name | Medium | Fixed (labels + `metricUnits.ts` traced to the backend) |
+| F30 | Global Macro cells from a failed source looked freshly retrieved | High | Fixed (`retained` with original fetch time in cell, tooltip, CSV) |
+| F31 | Cancelling the first dashboard load at 8 s left a cold start on "unavailable" | Medium | Fixed (45 s first-load deadline) |
+| F32 | Concurrent duplicate Trading hand-offs (double click) created two ideas | High | Fixed (atomic key reservation + synchronous client guard), tested, verified |
+| F33 | Ledger chart x-axis ended at the last observation, hiding later publication markers | Low | Fixed |

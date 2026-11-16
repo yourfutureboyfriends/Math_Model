@@ -572,6 +572,25 @@ async def lifespan(app: FastAPI):
                 logger.info("[ops] accuracy audit: %s", _ops.run_audit().get("detail"))
             except Exception as e:                                        # noqa: BLE001
                 logger.warning("[ops] accuracy audit failed: %s", e)
+        # Macro monitoring (api/macro_workspace.py): keep the dashboard snapshot current, then run due account/fund
+        # schedules. In-app alerts only. MACRO_MONITOR=0 disables.
+        async def _macro_monitor():
+            if os.getenv("MACRO_MONITOR") == "0":
+                return
+            from api import macro_workspace as _mw
+            try:
+                from api.handlers.dashboard_handler import get_dashboard_data
+                await get_dashboard_data(mode="live")      # cached / stale-while-revalidate; a new build is snapshotted
+            except Exception as e:                        # noqa: BLE001 — runs record stale input instead
+                logger.info("[macro-monitor] dashboard refresh failed: %s", e)
+            try:
+                ran = await asyncio.to_thread(_mw.tick)
+                if ran:
+                    logger.info("[macro-monitor] ran %d schedule(s)", len(ran))
+            except Exception as e:                        # noqa: BLE001
+                logger.warning("[macro-monitor] tick failed: %s", e)
+        _scheduler.add_job(func=_macro_monitor, trigger="interval", minutes=5, id="macro_monitor", replace_existing=True,
+                           max_instances=1, coalesce=True)
         _scheduler.add_job(func=_ops_feeds, trigger="interval", minutes=10, id="ops_feeds", replace_existing=True,
                            max_instances=1, coalesce=True)
         _scheduler.add_job(func=_ops_audit, trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=30), id="ops_audit",

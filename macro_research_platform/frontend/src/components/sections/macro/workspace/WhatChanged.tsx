@@ -6,6 +6,7 @@ import { useStickyState } from '@/lib/stickyState';
 import { Drawer, States } from './shared';
 import { WS_API, fmtTime, send, useWorkspaceJSON } from './shared.lib';
 import { comparePoint } from './WhatChanged.lib';
+import { TradingDraftForm } from './TradingDraftForm';
 
 type Link = { panel: string; series_id?: string | null };
 type Item = { type: string; statement: string; link?: Link; series_id?: string; output?: string; basis?: string;
@@ -17,7 +18,7 @@ export type Overview = {
   items: Item[]; gaps: Item[]; disagreements: Item[];
   upcoming: { indicator: string; date: string; date_basis: string; importance?: string; series_id?: string }[];
   model_version_changed?: boolean;
-  monitor?: { fired: { summary: string; category: string }[] } | null;
+  monitor?: { state: string; enabled: boolean; last_run_at?: string | null } | null;
 };
 
 const GLYPH: Record<string, string> = { new_release: '◆ New release', revision: '↺ Revision', model_output: '△ Model output',
@@ -45,6 +46,7 @@ export function WhatChanged() {
   const url = useMemo(() => `${WS_API}/overview?compare=${encodeURIComponent(comparePoint(choice))}`, [choice]);
   const load = useWorkspaceJSON<Overview>(url);
   const [handoff, setHandoff] = useState<string | null>(null);
+  const [drafting, setDrafting] = useState(false);
   const attach = async () => {
     try {
       const r = await send<{ id: string }>(`${WS_API}/handoff`, 'POST',
@@ -65,8 +67,10 @@ export function WhatChanged() {
         </label>
         <button type="button" onClick={load.reload} className="text-2xs underline text-text-tertiary">Refresh</button>
         <button type="button" onClick={attach} className="text-2xs underline text-text-tertiary ml-auto">Attach to research note</button>
+        <button type="button" onClick={() => setDrafting(true)} className="text-2xs underline text-text-tertiary">Draft Trading idea</button>
       </div>
       {handoff && <p className="text-2xs text-text-tertiary mb-1" role="status">{handoff}</p>}
+      {drafting && <div className="mb-2"><TradingDraftForm source="overview" compare={comparePoint(choice)} onClose={() => setDrafting(false)} /></div>}
       <States load={load} empty={null}>
         {(d) => !d.available ? (
           <p className="text-xs text-text-tertiary">{d.reason}</p>
@@ -93,7 +97,7 @@ export function WhatChanged() {
                 </ul>
               </div>
             )}
-            {d.monitor && d.monitor.fired.length > 0 && <p className="text-2xs text-amber" role="status">Monitoring: {d.monitor.fired.length} new alert(s) in your inbox.</p>}
+            {d.monitor && <p className="text-2xs text-text-tertiary" role="status">Monitoring: {d.monitor.state.replace('_', ' ')}{d.monitor.last_run_at ? `, last run ${fmtTime(d.monitor.last_run_at)}` : ''} (see Macro Monitoring; alerts go to your inbox).</p>}
             <Drawer summary="Method">{d.method} Material-change thresholds and model cards: Models &amp; Uncertainty panel.</Drawer>
           </div>
         )}

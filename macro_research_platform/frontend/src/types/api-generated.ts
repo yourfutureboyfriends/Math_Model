@@ -8221,7 +8221,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Code Jobs List
+         * @description The run queue: your recent background jobs (state, progress, elapsed time, recovery) without result bodies.
+         */
+        get: operations["code_jobs_list_api_v1_quant_code_jobs_get"];
         put?: never;
         /**
          * Code Job Submit
@@ -8333,9 +8337,30 @@ export interface paths {
         post?: never;
         /**
          * Code Job Cancel
-         * @description Cancel a running Code Lab job.
+         * @description Request cancellation; the answer says whether it was accepted and acknowledged by the worker.
          */
         delete: operations["code_job_cancel_api_v1_quant_code_jobs__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/jobs/{job_id}/resubmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Code Job Resubmit
+         * @description Run an interrupted, failed or cancelled job again from its stored request — only on an explicit request
+         *     (jobs are never re-run automatically). The new job records which job it replaces.
+         */
+        post: operations["code_job_resubmit_api_v1_quant_code_jobs__job_id__resubmit_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8350,13 +8375,14 @@ export interface paths {
         };
         /**
          * Code Runs List
-         * @description Your saved Code Lab results.
+         * @description Your saved Code Lab results, with pin / protection state and the retention policy.
          */
         get: operations["code_runs_list_api_v1_quant_code_runs_get"];
         put?: never;
         /**
          * Code Run Save
-         * @description Store a Code Lab result for reopening and comparison (newest 50 per user kept).
+         * @description Store a Code Lab result for reopening and comparison (see the retention policy: pinned and protected results
+         *     are never pruned).
          */
         post: operations["code_run_save_api_v1_quant_code_runs_post"];
         delete?: never;
@@ -8374,16 +8400,97 @@ export interface paths {
         };
         /**
          * Code Run Get
-         * @description One saved Code Lab result.
+         * @description One saved Code Lab result, with its capability card.
          */
         get: operations["code_run_get_api_v1_quant_code_runs__rid__get"];
         put?: never;
         post?: never;
         /**
          * Code Run Delete
-         * @description Delete a saved Code Lab result.
+         * @description Delete a saved Code Lab result (its trial-registry row is kept). Pinned or protected results are refused (409).
          */
         delete: operations["code_run_delete_api_v1_quant_code_runs__rid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/runs/{rid}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Code Run Pin
+         * @description Pin a result (never pruned) or unpin it.
+         */
+        put: operations["code_run_pin_api_v1_quant_code_runs__rid__pin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/runs/{rid}/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Code Run Bundle
+         * @description The research bundle: code, configuration, hashes, engine, metrics, assumptions and data references.
+         */
+        get: operations["code_run_bundle_api_v1_quant_code_runs__rid__bundle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/runs/{rid}/reproduce-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Code Run Reproduce Check
+         * @description Re-load the result's data request and compare input hashes (no code is run): identical inputs, inputs changed,
+         *     or cannot verify.
+         */
+        post: operations["code_run_reproduce_check_api_v1_quant_code_runs__rid__reproduce_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quant Capabilities
+         * @description What each engine and data path supports here (tied to implementing modules; real LEAN's live availability).
+         */
+        get: operations["quant_capabilities_api_v1_quant_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8670,6 +8777,47 @@ export interface paths {
          * @description Stop a paper deployment (its locked daily record is kept).
          */
         delete: operations["quant_undeploy_api_v1_quant_trader_deployments__did__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/trader/deployments/{did}/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quant Paper
+         * @description A deployment's decision capture status and decision ledger (read-only: never records a decision or stores
+         *     ledger rows; final rows are stored by the scheduler).
+         */
+        get: operations["quant_paper_api_v1_quant_trader_deployments__did__paper_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/trader/deployments/{did}/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Quant Capture
+         * @description Opt a paper deployment in / out of scheduled decision capture, pause / resume it (owner or admin).
+         */
+        put: operations["quant_capture_api_v1_quant_trader_deployments__did__capture_put"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13968,6 +14116,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/macro/releases/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Release Event
+         * @description One event with every entry, schedule history, first recorded actual, revisions and standardised surprise.
+         */
+        get: operations["release_event_api_v1_workflows_macro_releases_events__event_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows/macro/conditions": {
         parameters: {
             query?: never;
@@ -14122,6 +14290,251 @@ export interface paths {
         get: operations["release_official_api_v1_workflows_macro_releases__event_id__official_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description What changed since the comparison point: 'previous', 'snapshot:<id>' or an ISO timestamp with timezone.
+         */
+        get: operations["overview_api_v1_workflows_macro_workspace_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monitor
+         * @description Schedule, state (scheduled / paused / overdue / failing / stale_input / no_snapshot) and the last 20 runs.
+         */
+        get: operations["monitor_api_v1_workflows_macro_workspace_monitor_get"];
+        put?: never;
+        /**
+         * Monitor Set
+         * @description Enable or pause scheduled monitoring for this account/fund.
+         */
+        post: operations["monitor_set_api_v1_workflows_macro_workspace_monitor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Snapshots */
+        get: operations["snapshots_api_v1_workflows_macro_workspace_snapshots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/snapshots/{sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Snapshot */
+        get: operations["snapshot_api_v1_workflows_macro_workspace_snapshots__sid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Models */
+        get: operations["models_api_v1_workflows_macro_workspace_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/evidence/nowcast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nowcast Evidence
+         * @description Server-recorded nowcasts beside BEA real GDP (ALFRED first or latest vintage).
+         */
+        get: operations["nowcast_evidence_api_v1_workflows_macro_workspace_evidence_nowcast_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rules */
+        get: operations["rules_api_v1_workflows_macro_workspace_rules_get"];
+        put?: never;
+        /** Rule Save */
+        post: operations["rule_save_api_v1_workflows_macro_workspace_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/rules/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Rule Delete */
+        delete: operations["rule_delete_api_v1_workflows_macro_workspace_rules__rid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/rules/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rules Evaluate
+         * @description 'Check now': one recorded manual run (same dedupe and cooldown as scheduled runs).
+         */
+        post: operations["rules_evaluate_api_v1_workflows_macro_workspace_rules_evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Scenarios */
+        get: operations["scenarios_api_v1_workflows_macro_workspace_scenarios_get"];
+        put?: never;
+        /** Scenario Save */
+        post: operations["scenario_save_api_v1_workflows_macro_workspace_scenarios_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/scenarios/{sid}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scenario Run */
+        post: operations["scenario_run_api_v1_workflows_macro_workspace_scenarios__sid__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Handoff
+         * @description Attach the Macro view or a scenario to a research note (workflow 'thesis' record). Never creates orders.
+         */
+        post: operations["handoff_api_v1_workflows_macro_workspace_handoff_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/macro/workspace/handoff/trading-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trading Draft
+         * @description Create (idempotently) a PROPOSED trade idea from a Macro view or scenario, for review in the existing workflow.
+         */
+        post: operations["trading_draft_api_v1_workflows_macro_workspace_handoff_trading_draft_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16506,6 +16919,18 @@ export interface components {
              */
             final_months: number;
         };
+        /**
+         * CaptureIn
+         * @description Scheduled decision capture settings for one paper deployment.
+         */
+        CaptureIn: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Paused */
+            paused?: boolean | null;
+            /** Convention */
+            convention?: string | null;
+        };
         /** Case */
         Case: {
             /** Title */
@@ -17023,6 +17448,8 @@ export interface components {
             book?: string | null;
             /** Model Id */
             model_id?: number | null;
+            /** Result Id */
+            result_id?: number | null;
         };
         /** Document */
         Document: {
@@ -17655,6 +18082,24 @@ export interface components {
              */
             test: boolean;
         };
+        /** HandoffIn */
+        HandoffIn: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "overview" | "scenario";
+            /** Title */
+            title: string;
+            /** Note */
+            note?: string | null;
+            /** Compare */
+            compare?: string | null;
+            /** Scenario Id */
+            scenario_id?: string | null;
+            /** Trade Idea Id */
+            trade_idea_id?: string | null;
+        };
         /**
          * ICPackResponse
          * @description Investment Committee pack response.
@@ -17872,6 +18317,8 @@ export interface components {
              * @default sharpe
              */
             objective: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
         };
         /**
          * LeanParamsIn
@@ -18433,6 +18880,17 @@ export interface components {
             index: string | null;
         };
         /**
+         * PinIn
+         * @description Pin or unpin a stored result.
+         */
+        PinIn: {
+            /**
+             * Pinned
+             * @default true
+             */
+            pinned: boolean;
+        };
+        /**
          * PitchIn
          * @description An analyst pitch: symbol, title and body (thesis, scenarios, valuation, kill criteria).
          */
@@ -18845,7 +19303,7 @@ export interface components {
              * Entry Type
              * @enum {string}
              */
-            entry_type: "forecast" | "actual" | "revision";
+            entry_type: "forecast" | "actual" | "revision" | "schedule";
             /**
              * Forecast Basis
              * @default analyst
@@ -18853,9 +19311,31 @@ export interface components {
              */
             forecast_basis: "analyst" | "model" | "consensus";
             /** Value */
-            value: number;
+            value?: number | null;
             /** Scheduled At */
             scheduled_at: string;
+            /**
+             * Timezone
+             * @default America/New_York
+             */
+            timezone: string;
+            /**
+             * Time Known
+             * @default true
+             */
+            time_known: boolean;
+            /**
+             * Schedule Status
+             * @default user_supplied
+             * @enum {string}
+             */
+            schedule_status: "verified" | "estimated" | "user_supplied";
+            /**
+             * Event Status
+             * @default scheduled
+             * @enum {string}
+             */
+            event_status: "scheduled" | "rescheduled" | "cancelled";
             /** Published At */
             published_at?: string | null;
             /** Source */
@@ -18912,6 +19392,14 @@ export interface components {
         ResetIn: {
             /** Capital */
             capital?: number | null;
+        };
+        /**
+         * ResubmitIn
+         * @description An explicit resubmission of a stopped job.
+         */
+        ResubmitIn: {
+            /** Idempotency Key */
+            idempotency_key?: string | null;
         };
         /**
          * RevealIn
@@ -19031,6 +19519,30 @@ export interface components {
              */
             reason: string;
         };
+        /** RuleIn */
+        RuleIn: {
+            /** Id */
+            id?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "release" | "revision" | "threshold" | "model_state" | "source_overdue";
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Cooldown Minutes
+             * @default 360
+             */
+            cooldown_minutes: number;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+        };
         /**
          * SaveIn
          * @description A strategy to save.
@@ -19083,6 +19595,38 @@ export interface components {
              * @default 1.5
              */
             short_margin: number;
+        };
+        /** ScenarioIn */
+        ScenarioIn: {
+            /** Id */
+            id?: string | null;
+            /**
+             * Expected Version
+             * @default 0
+             */
+            expected_version: number;
+            /** Name */
+            name: string;
+            /** Horizon */
+            horizon: string;
+            /** Baseline Date */
+            baseline_date: string;
+            /** Transmission Assumptions */
+            transmission_assumptions: string;
+            /** Shocks */
+            shocks: components["schemas"]["Shock"][];
+            /** Notes */
+            notes?: string | null;
+        };
+        /** ScheduleIn */
+        ScheduleIn: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Interval Minutes
+             * @default 60
+             */
+            interval_minutes: number;
         };
         /**
          * Scores
@@ -19162,6 +19706,17 @@ export interface components {
             totalScore?: number | null;
         } & {
             [key: string]: unknown;
+        };
+        /** Shock */
+        Shock: {
+            /** Kind */
+            kind: string;
+            /** Magnitude */
+            magnitude: number;
+            /** Units */
+            units?: string | null;
+            /** Assumed 10Y Passthrough Bp */
+            assumed_10y_passthrough_bp?: number | null;
         };
         /**
          * SignalDetails
@@ -19645,6 +20200,36 @@ export interface components {
             /** Volume */
             volume: number;
         };
+        /** TradingDraftIn */
+        TradingDraftIn: {
+            /** Handoff Key */
+            handoff_key: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "overview" | "scenario";
+            /** Scenario Id */
+            scenario_id?: string | null;
+            /** Compare */
+            compare?: string | null;
+            /** Symbol */
+            symbol: string;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "LONG" | "SHORT";
+            /** Thesis */
+            thesis: string;
+            /** Invalidation */
+            invalidation: string;
+            /**
+             * Acknowledge Stale
+             * @default false
+             */
+            acknowledge_stale: boolean;
+        };
         /** Uncertainty */
         Uncertainty: {
             /** Covariance */
@@ -20126,7 +20711,8 @@ export interface components {
         };
         /**
          * JobIn
-         * @description A Code Lab / LEAN job: code and settings.
+         * @description A Code Lab / LEAN job: code and settings. `idempotency_key` (client-generated, per submission) makes a
+         *     retried request return the job it already started instead of starting a second one.
          */
         api__routers__quant__JobIn: {
             /** Code */
@@ -20135,6 +20721,8 @@ export interface components {
             costs?: {
                 [key: string]: number;
             } | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
         };
         /**
          * RunIn
@@ -31268,6 +31856,37 @@ export interface operations {
             };
         };
     };
+    code_jobs_list_api_v1_quant_code_jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     code_job_submit_api_v1_quant_code_jobs_post: {
         parameters: {
             query?: never;
@@ -31482,6 +32101,41 @@ export interface operations {
             };
         };
     };
+    code_job_resubmit_api_v1_quant_code_jobs__job_id__resubmit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResubmitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     code_runs_list_api_v1_quant_code_runs_get: {
         parameters: {
             query?: never;
@@ -31593,6 +32247,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_run_pin_api_v1_quant_code_runs__rid__pin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_run_bundle_api_v1_quant_code_runs__rid__bundle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_run_reproduce_check_api_v1_quant_code_runs__rid__reproduce_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quant_capabilities_api_v1_quant_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -31954,6 +32725,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quant_paper_api_v1_quant_trader_deployments__did__paper_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                did: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quant_capture_api_v1_quant_trader_deployments__did__capture_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                did: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -40195,6 +41032,7 @@ export interface operations {
         parameters: {
             query?: {
                 available_at?: string | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -40234,6 +41072,39 @@ export interface operations {
                 "application/json": components["schemas"]["Release"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_event_api_v1_workflows_macro_releases_events__event_id__get: {
+        parameters: {
+            query?: {
+                available_at?: string | null;
+            };
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -40538,6 +41409,457 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_v1_workflows_macro_workspace_overview_get: {
+        parameters: {
+            query?: {
+                compare?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    monitor_api_v1_workflows_macro_workspace_monitor_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    monitor_set_api_v1_workflows_macro_workspace_monitor_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snapshots_api_v1_workflows_macro_workspace_snapshots_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    snapshot_api_v1_workflows_macro_workspace_snapshots__sid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    models_api_v1_workflows_macro_workspace_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    nowcast_evidence_api_v1_workflows_macro_workspace_evidence_nowcast_get: {
+        parameters: {
+            query?: {
+                target_vintage?: "first" | "latest";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rules_api_v1_workflows_macro_workspace_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    rule_save_api_v1_workflows_macro_workspace_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rule_delete_api_v1_workflows_macro_workspace_rules__rid__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rules_evaluate_api_v1_workflows_macro_workspace_rules_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    scenarios_api_v1_workflows_macro_workspace_scenarios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    scenario_save_api_v1_workflows_macro_workspace_scenarios_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scenario_run_api_v1_workflows_macro_workspace_scenarios__sid__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    handoff_api_v1_workflows_macro_workspace_handoff_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoffIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trading_draft_api_v1_workflows_macro_workspace_handoff_trading_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TradingDraftIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -21,6 +21,7 @@ Results are cached on disk (6h); if a source fails, the last good copy is used a
 from __future__ import annotations
 
 import asyncio
+import os
 import csv
 import io
 import logging
@@ -120,10 +121,15 @@ def _get(url: str, params: Optional[dict] = None, headers: Optional[dict] = None
 def _cached(name: str, fetch, ttl: float = _TTL) -> Tuple[Any, Dict]:
     """(payload, meta) — fresh from disk cache, else fetched, else the last good copy."""
     from api.handlers.macro_inputs import _disk_load, _disk_save
-    fresh = _disk_load(f"gm_{name}", max_age=ttl)
+    # Test-only fault injection (isolated acceptance runs): MACRO_FAULT_INJECT="gdp,rates" makes those sources fail
+    # here, without contacting any provider, so the stale-copy path can be exercised. Inert when unset.
+    injected = name.split("_")[0] in {x.strip() for x in os.environ.get("MACRO_FAULT_INJECT", "").split(",") if x.strip()}
+    fresh = None if injected else _disk_load(f"gm_{name}", max_age=ttl)
     if fresh is not None:
         return fresh.get("data"), {"source_status": "ok", "fetched_at": fresh.get("fetched_at")}
     try:
+        if injected:
+            raise RuntimeError("injected fault (MACRO_FAULT_INJECT)")
         data = fetch()
         _disk_save(f"gm_{name}", {"data": data, "fetched_at": time.time()})
         return data, {"source_status": "ok", "fetched_at": time.time()}
@@ -449,6 +455,24 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
             "ccy_vs_usd_1m": _pct(ccy_1m), "ccy_vs_usd_ytd": _pct(ccy_ytd),
         }
         rows.append(row)
+
+    # A value taken from a source that failed this time (served from its last good copy) is marked retained, with the
+    # copy's original fetch time — it must not read as freshly retrieved.
+    _src_of = {"cpi": ("cpi18", "cpi99"), "unemployment": ("unemp",), "gdp": ("gdp", "ea_gdp"),
+               "ten_year": ("rates",), "three_month": ("rates",)}
+    for row in rows:
+        for field, keys in _src_of.items():
+            cell = row.get(field) or {}
+            if cell.get("value") is None or cell.get("source") in ("FRED CPIAUCSL (SA)", "FRED UNRATE"):
+                continue
+            keys = ("ea_gdp",) if (field == "gdp" and row["code"] == "EA") else keys
+            bad = [(k, sources.get(k) or {}) for k in keys if (sources.get(k) or {}).get("source_status") != "ok"]
+            if bad:
+                k, meta = bad[0]
+                cell["retained"] = {"source": k, "source_status": meta.get("source_status"), "fetched_at": meta.get("fetched_at"),
+                                    "reason": meta.get("error")}
+        if row["policy"].get("available") and (sources.get("policy") or {}).get("source_status") != "ok":
+            row["policy"]["retained"] = {"source": "policy", **{k: (sources.get("policy") or {}).get(k) for k in ("source_status", "fetched_at")}}
 
     moves = recent_moves({e["cb"]: policy_series.get(e["bis"], []) for e in ECONOMIES
                           if e["bis"] and e["code"] in ("US", "EA", "GB", "CH", "SE", "NO", "JP", "AU", "NZ", "CA", "KR", "HK")},

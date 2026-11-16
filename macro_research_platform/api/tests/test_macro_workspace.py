@@ -349,3 +349,223 @@ def test_history_like_keeps_the_latest_values_frequency():
     assert [x["period"] for x in history_like(rows, "AUS", "2026-Q2")] == ["2026-Q1", "2026-Q2"]
     assert [x["period"] for x in history_like(rows, "AUS", "2026-08")] == ["2026-07", "2026-08"]
     assert history_like(rows, "AUS", None) == []
+
+
+# ── Scheduled monitoring (injected clock, isolated DB) ──────────────────────
+T0 = datetime(2026, 11, 15, 12, 0, tzinfo=timezone.utc)
+
+
+def _seed_two_snapshots(at=T0):
+    mw.capture(dash(), fresh(("UNRATE", "2026-09-01", 4.3, "CURRENT")), now=(at - timedelta(hours=2)).isoformat(), version="v1")
+    mw.capture(dash(), fresh(("UNRATE", "2026-10-01", 4.4, "CURRENT")), now=(at - timedelta(minutes=5)).isoformat(), version="v1")
+
+
+def test_schedule_runs_once_per_due_slot_and_records_runs(db):
+    _seed_two_snapshots()
+    mw.rule_save("A", "alice", {"kind": "release", "params": {"series_id": "UNRATE"}})
+    assert mw.tick(T0) == []                                         # nothing scheduled yet
+    s = mw.schedule_set("A", "alice", True, 60, now=T0)
+    assert s["state"] == "scheduled" and s["next_run_at"] == T0.isoformat()
+    first = mw.tick(T0)
+    assert len(first) == 1 and first[0]["status"] == "ok" and first[0]["fired"] == 1
+    assert mw.tick(T0 + timedelta(minutes=10)) == []                 # next slot not due
+    again = mw.tick(T0 + timedelta(minutes=61))
+    assert again[0]["fired"] == 0 and again[0]["suppressed"] == 1   # durable dedupe across runs
+    g = mw.schedule_get("A", "alice", T0 + timedelta(minutes=62))
+    assert len(g["runs"]) == 2 and g["last_success_at"] == (T0 + timedelta(minutes=61)).isoformat()
+    assert mw.schedule_get("B", "alice")["configured"] is False      # fund isolation
+
+
+def test_pause_missed_runs_and_restart_claim(db):
+    _seed_two_snapshots(T0 + timedelta(hours=5))
+    mw.schedule_set("A", "alice", True, 60, now=T0)
+    mw.tick(T0)
+    mw.schedule_set("A", "alice", False, 60, now=T0)
+    assert mw.tick(T0 + timedelta(hours=2)) == [] and mw.schedule_get("A", "alice")["state"] == "paused"
+    mw.schedule_set("A", "alice", True, 60, now=T0 + timedelta(hours=2))   # resume: due immediately
+    # Server "down" for 3 h after the next due slot: one run, missed slots counted not replayed.
+    mw.tick(T0 + timedelta(hours=2))
+    later = mw.tick(T0 + timedelta(hours=6))
+    assert len(later) == 1 and later[0]["missed"] == 3
+    # Two runners racing on the same due slot: only one claims it.
+    import threading
+    results = []
+    t = [threading.Thread(target=lambda: results.extend(mw.tick(T0 + timedelta(hours=7, minutes=1)))) for _ in range(2)]
+    [x.start() for x in t]; [x.join() for x in t]
+    assert len(results) == 1
+
+
+def test_stale_input_skips_economic_rules_and_failures_are_recorded(db, monkeypatch):
+    _seed_two_snapshots(T0 - timedelta(hours=10))                   # last confirmed 10 h before the run
+    mw.rule_save("A", "alice", {"kind": "release", "params": {"series_id": "UNRATE"}})
+    mw.schedule_set("A", "alice", True, 60, now=T0)
+    r = mw.tick(T0)[0]
+    assert r["status"] == "stale_input" and r["fired"] == 0
+    assert any(e["payload"].get("rule_kind") == "stale_input" for e in store.events("A", "alice"))
+    monkeypatch.setattr(mw, "overview", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("snapshot store unavailable")))
+    f = mw.tick(T0 + timedelta(minutes=61))[0]
+    g = mw.schedule_get("A", "alice", T0 + timedelta(minutes=62))
+    assert f["status"] == "failed" and g["state"] == "failing" and "unavailable" in g["last_error"]
+    assert g["consecutive_failures"] == 1
+
+
+def test_no_snapshot_is_reported_not_invented(db):
+    mw.schedule_set("A", "alice", True, 60, now=T0)
+    r = mw.tick(T0)[0]
+    assert r["status"] == "no_snapshot" and r["fired"] == 0
+
+
+def test_reading_overview_over_http_does_not_evaluate_rules(env):  # noqa: F811
+    c = env("analyst")
+    real_now = datetime.now(timezone.utc)
+    mw.capture(dash(), fresh(("UNRATE", "2026-09-01", 4.3, "CURRENT")), now=(real_now - timedelta(hours=1)).isoformat(), version="v1")
+    mw.capture(dash(), fresh(("UNRATE", "2026-10-01", 4.4, "CURRENT")), now=(real_now - timedelta(minutes=1)).isoformat(), version="v1")
+    assert c.post("/api/v1/workflows/macro/workspace/rules", json={"kind": "release", "params": {"series_id": "UNRATE"}}).status_code == 200
+    for _ in range(3):
+        v = c.get("/api/v1/workflows/macro/workspace/overview").json()
+        assert v["monitor"]["state"] == "not_configured"
+    assert c.get("/api/v1/workflows/macro/workspace/monitor").json()["runs"] == []
+    assert c.post("/api/v1/workflows/macro/workspace/monitor", json={"enabled": True, "interval_minutes": 3}).status_code == 422
+    assert c.post("/api/v1/workflows/macro/workspace/monitor", json={"enabled": True, "interval_minutes": 30}).json()["state"] == "scheduled"
+    run = c.post("/api/v1/workflows/macro/workspace/rules/evaluate").json()
+    assert run["status"] == "ok" and run["fired"] == 1
+    assert env("pm").get("/api/v1/workflows/macro/workspace/monitor").json()["configured"] is False
+
+
+# ── Macro → Trading draft idea ───────────────────────────────────────────────
+def _draft(**kw):
+    return {"handoff_key": "hk-0001-abcd", "source": "overview", "symbol": "TLT", "direction": "LONG",
+            "thesis": "Growth slowing faster than the curve prices.", "invalidation": "Core PCE re-accelerates above 3% for two prints.", **kw}
+
+
+def test_trading_draft_http_idempotent_unresolved_and_in_approval_workflow(env):  # noqa: F811
+    c = env("analyst")
+    real_now = datetime.now(timezone.utc)
+    mw.capture(dash(), fresh(), now=(real_now - timedelta(minutes=2)).isoformat(), version="v1")
+    r1 = c.post("/api/v1/workflows/macro/workspace/handoff/trading-draft", json=_draft())
+    assert r1.status_code == 200, r1.text
+    d = r1.json()
+    assert d["idea_state"] == "Proposed" and d["instrument"]["symbol"] == "TLT" and "position size" in d["unresolved"]
+    assert d["evidence"]["snapshot"]["model_version"] == "v1" and "no order" in d["execution"]
+    r2 = c.post("/api/v1/workflows/macro/workspace/handoff/trading-draft", json=_draft())          # double click
+    assert r2.json()["duplicate_request"] is True and r2.json()["idea_id"] == d["idea_id"]
+    ideas = [i for i in c.get("/api/v1/portfolio/trade-ideas").json()["ideas"] if i["id"] == d["idea_id"]]
+    assert len(ideas) == 1 and ideas[0]["suggested_size"] is None and ideas[0]["conviction"] == "UNRESOLVED"
+    assert ideas[0].get("side") is None and ideas[0].get("quantity") is None                        # not an order
+    # Approval stays in the existing workflow: an analyst cannot approve.
+    assert c.post(f"/api/v1/portfolio/trade-ideas/{d['idea_id']}/transition", json={"state": "Approved"}).status_code == 403
+    # Invalid mapping and missing explicit choices are refused.
+    assert c.post("/api/v1/workflows/macro/workspace/handoff/trading-draft",
+                  json=_draft(handoff_key="hk-0002-abcd", symbol="NOT A TICKER")).status_code == 422
+    assert c.post("/api/v1/workflows/macro/workspace/handoff/trading-draft",
+                  json=_draft(handoff_key="hk-0003-abcd", direction="UNSURE")).status_code == 422
+
+
+def test_trading_draft_refuses_stale_evidence_unless_acknowledged(db, monkeypatch):
+    mw.capture(dash(), fresh(), now="2026-11-01T10:00:00+00:00", version="v1")
+    now = datetime(2026, 11, 15, 12, tzinfo=timezone.utc)
+    added = []
+    from api import portfolio_store
+    monkeypatch.setattr(portfolio_store, "add_trade_idea", lambda data, user: added.append(data) or {"id": 7, "state": "Proposed", **data})
+    with pytest.raises(ValueError, match="stale"):
+        mw.trading_draft("A", "alice", _draft(), now=now)
+    ok = mw.trading_draft("A", "alice", _draft(acknowledge_stale=True), now=now)
+    assert ok["evidence_stale_acknowledged"] is True and len(added) == 1
+    # Same key in another fund is a separate hand-off (isolation); same key in the same fund is not repeated.
+    mw.trading_draft("A", "alice", _draft(acknowledge_stale=True), now=now)
+    mw.trading_draft("B", "alice", _draft(acknowledge_stale=True), now=now)
+    assert len(added) == 2
+    with pytest.raises(ValueError, match="Choose an instrument"):
+        mw.trading_draft("A", "alice", _draft(handoff_key="hk-bad-0001", symbol="tlt; drop", acknowledge_stale=True), now=now)
+    unknown = mw.trading_draft("A", "alice", _draft(handoff_key="hk-unknown-1", symbol="QWERTYUI", acknowledge_stale=True), now=now)
+    assert unknown["instrument"]["identity_verified"] is False and "instrument identity verification" in unknown["unresolved"]
+    known = mw.trading_draft("A", "alice", _draft(handoff_key="hk-known-01", symbol="AAPL", acknowledge_stale=True), now=now)
+    assert known["instrument"]["identity_verified"] is True and known["instrument"]["registry_name"]
+
+
+def test_nowcast_evidence_states_fred_key_dependency_and_scores_nothing(env, monkeypatch):  # noqa: F811
+    import api.config as cfg
+    monkeypatch.setattr(cfg, "FRED_API_KEY", "")
+    c = env("analyst")
+    mw.capture(dash(), fresh(), now=datetime.now(timezone.utc).isoformat(), version="v1")
+    r = c.get("/api/v1/workflows/macro/workspace/evidence/nowcast").json()
+    assert "FRED_API_KEY" in r["realized_error"]
+    assert all(row["status"] == "pending" and row["error_pp"] is None for row in r["rows"])
+
+
+def test_injected_source_fault_uses_last_good_copy_with_original_fetch_time(monkeypatch):
+    from api import global_macro as gm
+    store_ = {"gm_gdp_x": {"data": [1, 2], "fetched_at": 1_700_000_000.0}}
+    import api.handlers.macro_inputs as mi
+    monkeypatch.setattr(mi, "_disk_load", lambda name, max_age=None: store_.get(name))
+    monkeypatch.setattr(mi, "_disk_save", lambda name, v: store_.__setitem__(name, v))
+    calls = []
+    monkeypatch.setenv("MACRO_FAULT_INJECT", "gdp")
+    data, meta = gm._cached("gdp_x", lambda: calls.append(1) or [9])
+    assert calls == [] and data == [1, 2]
+    assert meta["source_status"] == "stale-cache" and meta["fetched_at"] == 1_700_000_000.0 and "injected" in meta["error"]
+    monkeypatch.delenv("MACRO_FAULT_INJECT")
+    data2, meta2 = gm._cached("policy_x", lambda: [7])
+    assert data2 == [7] and meta2["source_status"] == "ok"                 # other sources unaffected
+
+
+def test_cells_from_a_failed_source_are_marked_retained(monkeypatch):
+    import asyncio
+    from datetime import date
+    from api import global_macro as gm
+    rows_gdp = [{"REF_AREA": "DEU", "TIME_PERIOD": "2026-Q3", "OBS_VALUE": "1.2", "TRANSFORMATION": "GY"}]
+    raw = {"policy": ({}, {"source_status": "ok"}), "cpi18": ([], {"source_status": "ok"}), "cpi99": ([], {"source_status": "ok"}),
+           "unemp": ([], {"source_status": "ok"}), "gdp": (rows_gdp, {"source_status": "stale-cache", "fetched_at": 1.7e9, "error": "injected"}),
+           "rates": ([], {"source_status": "ok"}), "ea_gdp": ({}, {"source_status": "ok"})}
+    monkeypatch.setattr(gm, "_fetch_all", lambda today: raw)
+    import api.handlers.macro_inputs as mi
+    import api.handlers.market_handler as mh
+
+    async def no_fred(ids):
+        return {}
+
+    async def no_closes(t):
+        return {}
+    monkeypatch.setattr(mi, "load_fred_series", no_fred)
+    monkeypatch.setattr(mh, "_fetch_dated_closes_literal", no_closes)
+    out = asyncio.run(gm.build_global_macro(date(2026, 11, 15)))
+    de = next(e for e in out["economies"] if e["code"] == "DE")
+    assert de["gdp"]["value"] == 1.2 and de["gdp"]["retained"]["source_status"] == "stale-cache"
+    assert de["gdp"]["retained"]["fetched_at"] == 1.7e9
+    assert "retained" not in de["cpi"]
+
+
+def test_concurrent_duplicate_handoffs_create_one_idea(db, monkeypatch):
+    import threading
+    import time as _t
+    mw.capture(dash(), fresh(), now=datetime.now(timezone.utc).isoformat(), version="v1")
+    from api import portfolio_store
+    created = []
+
+    def slow_add(data, user):
+        _t.sleep(0.2)                                        # widen the race window
+        created.append(data)
+        return {"id": len(created), "state": "Proposed", **data}
+    monkeypatch.setattr(portfolio_store, "add_trade_idea", slow_add)
+    results, errors = [], []
+
+    def go():
+        try:
+            results.append(mw.trading_draft("A", "alice", _draft(handoff_key="hk-race-0001")))
+        except Exception as e:                               # noqa: BLE001
+            errors.append(e)
+    ts = [threading.Thread(target=go) for _ in range(3)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert len(created) == 1
+    assert all(type(e).__name__ == "Conflict" for e in errors)
+    assert mw.trading_draft("A", "alice", _draft(handoff_key="hk-race-0001"))["duplicate_request"] is True
+
+
+def test_failed_handoff_releases_its_reservation(db, monkeypatch):
+    mw.capture(dash(), fresh(), now=datetime.now(timezone.utc).isoformat(), version="v1")
+    from api import portfolio_store
+    monkeypatch.setattr(portfolio_store, "add_trade_idea", lambda data, user: (_ for _ in ()).throw(RuntimeError("db locked")))
+    with pytest.raises(RuntimeError):
+        mw.trading_draft("A", "alice", _draft(handoff_key="hk-retry-0001"))
+    monkeypatch.setattr(portfolio_store, "add_trade_idea", lambda data, user: {"id": 5, "state": "Proposed", **data})
+    assert mw.trading_draft("A", "alice", _draft(handoff_key="hk-retry-0001"))["idea_id"] == 5

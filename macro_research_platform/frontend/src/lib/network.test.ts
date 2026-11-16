@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
-import { getApiBaseUrl, getWebSocketUrl, getWsBaseUrl } from './network';
+import { getApiBaseUrl, getWebSocketUrl, getWsBaseUrl, wsBaseFor } from './network';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -23,8 +23,9 @@ it('builds a same-origin socket URL from a relative API base', () => {
   vi.stubEnv('VITE_API_URL', '/api');
   vi.stubEnv('VITE_WS_URL', '');
   const { protocol, host } = window.location;
-  expect(getWsBaseUrl()).toBe(`${protocol}//${host}`);
-  expect(getWebSocketUrl('/ws/prices')).toBe(`${protocol}//${host}/ws/prices`);
+  const ws = protocol === 'https:' ? 'wss:' : 'ws:';
+  expect(getWsBaseUrl()).toBe(`${ws}//${host}`);
+  expect(getWebSocketUrl('/ws/prices')).toBe(`${ws}//${host}/ws/prices`);
 });
 
 it('never emits an unexpanded env template or a doubled /ws prefix', () => {
@@ -52,4 +53,25 @@ it('falls back to the backend port when no API base is configured', () => {
   vi.stubEnv('VITE_WS_URL', '');
   expect(getApiBaseUrl()).toBe('http://localhost:8000');
   expect(getWebSocketUrl('/ws/prices')).toBe('ws://localhost:8000/ws/prices');
+});
+
+it('isolated dev frontend on a custom port streams from its own origin, never the live default backend', () => {
+  // Same-origin API base (''), page served by an isolated Vite on :5180 that proxies /api and /ws to :8020.
+  expect(wsBaseFor('', { protocol: 'http:', host: 'localhost:5180' })).toBe('ws://localhost:5180');
+  expect(wsBaseFor('', { protocol: 'http:', host: 'localhost:5180' })).not.toContain(':8000');
+});
+
+it('uses wss on an https page and for an https configured origin', () => {
+  expect(wsBaseFor('', { protocol: 'https:', host: 'macro.example.com' })).toBe('wss://macro.example.com');
+  expect(wsBaseFor('https://api.example.com:8443/', null)).toBe('wss://api.example.com:8443');
+});
+
+it('a configured absolute API origin drives both transports to the same host and port', () => {
+  expect(wsBaseFor('http://127.0.0.1:8020', { protocol: 'http:', host: 'localhost:5180' })).toBe('ws://127.0.0.1:8020');
+});
+
+it('the Vite dev proxy forwards /ws to the same backend as /api', () => {
+  const cfg = readFileSync(resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+  expect(cfg).toMatch(/"\/ws": \{\s*target: `ws:\/\/\$\{apiHost\}:\$\{apiPort\}`,\s*ws: true/);
+  expect(cfg).toMatch(/"\/api": \{\s*target: `http:\/\/\$\{apiHost\}:\$\{apiPort\}`/);
 });

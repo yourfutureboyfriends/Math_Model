@@ -20,9 +20,31 @@ async def overview(request: Request, compare: str = Query("previous", max_length
     fund, owner = scope(request)
     from api import macro_workspace as mw
     view = await call(mw.overview, compare)
-    # In-app monitoring runs when the overview is read (and on demand via /rules/evaluate).
-    view["monitor"] = await call(mw.evaluate, fund, owner, view) if view.get("available") else None
+    # Reading the overview never evaluates rules (the scheduler does); it reports the schedule's state.
+    view["monitor"] = await call(mw.schedule_get, fund, owner)
     return view
+
+
+class ScheduleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+    interval_minutes: int = Field(60, ge=5, le=1440)
+
+
+@router.get("/monitor")
+async def monitor(request: Request):
+    """Schedule, state (scheduled / paused / overdue / failing / stale_input / no_snapshot) and the last 20 runs."""
+    fund, owner = scope(request)
+    from api import macro_workspace as mw
+    return await call(mw.schedule_get, fund, owner)
+
+
+@router.post("/monitor")
+async def monitor_set(body: ScheduleIn, request: Request):
+    """Enable or pause scheduled monitoring for this account/fund."""
+    fund, owner = scope(request)
+    from api import macro_workspace as mw
+    return await call(mw.schedule_set, fund, owner, body.enabled, body.interval_minutes)
 
 
 @router.get("/snapshots")
@@ -57,6 +79,10 @@ async def nowcast_evidence(request: Request, target_vintage: Literal["first", "l
     from api import macro_workspace as mw
 
     def realized():
+        from api.config import FRED_API_KEY
+        if not FRED_API_KEY:
+            # No substitute: official first-release GDP comes only from ALFRED vintages.
+            return None, "FRED_API_KEY is not configured: official BEA first-release (and latest) GDP vintages are unavailable, so every quarter stays pending"
         try:
             from api.providers.alfred import revision_comparison
             comp = revision_comparison("A191RL1Q225SBEA", start="2026-01-01")
@@ -108,9 +134,11 @@ async def rule_delete(rid: str, request: Request):
 
 @router.post("/rules/evaluate")
 async def rules_evaluate(request: Request):
+    """'Check now': one recorded manual run (same dedupe and cooldown as scheduled runs)."""
     fund, owner = scope(request)
     from api import macro_workspace as mw
-    return await call(mw.evaluate, fund, owner)
+    run = await call(mw.run_once, fund, owner)
+    return {**run, "delivery": "in-app inbox only (workflow events); no external messages are sent by these rules"}
 
 
 class Shock(BaseModel):
@@ -178,3 +206,24 @@ async def handoff(body: HandoffIn, request: Request):
     fund, owner = scope(request)
     from api import macro_workspace as mw
     return await call(mw.handoff, fund, owner, body.model_dump())
+
+
+class TradingDraftIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    handoff_key: str = Field(min_length=8, max_length=64)
+    source: Literal["overview", "scenario"]
+    scenario_id: str | None = Field(None, max_length=64)
+    compare: str | None = Field(None, max_length=64)
+    symbol: str = Field(min_length=1, max_length=32)
+    direction: Literal["LONG", "SHORT"]
+    thesis: str = Field(min_length=10, max_length=4000)
+    invalidation: str = Field(min_length=10, max_length=2000)
+    acknowledge_stale: bool = False
+
+
+@router.post("/handoff/trading-draft")
+async def trading_draft(body: TradingDraftIn, request: Request):
+    """Create (idempotently) a PROPOSED trade idea from a Macro view or scenario, for review in the existing workflow."""
+    fund, owner = scope(request)
+    from api import macro_workspace as mw
+    return await call(mw.trading_draft, fund, owner, body.model_dump())
