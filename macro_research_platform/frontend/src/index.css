@@ -1764,11 +1764,16 @@ button.border:not([role=tab]) { border-radius: var(--radius-md); }
 @keyframes live-ping { 0% { box-shadow: 0 0 0 0 rgb(var(--c-green) / 0.55); } 70%, 100% { box-shadow: 0 0 0 6px rgb(var(--c-green) / 0); } }
 .live-dot-tick { display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: rgb(var(--c-green)); animation: live-ping 1.6s ease-out infinite; }
 
-/* Panels rise in as they scroll into view (scroll-driven, no JS; browsers without it just show them) */
+/* Panels rise in as they scroll into view (scroll-driven, no JS; browsers without it just show them).
+   Fill is `backwards`, not `both`: a finished animation must leave no transform behind. Any transform makes the
+   panel the containing block of its position:fixed descendants, so a modal opened inside it (order amend / submit
+   dialogs, ConfirmDialog) was laid out against the panel — often off-screen — instead of the viewport. A panel that
+   currently holds a fixed element drops the animation altogether, so a dialog opened mid-entry is not trapped either. */
 @supports (animation-timeline: view()) {
   .terminal-section, .mkt-root .mkt-panel {
-    animation: rise-in linear both; animation-timeline: view(); animation-range: entry 0% entry 28%;
+    animation: rise-in linear backwards; animation-timeline: view(); animation-range: entry 0% entry 28%;
   }
+  .terminal-section:has(.fixed), .mkt-root .mkt-panel:has(.fixed) { animation: none; }
 }
 @keyframes rise-in { from { opacity: 0; transform: translateY(14px) scale(.995); } to { opacity: 1; transform: none; } }
 

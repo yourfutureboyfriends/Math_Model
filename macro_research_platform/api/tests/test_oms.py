@@ -883,3 +883,5 @@ def test_bust_with_later_partial_close_and_fees_matches_history_without_it(fund)
     assert (q, avg) == pytest.approx((-50, 13.0)) and realized == pytest.approx(0.0) and fees == pytest.approx(1.0)
     with pytest.raises(ValueError, match="earlier fill"):     # S1's recorded state predates the A1/A2 busts: refused
         service.bust(s_["id"], "S1", "risk", "bust the sale too", ctx=CTX)
+    # the refusal comes before any write: position, P&L, fees and cash are exactly as they were
+    assert _book_state() == pytest.approx((q, avg, realized, fees, cash))
