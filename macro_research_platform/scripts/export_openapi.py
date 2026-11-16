@@ -24,6 +24,9 @@ def main() -> int:
     os.environ["DATABASE_URL"] = f"sqlite:///{scratch / 'export.db'}"
     os.environ["ML_RESEARCH_ROOT"] = str(scratch / "ml")
     os.environ["MACRO_NO_BACKGROUND"] = "1"
+    # The app is imported, never served: it signs nothing, so it needs no real secret (api/config.py refuses to
+    # import without one, and a fresh checkout has no .env).
+    os.environ["JWT_SECRET"] = "schema-export-only-not-a-serving-secret"
     os.environ.pop("OMS_FIXTURE_BROKER", None)
     os.environ.pop("OMS_RECONCILER", None)
     sys.path.insert(0, str(ROOT))
