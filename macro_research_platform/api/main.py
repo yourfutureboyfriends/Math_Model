@@ -572,6 +572,25 @@ async def lifespan(app: FastAPI):
                 logger.info("[ops] accuracy audit: %s", _ops.run_audit().get("detail"))
             except Exception as e:                                        # noqa: BLE001
                 logger.warning("[ops] accuracy audit failed: %s", e)
+        # Macro monitoring (api/macro_workspace.py): keep the dashboard snapshot current, then run due account/fund
+        # schedules. In-app alerts only. MACRO_MONITOR=0 disables.
+        async def _macro_monitor():
+            if os.getenv("MACRO_MONITOR") == "0":
+                return
+            from api import macro_workspace as _mw
+            try:
+                from api.handlers.dashboard_handler import get_dashboard_data
+                await get_dashboard_data(mode="live")      # cached / stale-while-revalidate; a new build is snapshotted
+            except Exception as e:                        # noqa: BLE001 — runs record stale input instead
+                logger.info("[macro-monitor] dashboard refresh failed: %s", e)
+            try:
+                ran = await asyncio.to_thread(_mw.tick)
+                if ran:
+                    logger.info("[macro-monitor] ran %d schedule(s)", len(ran))
+            except Exception as e:                        # noqa: BLE001
+                logger.warning("[macro-monitor] tick failed: %s", e)
+        _scheduler.add_job(func=_macro_monitor, trigger="interval", minutes=5, id="macro_monitor", replace_existing=True,
+                           max_instances=1, coalesce=True)
         _scheduler.add_job(func=_ops_feeds, trigger="interval", minutes=10, id="ops_feeds", replace_existing=True,
                            max_instances=1, coalesce=True)
         _scheduler.add_job(func=_ops_audit, trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=30), id="ops_audit",
@@ -667,6 +686,24 @@ async def lifespan(app: FastAPI):
             from api.ml import jobs as _jobs
             _jobs.submit('retrain_check', 'scheduler', {}, idempotency_key='retrain_check:' + _dt.now(_tz.utc).strftime('%Y-%m-%d'),
                          source='schedule')
+        def _quant_paper_capture():
+            # opt-in scheduled decision capture for local paper deployments (api/quant/paper_schedule.py);
+            # MACRO_PAPER_CAPTURE=0 disables it
+            if os.getenv("MACRO_PAPER_CAPTURE") == "0":
+                return
+            from api.quant import paper_schedule
+            paper_schedule.tick()
+        _scheduler.add_job(func=_quant_paper_capture, trigger="interval", minutes=5, id="quant_paper_capture",
+                           replace_existing=True, max_instances=1, coalesce=True)
+
+        def _quant_sandbox_reconcile():
+            # owned Quant sandbox containers past their wall-clock deadline or whose job ended (api/quant/sandbox.py)
+            from api.quant import jobs as _qjobs
+            _qjobs.reconcile_sandboxes()
+        _scheduler.add_job(func=_quant_sandbox_reconcile, trigger="date", id="quant_sandbox_reconcile_startup",
+                           replace_existing=True)
+        _scheduler.add_job(func=_quant_sandbox_reconcile, trigger="interval", minutes=2, id="quant_sandbox_reconcile",
+                           replace_existing=True, max_instances=1, coalesce=True)
         _scheduler.add_job(func=_retrain_check, trigger=CronTrigger(hour=9, minute=0), id='ml_retrain_check',
                            replace_existing=True, max_instances=1, coalesce=True)
         _scheduler.add_job(func=_discover_factors,kwargs={'shadow_only':True},trigger=CronTrigger(hour=8,minute=30),
@@ -1158,6 +1195,8 @@ from api.routers.research_workbench import router as research_workbench_router
 app.include_router(research_workbench_router)
 from api.routers.macro_research import router as macro_research_router
 app.include_router(macro_research_router)
+from api.routers.macro_workspace import router as macro_workspace_router   # what changed, scenarios, monitoring
+app.include_router(macro_workspace_router)
 app.include_router(macro_extras_router)
 from api.routers.ml_platform import router as ml_platform_router   # durable ML jobs, data contracts, experiments, serving
 app.include_router(ml_platform_router)

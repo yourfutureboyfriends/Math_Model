@@ -15,6 +15,10 @@ import { type DashboardData, api } from '@/lib/apiClient';
 import type { DashboardData as FullDashboardData } from '@/types';
 import { devLog } from '@/lib/devLog';
 import type { MomentumVetoData } from '@/types/signals';
+import {
+  type ConnectionHealth, type DataFreshness, type FieldStamp, type RequestHealth,
+  finiteOrNull, parseChange, serverFreshness, takeOrRetain,
+} from '@/lib/macroFreshness';
 
 // Types
 interface Prices {
@@ -79,6 +83,26 @@ interface Meta {
   lastUpdated: string | null;
 }
 
+/**
+ * Connection, request and economic-data freshness kept apart (see lib/macroFreshness.ts). `meta.dataStatus` stays as
+ * the legacy roll-up for existing consumers, but a WebSocket event never changes it.
+ */
+export interface MacroHealth {
+  connection: ConnectionHealth;
+  request: RequestHealth;
+  freshness: DataFreshness;
+  serverStatus: string | null;            // the response's own metadata.dataStatus ('current' | 'stale' …)
+  serverWarning: string | null;           // metadata.validationWarnings (e.g. "Warming up — showing the snapshot from…")
+  serverBuiltAt: string | null;           // metadata.lastRefreshed — when the server built this payload
+  lastSuccessfulRefresh: string | null;   // client receipt time of the last response that was applied
+  lastAttemptAt: string | null;
+  lastError: string | null;
+  retained: boolean;                      // showing a previous response because the latest attempt failed
+  retainedFields: string[];               // fields absent from the applied response, kept from an older one
+  fieldStamps: Record<string, FieldStamp>;
+  generation: number;                     // id of the request whose response is applied
+}
+
 interface CorrelationRegime {
   currentRegime: string | null;
   switchTriggered: boolean;
@@ -140,6 +164,7 @@ interface MacroState {
   signalStack: SignalStack | null;
   fullDashboard: FullDashboardData | null;  // Complete raw dashboard response
   meta: Meta;
+  health: MacroHealth;
 
   // WebSocket
   wsConnected: boolean;
@@ -184,6 +209,21 @@ const defaultSignal: Signal = {
 
 // WebSocket instance (singleton)
 let ws: WebSocket | null = null;
+
+// Dashboard requests: each gets a generation id; only the newest generation may write. A new request aborts the
+// one in flight, and the timeout aborts its own request (it used to only flip a flag while the fetch ran on).
+let fetchGeneration = 0;
+let inflight: AbortController | null = null;
+export const DASHBOARD_TIMEOUT_MS = 8000;
+// First load (nothing on screen yet): a cold server build can take tens of seconds; cancelling it at 8 s left the
+// page on "unavailable" although the build would have landed. Background refreshes keep the short deadline.
+export const FIRST_LOAD_TIMEOUT_MS = 45000;
+
+export const initialHealth = (): MacroHealth => ({
+  connection: 'disconnected', request: 'idle', freshness: 'unavailable', serverStatus: null, serverWarning: null,
+  serverBuiltAt: null, lastSuccessfulRefresh: null, lastAttemptAt: null, lastError: null, retained: false,
+  retainedFields: [], fieldStamps: {}, generation: 0,
+});
 
 // P4: batch WS price updates — buffer incoming ticks and flush at most every 500ms in a
 // single set(), so a burst of messages coalesces into one re-render instead of N.
@@ -239,72 +279,103 @@ export const useMacroStore = create<MacroState>()(
       dataStatus: 'loading',
       lastUpdated: null,
     },
+    health: initialHealth(),
     wsConnected: false,
     wsError: null,
 
     // Fetch dashboard data from REST API
     fetchDashboard: async () => {
+      // Supersede (and cancel) any request still in flight; only this generation may write from now on.
+      inflight?.abort();
+      const controller = new AbortController();
+      inflight = controller;
+      const gen = ++fetchGeneration;
+      const attemptAt = new Date().toISOString();
+      const hasData = get().fullDashboard !== null;
       set({
-        meta: { ...get().meta, dataStatus: 'loading' },
+        // Keep the visible status during a background refresh (no LIVE → LOADING flicker every minute).
+        meta: hasData ? get().meta : { ...get().meta, dataStatus: 'loading' },
+        health: { ...(get().health ?? initialHealth()), request: 'loading', lastAttemptAt: attemptAt },
         wsError: null,
       });
 
-      // 8-second hard timeout — prevent infinite loading
-      const timeoutId = setTimeout(() => {
-        if (get().meta.dataStatus === 'loading') {
-          console.warn('[MacroStore] Dashboard fetch timed out after 8s');
-          set({
-            meta: { ...get().meta, dataStatus: 'error' },
-            wsError: 'Data unavailable — service did not respond in time',
-          });
-        }
-      }, 8000);
+      let timedOut = false;
+      const deadline = hasData ? DASHBOARD_TIMEOUT_MS : FIRST_LOAD_TIMEOUT_MS;
+      const timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, deadline);
+      const fail = (message: string, request: RequestHealth) => {
+        if (gen !== fetchGeneration) return;             // a newer request owns the state
+        const h = get().health ?? initialHealth();
+        const retained = get().fullDashboard !== null;
+        set({
+          meta: { ...get().meta, dataStatus: 'error' },
+          wsError: message,
+          health: { ...h, request, lastError: message, retained, freshness: retained ? 'retained' : 'unavailable' },
+        });
+      };
 
       try {
-        // Use typed API client with validation
-        devLog('[MacroStore] Fetching dashboard...');
-        const data: DashboardData = await api.dashboard.get('live');
+        devLog('[MacroStore] Fetching dashboard...', { gen });
+        const data: DashboardData = await api.dashboard.get('live', controller.signal);
         clearTimeout(timeoutId);
+        if (gen !== fetchGeneration) {
+          devLog('[MacroStore] Ignoring superseded dashboard response', { gen, latest: fetchGeneration });
+          return;
+        }
+        inflight = null;
+        const receivedAt = new Date().toISOString();
+        const snapshotAt = data.metadata?.lastRefreshed || null;
+        const prevHealth = get().health ?? initialHealth();
+        const stamps: Record<string, FieldStamp> = { ...prevHealth.fieldStamps };
+        const retainedFields: string[] = [];
+        const km = (data.keyMetrics ?? {}) as Record<string, unknown>;
+        const take = (field: string, next: unknown, prev: number | null) => {
+          const r = takeOrRetain(next, prev, stamps[field], snapshotAt);
+          stamps[field] = r.stamp;
+          if (r.stamp.retained) retainedFields.push(field);
+          return r.value;
+        };
+        const p = get().prices, c = get().changes;
+        const server = serverFreshness(data.metadata);
 
-        // Transform validated DashboardData to store format
         set({
-          // Extract prices from keyMetrics (if available)
+          // Prices from keyMetrics. A field the response omits keeps its previous value but is flagged retained
+          // with its original timestamp (health.fieldStamps); pairs the dashboard never sends stay stream-only.
           prices: {
-            SPX: data.keyMetrics?.spxLevel ?? get().prices.SPX,
-            NDX: data.keyMetrics?.ndxLevel ?? get().prices.NDX,
-            VIX: data.keyMetrics?.vix ?? get().prices.VIX,
-            TENYR: data.keyMetrics?.tenYearYield ?? get().prices.TENYR,
-            TWYR: data.keyMetrics?.twoYearYield ?? get().prices.TWYR,
-            FED: data.keyMetrics?.fedRate ?? get().prices.FED,
-            DXY: data.keyMetrics?.dxy ?? get().prices.DXY,
-            EURUSD: data.keyMetrics?.eurusd ?? get().prices.EURUSD,
-            GBPUSD: get().prices.GBPUSD,
-            USDJPY: get().prices.USDJPY,
-            USDCAD: get().prices.USDCAD,
-            USDCHF: get().prices.USDCHF,
-            AUDUSD: get().prices.AUDUSD,
-            NZDUSD: get().prices.NZDUSD,
-            GLD: data.keyMetrics?.gold ?? get().prices.GLD,
-            WTI: data.keyMetrics?.oil ?? get().prices.WTI,
+            SPX: take('SPX', km.spxLevel, p.SPX),
+            NDX: take('NDX', km.ndxLevel, p.NDX),
+            VIX: take('VIX', km.vix, p.VIX),
+            TENYR: take('TENYR', km.tenYearYield, p.TENYR),
+            TWYR: take('TWYR', km.twoYearYield, p.TWYR),
+            FED: take('FED', km.fedRate, p.FED),
+            DXY: take('DXY', km.dxy, p.DXY),
+            EURUSD: take('EURUSD', km.eurusd, p.EURUSD),
+            GBPUSD: p.GBPUSD,
+            USDJPY: p.USDJPY,
+            USDCAD: p.USDCAD,
+            USDCHF: p.USDCHF,
+            AUDUSD: p.AUDUSD,
+            NZDUSD: p.NZDUSD,
+            GLD: take('GLD', km.gold, p.GLD),
+            WTI: take('WTI', km.oil, p.WTI),
           },
-          // Extract changes from keyMetrics
           changes: {
-            ...get().changes,
-            SPX: data.keyMetrics?.spxChangePct ?? get().changes.SPX,
-            NDX: data.keyMetrics?.ndxChangePct ?? get().changes.NDX,
-            VIX: data.keyMetrics?.vixChange ?? get().changes.VIX,
-            DXY: data.keyMetrics?.dxyChangePct ?? get().changes.DXY,
-            EURUSD: data.keyMetrics?.eurusdChangePct ?? get().changes.EURUSD,
-            // Gold/WTI changes were computed server-side but never mapped (ticker showed none).
-            GLD: data.keyMetrics?.goldChangePct ?? get().changes.GLD,
-            WTI: data.keyMetrics?.oilChangePct ?? get().changes.WTI,
+            ...c,
+            SPX: take('chg:SPX', km.spxChangePct, c.SPX ?? null),
+            NDX: take('chg:NDX', km.ndxChangePct, c.NDX ?? null),
+            VIX: take('chg:VIX', km.vixChange, c.VIX ?? null),
+            DXY: take('chg:DXY', km.dxyChangePct, c.DXY ?? null),
+            EURUSD: take('chg:EURUSD', km.eurusdChangePct, c.EURUSD ?? null),
+            GLD: take('chg:GLD', km.goldChangePct, c.GLD ?? null),
+            WTI: take('chg:WTI', km.oilChangePct, c.WTI ?? null),
             // Basis points (yields move in bp, not %).
-            TENYR_BP: data.keyMetrics?.tenYearChange ?? get().changes.TENYR_BP,
+            TENYR_BP: take('chg:TENYR_BP', km.tenYearChange, c.TENYR_BP ?? null),
           },
+          // Model outputs come only from this response — never carried over from an older one. A valid 0 (e.g. a
+          // regime that has held under a month) is kept.
           regime: {
-            current: data.regime.current || null,
-            confidence: data.regime.confidenceScore || null,
-            duration: data.regime.duration || null,
+            current: data.regime?.current ? data.regime.current : null,
+            confidence: finiteOrNull(data.regime?.confidenceScore),
+            duration: finiteOrNull(data.regime?.duration),
             probabilities: get().regime.probabilities, // Keep existing
           },
           // Ensemble data IS part of the dashboard response — map it so the Morning
@@ -331,44 +402,52 @@ export const useMacroStore = create<MacroState>()(
           } as SignalStack : null,
           // Read from new field names (latestScore, threeMonthChange) with fallback to legacy
           // Parse threeMonthChange string (e.g., "+0.2") to number
-          signals: data.signals ? {
-            growth: {
-              score: data.signals.growth?.latestScore ?? data.signals.growth?.score ?? null,
-              threeMonth: parseFloat(String(data.signals.growth?.threeMonthChange ?? data.signals.growth?.threeMonth ?? '0').replace('+', '')) || null,
-              state: data.signals.growth?.state || null,
-            },
-            inflation: {
-              score: data.signals.inflation?.latestScore ?? data.signals.inflation?.score ?? null,
-              threeMonth: parseFloat(String(data.signals.inflation?.threeMonthChange ?? data.signals.inflation?.threeMonth ?? '0').replace('+', '')) || null,
-              state: data.signals.inflation?.state || null,
-            },
-            liquidity: {
-              score: data.signals.liquidity?.latestScore ?? data.signals.liquidity?.score ?? null,
-              threeMonth: parseFloat(String(data.signals.liquidity?.threeMonthChange ?? data.signals.liquidity?.threeMonth ?? '0').replace('+', '')) || null,
-              state: data.signals.liquidity?.state || null,
-            },
-            risk: {
-              score: data.signals.risk?.latestScore ?? data.signals.risk?.score ?? null,
-              threeMonth: parseFloat(String(data.signals.risk?.threeMonthChange ?? data.signals.risk?.threeMonth ?? '0').replace('+', '')) || null,
-              state: data.signals.risk?.state || null,
-            },
-          } : get().signals,
+          // Signals: this response only (an absent signals block → nulls, not the previous response's values).
+          signals: (() => {
+            const sg = (data.signals ?? {}) as Record<string, Record<string, unknown> | undefined>;
+            const one = (k: string): Signal => ({
+              score: finiteOrNull(sg[k]?.latestScore ?? sg[k]?.score),
+              threeMonth: parseChange(sg[k]?.threeMonthChange ?? sg[k]?.threeMonth),
+              state: typeof sg[k]?.state === 'string' && sg[k]?.state ? String(sg[k]?.state) : null,
+            });
+            return { growth: one('growth'), inflation: one('inflation'), liquidity: one('liquidity'), risk: one('risk') };
+          })(),
           fullDashboard: data as unknown as FullDashboardData,
           meta: {
             latestDate: data.metadata?.latestDate || null,
-            dataStatus: 'live',
-            lastUpdated: data.metadata?.lastRefreshed || new Date().toISOString(),
+            // 'live' only when the server says its build is current; a served snapshot it marks stale stays stale.
+            dataStatus: server === 'current' ? 'live' : 'stale',
+            // The server's build time — never the client clock dressed up as "updated".
+            lastUpdated: snapshotAt,
+          },
+          health: {
+            ...prevHealth,
+            request: 'ok',
+            freshness: server === 'current' ? (retainedFields.length ? 'delayed' : 'current') : server,
+            serverStatus: data.metadata?.dataStatus ?? null,
+            serverWarning: (data.metadata as { validationWarnings?: string | null } | undefined)?.validationWarnings ?? null,
+            serverBuiltAt: snapshotAt,
+            lastSuccessfulRefresh: receivedAt,
+            lastError: null,
+            retained: false,
+            retainedFields,
+            fieldStamps: stamps,
+            generation: gen,
           },
         });
 
         devLog('[MacroStore] Dashboard fetched and validated successfully');
       } catch (e) {
         clearTimeout(timeoutId);
-        console.error('[MacroStore] Dashboard fetch failed:', e);
-        set({
-          meta: { ...get().meta, dataStatus: 'error' },
-          wsError: e instanceof Error ? e.message : 'Unknown error',
-        });
+        if (gen !== fetchGeneration) return;                // superseded: the newer request reports its own outcome
+        inflight = null;
+        if (timedOut) {
+          console.warn(`[MacroStore] Dashboard fetch timed out after ${deadline / 1000}s (request cancelled)`);
+          fail('Data unavailable — service did not respond in time', 'timeout');
+        } else {
+          console.error('[MacroStore] Dashboard fetch failed:', e);
+          fail(e instanceof Error ? e.message : 'Unknown error', 'failed');
+        }
       }
     },
 
@@ -393,16 +472,17 @@ export const useMacroStore = create<MacroState>()(
           devLog('[MacroStore] Connecting WebSocket:', wsUrl);
 
           ws = new WebSocket(wsUrl);
+          set({ health: { ...(get().health ?? initialHealth()), connection: 'connecting' } });
 
           ws.onopen = () => {
             devLog('[MacroStore] WebSocket connected');
             reconnectAttempts = 0;
-            // A live price connection does not make a failed dashboard load good: keep 'error' until the next
-            // successful fetch (Refresh reconnects the socket at the same moment it refetches the dashboard).
+            // Connection health only. A connected price socket says nothing about whether macro observations are
+            // current, so it never touches meta.dataStatus or health.freshness.
             set({
               wsConnected: true,
               wsError: null,
-              meta: { ...get().meta, dataStatus: get().meta.dataStatus === 'error' ? 'error' : 'live' },
+              health: { ...(get().health ?? initialHealth()), connection: 'connected' },
             });
           };
 
@@ -415,7 +495,15 @@ export const useMacroStore = create<MacroState>()(
                 priceBuffer = { ...priceBuffer, ...(update.prices || update.data) };
                 if (!priceFlushTimer) {
                   priceFlushTimer = setTimeout(() => {
-                    set({ prices: { ...get().prices, ...priceBuffer } });
+                    // Stream ticks: finite numbers only, each stamped with its arrival time.
+                    const at = new Date().toISOString();
+                    const clean = Object.fromEntries(Object.entries(priceBuffer)
+                      .map(([k, v]) => [k, finiteOrNull(v)]).filter(([, v]) => v !== null)) as Record<string, number>;
+                    const h = get().health ?? initialHealth();
+                    const stamps = { ...h.fieldStamps };
+                    for (const k of Object.keys(clean)) stamps[k] = { asOf: at, retained: false, source: 'stream' };
+                    set({ prices: { ...get().prices, ...clean },
+                          health: { ...h, fieldStamps: stamps, retainedFields: h.retainedFields.filter((f) => !(f in clean)) } });
                     priceBuffer = {};
                     priceFlushTimer = null;
                   }, 500);
@@ -457,7 +545,7 @@ export const useMacroStore = create<MacroState>()(
 
             set({
               wsConnected: false,
-              meta: { ...get().meta, dataStatus: 'stale' },
+              health: { ...(get().health ?? initialHealth()), connection: 'disconnected' },
             });
 
             // Auto-reconnect with exponential backoff
@@ -466,7 +554,8 @@ export const useMacroStore = create<MacroState>()(
             reconnectAttempts++;
             if (reconnectAttempts === MAX_RECONNECT_ATTEMPTS) {
               console.warn('[MacroStore] WebSocket unavailable - using REST fallback, retrying every 60s');
-              set({ wsError: 'WebSocket unavailable - using REST fallback' });
+              set({ wsError: 'WebSocket unavailable - using REST fallback',
+                    health: { ...(get().health ?? initialHealth()), connection: 'unavailable' } });
             }
             const delay = reconnectAttempts >= MAX_RECONNECT_ATTEMPTS ? 60000 : getReconnectDelay();
             reconnectTimeout = setTimeout(connect, delay);
@@ -501,7 +590,7 @@ export const useMacroStore = create<MacroState>()(
       }
 
       reconnectAttempts = 0;
-      set({ wsConnected: false });
+      set({ wsConnected: false, health: { ...(get().health ?? initialHealth()), connection: 'disconnected' } });
     },
 
     // Manually reconnect WebSocket
@@ -534,3 +623,4 @@ export const selectDataStatus = (state: MacroState) => state.meta.dataStatus;
 export const selectIsLoading = (state: MacroState) => state.meta.dataStatus === 'loading';
 export const selectIsLive = (state: MacroState) => state.meta.dataStatus === 'live';
 export const selectWsConnected = (state: MacroState) => state.wsConnected;
+export const selectHealth = (state: MacroState) => state.health;

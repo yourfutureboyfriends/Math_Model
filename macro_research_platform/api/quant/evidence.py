@@ -87,35 +87,50 @@ def retrospective(since: str, dates: List[str], evaluated_at: Optional[str]) -> 
 
 
 def classify_day(day: str, inputs_asof: Optional[str], decision: Optional[Dict[str, Any]], spec_hash: Optional[str],
-                 deployment_created_at: Optional[str]) -> Dict[str, Any]:
-    """Classify one paper day at the moment it is recorded (the result is stored, never revised).
+                 deployment_created_at: Optional[str], group: Optional[str] = None) -> Dict[str, Any]:
+    """Classify one simulation-record paper day at the moment it is recorded (stored, never revised).
 
     prospective_paper only when ALL hold — otherwise retrospective_reconstruction with the failing reason:
+      * the instruments share a supported session calendar (api/quant/calendars.py) — else conservative;
       * a decision for this day was recorded at the time (paper_decisions, inputs as of the prior session);
-      * it was recorded before the day's return interval began (before 00:00 UTC of the session date — conservative:
-        every exchange's session for that date opens at or after it, except none earlier);
-      * it was made by the deployed specification (same spec hash) and after the deployment was frozen;
-      * its inputs pre-date the session (inputs_asof < day).
-    Recording delay of the return is a separate field (recording_lag_days): a timely decision whose return was written
-    later stays prospective but is reported as a late result. Missing evidence is never filled in."""
+      * it was recorded after the inputs session CLOSED and before the day's execution instant (the session open, or
+        the convention the decision declares) minus the decision margin — exchange time zone and daylight saving
+        included; not a UTC date boundary;
+      * it was made by the deployed specification and after the deployment was frozen.
+    Recording delay of the return is a separate field (recording_lag_days). Missing evidence is never filled in.
+    The authoritative paper account is the decision ledger (api/quant/paper_ledger.py), which applies the same rule."""
+    from api.quant import calendars as cal
+    from api.quant import paper_ledger as pl
+    r = lambda why: {"evidence": "retrospective_reconstruction", "decision_timely": False, "reason": why}   # noqa: E731
     if not inputs_asof:
-        return {"evidence": "retrospective_reconstruction", "decision_timely": False, "reason": "no prior session known for this day"}
+        return r("no prior session known for this day")
     if not decision:
-        return {"evidence": "retrospective_reconstruction", "decision_timely": False,
-                "reason": "no decision was recorded at the time (reconstructed by a later run, e.g. catch-up after a gap)"}
+        return r("no decision was recorded at the time (reconstructed by a later run, e.g. catch-up after a gap)")
+    ctx = decision.get("context") or {}
+    group = ctx.get("calendar_group") or group
+    conv = (ctx.get("execution") or {}).get("convention") or "next_open"
+    if not group or group not in cal.GROUPS:
+        return r("instrument calendar unknown or unsupported — cannot show the decision preceded execution")
     if not (str(inputs_asof)[:10] < str(day)[:10]):
-        return {"evidence": "retrospective_reconstruction", "decision_timely": False, "reason": "decision inputs do not pre-date the session"}
-    rec = str(decision.get("recorded_at") or "")
-    if not rec or rec[:10] >= str(day)[:10]:
-        return {"evidence": "retrospective_reconstruction", "decision_timely": False,
-                "reason": f"decision recorded {rec[:16] or 'at an unknown time'}, not before the session date {day} began (UTC)"}
-    if spec_hash and decision.get("spec_hash") and decision["spec_hash"] != spec_hash:
-        return {"evidence": "retrospective_reconstruction", "decision_timely": False, "reason": "decision made by a different specification"}
+        return r("decision inputs do not pre-date the session")
+    rec = pl._ts(decision.get("recorded_at"))
+    if rec is None:
+        return r("decision time unknown")
+    closed = cal.close_utc(group, date.fromisoformat(str(inputs_asof)[:10]))
+    if rec < closed:
+        return r(f"decision recorded before its inputs session closed ({closed.isoformat()})")
+    ex = cal.execution_instant(group, date.fromisoformat(str(day)[:10]), conv)
+    if rec > ex - pl.DECISION_MARGIN:
+        return r(f"decision recorded {rec.isoformat()}, not before the execution at {ex.isoformat()}")
     if not decision.get("spec_hash"):
-        return {"evidence": "retrospective_reconstruction", "decision_timely": False, "reason": "decision has no specification binding"}
-    if deployment_created_at and rec < str(deployment_created_at):
-        return {"evidence": "retrospective_reconstruction", "decision_timely": False, "reason": "decision pre-dates the frozen deployment"}
-    return {"evidence": "prospective_paper", "decision_timely": True, "reason": "decision recorded before the session by the frozen specification"}
+        return r("decision has no specification binding")
+    if spec_hash and decision["spec_hash"] != spec_hash:
+        return r("decision made by a different specification")
+    frozen = pl._ts(deployment_created_at)
+    if frozen and rec < frozen:
+        return r("decision pre-dates the frozen deployment")
+    return {"evidence": "prospective_paper", "decision_timely": True,
+            "reason": f"decision recorded after the inputs closed and before execution at {ex.isoformat()} by the frozen specification"}
 
 
 def paper(deployed_at: str, rows: Iterable[Dict[str, Any]], expected_dates: Optional[List[str]] = None,
@@ -161,6 +176,7 @@ def paper(deployed_at: str, rows: Iterable[Dict[str, Any]], expected_dates: Opti
         out["limitations"].append(f"{len(missing)} session(s) of the strategy's own calendar have no recorded day.")
     if not rows:
         out["limitations"].append("No recorded day yet.")
-    out["limitations"].append("Decisions are captured only when the Quant Trader book is computed (there is no scheduled "
-                              "daily decision run); days without a timely decision are retrospective.")
+    out["limitations"].append("This is the simulation re-run record; the decision ledger (recorded decisions executed with "
+                              "the declared model) is the authoritative paper account. Decisions are recorded only by the "
+                              "opt-in scheduled capture.")
     return out

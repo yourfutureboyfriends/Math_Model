@@ -362,7 +362,7 @@ def _one(dep: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str,
     live_mask = np.array([d > dep["deployed_at"] for d in dates])
     pre = r[~live_mask]
     live_dates, live, live_usd, revised, provisional = _frozen_live(dep, dates, r, r_usd, live_mask, res)
-    _log_decision(dep, dates, res)
+    # decisions are recorded only by the scheduled capture (api/quant/paper_schedule.py) — never by reading a page
     cum = float(np.prod(1 + live) - 1) if live.size else 0.0
     nav = dep["capital"] * (1 + cum)
     nav_usd = cap_usd * float(np.prod(1 + live_usd)) if live_usd.size else cap_usd
@@ -400,18 +400,12 @@ def _one(dep: Dict[str, Any], res: Optional[Dict[str, Any]] = None) -> Dict[str,
 FREEZE = True
 
 
-def _log_decision(dep: Dict[str, Any], dates: List[str], res: Dict[str, Any]) -> None:
-    """Record, at the moment it is computed, the decision for the session after the latest data date. Only a decision
-    recorded this way (before its session starts) can make that session's paper day prospective; days reconstructed
-    later never get one."""
-    if not dates:
-        return
+def _group(dep: Dict[str, Any]) -> Optional[str]:
     try:
-        weights = {p["symbol"]: float(p["target_weight"] or 0.0) for p in res.get("positions") or []}
-        store.log_decision(dep["id"], dates[-1], weights, dep.get("spec_hash") or store.spec_hash(dep["spec"]),
-                           res.get("engine_version"))
-    except Exception as e:                                       # noqa: BLE001 — never breaks the book; logged
-        logger.warning("[quant-trader] decision for deployment %s not recorded: %s", dep.get("id"), e)
+        from api.quant import paper_schedule
+        return paper_schedule.group_or_reason(dep).get("group")
+    except Exception:                                            # noqa: BLE001 — unknown calendar: conservative
+        return None
 
 
 def _paper_evidence(dep: Dict[str, Any], dates: List[str]) -> Dict[str, Any]:
@@ -421,6 +415,17 @@ def _paper_evidence(dep: Dict[str, Any], dates: List[str]) -> Dict[str, Any]:
         rows = store.live_rows(dep["id"])
         out = evidence.paper(dep["deployed_at"], rows, [d for d in dates[:-1] if d > dep["deployed_at"]])
         out["corrections"] = len(store.corrections(dep["id"]))
+        out["basis"] = "simulation re-run record (paper_daily); the decision ledger is the authoritative paper account"
+        try:
+            from api.quant import paper_schedule
+            st = paper_schedule.status(dep["id"])
+            out["capture"] = {k: st.get(k) for k in ("enabled", "paused", "convention", "calendar_group", "unsupported_reason",
+                                                      "missed", "decisions", "next_window_opens")}
+            out["capture"]["last_success"] = (st.get("last_success") or {}).get("finished_at")
+            out["capture"]["last_failure"] = (st.get("last_failure") or {}).get("error")
+            out["ledger_stored_sessions"] = len(store.ledger_rows(dep["id"]))
+        except Exception as e:                                   # noqa: BLE001
+            out["capture"] = {"error": str(e)[:200]}
         return out
     except Exception as e:                                   # noqa: BLE001 — the book still renders
         return {"category": "prospective_paper", "error": str(e)[:200]}
@@ -438,7 +443,7 @@ def _frozen_live(dep: Dict[str, Any], dates: List[str], r: np.ndarray, r_usd: np
     final = idx[:-1]                                             # the last session stays provisional
     meta = {"spec_hash": dep.get("spec_hash") or store.spec_hash(dep["spec"]), "engine_version": (res_meta or {}).get("engine_version"),
             "data_last": (res_meta or {}).get("data_last") or dates[-1], "execution": _execution(dep["spec"]),
-            "deployed_created_at": dep.get("created_at")}
+            "deployed_created_at": dep.get("created_at"), "calendar_group": _group(dep)}
     new = [(dates[i], float(r[i]), float(r_usd[i])) for i in final if dates[i] not in frozen]
     if new:
         decided = {dates[i]: dates[i - 1] for i in final if i > 0 and dates[i] not in frozen}

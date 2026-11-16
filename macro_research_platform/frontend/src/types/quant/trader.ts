@@ -10,6 +10,14 @@ export interface PaperEvidence {
   observations?: number; prospective_observations: number; retrospective_observations: number; late_results: number;
   legacy_unbound: number; missing_sessions: number; missing_dates?: string[]; first?: string | null; last?: string | null;
   elapsed_days?: number | null; days_since_last_record?: number | null; max_lag_days?: number; corrections: number;
+  /** Decision ledger (api/quant/proof.py, paper_ledger.py): sessions, recorded decisions and how they were executed. */
+  ledger_sessions?: number; decisions_recorded?: number; executed_decisions?: number; ineligible_decisions?: number;
+  sessions_without_decision?: number; missed_windows?: number; capture_enabled?: boolean; capture_paused?: boolean;
+  last_session?: string | null; simulation_record?: unknown;
+  /** Scheduled decision capture for this deployment (api/quant/trader.py); `error` when its state could not be read. */
+  capture?: { enabled?: boolean; paused?: boolean; convention?: string; calendar_group?: string; unsupported_reason?: string | null;
+    missed?: number; last_success?: string | null; last_failure?: string | null; error?: string } | null;
+  ledger_stored_sessions?: number;
 }
 export interface TraderDeployment {
   id: number;

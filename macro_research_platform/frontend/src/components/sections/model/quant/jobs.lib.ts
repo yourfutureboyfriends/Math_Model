@@ -3,14 +3,20 @@
  * failures. A poll that fails is retried with back-off up to `maxConsecutiveErrors` times; the wait gives up after
  * `timeoutMs` (the job keeps running on the server and stays in the run queue); an AbortSignal stops waiting at once.
  */
-export interface JobView<R = unknown> { id: string; state: string; message?: string; error?: string | null; elapsed_s?: number; result?: R;
+/** The fields of a job result the Code Lab reads (the engine's result JSON; other keys pass through). */
+export interface CodeRunResult {
+  dates?: string[]; returns?: number[]; benchmark?: (number | null)[] | null; benchmark_label?: string;
+  provenance?: Record<string, unknown>; codelab?: CodeRunResult; [key: string]: unknown;
+}
+
+export interface JobView<R = CodeRunResult> { id: string; state: string; message?: string; error?: string | null; elapsed_s?: number; result?: R;
   cancel_requested?: boolean; cancel_acknowledged?: boolean; recovery?: string | null; resubmittable?: boolean; storage_warning?: string }
 
 export const TERMINAL = ['done', 'failed', 'cancelled', 'interrupted'];
 export const WAIT_LIMIT_MS: Record<string, number> = { code_run: 30 * 60_000, lean_run: 45 * 60_000, lean_optimize: 3 * 3600_000 };
 
 export class JobWaitError extends Error {
-  constructor(message: string, readonly kind: 'timeout' | 'aborted' | 'unreachable' | 'failed' | 'cancelled' | 'interrupted', readonly job?: JobView) { super(message); }
+  constructor(message: string, readonly kind: 'timeout' | 'aborted' | 'unreachable' | 'failed' | 'cancelled' | 'interrupted', readonly job?: JobView<unknown>) { super(message); }
 }
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => {

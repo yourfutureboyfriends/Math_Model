@@ -22,6 +22,11 @@ import { WhenNear } from '@/components/ui/WhenNear';
 import { MacroGlanceSection } from '@/components/sections/macro/MacroGlanceSection';
 import { QuantGlanceSection } from '@/components/sections/model/QuantGlanceSection';
 import { useHubMode } from '@/lib/hubMode';
+import { MacroDataBanner } from '@/components/sections/macro/workspace/MacroDataBanner';
+import { MacroReleasesSection } from '@/components/sections/macro/workspace/MacroReleasesSection';
+import { MacroMonitorSection } from '@/components/sections/macro/workspace/MacroMonitorSection';
+import { MacroModelsSection } from '@/components/sections/macro/workspace/MacroModelsSection';
+import { MacroScenariosSection } from '@/components/sections/macro/workspace/MacroScenariosSection';
 import { AllWeatherPanel, DebtCyclesPanel, EnvironmentsPanel, HolyGrailPanel, WorldOrderPanel } from '@/components/markets/BridgewaterViews';
 import {
   AdvancedIndicatorsSection,
@@ -234,7 +239,8 @@ export function DashboardPage() {
     <WorkspaceBar onCollapseAll={collapseAll} visibleCount={visibleCount} />
     {help && <PanelHelpPopover anchor={help} onClose={closeHelp} />}
     <div ref={rootRef} onClick={toggleFold} className="dashboard-panels px-4 pb-4">
-      {refreshFailed && (
+      {/* Connection, request and data freshness, shown separately; retained / server-stale data is called out. */}
+      {hub === 'macro' ? <MacroDataBanner /> : refreshFailed && (
         <div className="mb-3 px-3 py-1.5 text-2xs font-mono border border-amber/40 text-amber bg-amber/5 flex items-center gap-2">
           Refresh failed — showing the last successful data. {wsError}
           <button onClick={() => fetchDashboard()} className="ml-auto underline hover:text-text-primary">Retry</button>
@@ -280,6 +286,31 @@ const DashboardPanels = memo(function DashboardPanels() {
       <div id="morning-brief" className="terminal-section">
         <ErrorBoundary sectionName="Morning Brief"><WhenNear label="Morning Brief">
           <MorningBriefSection />
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      {/* ── Macro workspace: releases & revisions, monitoring, model cards & evidence, scenarios ── */}
+      <div id="macro-releases" className="terminal-section">
+        <ErrorBoundary sectionName="Release Ledger"><WhenNear label="Release Ledger">
+          <MacroReleasesSection />
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="macro-monitor" className="terminal-section">
+        <ErrorBoundary sectionName="Macro Monitoring"><WhenNear label="Macro Monitoring">
+          <MacroMonitorSection />
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="macro-models" className="terminal-section">
+        <ErrorBoundary sectionName="Models & Uncertainty"><WhenNear label="Models & Uncertainty">
+          <MacroModelsSection />
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="macro-scenarios" className="terminal-section">
+        <ErrorBoundary sectionName="Macro Scenarios"><WhenNear label="Macro Scenarios">
+          <MacroScenariosSection />
         </WhenNear></ErrorBoundary>
       </div>
 

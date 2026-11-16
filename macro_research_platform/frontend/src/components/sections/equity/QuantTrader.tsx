@@ -19,6 +19,7 @@ import { usd } from '../model/quant/shared.lib';
 import { api } from '../model/quant/shared.lib';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { LivePerformance } from './LivePerformance';
+import { PaperAccount } from './PaperAccount';
 import { errorMessage } from '@/lib/errors';
 import type { TraderBook, TraderDeployment } from '@/types/quant/trader';
 
@@ -187,6 +188,7 @@ function Algos({ book }: { book: 'macro' | 'fundamental' | 'technical' }) {
 
 /** One deployed algo: headline numbers, range check, its five largest holdings (expandable), deep analysis on demand. */
 const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: TraderDeployment; canManage: boolean; onStop: (x: TraderDeployment) => void }) {
+  const { user } = useAuth();
   const [more, setMore] = useState(false);
   const band = x.expected_range ?? {};
   const shown = more ? x.positions : x.positions.slice(0, 5);
@@ -221,7 +223,8 @@ const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: TraderDep
         </div>)}
       {x.evidence && !x.evidence.error && (
         <div className="text-[10px] text-text-tertiary" title={(x.evidence.limitations ?? []).join(' ')}>
-          Evidence: {x.evidence.prospective_observations} prospective day{x.evidence.prospective_observations === 1 ? '' : 's'} (decision recorded before the session)
+          Simulation re-run record: {x.evidence.prospective_observations} day{x.evidence.prospective_observations === 1 ? '' : 's'} with a decision recorded before execution
+          {x.evidence.capture && <span> · capture {x.evidence.capture.enabled ? (x.evidence.capture.paused ? 'paused' : 'on') : 'off'}{x.evidence.capture.missed ? `, ${x.evidence.capture.missed} missed` : ''} · {x.evidence.ledger_stored_sessions ?? 0} ledger session(s) stored</span>}
           {x.evidence.retrospective_observations > 0 && <span className="text-amber"> · {x.evidence.retrospective_observations} retrospective (no decision recorded before the session)</span>}
           {x.evidence.late_results > 0 && <span> · {x.evidence.late_results} prospective with the return written late</span>}
           {x.evidence.legacy_unbound > 0 && <span> · {x.evidence.legacy_unbound} recorded before decision logging</span>}
@@ -230,6 +233,7 @@ const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: TraderDep
           {x.evidence.corrections > 0 && <span> · {x.evidence.corrections} logged correction(s)</span>}
           {x.version ? ` · version ${x.version}` : ''} · paper simulation, no broker orders
         </div>)}
+      <PaperAccount id={x.id} name={x.name} canManage={canManage && (x.owner === user?.username || user?.role === 'admin')} />
       {band.p5 != null && (
         <div className="text-[10px] text-text-tertiary">
           Expected range for {x.live_days} sessions: {spct(band.p5)} to {spct(band.p95)}.

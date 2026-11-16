@@ -42,6 +42,6 @@ acknowledged → `cancelled`, no result; cancel sent as the run finished → `ca
 resubmit linked to the original; API process killed mid-run → after the 45 s lease, `interrupted` with "resubmit",
 not re-run; a second account cannot read, cancel or resubmit another account's job (404 / not accepted).
 
-Observed limitation: when the API process dies, a running Docker sandbox container keeps running until the strategy
-finishes (it is removed on exit, memory / CPU capped, no network) and its result is discarded. The container name is
-not stored with the job, so recovery cannot kill it; a wall-clock limit on the container would bound it.
+Second-pass limitation (fixed in the third pass): a sandbox container outlived a dead API process. Each container now
+carries job / worker / deadline labels and enforces its wall-clock deadline inside the container; owned containers are
+reconciled at startup and every 2 minutes (`docs/QUANT_PAPER_OPERATIONS.md` §4).

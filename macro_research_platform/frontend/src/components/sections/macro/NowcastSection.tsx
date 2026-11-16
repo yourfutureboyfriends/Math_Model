@@ -6,6 +6,7 @@ import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { NowcastData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import { unitTitle } from '@/lib/metricUnits';
 
 interface NowcastSectionProps {
   data?: NowcastData;
@@ -55,6 +56,7 @@ export function NowcastSection({ data }: NowcastSectionProps) {
         <div className="section-header-left">
           <span className="section-tag" aria-hidden />
           <h2 className="section-title">GDP Nowcast</h2>
+          <span className="text-2xs text-text-tertiary ml-2" title={unitTitle('nowcast')}>real GDP · % q/q saar (annualised, SA)</span>
         </div>
         <ComputedTag section="nowcast" />
       </div>
@@ -83,7 +85,7 @@ export function NowcastSection({ data }: NowcastSectionProps) {
               {Array.isArray(ci) && isNum(ci[0]) && isNum(ci[1]) ? `${fixedDp(ci[0], 2)} to ${fixedDp(ci[1], 2)}%`
                 : ci && !Array.isArray(ci) && isNum(ci.lower) && isNum(ci.upper) ? `${fixedDp(ci.lower, 1)} to ${fixedDp(ci.upper, 1)}%` : '—'}
             </div>
-            <div className="text-2xs text-text-tertiary">GDPNow vs NY Fed</div>
+            <div className="text-2xs text-text-tertiary">GDPNow vs NY Fed — model disagreement, not a confidence interval</div>
           </div>
           {(data.models ?? []).filter((m) => isNum(m.nextQuarter)).map((m) => (
             <div key={`${m.model}-next`} className="p-2 bg-surface-1 border border-border">

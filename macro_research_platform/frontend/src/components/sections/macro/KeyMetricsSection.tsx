@@ -13,6 +13,7 @@ import type { SignalsData } from '@/types/dashboard';
 import type { SignalAttributionResponse } from '@/types/signals';
 
 type SignalStory = SignalAttributionResponse['signals'][number];
+import { unitTitle } from '@/lib/metricUnits';
 
 interface KeyMetricsSectionProps {
   data?: KeyMetrics;
@@ -105,10 +106,15 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
         </div>
       </div>
 
+      {/* Units: the four signal cards are model SCORES (signed, unitless), not growth/inflation rates; recession is a
+          calibrated probability. Definitions: lib/metricUnits.ts. */}
+      <p className="text-2xs text-text-tertiary mb-2" title={`${unitTitle('growthScore')} · ${unitTitle('recessionProbability')}`}>
+        Signal cards are model scores (unitless, not growth or inflation rates); recession is a probability over the next 12 months.
+      </p>
       {/* KPI Grid — unified MetricCard (Phase 5) */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <MetricCard
-          label="Growth (market-implied)"
+          label="Growth score (market-implied)"
           value={fmtSignal(growthScore) ?? '—'}
           direction={trend(growthSparkline, 0.03)}
           sparklineData={growthSparkline}
@@ -121,7 +127,7 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
         />
 
         <MetricCard
-          label="Inflation"
+          label="Inflation score"
           value={fmtSignal(inflationScore) ?? '—'}
           direction={trend(inflationSparkline, 0.03)}
           color="var(--text-primary)"
@@ -134,7 +140,7 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
         />
 
         <MetricCard
-          label="Fin. Conditions"
+          label="Fin. conditions score"
           value={fmtSignal(liquidityScore) ?? '—'}
           direction={trend(liquiditySparkline, 0.03)}
           color="var(--text-primary)"
@@ -147,7 +153,7 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
         />
 
         <MetricCard
-          label="Risk Appetite"
+          label="Risk appetite score"
           value={fmtSignal(riskScore) ?? '—'}
           direction={trend(riskSparkline, 0.03)}
           color="var(--text-primary)"
@@ -160,7 +166,7 @@ export function KeyMetricsSection({ data }: KeyMetricsSectionProps) {
         />
 
         <MetricCard
-          label="Recession Risk"
+          label="Recession probability, 12 mo"
           value={km?.recession?.formatted ?? '—'}
           direction={trend(recessionSparkline, 0.5)}
           sparklineData={recessionSparkline}

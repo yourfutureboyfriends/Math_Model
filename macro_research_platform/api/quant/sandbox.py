@@ -25,7 +25,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 
@@ -314,24 +314,77 @@ def ensure_image() -> None:
     _DOCKER.update(ok=None)
 
 
-def _docker_cmd(tmp: Path, name: str, cpu: int, extra: Optional[list] = None, runtime: str = "default") -> list:
+LABEL = "macro.quant.sandbox"
+
+
+def deadline_for(cpu: int) -> int:
+    """Wall-clock seconds a run may take: the CPU budget + 90 s, capped by QUANT_SANDBOX_DEADLINE_S when set."""
+    cap = os.environ.get("QUANT_SANDBOX_DEADLINE_S")
+    d = int(cpu) + 90
+    return max(5, min(d, int(cap))) if cap and cap.isdigit() else d
+
+
+def _labels(job_id: Optional[str], deadline_s: int) -> list:
+    from api.quant import jobs as _jobs
+    now = int(time.time())
+    return ["--label", f"{LABEL}=1", "--label", f"{LABEL}.job={job_id or 'none'}", "--label", f"{LABEL}.worker={_jobs.WORKER_ID}",
+            "--label", f"{LABEL}.started={now}", "--label", f"{LABEL}.deadline={now + deadline_s}"]
+
+
+def reconcile_containers(now: Optional[float] = None, job_state=None) -> List[Dict[str, Any]]:
+    """Kill OWNED sandbox containers (label macro.quant.sandbox=1, name qsbx-*) that are past their wall-clock
+    deadline, belong to a job that is no longer running, or whose job is unknown and older than its deadline.
+    Containers without the label are never touched. Returns what was found and done."""
+    from api.quant import jobs as _jobs
+    now = time.time() if now is None else now
+    try:
+        out = subprocess.run(["docker", "ps", "--filter", f"label={LABEL}=1", "--format",
+                              '{{.Names}}\t{{.Label "' + LABEL + '.job"}}\t{{.Label "' + LABEL + '.deadline"}}\t{{.Label "'
+                              + LABEL + '.worker"}}'], capture_output=True, text=True, timeout=20)
+    except Exception as e:                                       # noqa: BLE001 — no Docker: nothing to reconcile
+        return [{"error": str(e)[:200]}]
+    found = []
+    state_of = job_state or (lambda jid: _jobs.job_state(jid))
+    for line in out.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 4 or not parts[0].startswith("qsbx-"):
+            continue
+        name, jid, dl, worker = parts[0], parts[1], parts[2], parts[3]
+        try:
+            deadline = float(dl)
+        except ValueError:
+            deadline = 0.0
+        st = state_of(jid) if jid and jid != "none" else None
+        why = ("past its wall-clock deadline" if now >= deadline else
+               f"its job is {st}" if st in ("done", "failed", "cancelled", "interrupted") else None)
+        if why:
+            subprocess.run(["docker", "kill", name], capture_output=True, timeout=20)
+        found.append({"container": name, "job": jid, "worker": worker, "deadline": deadline, "killed": bool(why), "reason": why})
+    return found
+
+
+def _docker_cmd(tmp: Path, name: str, cpu: int, extra: Optional[list] = None, runtime: str = "default",
+                job_id: Optional[str] = None, deadline_s: Optional[int] = None) -> list:
     """A throwaway container: no network, read-only root, no capabilities, no privilege escalation, an unprivileged
     user, memory / CPU / process caps; only the run's temp folder (data in, result out) and the engine are mounted.
     runtime="full": the same container on QuantConnect's research environment (the LEAN image's Python, ~800 packages)
     for strategies that import libraries the platform image does not carry."""
     full = runtime == "full"
     image, python = (LEAN_IMAGE, "/opt/miniconda3/bin/python") if full else (IMAGE, "python")
-    return ["docker", "run", "--rm", "--name", name, "--network", "none", "--read-only",
+    deadline_s = deadline_s or deadline_for(cpu)
+    # the wall-clock deadline is enforced INSIDE the container (coreutils `timeout` sends SIGKILL to the strategy at the
+    # deadline, and the container then exits and is removed), so it holds even if the API process dies
+    return ["docker", "run", "--rm", "--name", name, *_labels(job_id, deadline_s), "--network", "none", "--read-only",
             "--tmpfs", "/tmp:rw,size=1g" if full else "/tmp:rw,size=256m",
             "--memory", "6g" if full else "4g", "--memory-swap", "6g" if full else "4g", "--cpus", "2",
             "--pids-limit", "256", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--ulimit", f"cpu={cpu}:{cpu}", "--ulimit", "nofile=1024:1024",
-            *(["--user", "65534:65534", "--entrypoint", python] if full else []),
+            *(["--user", "65534:65534", "--entrypoint", "timeout"] if full else ["--entrypoint", "timeout"]),
             "-v", f"{tmp}:/work:rw", "-v", f"{CHILD}:/engine/sandbox_child.py:ro",
             "-v", f"{ENGINE}:/engine/codelab.py:ro", "-v", f"{QCALGO}:/engine/qcalgo.py:ro",
             "-e", "HOME=/tmp", "-e", "QL_SCRATCH=/tmp", "-e", "QL_CONTAINER=1", "-e", "MPLCONFIGDIR=/tmp",
             "-e", "NUMBA_CACHE_DIR=/tmp", image,
-            *([] if full else ["python"]),
+            "-s", "KILL", str(int(deadline_s)), python,
             "-I", "/engine/sandbox_child.py", "/work", "/engine/codelab.py", "/engine/qcalgo.py", *(extra or [])]
 
 
@@ -478,6 +531,16 @@ def _limits(cpu: int = TIMEOUT_S):              # runs in the child before exec
     os.setsid()
 
 
+def _limits_with_deadline(cpu: int, deadline_s: int):
+    """Process sandbox: the resource limits plus a wall-clock SIGALRM armed before exec (pending alarms survive exec
+    and the default action terminates the process), so the deadline holds without the API process."""
+    def f():
+        _limits(cpu)
+        import signal
+        signal.alarm(int(deadline_s))
+    return f
+
+
 def _prepare(code: str, head: Dict[str, Any], costs: Optional[Dict[str, float]], light: bool, tmp: Path,
              say, cancelled=lambda: False) -> Dict[str, Any]:
     """Load and validate the data for a run and write it into `tmp` for the sandbox child (data.npz, meta.json,
@@ -595,6 +658,7 @@ def run(code: str, costs: Optional[Dict[str, float]] = None, job: Optional[Any] 
         else:
             prep = _prepare(code, head, costs, light, tmp, say, cancelled)
         cpu = prep["cpu"]
+        deadline = deadline_for(cpu)
         qc_class = (head.get("qc") or {}).get("class")
         if qc_class:                                       # the algorithm's object store from earlier runs
             (tmp / "object_store.json").write_text(json.dumps({qc_class: load_object_store(qc_class)}))
@@ -604,7 +668,8 @@ def run(code: str, costs: Optional[Dict[str, float]] = None, job: Optional[Any] 
             import uuid
             container = f"qsbx-{uuid.uuid4().hex[:12]}"
             os.chmod(tmp, 0o777)                        # the container's unprivileged user writes result.json here
-            cmd = _docker_cmd(tmp, container, cpu, runtime=head.get("runtime", "default"))
+            cmd = _docker_cmd(tmp, container, cpu, runtime=head.get("runtime", "default"),
+                              job_id=getattr(job, "id", None), deadline_s=deadline)
             env = {**os.environ}
             where = "an isolated container (no network, read-only, unprivileged)"
         else:
@@ -618,7 +683,7 @@ def run(code: str, costs: Optional[Dict[str, float]] = None, job: Optional[Any] 
         say(f"Running your strategy in {where} — {prep['tickers']} tickers × {prep['days']} days…")
         out_f, err_f = open(tmp / "stdout.txt", "w"), open(tmp / "stderr.txt", "w")   # files: no pipe-buffer deadlock
         p = subprocess.Popen(cmd, cwd=tmp, env=env, stdout=out_f, stderr=err_f, text=True,
-                             preexec_fn=(lambda: _limits(cpu)) if os.name == "posix" and container is None else None)
+                             preexec_fn=_limits_with_deadline(cpu, deadline) if os.name == "posix" and container is None else None)
 
         def _stop():
             if container:
@@ -630,14 +695,16 @@ def run(code: str, costs: Optional[Dict[str, float]] = None, job: Optional[Any] 
             if job is not None and job.cancelled:
                 _stop()
                 raise SandboxError("Cancelled.")
-            if time.time() - t0 > cpu + (90 if container else 30):
+            if time.time() - t0 > deadline + 15:             # backstop only: the deadline is enforced in the child
                 _stop()
-                raise SandboxError(f"The strategy ran longer than {cpu} s and was stopped.")
+                raise SandboxError(f"Timed out: the strategy exceeded its wall-clock deadline of {deadline} s and was stopped.")
             time.sleep(0.25)
         out_f.close()
         err_f.close()
         stderr_text = (tmp / "stderr.txt").read_text(errors="replace")[-20000:]
         out_file = tmp / "result.json"
+        if p.returncode in (-14, 142, 137, -9) and time.time() - t0 >= deadline - 2:   # the wall-clock deadline fired
+            raise SandboxError(f"Timed out: the strategy exceeded its wall-clock deadline of {deadline} s and was stopped.")
         if p.returncode in (-24, -9, 152, 137):                     # SIGXCPU / SIGKILL from the CPU or memory limit
             raise SandboxError(f"The strategy used more than {cpu} s of CPU{' or 4 GB of memory' if container else ''} "
                                "and was stopped.")

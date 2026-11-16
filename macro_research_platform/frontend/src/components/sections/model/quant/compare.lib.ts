@@ -1,4 +1,4 @@
-import type { PerfMetrics, SavedRun } from '@/types/quant/codelab';
+import type { PerfMetrics } from '@/types/quant/codelab';
 /**
  * Run comparison — pure functions behind Runs & compare (docs/QUANT_UPGRADE_AUDIT.md Q1, docs/QUANT_STATISTICS.md).
  *
@@ -104,18 +104,28 @@ function weekendShare(dates: string[]): number {
   return dates.filter((d) => { const w = new Date(`${d.slice(0, 10)}T00:00:00Z`).getUTCDay(); return w === 0 || w === 6; }).length / dates.length;
 }
 
-/** A stored Code Lab run (GET /api/v1/quant/code/runs/{id}) as comparison input. */
-export function fromStoredRun(run: Pick<SavedRun, 'id' | 'label' | 'result' | 'capabilities'>): RunInput {
-  const r = run?.result ?? {};
+/** The fields of a stored Code Lab run (GET /api/v1/quant/code/runs/{id}) the comparison reads. */
+export interface StoredRun {
+  id: number | string; label?: string; capabilities?: { engine?: { id?: string } } | null;
+  result?: {
+    dates?: string[]; returns?: unknown[]; benchmark?: unknown[] | null; benchmark_label?: string | null; account_currency?: string;
+    engine?: string; metrics?: PerfMetrics | Record<string, number | null> | null;
+    provenance?: { account_currency?: string; adjustment?: string; engine_version?: string; costs?: Record<string, unknown>; record_type?: string };
+  };
+}
+
+/** A stored Code Lab run as comparison input. */
+export function fromStoredRun(run: StoredRun): RunInput {
+  const r = run.result ?? {};
   const prov = r.provenance ?? {};
   return {
-    id: run.id, label: run.label ?? `#${run.id}`, dates: (r.dates ?? []).map((d: string) => String(d).slice(0, 10)),
-    returns: (r.returns ?? []).map((v: unknown) => (fin(v) ? v : null)),
-    benchmark: Array.isArray(r.benchmark) ? r.benchmark.map((v: unknown) => (fin(v) ? v : null)) : null,
+    id: run.id, label: run.label ?? `#${run.id}`, dates: (r.dates ?? []).map((d) => String(d).slice(0, 10)),
+    returns: (r.returns ?? []).map((v) => (fin(v) ? v : null)),
+    benchmark: Array.isArray(r.benchmark) ? r.benchmark.map((v) => (fin(v) ? v : null)) : null,
     benchmarkLabel: r.benchmark_label ?? null,
     currency: r.account_currency ?? prov.account_currency ?? 'USD',
     priceBasis: prov.adjustment ?? null,
-    engine: (run.capabilities?.engine?.id) ?? (r.engine === 'lean' ? 'lean' : prov.engine_version ? `native ${prov.engine_version}` : null),
+    engine: run.capabilities?.engine?.id ?? (r.engine === 'lean' ? 'lean' : prov.engine_version ? `native ${prov.engine_version}` : null),
     costs: prov.costs ?? null,
     storedMetrics: r.metrics ?? null,
     recordType: prov.record_type ?? null,

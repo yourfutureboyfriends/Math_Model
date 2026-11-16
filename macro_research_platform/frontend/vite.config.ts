@@ -49,6 +49,12 @@ export default defineConfig(({ mode }) => {
           secure: false,
           ws: true,   // FIXED (Fix 1): Proxy WebSocket upgrades
         },
+        // The price stream follows /api to the SAME backend (an isolated frontend must not stream from the live one).
+        "/ws": {
+          target: `ws://${apiHost}:${apiPort}`,
+          ws: true,
+          changeOrigin: true,
+        },
         "/socket.io": {
           target: `http://${apiHost}:${apiPort}`,
           changeOrigin: true,

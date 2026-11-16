@@ -227,6 +227,16 @@ def beat(now: Optional[float] = None) -> None:
                 j.cancelled = True
                 j.state = r["state"]
     recover_expired(now)
+    global _last_reconcile
+    if time.time() - _last_reconcile > 60:
+        _last_reconcile = time.time()
+        try:
+            reconcile_sandboxes()
+        except Exception as e:                                   # noqa: BLE001 — retried next minute
+            logger.info("[quant-jobs] sandbox reconciliation failed: %s", e)
+
+
+_last_reconcile = 0.0
 
 
 def _acknowledge(j: Job) -> None:
@@ -465,6 +475,26 @@ def cancel(job_id: str, owner: str, is_admin: bool = False) -> Dict[str, Any]:
             "message": "Cancelled." if row["state"] in TERMINAL else
                        "Cancellation acknowledged — the job is stopping." if acked else
                        "Cancellation requested — the worker will stop it within a few seconds."}
+
+
+def job_state(job_id: str) -> Optional[str]:
+    """A job's stored state (for sandbox container reconciliation), or None when unknown."""
+    try:
+        _init()
+        c = _conn()
+        try:
+            r = c.execute("SELECT state FROM quant_jobs WHERE id = ?", (job_id,)).fetchone()
+        finally:
+            c.close()
+        return r["state"] if r else None
+    except (sqlite3.Error, JobStorageError):
+        return None
+
+
+def reconcile_sandboxes() -> List[Dict[str, Any]]:
+    """Startup / heartbeat reconciliation of owned sandbox containers (api/quant/sandbox.reconcile_containers)."""
+    from api.quant import sandbox
+    return sandbox.reconcile_containers()
 
 
 def health() -> Dict[str, Any]:

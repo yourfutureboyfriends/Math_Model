@@ -177,3 +177,23 @@ def test_capabilities_matrix(client, monkeypatch):
     assert ids["lean"]["status"] == "unsupported" and "no Docker" in ids["lean"]["detail"]
     assert ids["broker"]["status"] == "unsupported"
     assert any(d["capability"] == "Options" and d["status"] == "modelled" for d in m["data"])
+
+
+def test_reading_the_paper_account_never_records_a_decision(client, monkeypatch):
+    from api.core import accounts
+    from api.quant import paper_schedule, store
+    d = client.post("/api/v1/quant/trader/deploy", json={"spec": SPEC, "capital": 100000}).json()
+    monkeypatch.setattr(paper_schedule, "build_ledger", lambda dep, market=None: {"rows": [], "status": "ok", "pending_reason": None,
+                                                                                    "capital": dep["capital"], "account_currency": "USD"})
+    for _ in range(2):
+        r = client.get(f"/api/v1/quant/trader/deployments/{d['id']}/paper")
+        assert r.status_code == 200, r.text
+    client.get("/api/v1/quant/trader?refresh=true")                     # opening the book records nothing either
+    assert store.decisions(d["id"]) == {}
+    accounts.set_password("pm", "Pm-Test-Pass-2026!")
+    pm = {"Authorization": f"Bearer {accounts.issue_token(accounts.get_user('pm'))}"}
+    assert client.put(f"/api/v1/quant/trader/deployments/{d['id']}/capture", json={"enabled": True}, headers=pm).status_code == 403
+    ok = client.put(f"/api/v1/quant/trader/deployments/{d['id']}/capture", json={"enabled": True})
+    assert ok.status_code == 200 and ok.json()["enabled"] is True and ok.json()["calendar_group"] == "US"
+    assert client.put(f"/api/v1/quant/trader/deployments/{d['id']}/capture", json={"convention": "midday"}).status_code == 400
+    client.delete(f"/api/v1/quant/trader/deployments/{d['id']}")

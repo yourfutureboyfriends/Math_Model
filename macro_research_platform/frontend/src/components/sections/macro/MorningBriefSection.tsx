@@ -9,6 +9,7 @@ import { api } from '@/lib/apiClient';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import type { BriefDeliveryStatus, MorningBriefResponse } from '@/types/macro';
+import { BriefChanges } from './workspace/BriefChanges';
 
 interface Priority {
   type: string;
@@ -190,6 +191,9 @@ export function MorningBriefSection() {
             </div>
           )}
         </div>
+
+        {/* Evidence-backed changes since the last stored snapshot (no LLM, no reconstruction) */}
+        <BriefChanges />
 
         {/* Regime Status */}
         <div className="flex items-center gap-4 mb-4">

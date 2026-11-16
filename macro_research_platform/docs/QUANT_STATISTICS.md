@@ -53,3 +53,9 @@ thresholds were not changed.
 * Cost sensitivity (results view, `costs.lib.ts`) is an approximation: the realised daily cost drag (before-cost
   minus net return) is scaled by a multiple. It does not re-run fills, turnover, no-trade bands, participation limits
   or sizing; CAGR is unknown when the window contains a missing return.
+
+## Paper ledger returns
+
+Ledger returns (`api/quant/paper_ledger.py`) are NAV-to-NAV in the account currency, session by session, from recorded
+decisions; a session with a missing input is `pending` and ends the computed record (no gap-skipping). The scorecard's
+"Ledger return" compounds stored final sessions only.

@@ -90,7 +90,19 @@ def init() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT, deployment_id INTEGER NOT NULL, inputs_asof TEXT NOT NULL,
                 recorded_at TEXT NOT NULL, spec_hash TEXT, engine_version TEXT, weights_hash TEXT, weights TEXT,
                 UNIQUE (deployment_id, inputs_asof));
+            CREATE TABLE IF NOT EXISTS paper_ledger (
+                deployment_id INTEGER NOT NULL, session TEXT NOT NULL, status TEXT NOT NULL, ret REAL, nav REAL,
+                payload TEXT NOT NULL, row_hash TEXT, recorded_at TEXT NOT NULL, PRIMARY KEY (deployment_id, session));
+            CREATE TABLE IF NOT EXISTS paper_capture (
+                deployment_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0,
+                convention TEXT NOT NULL DEFAULT 'next_open', updated_by TEXT, updated_at TEXT);
+            CREATE TABLE IF NOT EXISTS paper_capture_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, deployment_id INTEGER NOT NULL, spec_hash TEXT NOT NULL,
+                inputs_asof TEXT NOT NULL, window_open TEXT, cutoff TEXT, state TEXT NOT NULL, worker TEXT,
+                lease_until REAL, attempts INTEGER NOT NULL DEFAULT 0, started_at TEXT, finished_at TEXT, error TEXT,
+                decision_id INTEGER, UNIQUE (deployment_id, spec_hash, inputs_asof));
         """)
+        _add_cols(c, "paper_decisions", {"context": "TEXT"})
         _add_cols(c, "paper_daily", {"spec_hash": "TEXT", "engine_version": "TEXT", "data_last": "TEXT", "decided_at": "TEXT",
                                      "info_asof": "TEXT", "recording_lag_days": "INTEGER", "execution": "TEXT",
                                      "decision_id": "INTEGER", "decision_recorded_at": "TEXT", "decision_timely": "INTEGER",
@@ -424,27 +436,51 @@ def live_rows(deployment_id: int) -> List[Dict[str, Any]]:
 
 
 def log_decision(deployment_id: int, inputs_asof: str, weights: Dict[str, float], spec_hash_: Optional[str],
-                 engine_version: Optional[str], recorded_at: Optional[str] = None) -> Optional[int]:
+                 engine_version: Optional[str], recorded_at: Optional[str] = None,
+                 context: Optional[Dict[str, Any]] = None) -> Optional[int]:
     """Record a deployment's decision (target weights) on inputs available up to `inputs_asof`, at the moment it was
-    computed. First record wins: a later recomputation never replaces it. Returns the decision id."""
+    computed, with its execution context (version, instruments, calendar group, convention, account currency, costs,
+    FX convention, data provenance). First record wins: a later recomputation never replaces it."""
     import hashlib
     init()
     w = {k: round(float(v), 10) for k, v in sorted((weights or {}).items())}
     body = json.dumps(w, sort_keys=True)
     with _conn() as c:
         c.execute("INSERT OR IGNORE INTO paper_decisions (deployment_id, inputs_asof, recorded_at, spec_hash, engine_version, "
-                  "weights_hash, weights) VALUES (?,?,?,?,?,?,?)",
+                  "weights_hash, weights, context) VALUES (?,?,?,?,?,?,?,?)",
                   (deployment_id, inputs_asof[:10], recorded_at or _now(), spec_hash_, engine_version,
-                   hashlib.sha256(body.encode()).hexdigest()[:16], body))
+                   hashlib.sha256(body.encode()).hexdigest()[:16], body, json.dumps(context, default=str) if context else None))
         r = c.execute("SELECT id FROM paper_decisions WHERE deployment_id = ? AND inputs_asof = ?", (deployment_id, inputs_asof[:10])).fetchone()
     return int(r[0]) if r else None
 
 
 def decisions(deployment_id: int) -> Dict[str, Dict[str, Any]]:
-    """{inputs_asof: decision row} — the decisions recorded at the time for one deployment."""
+    """{inputs_asof: decision row (weights and context decoded)} — the decisions recorded at the time."""
     init()
     with _conn() as c:
-        return {r["inputs_asof"]: dict(r) for r in c.execute("SELECT * FROM paper_decisions WHERE deployment_id = ?", (deployment_id,))}
+        out = {}
+        for r in c.execute("SELECT * FROM paper_decisions WHERE deployment_id = ? ORDER BY inputs_asof", (deployment_id,)):
+            d = dict(r)
+            d["weights"] = json.loads(d["weights"]) if d.get("weights") else {}
+            d["context"] = json.loads(d["context"]) if d.get("context") else None
+            out[d["inputs_asof"]] = d
+        return out
+
+
+def ledger_rows(deployment_id: int) -> Dict[str, Dict[str, Any]]:
+    """{session: stored final ledger row} (immutable once written)."""
+    init()
+    with _conn() as c:
+        return {r["session"]: dict(r) for r in c.execute("SELECT * FROM paper_ledger WHERE deployment_id = ?", (deployment_id,))}
+
+
+def ledger_insert(deployment_id: int, session: str, row: Dict[str, Any], row_hash: str, now: Optional[str] = None) -> bool:
+    """Store one final ledger row once (INSERT OR IGNORE)."""
+    init()
+    with _conn() as c:
+        return c.execute("INSERT OR IGNORE INTO paper_ledger (deployment_id, session, status, ret, nav, payload, row_hash, recorded_at) "
+                         "VALUES (?,?,?,?,?,?,?,?)", (deployment_id, session, row.get("status"), row.get("ret"), row.get("nav"),
+                                                      json.dumps(row, default=str), row_hash, now or _now())).rowcount > 0
 
 
 def append_live(deployment_id: int, rows: List[Tuple[str, float, float]], meta: Optional[Dict[str, Any]] = None,
@@ -474,7 +510,8 @@ def append_live(deployment_id: int, rows: List[Tuple[str, float, float]], meta: 
     out = []
     for d, r, ru in rows:
         dec = log.get(decided.get(d) or "")
-        cls = evidence.classify_day(d, decided.get(d), dec, meta.get("spec_hash"), meta.get("deployed_created_at"))
+        cls = evidence.classify_day(d, decided.get(d), dec, meta.get("spec_hash"), meta.get("deployed_created_at"),
+                                    meta.get("calendar_group"))
         out.append((deployment_id, d, float(r), float(ru), now, meta.get("spec_hash"), meta.get("engine_version"),
                     meta.get("data_last"), decided.get(d), decided.get(d), lag(d), meta.get("execution"),
                     dec["id"] if dec else None, dec["recorded_at"] if dec else None, 1 if cls["decision_timely"] else 0,

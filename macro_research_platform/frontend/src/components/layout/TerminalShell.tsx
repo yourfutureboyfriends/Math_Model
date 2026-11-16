@@ -7,6 +7,7 @@ import { useTabNavigation } from '@/hooks/useTabNavigation';
 import { useContentDensity } from '@/lib/contentDensity';
 import { WorkspaceTools } from './WorkspaceTools';
 import { getHubMode, isDashboardMode, useHubMode } from '@/lib/hubMode';
+import { useNarrowViewport } from '@/hooks/useNarrowViewport';
 import { Sidebar } from './Sidebar';
 import { SidebarIdentity } from './SidebarIdentity';
 import { DetailPanel } from './DetailPanel';
@@ -78,17 +79,30 @@ export function TerminalShell({
   useEffect(() => { try { localStorage.setItem('terminal.sidebarCollapsed', sidebarCollapsed ? '1' : '0'); } catch { /* optional storage */ } }, [sidebarCollapsed]);
   // Phones: the sidebar is a drawer over the page (closed by default, a backdrop tap closes it) instead of a docked
   // column that squeezed every page into ~130 px. The remembered desktop setting is left untouched.
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 767px)').matches);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const narrow = useNarrowViewport(useCallback(() => setDrawerOpen(false), []));   // media query AND resize
+  const asideRef = useRef<HTMLElement>(null);
+  const drawerOpener = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const mq = window.matchMedia?.('(max-width: 767px)');
-    if (!mq) return;
-    const h = () => { setNarrow(mq.matches); setDrawerOpen(false); };
     const close = () => setDrawerOpen(false);            // a Markets function picked in the drawer
-    mq.addEventListener('change', h);
     window.addEventListener('hashchange', close);
-    return () => { mq.removeEventListener('change', h); window.removeEventListener('hashchange', close); };
+    return () => window.removeEventListener('hashchange', close);
   }, []);
+  // Drawer focus: opening moves focus into the navigation; closing (Escape, backdrop, navigation) returns it to the
+  // control that opened it. Escape is handled here so it works even while focus is inside the drawer.
+  useEffect(() => {
+    if (!narrow || !drawerOpen) return;
+    drawerOpener.current = document.activeElement as HTMLElement | null;
+    const first = asideRef.current?.querySelector<HTMLElement>('a[href], button, input, select, [tabindex]:not([tabindex="-1"])');
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setDrawerOpen(false); } };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      const back = drawerOpener.current;
+      if (back && document.contains(back)) back.focus();
+    };
+  }, [narrow, drawerOpen]);
   const collapsed = narrow ? !drawerOpen : sidebarCollapsed;
   const toggleSidebar = useCallback(() => (narrow ? setDrawerOpen((v) => !v) : setSidebarCollapsed((v) => !v)), [narrow]);
 
@@ -362,6 +376,9 @@ export function TerminalShell({
 
       {/* Sidebar */}
       <aside
+        ref={asideRef}
+        aria-label="Navigation"
+        {...(narrow && drawerOpen ? { role: 'dialog', 'aria-modal': true } : {})}
         className={cn(
           'app-sidebar fixed left-0 top-16 z-40 flex flex-col transition-all duration-200 bg-surface-1 border-r border-border overflow-hidden',
           collapsed ? 'w-[48px] min-w-[48px]' : 'w-[224px] min-w-[224px]', narrow && !collapsed && 'shadow-2xl'

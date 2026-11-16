@@ -3,9 +3,10 @@
  *
  * Rules:
  * - HTTP calls are same-origin (relative) unless VITE_API_URL says otherwise: the dev proxy forwards /api
- * - WebSockets still connect to the backend directly (browsers don't apply CORS to WebSocket handshakes)
+ * - WebSockets use the same origin as HTTP (the dev proxy forwards /ws too), so REST and the price stream always reach
+ *   the same backend
  * - Respect VITE_API_URL and VITE_WS_URL environment variables
- * - Fallback to discovered backend port or default localhost:8000
+ * - The hard-coded default backend is used only outside a browser page (Node tests/tooling)
  * - Normalize paths to avoid double slashes
  */
 
@@ -52,36 +53,34 @@ export function getApiBaseUrl(): string {
 }
 
 /**
- * Get the base URL for WebSocket connections
+ * The socket base for a given API base and page location — pure, so every environment is testable.
  *
- * Priority:
- * 1. VITE_WS_URL environment variable
- * 2. Derived from API base URL (http -> ws, https -> wss)
- * 3. Default ws://localhost:8000
+ *   explicit VITE_WS_URL                → used as given (caller handles it)
+ *   absolute API base (http/https)      → same host, ws/wss to match
+ *   same-origin API base ('' or '/x')   → the PAGE's own origin with ws/wss to match its scheme. In dev the Vite proxy
+ *                                         forwards /ws to whichever backend /api goes to (VITE_API_PORT/.api_port), so
+ *                                         an isolated frontend can never stream from a different backend than its REST.
+ * There is no fallback to a hard-coded backend port from a browser page.
+ */
+export function wsBaseFor(apiBase: string, page: { protocol: string; host: string } | null): string {
+  if (/^https?:\/\//i.test(apiBase)) return apiBase.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:').replace(/\/$/, '');
+  if (page) return `${page.protocol === 'https:' ? 'wss:' : 'ws:'}//${page.host}`;
+  // No page (Node tooling/tests only): the default backend.
+  return `ws://localhost:${getDiscoveredPort() || DEFAULT_API_PORT}`;
+}
+
+/**
+ * Get the base URL for WebSocket connections: VITE_WS_URL if set, otherwise derived from the SAME base the REST calls
+ * use (see wsBaseFor).
  */
 export function getWsBaseUrl(): string {
-  // Check for explicit WebSocket env var first
   const envWsUrl = import.meta.env.VITE_WS_URL as string | undefined;
-  if (envWsUrl) {
-    return envWsUrl.replace(/\/$/, ''); // Remove trailing slash
-  }
-
+  if (envWsUrl) return envWsUrl.replace(/\/$/, '');
   const apiBase = getApiBaseUrl();
-
-  // A same-origin (relative) API base carries no host to upgrade, so take the origin from the
-  // page itself: in production the host serves the API and the socket together. An empty base
-  // means dev, where the Vite proxy does not forward /ws — sockets go to the backend directly
-  // (browsers apply no CORS to WebSocket handshakes).
-  if (apiBase.startsWith('/')) {
-    if (typeof window !== 'undefined') {
-      return `${window.location.protocol}//${window.location.host}`;
-    }
-  }
-
-  const absolute = apiBase || `http://localhost:${getDiscoveredPort() || DEFAULT_API_PORT}`;
-  return absolute
-    .replace(/^http:/, 'ws:')
-    .replace(/^https:/, 'wss:');
+  const inBrowser = typeof window !== 'undefined';
+  // A relative base ('/api') is same-origin everywhere; an empty base is same-origin in the browser app.
+  const page = inBrowser && (apiBase.startsWith('/') || import.meta.env.MODE !== 'test') ? window.location : null;
+  return wsBaseFor(apiBase, page);
 }
 
 /**
