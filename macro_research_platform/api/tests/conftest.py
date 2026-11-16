@@ -10,6 +10,11 @@ import tempfile
 if os.environ.get("MACRO_LIVE_FRED") != "1":
     os.environ["FRED_API_KEY"] = ""
 
+# Tests sign their own tokens: give them a test-only secret instead of reading the platform's real JWT_SECRET from
+# .env (a fresh checkout has no .env, and api/config.py refuses to start without a secret outside ENVIRONMENT=test).
+# api/config.py loads .env with override=False, so this value wins in every environment.
+os.environ["JWT_SECRET"] = "test-only-jwt-secret-not-for-production"
+
 # Tests never touch the running platform's database: every module resolves the app database through DATABASE_URL
 # (api/core/app_db.py), so point it at a throwaway file before anything imports the config. (Deploys, stops and audit
 # entries from test runs were landing in the live audit log.) MACRO_TEST_REAL_DB=1 opts out.
