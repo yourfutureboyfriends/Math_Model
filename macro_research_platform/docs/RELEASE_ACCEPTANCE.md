@@ -159,3 +159,27 @@ order, and live execution remains disabled.
 
 Not production-ready. The release candidate lives on `integration/release-2026-11-15` and has not been merged into
 `fix/macro-os-repair`, whose checkout still holds other sessions' uncommitted work.
+
+## 9. Merge into `fix/macro-os-repair` (2026-11-16, later the same day)
+
+`fix/macro-os-repair` had moved on (Macro `10eaf268` workspace upgrade, Quant `0c1c6961` paper ledger and decision
+capture, Macro `35e91e9b` price stream / Trading draft hand-off), so the integration branch first merged it
+(`1161143c`; 10 frontend conflicts, resolved as recorded in that commit) and was then fast-forwarded onto the branch.
+The Macro workspace work excluded in §1 is now included through those commits.
+
+Fresh checkout of the merge (no `data/processed/`, no `.env`):
+
+| Check | Commit | Exit | Counts |
+|---|---|---|---|
+| `make test-backend PYTHON=…/.venv/bin/python` | `1161143c` | 2 | 2,361 passed, 31 skipped, **1 failed**: `test_macro_workspace.py::test_trading_draft_refuses_stale_evidence_unless_acknowledged` read the cached global universe to verify AAPL |
+| same test file after the fix (`fb5cecdd`, registry stubbed) | `fb5cecdd` | 0 | 34 passed (the whole file) |
+| `make test-torch` | `1161143c` | 0 | 68 passed |
+| `npx tsc --noEmit -p .` | `1161143c` | 0 | — |
+| `npm run lint` | `1161143c` | 0 | 0 errors, 0 warnings |
+| `npx vitest run` | `1161143c` | 0 | 140 files, 903 tests |
+| `npm run build` (with prebuild), `PYTHON` unset | `1161143c` | 0 | API types identical to the merged file (788 paths); no tracked file modified |
+
+`fb5cecdd` changes one test file relative to `1161143c`; the full backend suite was not re-run end to end after it
+(2,361 + the fixed test = 2,362 passing). The browser checks in §5 were run before this merge and do not cover the new
+Macro workspace screens, the Quant decision ledger or the Trading draft hand-off.
+
