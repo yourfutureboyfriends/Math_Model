@@ -63,6 +63,25 @@ def _fake_prepare(code, head, costs, light, tmp, say, cancelled=lambda: False):
     return {"cpu": 120, "tickers": 2, "days": 300}
 
 
+def _synthetic_prepare(code, head, costs, light, tmp, say, cancelled=lambda: False):
+    """Synthetic prices for whatever the strategy declares (its universe from the header, ~150 sessions of history
+    before its start date): the real _prepare would download them, which an offline test must not do."""
+    tickers = list(head["universe"])
+    rng = np.random.default_rng(7)
+    idx = pd.bdate_range(pd.Timestamp(head["start"]) - pd.tseries.offsets.BDay(150), periods=300)
+    n = len(tickers)
+    close = 100 * np.exp(np.cumsum(rng.normal(0.0004, 0.01, (300, n)), axis=0))
+    arrays = {"close": close, "open": close, "high": close * 1.003, "low": close * 0.997, "volume": np.full((300, n), 5e6),
+              "rf": np.zeros(300), "vix": np.full(300, 15.0), "observed": np.ones((300, n), bool),
+              "usd_per_unit": np.ones(300), "dates": idx.values.astype("datetime64[ns]").astype(np.int64)}
+    np.savez(tmp / "data.npz", **arrays)
+    (tmp / "meta.json").write_text(json.dumps({"tickers": tickers, "start": head["start"], "params": head.get("params") or {},
+                                               "costs": {}, "rf_known": True, "provenance": {}, "instruments": None,
+                                               "account_currency": "USD", "micro_cols": {}, "light": light}))
+    (tmp / "strategy.py").write_text(code)
+    return {"cpu": 240, "tickers": n, "days": 300}
+
+
 @pytest.mark.skipif(not sandbox.docker_status(refresh=True)["docker"], reason="Docker or the sandbox image is not available")
 def test_container_run_matches_the_process_sandbox(monkeypatch):
     monkeypatch.setattr(sandbox, "_prepare", _fake_prepare)
@@ -78,9 +97,10 @@ def test_container_run_matches_the_process_sandbox(monkeypatch):
 
 @pytest.mark.skipif(not sandbox.docker_status(refresh=True)["docker"] or "xgboost" not in sandbox.lean_modules(),
                     reason="Docker, the sandbox image or the LEAN image is not available")
-def test_ctypes_libraries_run_in_the_container_but_strategy_code_cannot_reach_ctypes():
+def test_ctypes_libraries_run_in_the_container_but_strategy_code_cannot_reach_ctypes(monkeypatch):
     """xgboost / TA-Lib call C code through ctypes: allowed for libraries inside the container (QuantConnect's
     environment); strategy code still cannot import or name ctypes."""
+    monkeypatch.setattr(sandbox, "_prepare", _synthetic_prepare)
     code = '''from AlgorithmImports import *
 import talib
 import numpy as np

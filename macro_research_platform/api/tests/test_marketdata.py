@@ -53,7 +53,8 @@ def test_search_keeps_indices_fx_futures_and_crypto(monkeypatch):
 
 
 def test_primary_only_drops_cross_listings_and_duplicates(monkeypatch):
-    monkeypatch.setattr(core, "_foreign_names", lambda region: {core._norm("NVIDIA Corporation")})
+    # _primary_only reads _foreign_index (the global universe); stub that, so the test never depends on a cached universe
+    monkeypatch.setattr(core, "_foreign_index", lambda region: {"names": {core._norm("NVIDIA Corporation")}})
     rows = [{"symbol": "NVD.DE", "name": "NVIDIA Corp"}, {"symbol": "SAP.DE", "name": "SAP SE"},
             {"symbol": "SAP.F", "name": "SAP SE"}]
     assert [r["symbol"] for r in core._primary_only(rows, "de")] == ["SAP.DE"]

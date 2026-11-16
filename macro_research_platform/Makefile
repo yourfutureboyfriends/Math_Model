@@ -36,9 +36,15 @@ help:
 	@echo "  make rebuild    - Rebuild containers"
 	@echo ""
 
+# The project environment: ../.venv (repository root) or .venv here, else python3 on PATH. Every pytest target
+# runs through $(PYTHON) after scripts/check_test_env.py, so a stray `pytest` from another Python can't run the
+# suite with missing packages. Override with `make test-backend PYTHON=/path/to/python`.
+PYTHON ?= $(firstword $(wildcard ../.venv/bin/python .venv/bin/python) python3)
+PYTEST = $(PYTHON) -m pytest
+
 # Install dependencies
 install:
-	pip install -r requirements.txt
+	$(PYTHON) -m pip install -r requirements.txt
 	@echo "Dependencies installed. Copy .env.example to .env and add your FRED_API_KEY"
 
 # Generate sample data
@@ -59,14 +65,17 @@ TORCH_TESTS = api/tests/test_advanced_autonomous.py \
               api/tests/test_institutional_components.py
 
 test-backend:
-	MACRO_TEST_OFFLINE=1 pytest api/tests --ignore=api/tests/integration $(addprefix --ignore=,$(TORCH_TESTS))
+	$(PYTHON) scripts/check_test_env.py offline
+	MACRO_TEST_OFFLINE=1 $(PYTEST) api/tests --ignore=api/tests/integration $(addprefix --ignore=,$(TORCH_TESTS))
 
 test-torch:
-	MACRO_TEST_OFFLINE=1 MACRO_TEST_TORCH=1 pytest $(TORCH_TESTS)
+	$(PYTHON) scripts/check_test_env.py torch
+	MACRO_TEST_OFFLINE=1 MACRO_TEST_TORCH=1 $(PYTEST) $(TORCH_TESTS)
 
 # Tests marked `network`: live Yahoo / FRED / SEC reads and real LEAN runs in Docker (slow; minutes each).
 test-network:
-	pytest api/tests --ignore=api/tests/integration $(addprefix --ignore=,$(TORCH_TESTS)) -m network
+	$(PYTHON) scripts/check_test_env.py network
+	$(PYTEST) api/tests --ignore=api/tests/integration $(addprefix --ignore=,$(TORCH_TESTS)) -m network
 
 test-frontend:
 	cd frontend && npx vitest run
@@ -76,7 +85,8 @@ test: test-backend test-torch test-frontend
 
 # Live checks against a running backend (start it first: uvicorn api.main:socket_app)
 test-live:
-	pytest api/tests/integration tests/ -v
+	$(PYTHON) scripts/check_test_env.py live
+	$(PYTEST) api/tests/integration tests/ -v
 
 # Start dashboard (legacy Streamlit)
 run:

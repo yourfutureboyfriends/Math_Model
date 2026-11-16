@@ -87,6 +87,7 @@ def test_cpi_agrees_across_panels(client):
     assert gm["US"]["cpi"]["period"] == fr["inflation"]["last_observation_date"][:7]
 
 
+@pytest.mark.network   # reads the live /api/rates build (FRED); the offline check is api/tests/test_rates_curve_consistency.py
 def test_spreads_same_date(client):
     us = client.get("/api/rates").json()["yieldCurves"]["US"]
     pts = {p["tenor"]: p["yield"] for p in us["points"]}

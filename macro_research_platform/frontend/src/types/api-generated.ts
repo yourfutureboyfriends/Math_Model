@@ -8221,7 +8221,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Code Jobs List
+         * @description The run queue: your recent background jobs (state, progress, elapsed time, recovery) without result bodies.
+         */
+        get: operations["code_jobs_list_api_v1_quant_code_jobs_get"];
         put?: never;
         /**
          * Code Job Submit
@@ -8333,9 +8337,30 @@ export interface paths {
         post?: never;
         /**
          * Code Job Cancel
-         * @description Cancel a running Code Lab job.
+         * @description Request cancellation; the answer says whether it was accepted and acknowledged by the worker.
          */
         delete: operations["code_job_cancel_api_v1_quant_code_jobs__job_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/jobs/{job_id}/resubmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Code Job Resubmit
+         * @description Run an interrupted, failed or cancelled job again from its stored request — only on an explicit request
+         *     (jobs are never re-run automatically). The new job records which job it replaces.
+         */
+        post: operations["code_job_resubmit_api_v1_quant_code_jobs__job_id__resubmit_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -8350,13 +8375,14 @@ export interface paths {
         };
         /**
          * Code Runs List
-         * @description Your saved Code Lab results.
+         * @description Your saved Code Lab results, with pin / protection state and the retention policy.
          */
         get: operations["code_runs_list_api_v1_quant_code_runs_get"];
         put?: never;
         /**
          * Code Run Save
-         * @description Store a Code Lab result for reopening and comparison (newest 50 per user kept).
+         * @description Store a Code Lab result for reopening and comparison (see the retention policy: pinned and protected results
+         *     are never pruned).
          */
         post: operations["code_run_save_api_v1_quant_code_runs_post"];
         delete?: never;
@@ -8374,16 +8400,97 @@ export interface paths {
         };
         /**
          * Code Run Get
-         * @description One saved Code Lab result.
+         * @description One saved Code Lab result, with its capability card.
          */
         get: operations["code_run_get_api_v1_quant_code_runs__rid__get"];
         put?: never;
         post?: never;
         /**
          * Code Run Delete
-         * @description Delete a saved Code Lab result.
+         * @description Delete a saved Code Lab result (its trial-registry row is kept). Pinned or protected results are refused (409).
          */
         delete: operations["code_run_delete_api_v1_quant_code_runs__rid__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/runs/{rid}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Code Run Pin
+         * @description Pin a result (never pruned) or unpin it.
+         */
+        put: operations["code_run_pin_api_v1_quant_code_runs__rid__pin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/runs/{rid}/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Code Run Bundle
+         * @description The research bundle: code, configuration, hashes, engine, metrics, assumptions and data references.
+         */
+        get: operations["code_run_bundle_api_v1_quant_code_runs__rid__bundle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/code/runs/{rid}/reproduce-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Code Run Reproduce Check
+         * @description Re-load the result's data request and compare input hashes (no code is run): identical inputs, inputs changed,
+         *     or cannot verify.
+         */
+        post: operations["code_run_reproduce_check_api_v1_quant_code_runs__rid__reproduce_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quant/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quant Capabilities
+         * @description What each engine and data path supports here (tied to implementing modules; real LEAN's live availability).
+         */
+        get: operations["quant_capabilities_api_v1_quant_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -17023,6 +17130,8 @@ export interface components {
             book?: string | null;
             /** Model Id */
             model_id?: number | null;
+            /** Result Id */
+            result_id?: number | null;
         };
         /** Document */
         Document: {
@@ -17872,6 +17981,8 @@ export interface components {
              * @default sharpe
              */
             objective: string;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
         };
         /**
          * LeanParamsIn
@@ -18433,6 +18544,17 @@ export interface components {
             index: string | null;
         };
         /**
+         * PinIn
+         * @description Pin or unpin a stored result.
+         */
+        PinIn: {
+            /**
+             * Pinned
+             * @default true
+             */
+            pinned: boolean;
+        };
+        /**
          * PitchIn
          * @description An analyst pitch: symbol, title and body (thesis, scenarios, valuation, kill criteria).
          */
@@ -18912,6 +19034,14 @@ export interface components {
         ResetIn: {
             /** Capital */
             capital?: number | null;
+        };
+        /**
+         * ResubmitIn
+         * @description An explicit resubmission of a stopped job.
+         */
+        ResubmitIn: {
+            /** Idempotency Key */
+            idempotency_key?: string | null;
         };
         /**
          * RevealIn
@@ -20126,7 +20256,8 @@ export interface components {
         };
         /**
          * JobIn
-         * @description A Code Lab / LEAN job: code and settings.
+         * @description A Code Lab / LEAN job: code and settings. `idempotency_key` (client-generated, per submission) makes a
+         *     retried request return the job it already started instead of starting a second one.
          */
         api__routers__quant__JobIn: {
             /** Code */
@@ -20135,6 +20266,8 @@ export interface components {
             costs?: {
                 [key: string]: number;
             } | null;
+            /** Idempotency Key */
+            idempotency_key?: string | null;
         };
         /**
          * RunIn
@@ -31268,6 +31401,37 @@ export interface operations {
             };
         };
     };
+    code_jobs_list_api_v1_quant_code_jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     code_job_submit_api_v1_quant_code_jobs_post: {
         parameters: {
             query?: never;
@@ -31482,6 +31646,41 @@ export interface operations {
             };
         };
     };
+    code_job_resubmit_api_v1_quant_code_jobs__job_id__resubmit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResubmitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     code_runs_list_api_v1_quant_code_runs_get: {
         parameters: {
             query?: never;
@@ -31593,6 +31792,123 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_run_pin_api_v1_quant_code_runs__rid__pin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_run_bundle_api_v1_quant_code_runs__rid__bundle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    code_run_reproduce_check_api_v1_quant_code_runs__rid__reproduce_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quant_capabilities_api_v1_quant_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
