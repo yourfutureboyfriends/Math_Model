@@ -1,5 +1,6 @@
 import { WorkflowOpinion } from './WorkflowOpinion';
 import { useEffect, useState } from 'react';
+import { fixedDp } from '@/lib/format';
 
 interface Snapshot {
   as_of: string | null;
@@ -33,7 +34,7 @@ export function DeskOpinions() {
         : !snapshot.as_of ? 'Awaiting a completed forecast for this model version and month.'
         : <><p>Research probabilities · inputs through {snapshot.as_of}</p><dl className="grid sm:grid-cols-2 gap-1">
           {snapshot.opinions.map(row => <div className="flex justify-between gap-2 pr-4" key={row.task}>
-            <dt>{row.question}</dt><dd>{row.probability == null ? 'Unavailable' : (row.probability * 100).toFixed(1) + '%'}</dd>
+            <dt>{row.question}</dt><dd>{row.probability == null ? 'Unavailable' : fixedDp(row.probability * 100, 1) + '%'}</dd>
           </div>)}</dl></>}
     </div>}
   </details>;

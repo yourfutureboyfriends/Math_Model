@@ -79,7 +79,7 @@ export function ReplayPanel({ symbol }: { symbol: string }) {
             try {
               const rows = compareSchedules(s.visible_bars, Number(ord.quantity), ord.side, Number(cfg.half_spread_bps) + Number(cfg.slippage_bps), ord.type === 'limit' ? Number(ord.price) : undefined);
               return <table className="w-full text-left"><thead><tr><th>Schedule</th><th>Filled / requested</th><th>Average fill</th><th>Benchmark</th><th>Shortfall (bp)</th></tr></thead>
-                <tbody>{rows.map((row, i) => <tr key={i}><th>{i ? 'VWAP' : 'TWAP'}</th>{row ? <><td>{row.filled} / {ord.quantity}</td><td>{row.average?.toFixed(4) ?? '—'}</td><td>{row.benchmark.toFixed(4)}</td><td>{row.bps?.toFixed(2) ?? '—'}</td></> : <td colSpan={4}>Insufficient prior-session volume history</td>}</tr>)}</tbody></table>;
+                <tbody>{rows.map((row, i) => <tr key={i}><th>{i ? 'VWAP' : 'TWAP'}</th>{row ? <><td>{row.filled} / {ord.quantity}</td><td>{fixedDp(row.average, 4)}</td><td>{fixedDp(row.benchmark, 4)}</td><td>{fixedDp(row.bps, 2)}</td></> : <td colSpan={4}>Insufficient prior-session volume history</td>}</tr>)}</tbody></table>;
             } catch (e) { return <p>{(e as Error).message}</p>; }
           })()}
         </section>}

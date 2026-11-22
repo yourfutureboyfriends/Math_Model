@@ -156,7 +156,7 @@ def test_real_conditions_on_an_empty_root_are_waiting_not_alarming(root):
 def test_missed_schedules_and_repeated_failures_raise_incidents(root):
     from api.ml import jobs, operations
     operations.tick(utc(2026, 11, 14, 0, 30))  # missed
-    now = datetime.now(timezone.utc)
+    now = utc(2026, 11, 14, 1)  # fixed, so the 7-day missed-run window never ages past the slot above
     for k in range(3):
         j = jobs.submit('ml_backup', 'pm', {}, idempotency_key=f'manual-{k}')['job']['id']
         fail(j, now - timedelta(minutes=k))

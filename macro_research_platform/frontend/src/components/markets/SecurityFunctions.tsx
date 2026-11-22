@@ -828,7 +828,7 @@ export function DcfView({ symbol }: { symbol: string }) {
           onChange={e => setTargetMove(e.target.value)} className="w-16 rounded border border-border bg-surface-1 px-2 py-1" /></label>
         {targetPrice != null && <span>Target {fmtPrice(targetPrice)} {inp.price_currency}</span>}
         {targetCase ? <button disabled={loading} className="rounded border border-border px-2 py-1 text-text-primary" onClick={() => {
-          const nextForm = {...form, growth: String(Number((100 * targetCase.growth).toFixed(6))), target_margin: String(Number((100 * targetCase.margin).toFixed(6)))};
+          const nextForm = {...form, growth: String(Number(fixedDp(100 * targetCase.growth, 6))), target_margin: String(Number(fixedDp(100 * targetCase.margin, 6)))};
           const next = build(analystView, nextForm);
           if (next) { setForm(nextForm); setUrl(next); }
         }}>Apply tested case · {fmtPct(targetCase.growth, 1)} growth / {fmtPct(targetCase.margin, 1)} margin</button>

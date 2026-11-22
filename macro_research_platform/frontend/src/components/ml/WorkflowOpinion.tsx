@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { fixedDp } from '@/lib/format';
 
 interface Evidence {
   subject: string; question: string; source: string; unit: string; days: number; evaluated: number;
@@ -38,9 +39,9 @@ export function WorkflowOpinion({ workflow, subject }: { workflow?: string; subj
     {error && <p role="alert">{error}</p>}
     {request && !result && !error && <p>Loading observations…</p>}
     {result && <div aria-live="polite"><b>{result.subject} · {result.question}</b>
-      <p>{result.status}{result.forecast != null && ' · ' + result.forecast.toFixed(2) + ' ' + result.unit}</p>
-      <p>{result.source} · {result.days} completed observation days · latest {result.latest == null ? 'unavailable' : result.latest.toFixed(2) + ' ' + result.unit + ' on ' + result.through}</p>
-      {result.evaluated > 0 && <p>{result.evaluated} walk-forward predictions · mean absolute error ({result.unit}): adaptive {result.mae?.toFixed(2)}, last observation {result.baseline_mae?.toFixed(2)}</p>}
+      <p>{result.status}{result.forecast != null && ' · ' + fixedDp(result.forecast, 2) + ' ' + result.unit}</p>
+      <p>{result.source} · {result.days} completed observation days · latest {result.latest == null ? 'unavailable' : fixedDp(result.latest, 2) + ' ' + result.unit + ' on ' + result.through}</p>
+      {result.evaluated > 0 && <p>{result.evaluated} walk-forward predictions · mean absolute error ({result.unit}): adaptive {fixedDp(result.mae, 2)}, last observation {fixedDp(result.baseline_mae, 2)}</p>}
     </div>}
   </section>;
 }

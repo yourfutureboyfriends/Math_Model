@@ -1,6 +1,6 @@
 import {SupplyPortfolio} from './SupplyPortfolio';
 import {useState} from 'react';
-import {connections} from './SupplyGraph';
+import {connections} from './supplyGraph.lib';
 import type {Network} from './IssuerDisclosures';
 import {useJSON} from './shared.lib';
 

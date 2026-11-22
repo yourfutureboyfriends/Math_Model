@@ -49,7 +49,9 @@ def test_search_keeps_indices_fx_futures_and_crypto(monkeypatch):
                            {"symbol": "GC=F", "quoteType": "FUTURE", "shortname": "Gold"},
                            {"symbol": "BRK-B", "quoteType": "EQUITY", "longname": "Berkshire"}]
     _fake_yf(monkeypatch, Search=S)
-    assert [r["symbol"] for r in core.search("x")] == ["^N225", "EURUSD=X", "GC=F", "BRK-B"]   # nothing filtered out
+    symbols = [r["symbol"] for r in core.search("x")]
+    # nothing filtered out, Yahoo's order kept; local market-basket matches may follow
+    assert symbols[:4] == ["^N225", "EURUSD=X", "GC=F", "BRK-B"]
 
 
 def test_primary_only_drops_cross_listings_and_duplicates(monkeypatch):

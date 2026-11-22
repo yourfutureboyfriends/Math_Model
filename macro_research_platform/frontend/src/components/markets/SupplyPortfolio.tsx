@@ -1,21 +1,13 @@
 import {useState} from 'react';
 import {useJSON} from './shared.lib';
 import type {Network} from './IssuerDisclosures';
-import {connections} from './SupplyGraph';
+import {connections} from './supplyGraph.lib';
+import {scenario} from './supplyPortfolio.lib';
 
 interface Position {symbol:string; quantity:number; market_value:number|null; value_currency?:string; fx_unavailable?:boolean}
 interface Book {positions:Position[]; currency:string; priced_at:string}
 interface Assumption {share:string; basis:string}
 const fmt=(n:number|null)=>n==null?'Unavailable':n.toLocaleString(undefined,{maximumFractionDigits:2});
-
-export function scenario(value:number|null, share:string, shock:string, basis:string) {
-  const weight=Number(share),change=Number(shock);
-  if(value==null || !Number.isFinite(value) || !share.trim() || !shock.trim() || !basis.trim()
-    || !Number.isFinite(weight) || weight<0 || weight>100 || !Number.isFinite(change) || change < -100) return null;
-  const result=value*(weight/100)*(change/100);
-  if (result===0) return 0;
-  return Number.isFinite(result)?result:null;
-}
 
 function Evidence({symbol,day,country}:{symbol:string;day:string;country:string}) {
   const {data,error}=useJSON<Network>(`/api/v1/mkt/splc-disclosures?company=${encodeURIComponent(symbol)}&as_of=${day}`);

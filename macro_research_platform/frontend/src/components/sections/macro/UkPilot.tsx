@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { actorHeaders } from '@/lib/actor';
+import { fixedDp } from '@/lib/format';
 
 type Row = Record<string, string | number | null> & { id: number; kind: string; recorded: string; release: string; event: string };
 type EventFile = { key: string; history: Row[]; review: {
@@ -119,12 +120,12 @@ export function UkPilot({ theses }: { theses: {id: string; thesis_summary: strin
       <option value="">New event</option>{files.map(f => <option key={f.key}>{f.key}</option>)}</select></label>
     {file && <div>{forecast && <p>{forecast.symbol} · Baseline {forecast.baseline} · Proposed change {Number(forecast.tilt) > 0 ? '+' : ''}{forecast.tilt} · Target {Number(forecast.baseline) + Number(forecast.tilt)} {forecast.symbol==='IGLT.L' ? 'shares' : 'GBP base units'}</p>}
       {decision && !file.review.valuation_at && <p>{decision.action==='trade' && !history.some(r=>r.kind==='fill') ? 'Awaiting paper fill and closing mark' : 'Awaiting closing mark'}</p>}
-      {Object.entries(file.review.risk ?? {}).map(([k,v]) => <span className="mr-4" key={k}>{k} {v.toFixed(2)}</span>)}
+      {Object.entries(file.review.risk ?? {}).map(([k,v]) => <span className="mr-4" key={k}>{k} {fixedDp(v, 2)}</span>)}
       <p>Weekly sleeve review · {file.review.increment_gbp == null ? file.review.status :
-        `Quant £${file.review.baseline_gbp?.toFixed(2)} · Quant + macro £${file.review.macro_gbp?.toFixed(2)} · Contribution £${file.review.increment_gbp.toFixed(2)} · Costs £${file.review.cost_gbp?.toFixed(2)}`}</p>
+        `Quant £${fixedDp(file.review.baseline_gbp, 2)} · Quant + macro £${fixedDp(file.review.macro_gbp, 2)} · Contribution £${fixedDp(file.review.increment_gbp, 2)} · Costs £${fixedDp(file.review.cost_gbp, 2)}`}</p>
       {forecast?.deployment_id && <p>Deployment {forecast.deployment_id} · {file.review.quant_book_gbp == null ?
         file.review.book_status ?? 'Awaiting matched valuations' :
-        `Quant book £${file.review.quant_book_gbp.toFixed(2)} · Combined £${file.review.combined_book_gbp?.toFixed(2)}`}</p>}
+        `Quant book £${fixedDp(file.review.quant_book_gbp, 2)} · Combined £${fixedDp(file.review.combined_book_gbp, 2)}`}</p>}
       {file.review.valuation_at && <p>Valuation as of {file.review.valuation_at}{Date.now()-Date.parse(file.review.valuation_at)>86400000 ? ' · Stale closing mark' : ''}</p>}
       {forecast && Date.now()-Date.parse(String(forecast.observed))>86400000 && <p>Stale proposal price (over 24 hours)</p>}
       {history.map(r => <details key={r.id}><summary>{r.kind === 'result' ? (history.find(x => x.kind==='result')?.id === r.id ? 'First publication' : 'Revision') : r.kind} · {r.recorded} · {Date.parse(r.recorded)>=Date.parse(r.release) ? 'After release' : 'Before release'}</summary>

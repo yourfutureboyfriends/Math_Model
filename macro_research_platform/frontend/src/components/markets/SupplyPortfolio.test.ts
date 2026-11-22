@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {scenario} from './SupplyPortfolio';
+import {scenario} from './supplyPortfolio.lib';
 
 it('applies a stated shock to the signed economic exposure and preserves known zeros',()=>{
   expect(scenario(100000,'25','-10','Desk estimate')).toBe(-2500);
