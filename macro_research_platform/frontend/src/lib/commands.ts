@@ -9,6 +9,7 @@
 // resolveCommands(q) returns ranked candidates; the first is what <GO> runs.
 import { findFunction, parseCommand } from '@/components/markets/functions';
 import { currentFund, switchFund } from './fund';
+import { scrollToPanel } from './scrollToPanel';
 import { revealPanel } from './focusMode';
 import { getHubMode, isDashboardMode, setHubMode } from './hubMode';
 import { areaOf } from './navigation';
@@ -28,19 +29,8 @@ export function openPanel(id: string): void {
   const area = areaOf(id) ?? (isDashboardMode(cur) ? cur : 'macro');
   const switchMode = cur !== area;
   if (switchMode) setHubMode(area);
-  setTimeout(() => {                                   // after the Research page has mounted
-    const switchedGroup = revealPanel(id);
-    // Off-screen panels lay out at their real height only as they near the viewport (content-visibility), so the
-    // target moves while we travel to it: jump, then re-aim until it stays put (at most ~2.5 s).
-    const settle = (tries: number) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const off = el.getBoundingClientRect().top - 110;
-      if (Math.abs(off) > 24) window.scrollTo({ top: window.scrollY + off, behavior: tries === 8 ? 'smooth' : 'auto' });
-      if (tries > 0 && Math.abs(off) > 24) setTimeout(() => settle(tries - 1), 300);
-    };
-    setTimeout(() => settle(8), switchedGroup ? 260 : 0);
-  }, switchMode ? 500 : 0);
+  revealPanel(id);
+  scrollToPanel(id);
 }
 
 /** Show an economy's macro model (US / euro area / rest of the world). */

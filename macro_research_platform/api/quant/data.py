@@ -23,38 +23,10 @@ from api.quant.codelab import UNIVERSE_LIMIT as MAX_SYMBOLS   # one capability l
 _SYMBOL = re.compile(r"^\^?[A-Z0-9][A-Z0-9.\-^=&]{0,14}$")      # '&' occurs in real tickers: M&M.NS, PE&OLES.MX
 _lock = threading.Lock()
 
+from api.asset_coverage import MARKET_BASKETS
+
 PRESETS: Dict[str, Dict] = {
-    "cross_asset": {
-        "label": "Cross-asset ETFs (13)",
-        "symbols": ["SPY", "QQQ", "IWM", "EFA", "EEM", "IEF", "TLT", "TIP", "LQD", "GLD", "DBC", "UUP", "VNQ"],
-        "note": "US/intl equities, Treasuries, TIPS, credit, gold, commodities, dollar, REITs — the classic trend-following universe.",
-    },
-    "us_sectors": {
-        "label": "US sector ETFs (11)",
-        "symbols": ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY", "XLRE", "XLC"],
-        "note": "SPDR sectors; XLRE from 2015 and XLC from 2018.",
-    },
-    "country_etfs": {
-        "label": "Country equity ETFs (20)",
-        "symbols": ["SPY", "EWJ", "EWG", "EWU", "EWC", "EWA", "EWZ", "FXI", "EWY", "EWT", "EWH", "EWS", "EWW",
-                    "EWL", "EWQ", "EWP", "EWI", "EWN", "EWD", "INDA"],
-        "note": "Country momentum / value rotation universe; INDA from 2012.",
-    },
-    "bonds_credit": {
-        "label": "Bonds & credit ETFs (9)",
-        "symbols": ["SHY", "IEF", "TLT", "TIP", "LQD", "HYG", "EMB", "MBB", "AGG"],
-        "note": "Duration, inflation-linked, IG/HY/EM credit, mortgages.",
-    },
-    "real_assets": {
-        "label": "Commodities & real assets (7)",
-        "symbols": ["GLD", "SLV", "DBC", "USO", "UNG", "DBA", "VNQ"],
-        "note": "USO and UNG are futures funds with heavy roll costs — their long-run returns are poor by construction.",
-    },
-    "factor_etfs": {
-        "label": "US factor ETFs (7)",
-        "symbols": ["MTUM", "QUAL", "USMV", "VLUE", "SIZE", "IWF", "IWD"],
-        "note": "Short history (most from 2013).",
-    },
+    **MARKET_BASKETS,
     "gem": {
         "label": "Dual momentum: US vs international (2)",
         "symbols": ["SPY", "EFA"],

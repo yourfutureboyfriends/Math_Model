@@ -83,6 +83,7 @@ export interface DcfInputs {
   sales_to_capital: number | null;
   invested_capital: number | null;
   growth: number | null;
+  analyst_view_note?: string;
   growth_source: string;
   margin: number | null;
   net_capex_to_revenue: number | null;
@@ -233,7 +234,9 @@ interface ValuationBase {
   checks: string[];
 }
 export interface FcffValuation extends ValuationBase {
+  _model_archive?: {id?: string};
   model: 'fcff';
+  base_per_share?: number | null;
   per_share_reporting_ccy: number | null;
   equity_value: number;
   equity_negative: boolean;
@@ -467,10 +470,12 @@ export interface CalculationDetails {
 }
 
 interface DcfCommon {
+  valuation_research?: { method: string; basis: string; source: string; measures: {label: string; value: number | null; unit: string}[] };
   recommended: ValuationModel;
   method: string;
   inputs: DcfInputs;
   market_implied_growth?: number | null;
+  analyst_comparison?: { base: number | null; impact: {growth: number; margin: number} | null; growth_override: boolean; margin_override: boolean } | null;
   market_implied_growth_bound?: 'below' | 'above' | null;
   market_implied_discount?: number | null;
   market_implied_roe?: number | null;

@@ -50,7 +50,7 @@ def configured():
 
 def fingerprint(cfg=None):
     cfg=cfg or configured()
-    return hashlib.sha256(json.dumps({'protocol':'modular-purged-context-v5','config':asdict(cfg)},sort_keys=True).encode()).hexdigest()[:12]
+    return hashlib.sha256(json.dumps({'protocol':'modular-terminal-context-v7','config':asdict(cfg)},sort_keys=True).encode()).hexdigest()[:12]
 
 
 def model_key(cfg=None):return 'deep_sequence__'+fingerprint(cfg)
@@ -60,7 +60,7 @@ def catalogue():
     cfg=configured()
     from api.ml.modular import STAGES
     from api.ml.context import SPECS
-    return {'configured_modules':['rates_credit','real_economy','market_prices','macro_factors','news',*sorted({v[2] for v in SPECS.values()})],'stages':STAGES,'configured':asdict(cfg),'fingerprint':fingerprint(cfg),'forecast_key':model_key(cfg),'profiles':{k:asdict(v) for k,v in PROFILES.items()},
+    return {'configured_modules':['rates_credit','real_economy','market_prices','macro_factors','news','release_surprises','stock_screen','valuation_breadth','transport_activity','options_market',*sorted({v[2] for v in SPECS.values()})],'stages':STAGES,'configured':asdict(cfg),'fingerprint':fingerprint(cfg),'forecast_key':model_key(cfg),'profiles':{k:asdict(v) for k,v in PROFILES.items()},
       'learning':'Scheduled refits learn only from matured observed labels. Recent training examples are weighted with a 120-month default half-life. No self-generated labels.',
       'validation':'Chronological holdout, label-horizon purge, train-only scalers/PCA, early stopping, gradient clipping and per-profile immutable forecast keys.',
       'promotion':'Network size does not establish accuracy. Existing walk-forward significance, live evidence and human approval gates remain required. Architecture changes reset the deep live-record cohort.',

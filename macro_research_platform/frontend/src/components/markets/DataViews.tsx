@@ -1,3 +1,5 @@
+import {SupplyGraph} from './SupplyGraph';
+import {IssuerDisclosures} from './IssuerDisclosures';
 // Functions built on free alternatives to paid data: SI (short selling: FINRA + short
 // interest), SPLC (suppliers / competitors from SEC 10-K text), ECO (global calendar with
 // consensus and actuals) and ECST (economic surprise index).
@@ -102,36 +104,73 @@ function IntlShorts({ data }: { data: IntlShortInterest }) {
 }
 
 // ── SPLC ────────────────────────────────────────────────────────────────────
-export function SplcView({ symbol, onOpen }: { symbol: string; onOpen: (s: string) => void }) {
+interface AwardSearch {
+  company: string; examined: number; excluded: number; status: string;
+  rows: {party: string; role: string; date: string; title: string; id: string; url: string}[];
+}
+
+function AwardView({symbol}: {symbol: string}) {
+  const {data, loading, error} = useJSON<AwardSearch>(`/api/v1/mkt/splc/${enc(symbol)}/awards`);
+  return <section className="rounded border border-border p-3 text-xs">
+    <h3 className="mb-2 font-semibold">European procurement awards · TED</h3>
+    {loading && !data && <Loading label="Searching award notices…" />}
+    {error && <ErrorBox msg={error} />}
+    {data && <>
+      <p>{data.company} · {data.status} · {data.examined} notices examined · {data.excluded} without an unambiguous company match</p>
+      <p className="my-2 text-text-tertiary">Matches the named legal entity over the past two years. Subsidiaries can have separate awards.</p>
+      {!!data.rows.length && <SupplyGraph compare={false} title="Awarded buyer–supplier links" data={{company:data.company,rows:data.rows.map(r=>({
+        supplier:r.role==='Supplier'?r.party:data.company,buyer:r.role==='Supplier'?data.company:r.party,
+        detail:r.title,period:r.date,url:r.url,issuer:'TED',locations:[],percent:null
+      }))}}/>}
+      {data.rows.length ? <div className="max-h-80 overflow-auto"><table className="w-full text-left"><thead><tr><th>Counterparty</th><th>Role</th><th>Published</th><th>Award notice</th></tr></thead>
+        <tbody>{data.rows.map(r => <tr key={r.id+r.role+r.party} className="border-t border-border"><td>{r.party}</td><td>{r.role}</td><td>{r.date}</td><td><a className="text-bloomberg" href={r.url} target="_blank" rel="noreferrer">{r.title || r.id}</a></td></tr>)}</tbody></table></div> : <p>No matched award records returned.</p>}
+    </>}
+  </section>;
+}
+
+export function SplcView({symbol,onOpen}: {symbol: string; onOpen: (s:string)=>void}) {
+  return <div className="space-y-3"><IssuerDisclosures key={symbol} symbol={symbol}/><AwardView symbol={symbol}/><FilingConnections symbol={symbol} onOpen={onOpen}/></div>;
+}
+
+function FilingConnections({ symbol, onOpen }: { symbol: string; onOpen: (s: string) => void }) {
   const { data, error, loading } = useJSON<SplcResponse>(`/api/v1/mkt/splc/${enc(symbol)}`);
-  const [tab, setTab] = useState<'suppliers' | 'competitors'>('suppliers');
-  if (loading && !data) return <Loading label="Searching SEC annual reports…" />;
+  const [tab, setTab] = useState<'suppliers' | 'customers' | 'competitors'>('suppliers');
+  if (loading && !data) return <Loading label="Searching company filings…" />;
   if (error && !data) return <ErrorBox msg={error} />;
   if (!data) return null;
   const rows = data[tab];
+  const company = data.searched_as[0] ?? symbol;
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-1 text-xs">
-        {([['suppliers', `Suppliers — name ${data.searched_as[0]} as a customer (${data.suppliers.length})`], ['competitors', `Competitors — name it as a rival (${data.competitors.length})`]] as const).map(([k, l]) => (
+      <h3 className="font-semibold">Supply chain · {company} ({symbol})</h3>
+      <SupplyGraph title="Potential links from filing searches" compare={false} data={{company,rows:
+        (['suppliers','customers'] as const).flatMap(side=>(data[side] ?? []).map(r=>({
+          supplier:side==='suppliers'?r.name:company,buyer:side==='customers'?r.name:company,
+          detail:r.confidence+' · '+r.evidence.join(' · '),period:r.latest_10k,
+          issuer:r.latest_form || 'SEC filing',url:r.filing_url,locations:[],percent:null
+        })))}}/>
+      <div className="flex flex-wrap items-center gap-1 text-xs">
+        {([['suppliers', `Suppliers → ${symbol} (${data.suppliers.length})`], ['customers', `${symbol} → Customers (${data.customers.length})`], ['competitors', `Competitors (${data.competitors.length})`]] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={cn('px-3 py-1 border', tab === k ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>{l}</button>))}
       </div>
-      {rows.length === 0 ? <p className="text-xs text-text-tertiary">None found with explicit wording in 10-Ks from the last two years.</p> : (
+      {!!data.unavailable?.length && <p role="status" className="text-xs text-text-secondary">Incomplete SEC search for {data.unavailable.join(', ')}. Some connections are unavailable.</p>}
+      {rows.length === 0 ? <p className="text-xs text-text-tertiary">No matching relationships returned for this view.</p> : (
         <div className="border border-border overflow-x-auto">
           <table className="w-full text-xs">
-            <thead><tr className="text-text-tertiary text-[10px] uppercase"><th className="text-left px-2 py-1 font-normal">Company</th><th className="text-left font-normal">Ticker</th><th className="text-left font-normal">Evidence in its 10-K</th><th className="text-right font-normal">Latest 10-K</th><th /></tr></thead>
+            <thead><tr className="text-text-tertiary text-[10px] uppercase"><th className="text-left px-2 py-1 font-normal">Company</th><th className="text-left font-normal">Ticker</th><th className="text-left font-normal">Matched search terms</th><th className="text-right font-normal">Latest filing</th><th /></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.cik} className="border-t border-border-subtle hover:bg-surface-3">
                 <td className="px-2 py-1 text-text-primary">{r.name}</td>
                 <td>{r.ticker ? <button onClick={() => onOpen(r.ticker ?? '')} className="font-mono text-bloomberg hover:underline">{r.ticker}</button> : <span className="text-text-tertiary">—</span>}</td>
                 <td className={r.confidence === 'weak' ? 'text-text-tertiary' : 'text-text-secondary'}>
-                  {r.confidence && r.confidence !== 'strong' && <span className="mr-1.5 px-1 border border-border text-[10px] uppercase"
-                    title={r.confidence === 'likely' ? 'Named in the same 10-K as its largest customer — open the filing to confirm' : 'Only a list-style mention — open the filing to confirm'}>{r.confidence}</span>}{r.evidence.slice(0, 3).map((e: string) => `“${e}”`).join(', ')}{r.evidence.length > 3 ? ` +${r.evidence.length - 3}` : ''}</td>
-                <td className="text-right font-mono text-text-tertiary">{r.latest_10k}</td>
+                  <span className="mr-2 font-semibold">{r.confidence}</span>{r.evidence.join(' · ')}
+                  {!!r.filings?.length && <details><summary className="cursor-pointer">Matching filings ({r.filings.length})</summary><ul>{r.filings.map(f => <li key={f.url} className="py-1"><a href={f.url} target="_blank" rel="noreferrer" className="text-bloomberg">{f.form} · {f.date}</a> · {f.terms.join(' · ')}</li>)}</ul></details>}</td>
+                <td className="text-right font-mono text-text-tertiary">{r.latest_form} {r.latest_10k}</td>
                 <td className="px-2">{r.filing_url && <a href={r.filing_url} target="_blank" rel="noreferrer noopener" title="Open the filing on SEC.gov" className="text-text-tertiary hover:text-bloomberg"><ExternalLink className="w-3.5 h-3.5" /></a>}</td>
               </tr>))}</tbody>
           </table>
         </div>)}
-      <div className="text-[10px] text-text-tertiary">{data.method} Searched as: {data.searched_as.join(', ')}. Foreign suppliers that don't file 10-Ks (e.g. TSMC, Foxconn) won't appear.</div>
+      <div className="text-[10px] text-text-tertiary">{data.method} Select a counterparty ticker to explore its connections.</div>
     </div>
   );
 }

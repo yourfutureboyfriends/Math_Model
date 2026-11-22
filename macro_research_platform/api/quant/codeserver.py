@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from api.asset_coverage import MARKET_BASKETS
 from api.quant import codelab
 from api.quant import data as qdata
 
@@ -44,6 +45,9 @@ def check_tradable(symbols: Sequence[str]) -> None:
     """Refuse what the Code Lab cannot account for correctly — indices and futures — instead of 'trading' them.
     Stocks and ETFs of any listing are converted to the account currency; crypto (BTC-USD) trades as a spot asset and
     FX pairs (EURUSD=X, JPY=X) as total-return instruments (see load_data)."""
+    from api.markets import asset_type
+    if any(asset_type(s) == "Option" for s in symbols):
+        raise ValueError("Use the options engine for listed contracts with multipliers and expiration.")
     idx = [s for s in symbols if s.startswith("^")]
     if idx:
         raise ValueError(f"{', '.join(idx[:5])} {'is an index' if len(idx) == 1 else 'are indices'} — not tradable. "
@@ -55,6 +59,7 @@ def check_tradable(symbols: Sequence[str]) -> None:
 
 
 TRADABLE_UNIVERSES = {
+    **{key.upper(): basket["label"] for key, basket in MARKET_BASKETS.items()},
     "GLOBAL": "every stock in the platform's tradable universe — the largest companies of 40+ markets, one listing per company",
     "US": "US-listed, USD-quoted stocks",
     "DEVELOPED": "developed-market stocks (MSCI market class)",
@@ -77,6 +82,8 @@ def _listing(r: Dict[str, Any]) -> str:
 
 
 def _token_rows(tok: str, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    if tok.lower() in MARKET_BASKETS:
+        return [{"symbol": s} for s in MARKET_BASKETS[tok.lower()]["symbols"]]
     if tok == "GLOBAL":
         return rows
     if tok == "US":
@@ -123,7 +130,7 @@ def tradable_universe(name: str) -> List[str]:
     toks = spec.split("+")
     if "SP500_PIT" in toks:
         raise ValueError("SP500_PIT is point-in-time and cannot be combined with other universes.")
-    rows = _universe_stocks()
+    rows = _universe_stocks() if any(t.lower() not in MARKET_BASKETS for t in toks) else []
     picked: Dict[str, Dict[str, Any]] = {}
     for t in toks:
         for r in _token_rows(t, rows):
@@ -168,9 +175,12 @@ def load_data(universe: Sequence[str], start: str, end: Optional[str] = None,
         raise ValueError(f"UNIVERSE needs 1–{limit} tickers (the current capability limit).")
     check_tradable(syms)
     fx_syms = [x for x in syms if fx_pair(x)]
-    syms = [x for x in syms if not fx_pair(x)] or ["SPY"]          # FX pairs are built separately (below)
+    syms = [x for x in syms if not fx_pair(x)]          # FX pairs are built separately (below)
     warm = (pd.Timestamp(start) - pd.Timedelta(days=int(WARMUP_DAYS * 1.45))).strftime("%Y-%m-%d")
-    pan, missing = qdata.panel(syms, start=warm, end=end, fill=False)
+    pan, missing = qdata.panel(syms + fx_syms, start=warm, end=end, fill=False)
+    if any(s in missing for s in fx_syms):
+        raise ValueError("Missing FX history for: " + ", ".join(s for s in fx_syms if s in missing))
+    fx_panel = pan if fx_syms else None
     stale = list(getattr(qdata.LAST_REPORT, "stale", []) or [])
     if not pan:
         raise ValueError("No price data could be loaded for this UNIVERSE.")
@@ -242,7 +252,7 @@ def load_data(universe: Sequence[str], start: str, end: Optional[str] = None,
     settle = None
     option_expansion = None
     if fx_syms:
-        fxb = _fx_instruments(fx_syms, idx, account, warm, end)
+        fxb = _fx_instruments(fx_syms, idx, account, fx_panel)
         names = list(fxb["close"].columns)
         marks = pd.concat([marks, fxb["close"]], axis=1)
         observed = pd.concat([observed, fxb["observed"]], axis=1)
@@ -351,15 +361,12 @@ def input_hashes(data: codelab.Data) -> Dict[str, Any]:
     return out
 
 
-def _fx_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str, start: str, end: Optional[str]) -> Dict[str, Any]:
+def _fx_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str, raw: Dict[str, pd.DataFrame]) -> Dict[str, Any]:
     """FX pairs as total-return instruments: long the base currency against the quote, collateral in the account.
     Daily return = spot return of the pair + (base rate − quote rate) carry + the account's cash rate (the cash used to
     'buy' the instrument stops earning it, so the net is spot + carry). Values in the account currency (a return index).
     Spreads: half a pip-ish — 0.5 bp for majors, 2 bp otherwise."""
     from api.quant import rates
-    raw, missing = qdata.panel(symbols, start=start, end=end, fill=False)
-    if missing:
-        raise ValueError(f"No price history for: {', '.join(missing[:5])}.")
     majors = {"EUR", "USD", "JPY", "GBP", "CHF", "AUD", "CAD", "NZD"}
     out = {k: {} for k in ("close", "open", "high", "low", "volume", "observed", "tick_bps")}
     inst, info = {}, {}

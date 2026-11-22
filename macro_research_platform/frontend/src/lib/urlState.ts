@@ -23,7 +23,14 @@ export function urlSticky<T extends string>(param: string, storageKey: string, e
         query.set(param, v);
         const url = `${window.location.pathname}?${query}${window.location.hash}`;
         // a real change adds a history entry (Back returns to the previous tab); recording the shown value doesn't
-        if (shown !== v) history.pushState(history.state, '', url); else history.replaceState(history.state, '', url);
+        if (shown !== v) {
+          if (!new URLSearchParams(window.location.search).has(param)) {
+            const previous = new URL(window.location.href);
+            previous.searchParams.set(param, shown);
+            history.replaceState(history.state, '', previous);
+          }
+          history.pushState(history.state, '', url);
+        } else history.replaceState(history.state, '', url);
       }
     } catch { /* history unavailable */ }
     window.dispatchEvent(new CustomEvent(evt, { detail: v }));

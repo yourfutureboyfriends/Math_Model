@@ -12,6 +12,7 @@ import { getHubMode, isDashboardMode, setHubMode } from '@/lib/hubMode';
 const KEY = 'macro_workspace';                 // per area: macro_workspace:<area> (the bare key is the old, shared one)
 const LEGACY_FOCUS_KEY = 'macro_focus_mode';
 const EVT = 'macro-workspace';
+const volatileWorkspaces = new Map<AreaId, string>();
 
 export type Workspace = string;   // 'all' | 'focus' | one of the current area's group titles
 
@@ -31,6 +32,8 @@ export function workspacesFor(area: AreaId = currentArea()): { id: Workspace; la
 }
 
 export function getWorkspace(area: AreaId = currentArea()): Workspace {
+  const temporary = volatileWorkspaces.get(area);
+  if (temporary) return temporary;
   try {
     const w = localStorage.getItem(`${KEY}:${area}`) ?? (area === 'macro' ? localStorage.getItem(KEY) : null);
     if (w && workspacesFor(area).some((x) => x.id === w)) return w;
@@ -39,7 +42,7 @@ export function getWorkspace(area: AreaId = currentArea()): Workspace {
 }
 
 export function setWorkspace(w: Workspace, area: AreaId = currentArea()) {
-  try { localStorage.setItem(`${KEY}:${area}`, w); } catch { /* storage unavailable */ }
+  try { localStorage.setItem(`${KEY}:${area}`, w); volatileWorkspaces.delete(area); } catch { volatileWorkspaces.set(area, w); }
   window.dispatchEvent(new CustomEvent(EVT, { detail: w }));
 }
 
@@ -50,7 +53,8 @@ export function useWorkspace(): Workspace {
     const h = () => setW(getWorkspace());
     window.addEventListener(EVT, h);
     window.addEventListener('hub-mode', h);
-    return () => { window.removeEventListener(EVT, h); window.removeEventListener('hub-mode', h); };
+    window.addEventListener('popstate', h);
+    return () => { window.removeEventListener(EVT, h); window.removeEventListener('hub-mode', h); window.removeEventListener('popstate', h); };
   }, []);
   return w;
 }

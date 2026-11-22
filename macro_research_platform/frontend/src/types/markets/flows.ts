@@ -97,7 +97,7 @@ export interface EtfFlowRow {
 }
 /** GET /mkt/flow/crypto — stablecoin supply by chain. */
 export interface FlowCryptoResponse {
-  total: number;
+  total: number | null;
   chg_7d: number | null;
   chg_30d: number | null;
   chg_90d: number | null;
@@ -133,12 +133,14 @@ export interface UsShortInterest {
   source: string;
 }
 
-export interface SupplyChainLink { name: string; ticker: string | null; cik: string; evidence: string[]; strength: number; confidence: string; latest_10k: string; filing_url: string }
+export interface SupplyChainLink { latest_form?: string; filings?: {date: string; form: string; terms: string[]; url: string}[]; name: string; ticker: string | null; cik: string; evidence: string[]; strength: number; confidence: string; latest_10k: string; filing_url: string }
 /** GET /mkt/splc/{symbol} — suppliers and competitors named in 10-Ks. */
 export interface SplcResponse {
   symbol: string;
   searched_as: string[];
+  unavailable?: string[];
   suppliers: SupplyChainLink[];
+  customers: SupplyChainLink[];
   competitors: SupplyChainLink[];
   method: string;
   source: string;

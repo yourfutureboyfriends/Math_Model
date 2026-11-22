@@ -50,6 +50,7 @@ export interface StockIdeasResponse {
   stage2?: number;
   build_seconds?: number;
   market?: { ok: boolean; spx_above_200d?: boolean; index_above_200d?: boolean; index?: string; vix?: number | null; evidence: string };
+  macro_candidates?: Array<Pick<StockIdea, 'symbol' | 'name' | 'country' | 'sector' | 'region' | 'market_class'> & { factors: Record<string, { correlation: number; beta: number; market_beta?: number; replay?: Record<string, { week: string; proxy_pct: number; market_pct: number; stock_pct: number | null }>; weeks: number; through: string }> }>;
   stage2_verdicts?: Record<string, number>;
   fundamentals_coverage?: number;
   buy?: StockIdea[];

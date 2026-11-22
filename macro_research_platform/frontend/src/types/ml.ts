@@ -226,7 +226,7 @@ export interface DeepStatusResponse {
     policy: string;
     action: string;
     error: string | null;
-    observation: { as_of: string; months: number; tasks: string[]; limitation: string; known_label_counts?: Record<string, number> } & Record<string, unknown>;
+    observation: { as_of: string; months: number; tasks: string[]; limitation: string; terminal_coverage?: Record<string, number>; known_label_counts?: Record<string, number> } & Record<string, unknown>;
     /** api/ml/continual.status(): epoch seconds; the last 100 decisions, oldest first. */
     next_check_eligible_at?: number | null;
     last_completed?: number | null;
@@ -316,6 +316,13 @@ export interface StageStatus {
 }
 /** The autonomous pipeline's persisted state (api/ml/autonomous.py). */
 export interface AutonomousState {
+  valuation_shadow?: {
+    status: string;
+    eligible?: number;
+    universe?: string[];
+    paired_months?: number;
+    scores?: Record<string, { brier: number; calibration_bias: number }> | null;
+  };
   phase?: string;
   message?: string;
   updated_at?: string;

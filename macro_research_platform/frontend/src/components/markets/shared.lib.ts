@@ -43,6 +43,11 @@ export function useJSON<T = unknown>(url: string | null, refreshMs = 0) {
   const reg = useContext(SourceCtx), metaId = useRef(++_metaId);
   const [revision, reload] = useState(0);
   const retry = useCallback(() => reload(n => n + 1), []);
+  useEffect(() => {
+    if (!url) return;
+    window.addEventListener('workspace-refresh', retry);
+    return () => window.removeEventListener('workspace-refresh', retry);
+  }, [url, retry]);
   type State = { url: string | null; data: T | null; error: string | null; refreshError: string | null; loading: boolean; refreshing: boolean; updatedAt: number | null; };
   const [state, setState] = useState<State>({ url: null, data: null, error: null, refreshError: null, loading: false, refreshing: false, updatedAt: null });
   const snapshot = useRef(state); snapshot.current = state;

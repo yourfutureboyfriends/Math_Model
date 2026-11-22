@@ -513,6 +513,13 @@ class AppPorts:
                 'routing':out['routing'][0,-1].tolist(),'variable_selection':out['variable_selection'][0,-1].tolist(),
                 'domain_names':structure['domain_names'],'graph_nodes':int(batch['graph_nodes'].shape[1]),'graph_digest':graph_digest,
                 'trained_through':manifest['trained_through'],'target_month':self.fr['months'][-1],'scope':'research challenger; not a production forecast'}
+        from api.ml.valuation_shadow import record as record_valuation_probe
+        try:
+            report["valuation_shadow"] = record_valuation_probe(self.db, cutoff, origin, self.fr["months"][-1],
+                self.recipe_id, float(probs[2][1]) if ready[2][1] else None)
+            self.status(valuation_shadow=report["valuation_shadow"])
+        except Exception as exc:
+            self.status(valuation_shadow={"status": "unavailable", "error_type": type(exc).__name__})
         _write(self.root/'forecast.json',report)
         # Promotion pointer is authoritative. Publish serving data only for a
         # gate-promoted TFT artifact with fresh predictions and calibrated cells.

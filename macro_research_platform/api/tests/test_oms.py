@@ -885,3 +885,22 @@ def test_bust_with_later_partial_close_and_fees_matches_history_without_it(fund)
         service.bust(s_["id"], "S1", "risk", "bust the sale too", ctx=CTX)
     # the refusal comes before any write: position, P&L, fees and cash are exactly as they were
     assert _book_state() == pytest.approx((q, avg, realized, fees, cash))
+
+
+@pytest.mark.parametrize("algorithm", ["twap", "vwap"])
+def test_alpaca_algo_limit_instruction(algorithm):
+    from api.oms.adapters import AlpacaPaperAdapter, LocalSimulator, Refused
+    from api.oms.ticket import errors
+    order = dict(symbol="SPY", quantity=100, side="BUY", order_type=algorithm,
+                 limit_price=500, tif="day", client_order_id="approved-algo")
+    session = _S(POST=_R(200, {"id": "a1", "status": "accepted", "filled_qty": "0"}))
+    adapter = AlpacaPaperAdapter(session=session)
+    assert errors(order, LocalSimulator().capabilities())
+    assert adapter.submit(order).state == S.ACK
+    body = session.calls[0][2]
+    assert body["type"] == "limit" and body["limit_price"] == "500"
+    assert body["advanced_instructions"] == {"algorithm": algorithm.upper()}
+    assert body["client_order_id"] == "approved-algo"
+    with pytest.raises(Refused):
+        adapter.submit(dict(order, tif="gtc"))
+    assert len(session.calls) == 1

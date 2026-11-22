@@ -250,9 +250,18 @@ def inputs(symbol: str) -> Dict[str, Any]:
     """Model inputs from SEC filings (US filers) or Yahoo (everyone else), with sources."""
     s = symbol.strip().upper()
     i = _info(s)
+    kind = (i.get("quoteType") or "").upper()
+    if kind in {"ETF", "MUTUALFUND", "INDEX", "CURRENCY", "FUTURE", "CRYPTOCURRENCY"}:
+        raise NotFound(f"{s} is classified as {kind}; company valuation requires an operating issuer.")
     out: Dict[str, Any] = {"symbol": s, "name": i.get("longName") or i.get("shortName"),
                            "currency": i.get("financialCurrency") or i.get("currency"), "price_currency": i.get("currency"),
                            "price": _f(i.get("regularMarketPrice")) or _f(i.get("currentPrice")), "country": i.get("country")}
+    out["price_source"] = "Yahoo Finance regularMarketPrice" if _f(i.get("regularMarketPrice")) else "Yahoo Finance currentPrice" if out["price"] is not None else None
+    out["sector"] = i.get("sector")
+    quote_time = i.get("regularMarketTime")
+    if type(quote_time) in (int, float) and 0 < quote_time < 4102444800 and _f(i.get("regularMarketPrice")):
+        from datetime import datetime, timezone
+        out["price_date"] = datetime.fromtimestamp(quote_time, timezone.utc).isoformat()
     src = None
     annual = None
     try:
@@ -292,7 +301,9 @@ def inputs(symbol: str) -> Dict[str, Any]:
         out["currency"] = i.get("financialCurrency") or i.get("currency")     # Yahoo reports in the filing currency
     out["source"] = src
     # Shares: diluted where available
-    out["shares"] = _f(i.get("impliedSharesOutstanding")) or _f(i.get("sharesOutstanding"))
+    implied_shares = _f(i.get("impliedSharesOutstanding"))
+    out["shares"] = implied_shares or _f(i.get("sharesOutstanding"))
+    out["shares_source"] = "Yahoo Finance impliedSharesOutstanding" if implied_shares else "Yahoo Finance sharesOutstanding" if out["shares"] else None
     out["market_cap"] = _f(i.get("marketCap"))
     raw_beta = _f(i.get("beta"))
     out["beta_raw"] = raw_beta
@@ -340,21 +351,9 @@ def inputs(symbol: str) -> Dict[str, Any]:
     out["invested_capital"] = ic
     # Starting growth: analysts' consensus revenue growth for next fiscal year (then this year),
     # else Yahoo's latest year-on-year — bounded to −10%…30%.
-    g, gsrc = None, None
-    try:
-        import yfinance as yf
-        re_ = yf.Ticker(s).revenue_estimate
-        if re_ is not None and not re_.empty:
-            for per in ("+1y", "0y"):
-                if per in re_.index and _f(re_.loc[per, "growth"]) is not None:
-                    g, gsrc = _f(re_.loc[per, "growth"]), f"analyst consensus revenue growth ({per})"
-                    break
-    except Exception:
-        pass
-    if g is None:
-        g, gsrc = _f(i.get("revenueGrowth")), "latest year-on-year revenue growth"
-    out["growth"] = round(min(0.30, max(-0.10, g)), 4) if g is not None else 0.05
-    out["growth_source"] = gsrc or "default 5%"
+    g = _f(i.get("revenueGrowth"))
+    out["growth"] = round(min(0.30, max(-0.10, g)), 4) if g is not None else None
+    out["growth_source"] = "latest year-on-year revenue growth" if g is not None else None
     out["margin"] = round(out["ebit"] / rev, 4) if out.get("ebit") is not None and rev else None
     cx, da = out.get("capex"), out.get("dna")
     out["net_capex_to_revenue"] = round((abs(cx) - abs(da)) / rev, 4) if cx is not None and da is not None and rev else None
@@ -470,7 +469,8 @@ def _annual_from_statements(symbol: str) -> Optional[Dict[str, Any]]:
         inc = tk.income_stmt
         if inc is None or inc.empty or not all(k in inc.index for k in ("Total Revenue", "Operating Income")):
             return None
-        for c in inc.columns:
+        observations = []
+        for c in sorted(inc.columns, reverse=True):
             rev, op = _f(inc.loc["Total Revenue", c]), _f(inc.loc["Operating Income", c])
             if rev is None or rev <= 0 or op is None:
                 continue
@@ -741,7 +741,7 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
             last_fy = hist["revenues"][0] if hist["revenues"] else None
             if e0 and last_fy and last_fy > 0 and 0.55 < e0 / last_fy < 1.8:
                 g1 = e0 / last_fy - 1
-            if e1 and e0 and e0 > 0 and 0.6 < e1 / e0 < 1.7:
+            if e1 and e0 and (not last_fy or g1 is not None) and e0 > 0 and 0.6 < e1 / e0 < 1.7:
                 g2 = e1 / e0 - 1
             # an estimate that implies revenue jumps or halves is almost always a different currency or
             # basis from the statements (Petrobras: USD estimates vs BRL accounts) — it is ignored
@@ -756,7 +756,15 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
         out["growth"] = clip(g2 if g2 is not None else g1)
         out["growth_source"] = "analyst consensus revenue growth: this fiscal year (year 1), next fiscal year (years 2–3), then a fade to terminal growth"
     else:
-        out["growth_y1"] = out.get("growth")
+        if out.get("growth") is None:
+            trend = hist.get("revenue_cagr")
+            if trend is not None:
+                out["growth"] = clip(trend)
+                out["growth_source"] = "Reported fiscal revenue CAGR over " + hist["revenue_span"] + " (bounded to −15%…40%)"
+            else:
+                out["growth"] = default_terminal_growth(out)
+                out["growth_source"] = "No company growth evidence; using the reporting-currency stable-growth assumption"
+        out["growth_y1"] = out["growth"]
 
 
 
@@ -817,13 +825,22 @@ def _history(symbol: str) -> Dict[str, Any]:
         inc = tk.income_stmt
         if inc is None or inc.empty or "Total Revenue" not in inc.index:
             return out
+        observations = []
         for c in inc.columns:
             rev = _f(inc.loc["Total Revenue", c])
             op = _f(inc.loc["Operating Income", c]) if "Operating Income" in inc.index else None
             if rev and rev == rev and rev > 0:
+                observations.append((c, rev))
                 out["revenues"].append(rev)
                 if op is not None and op == op:
                     out["margins"].append(round(op / rev, 4))
+        if len(observations) >= 2:
+            end, latest = observations[0]
+            start, earliest = observations[-1]
+            elapsed = (end - start).days / 365.25
+            if elapsed >= 0.9:
+                out["revenue_cagr"] = (latest / earliest) ** (1 / elapsed) - 1
+                out["revenue_span"] = f"{start:%Y-%m-%d} to {end:%Y-%m-%d}"
         ms = sorted(out["margins"][:3])
         out["median_margin"] = ms[len(ms) // 2] if ms else None
         out["roics"] = _roic_history(inc, tk.balance_sheet)
@@ -955,6 +972,13 @@ def uncertainty(sigma: Optional[float], terminal_share: Optional[float] = None) 
     return {"rating": rating, "buy_below": round(1 - d, 2), "sell_above": round(sell, 2), "volatility": sigma}
 
 
+def _valuation_usd(inp, amount, currency):
+    if "snapshot_fx" in inp:
+        rate = inp["snapshot_fx"].get(currency)
+        return amount * rate if amount is not None and rate is not None else None
+    return to_usd(amount, currency)
+
+
 def wacc(inp: Dict[str, Any], beta: Optional[float] = None, erp: Optional[float] = ERP_DEFAULT, include_leases: bool = False,
          ke_method: Optional[str] = None) -> Dict[str, Any]:
     """Cost of capital: cost of equity (CAPM: risk-free + β × ERP, or Morningstar's building blocks), after-tax cost
@@ -972,8 +996,8 @@ def wacc(inp: Dict[str, Any], beta: Optional[float] = None, erp: Optional[float]
     # Equity at market value; convert to the financial-statement currency if needed
     mcap = inp.get("market_cap")
     if mcap and inp.get("price_currency") and inp.get("currency") and inp["price_currency"] != inp["currency"]:
-        usd = to_usd(mcap, inp["price_currency"])
-        per_fin = to_usd(1.0, inp["currency"])
+        usd = _valuation_usd(inp, mcap, inp["price_currency"])
+        per_fin = _valuation_usd(inp, 1.0, inp["currency"])
         mcap = usd / per_fin if usd and per_fin else None
     # A missing market cap is not the same fact as "no equity". E=0 collapses WACC to the
     # after-tax cost of debt, which measured +121% to +132% on fair value across terminal growth
@@ -1184,15 +1208,25 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
     per_share = eq / shares
     price = inp.get("price")
     per_share_fin = per_share
+    quote_factor = 1.0
     if inp.get("currency") != inp.get("price_currency"):
         # Reports in one currency, trades in another (or as an ADR): scale by market cap so the
         # value per share is in the trading currency and units (pence, ADR ratios) are right.
         mc = inp.get("market_cap")
-        eq_usd, mc_usd = to_usd(eq, inp.get("currency")), to_usd(mc, inp.get("price_currency")) if mc else None
-        per_share = price * eq_usd / mc_usd if price and eq_usd is not None and mc_usd else None
+        usd_per_unit = _valuation_usd(inp, 1.0, inp.get("currency"))
+        mc_usd = _valuation_usd(inp, mc, inp.get("price_currency")) if mc else None
+        quote_factor = price * shares * usd_per_unit / mc_usd if all(
+            x is not None and math.isfinite(x) and x > 0 for x in (price, usd_per_unit, mc_usd)
+        ) else None
+        per_share = per_share_fin * quote_factor if quote_factor is not None else None
         if per_share is None:
             price = None
     checks = []
+    missing_bridge = [label for key, label in (("debt", "debt"), ("cash", "cash"),
+                      ("investments", "non-operating investments"), ("minority_interest", "minority interest"))
+                      if inp.get(key) is None]
+    if missing_bridge:
+        checks.append("Equity bridge assumes zero for unavailable inputs: " + ", ".join(missing_bridge) + ".")
     if gT > rf + 1e-9:
         checks.append(f"Terminal growth {gT:.1%} is above the risk-free rate {rf:.1%} — no company can outgrow the economy forever (Damodaran).")
     if w.get("ke_floored"):
@@ -1247,7 +1281,7 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
                           ("enterprise_value", ev), ("equity_value", eq)):
         if number is not None and not math.isfinite(number):
             raise NotFound(f"Valuation produced a non-finite {label}; an input was missing or non-finite.")
-    return {"model": "fcff", "per_share": per_share, "per_share_reporting_ccy": per_share_fin, "bridge": bridge, "equity_negative": equity_negative, "upside": (per_share / price - 1) if price else None, "enterprise_value": ev, "equity_value": eq,
+    return {"model": "fcff", "quote_factor": quote_factor, "per_share": per_share, "per_share_reporting_ccy": per_share_fin, "bridge": bridge, "equity_negative": equity_negative, "upside": (per_share / price - 1) if price and not equity_negative else None, "enterprise_value": ev, "equity_value": eq,
             "pv_explicit": pv_sum, "pv_terminal": pv_tv, "terminal_share": pv_tv / ev if ev > 0 else None, "terminal_value": tv,
             "terminal_fcff": fcff_next, "terminal_reinvestment_rate": gT / ron,
             "implied_ev_ebit_exit": tv / (nopat_next / (1 - t_term)) if nopat_next > 0 else None,
@@ -1260,6 +1294,31 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
                             "ronic": ron, "discount": r, "discount_terminal": rT, "beta_terminal": beta_T, "tax_now": t_now, "tax_terminal": t_term,
                             "mid_year": mid_year, "include_leases": include_leases, "roic_now": roic_now},
             "wacc": w, "net_debt": debt - (inp.get("cash") or 0), "projection": rows, "checks": checks, "price": price}
+
+
+def directional_inputs(base, proposed, view, overrides):
+    """Keep the combined operating thesis if directional; otherwise compare single-driver cases."""
+    reference = value(base, **overrides)
+    sign = 1 if view == "bullish" else -1
+    def change(inputs):
+        return sign * (value(inputs, **overrides)["equity_value"] - reference["equity_value"])
+
+    if change(proposed) > 0:
+        return proposed, reference
+    choices = [(0, {**base, "analyst_view": view}, "base operating assumptions")]
+    for keys, description in (
+        (("target_margin_default", "target_margin_source"), "target margin only"),
+        (("growth", "growth_y1", "growth_source"), "revenue growth only"),
+    ):
+        candidate = {**base, "analyst_view": view}
+        candidate.update({key: proposed[key] for key in keys if key in proposed})
+        choices.append((change(candidate), candidate, description))
+    movement, selected, description = max(choices, key=lambda choice: choice[0])
+    selected["analyst_view_note"] = (
+        f"Applied {description} because the combined preset did not move equity value in the selected direction."
+        if movement > 0 else "Fair value equals Base. The available operating shifts and current overrides produce no directional change."
+    )
+    return selected, reference
 
 
 def default_terminal_growth(inp: Dict[str, Any]) -> float:
@@ -1438,7 +1497,7 @@ def value_financial(inp: Dict[str, Any], years: int = 10, roe: Optional[float] =
     price, per_share = inp.get("price"), per_share_fin
     if inp.get("currency") != inp.get("price_currency"):
         mc = inp.get("market_cap")
-        eq_usd, mc_usd = to_usd(eq, inp.get("currency")), (to_usd(mc, inp.get("price_currency")) if mc else None)
+        eq_usd, mc_usd = _valuation_usd(inp, eq, inp.get("currency")), (_valuation_usd(inp, mc, inp.get("price_currency")) if mc else None)
         per_share = price * eq_usd / mc_usd if price and eq_usd is not None and mc_usd else None
     checks = ["Bank / insurer: valued with Damodaran's excess-return model — book equity plus the present value of returns above "
               "the cost of equity — because debt is a raw material for financial firms, not financing."]

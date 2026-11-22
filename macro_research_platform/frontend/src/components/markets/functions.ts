@@ -13,6 +13,7 @@ export interface MktFunction {
 
 export const FUNCTIONS: MktFunction[] = [
   { code: 'EXEC', name: 'Execution planner', desc: 'Manual order participation, liquidity capacity and one-way trading-cost estimates.', group: 'Research', aliases: ['EXECUTION', 'LIQUIDITY'] },
+  { code: 'SGEO', name: 'Supplier geography monitor', desc: 'Screen a basket for named suppliers with manufacturing locations in a country, with source coverage and as-of dates.', group: 'Research', aliases: ['SUPPLYGEO'] },
   { code: 'STRESS', name: 'Scenario stress lab', desc: 'User-defined shocks and signed portfolio exposures with NAV contributions and export.', group: 'Research', aliases: ['SCENARIO', 'SHOCK'] },
   { code: 'FXH', name: 'FX cash-flow planner', desc: 'Net dated currency receipts and payments, compare hedge ratios and export settlement scenarios.', group: 'Rates & FX', aliases: ['FXHEDGE', 'CASHFLOW'] },
   { code: 'RDESK', name: 'Research desk', desc: 'Watchlist changes, timestamped captures, thesis reviews, portfolio look-through and exposure-aware earnings events.', group: 'My tools', aliases: ['RESEARCH', 'THESIS'] },
@@ -51,7 +52,7 @@ export const FUNCTIONS: MktFunction[] = [
   { code: 'OSA', name: 'Option strategies', desc: 'Build spreads, straddles, condors: payoff, breakevens, max profit/loss, chance of profit, Greeks.', group: 'Security', security: true, aliases: ['OSB', 'STRAT'] },
   { code: 'FUTU', name: 'Futu live market depth', desc: 'Live order book, tick-by-tick trades with buy/sell direction, capital flow by order size and the Hong Kong broker queue — from your FutuOpenD (read-only).', group: 'Security', security: true, aliases: ['DEPTH', 'L2', 'BROKERQ'] },
   { code: 'SI', name: 'Short selling', desc: 'Short interest and FINRA daily short-sale volume (US); regulator short positions for UK (FCA), Hong Kong (SFC) and Japan (JPX).', group: 'Security', security: true, aliases: ['SHORT'] },
-  { code: 'SPLC', name: 'Supply chain', desc: 'Suppliers and competitors found in SEC annual reports (companies naming it as a customer or rival).', group: 'Security', security: true, equityOnly: true, aliases: ['SUPPLY'] },
+  { code: 'SPLC', name: 'Supply chain', desc: 'Explore suppliers, customers and competitors. Follow each counterparty and inspect its filing evidence.', group: 'Security', security: true, equityOnly: true, aliases: ['SUPPLY'] },
   { code: 'INSD', name: 'Insider trades', desc: 'Every Form 4 filing parsed: who bought or sold, how much, at what price (SEC EDGAR).', group: 'Security', security: true, equityOnly: true, aliases: ['FORM4', 'INSIDER'] },
   { code: 'CN', name: 'Company news', desc: 'Latest headlines and official SEC filings for this instrument.', group: 'Security', security: true },
   // Markets
@@ -61,7 +62,12 @@ export const FUNCTIONS: MktFunction[] = [
   { code: 'LP', name: 'Launchpad (multi-window)', desc: 'Up to six windows side by side, each running any function with its own command line.', group: 'Markets', aliases: ['BLP', 'GRID', 'LAUNCH'] },
   { code: 'MOST', name: 'Movers', desc: 'Biggest gainers, losers and most active stocks in 22 markets.', group: 'Markets', aliases: ['MOV'] },
   { code: 'IMAP', name: 'Market heatmap', desc: 'A country’s largest stocks by sector, sized by value, coloured by today’s move.', group: 'Markets', aliases: ['HEAT'] },
-  { code: 'CRYPTO', name: 'Crypto', desc: 'Top 100 coins: price, 1h/24h/7d/30d moves, market cap, dominance.', group: 'Markets' },
+  { code: 'ASSETS', name: 'Asset directory', desc: 'Browse cross-asset instruments and open research or an order ticket.', group: 'Markets' },
+  { code: 'OPTIONS', name: 'Strategy desk', desc: 'Build ETF option spreads and inspect contract chains and volatility.', group: 'Markets' },
+  { code: 'CHAINS', name: 'Blockchain liquidity', desc: 'Stablecoin supply and changes by chain.', group: 'Markets' },
+  { code: 'PERPS', name: 'Perpetual futures', desc: 'Bitcoin and Ethereum funding and open interest on Deribit.', group: 'Markets' },
+  { code: 'CRYPTOMACRO', name: 'Macro comparison', desc: 'Compare digital assets with Nasdaq and the dollar.', group: 'Markets' },
+  { code: 'CRYPTO', name: 'Spot markets', desc: 'Top 100 coins: price, 1h/24h/7d/30d moves, market cap, dominance.', group: 'Markets' },
   { code: 'CMDTY', name: 'Commodities & curves', desc: 'Futures term structures — contango, backwardation and roll yield.', group: 'Markets', aliases: ['CRV', 'FUT'] },
   { code: 'MAP', name: 'World map', desc: 'Every country coloured by its stock market or economy — returns, rates, inflation, growth.', group: 'Markets', aliases: ['BMAP', 'WORLD'] },
   { code: 'CORR', name: 'Correlation matrix', desc: 'Correlations across any instruments, clustered — cross-asset, sectors, indices, currencies.', group: 'Markets', aliases: ['CORREL'] },

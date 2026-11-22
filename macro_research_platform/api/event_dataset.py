@@ -23,6 +23,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -223,12 +226,17 @@ def build() -> Dict[str, Any]:
 
 
 _MEM: Dict[str, Any] = {}
+_BUILD_LOCK = Lock()
 
 
 def dataset(refresh: bool = False) -> Dict[str, Any]:
     """The dataset, rebuilt at most every 12 hours (or on request) and kept on disk with its hash, so a published
     result can name the exact version it used."""
-    from pathlib import Path
+    with _BUILD_LOCK:
+        return _load_dataset(refresh)
+
+
+def _load_dataset(refresh: bool) -> Dict[str, Any]:
     path = Path(__file__).resolve().parents[1] / "data" / "processed" / f"event_dataset_{VERSION}.json"
     if not refresh and _MEM.get("d") and (datetime.now() - _MEM["t"]).total_seconds() < 12 * 3600:
         return _MEM["d"]
@@ -237,8 +245,15 @@ def dataset(refresh: bool = False) -> Dict[str, Any]:
     else:
         d = build()
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(d, default=str))
-    _MEM.update(d=d, t=datetime.now())
+        stream = NamedTemporaryFile(mode="w", dir=path.parent, delete=False)
+        temporary = Path(stream.name)
+        try:
+            with stream:
+                json.dump(d, stream, default=str)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    _MEM.update(d=d, t=datetime.fromtimestamp(path.stat().st_mtime))
     return d
 
 

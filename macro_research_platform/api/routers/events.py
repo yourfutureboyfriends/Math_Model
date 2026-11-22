@@ -39,7 +39,8 @@ async def events_summary(event: str = Query("us_cpi", pattern=r"^[a-z_]{2,30}$")
     d = await _ds()
     if event not in d["event_types"]:
         raise HTTPException(400, f"event must be one of {', '.join(d['event_types'])}")
-    return {**ed.summary(d, event, horizon), "hash": d["hash"], "version": d["version"]}
+    from api.ml.release_opinion import opinion
+    return {"opinion": await asyncio.to_thread(opinion, d["events"], event), **ed.summary(d, event, horizon), "hash": d["hash"], "version": d["version"]}
 
 
 @router.post("/api/v1/research/events/rebuild")

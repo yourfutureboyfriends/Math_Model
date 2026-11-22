@@ -269,7 +269,7 @@ const NAMES: [string, string][] = [
   ['beta(data.close, data.close["SPY"], 252)', 'rolling beta'], ['drawdown(data.close)', 'below running high'],
   ['rebalance(w, "M")', 'decide D/W/M/Q/Y or every n sessions'], ['top_liquid(data, 100)', 'the n most traded names each day'],
   ['plot("Chart", "series", values)', 'a custom chart in the results'],
-  ['UNIVERSE = ["SPY"]', 'tickers to trade'], ['TRADABLE_UNIVERSE = "GLOBAL"', 'a named universe, country or region'],
+  ['UNIVERSE = ["SPY"]', 'tickers to trade'], ['TRADABLE_UNIVERSE = "GLOBAL"', 'a named asset basket, country or region'],
   ['ACCOUNT_CURRENCY = "USD"', 'the account currency'], ['FX_HEDGE = 1.0', 'share of currency risk hedged'],
   ['OPTIONS = [{"underlying": "SPY", "type": "put", "moneyness": 0.95}]', 'synthetic listed options'],
   ['FUNDAMENTALS = True', 'point-in-time SEC fundamentals'], ['START = "2010-01-01"', 'first record date'],
@@ -292,6 +292,7 @@ const SELF_FIELDS: [string, string][] = [
   ['limit_order(symbol, 100, price)', 'limit order (ticket)'], ['stop_market_order(symbol, -100, price)', 'stop'],
   ['stop_limit_order(symbol, -100, stop, limit)', 'stop-limit'], ['trailing_stop_order(symbol, -100, 0.1)', 'trailing stop (10%)'],
   ['ema(symbol, 50)', 'EMA (stateful)'], ['sma(symbol, 200)', 'SMA'], ['rsi(symbol, 14)', 'Wilder RSI'], ['atr(symbol, 14)', 'ATR'],
+  ['v(symbol, 20)', 'Rolling population variance of daily closes'], ['wwma(symbol, 14)', 'Wilder moving average of daily closes'],
   ['bb(symbol, 20, 2)', 'Bollinger Bands'], ['macd(symbol, 12, 26, 9)', 'MACD'], ['adx(symbol, 14)', 'ADX'], ['roc(symbol, 21)', 'rate of change'],
   ['history(symbol, 60)', 'last 60 daily bars (symbol, time) × OHLCV'], ['portfolio[symbol].quantity', 'shares held'],
   ['portfolio.total_portfolio_value', 'NAV'], ['securities[symbol].price', 'latest close'], ['transactions.get_open_orders()', 'working orders'],
@@ -742,7 +743,7 @@ function UniverseHelp() {
             <div className="text-[10px] uppercase tracking-wide text-text-tertiary mb-0.5">TRADABLE_UNIVERSE · {cat.total.toLocaleString()} stocks</div>
             <ul className="space-y-0.5">{cat.universes.map((u) => (
               <li key={u.name}><code>"{u.name}"</code>{u.count != null && <span className="text-text-tertiary"> · {u.count.toLocaleString()}</span>} — {u.about}</li>))}</ul>
-            <div className="mt-1">…or a listing country, alone or combined: <code>"JP"</code>, <code>"GB+DE+FR"</code>, <code>["HK", "CN"]</code>.</div>
+            <div className="mt-1">Combine asset baskets and countries, e.g. BONDS_CREDIT+JP. Country examples <code>"JP"</code>, <code>"GB+DE+FR"</code>, <code>["HK", "CN"]</code>.</div>
             <div className="mt-1 flex flex-wrap gap-1 font-mono">{cat.countries.map((c) => (
               <span key={c.code} title={`${c.name ?? c.code} · quoted in ${c.currencies.join(', ')}`} className="px-1 border border-border">{c.code} {c.count}</span>))}</div>
           </div>

@@ -69,6 +69,7 @@ export interface EventDatasetResponse {
 }
 /** GET /api/v1/research/events/summary: reaction per one-sd surprise, by asset. */
 export interface EventSummaryResponse {
+  opinion?: { forecast: number | null; evaluated: number; model_mae: number | null; baseline_mae: number | null; through: string | null; status: string };
   event: string;
   horizon: string;
   events: number;

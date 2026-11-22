@@ -33,6 +33,7 @@ VIEWER_WRITES = ("/api/auth/", "/api/v1/governance/budget", "/api/v1/governance/
 # Usable while two-factor enrolment is required and pending.
 MFA_ENROLL_ALLOWED = PASSWORD_CHANGE_ALLOWED | {"/api/auth/mfa", "/api/auth/mfa/setup", "/api/auth/mfa/enable"}
 SENSITIVE_READ_PREFIXES = (
+    "/api/v1/macro-studio/",
     "/api/v1/portfolio", "/api/v1/fund", "/api/v1/orders", "/api/v1/blotter",
     "/api/v1/risk/", "/api/v1/audit", "/api/portfolio", "/api/admin", "/api/v1/desk",
     "/api/v1/auto", "/api/v1/corporate-actions", "/api/v1/governance", "/api/v1/positions", "/api/v1/broker",

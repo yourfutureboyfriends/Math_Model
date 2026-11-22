@@ -472,6 +472,21 @@ class StandardDeviation(Indicator):
         return float(np.std(self._w)) if len(self._w) > 1 else 0.0
 
 
+class Variance(Indicator):
+    """N-period population variance of the selected daily input."""
+    def __init__(self, period: int, name: str = ""):
+        if period < 1:
+            raise ValueError("Variance period must be positive")
+        super().__init__(name or f"VAR({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._w = deque(maxlen=self.period)
+
+    def _compute(self, value):
+        self._w.append(self._x(value))
+        return float(np.var(self._w))
+
+
 class BollingerBands(Indicator):
     """Bollinger Bands: middle SMA ± k population standard deviations. LEAN-compatible."""
     def __init__(self, period: int, k: float, moving_average_type: str = MovingAverageType.SIMPLE, name: str = ""):
@@ -2228,6 +2243,14 @@ class QCAlgorithm:
             return
         self._ql_reg(symbol, indicator, bars)
 
+    def v(self, symbol, period: int, resolution=None):
+        """Register rolling population variance on the daily data stream."""
+        return self._ql_reg(symbol, Variance(period))
+
+    def wwma(self, symbol, period: int, resolution=None):
+        """Register Wilder smoothing on the daily data stream."""
+        return self._ql_reg(symbol, WildersMovingAverage(period))
+
     def sma(self, symbol, period: int, *a, **k) -> SimpleMovingAverage:
         """Create a SimpleMovingAverage for `symbol`, updated automatically with each daily bar."""
         return self._ql_reg(symbol, SimpleMovingAverage(period))
@@ -2817,6 +2840,7 @@ def adapter(cls, header: Dict[str, Any]) -> Callable:
 
 # ── static import: header and compatibility report (no user code is executed) ─
 SUPPORTED = {
+    "v", "wwma",
     "initialize", "on_data", "on_securities_changed", "on_order_event", "on_end_of_day", "on_warmup_finished",
     "on_end_of_algorithm", "set_start_date", "set_end_date", "set_cash", "set_benchmark", "set_warm_up", "add_equity",
     "add_forex", "add_crypto", "add_universe", "remove_security", "history", "sma", "ema", "rsi", "atr", "bb", "macd",
@@ -3240,7 +3264,7 @@ NAMES = {k: v for k, v in globals().items() if k in (
     "FundamentalUniverseSelectionModel", "CoarseFundamentalUniverseSelectionModel",
     # consolidators, object store
     "Calendar", "TradeBarConsolidator", "TradeBarConsolidatorBase", "ObjectStore", "PythonData")}
-NAMES.update({"timedelta": timedelta, "datetime": datetime, "date": date})
+NAMES.update({"WilderMovingAverage": WildersMovingAverage, "timedelta": timedelta, "datetime": datetime, "date": date})
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -4088,7 +4112,7 @@ for _cls in (QCAlgorithm, Security, SecurityHolding, Portfolio, Slice, TradeBar,
 NAMES.update({k: v for k, v in globals().items() if k in (
     "LinearWeightedMovingAverage", "HullMovingAverage", "DoubleExponentialMovingAverage", "TripleExponentialMovingAverage",
     "KaufmanAdaptiveMovingAverage", "Trix", "AbsolutePriceOscillator", "PercentagePriceOscillator",
-    "ChandeMomentumOscillator", "LogReturn", "Delay", "Identity", "TrueRange", "NormalizedAverageTrueRange",
+    "Variance", "ChandeMomentumOscillator", "LogReturn", "Delay", "Identity", "TrueRange", "NormalizedAverageTrueRange",
     "CommodityChannelIndex", "Stochastic", "WilliamsPercentR", "AroonOscillator", "DonchianChannel", "KeltnerChannels",
     "OnBalanceVolume", "VolumeWeightedAveragePriceIndicator", "MoneyFlowIndex", "ParabolicStopAndReverse", "Beta",
     "IndicatorExtensions", "Indicator", "PythonIndicator")})
@@ -4317,7 +4341,7 @@ NAMES.update({"Market": Market, "BrokerageName": BrokerageName, "SecurityType": 
               "OptionStyle": OptionStyle, "Field": Field})
 
 # ── indicator selectors: a callable (Field.HIGH, lambda bar: …) after the period feeds that value, not the close ──
-_SELECTOR_HELPERS = ("sma", "ema", "rsi", "bb", "macd", "roc", "rocp", "momp", "mom", "max", "min", "std", "wma", "lwma",
+_SELECTOR_HELPERS = ("v", "wwma", "sma", "ema", "rsi", "bb", "macd", "roc", "rocp", "momp", "mom", "max", "min", "std", "wma", "lwma",
                      "hma", "dema", "tema", "kama", "trix", "apo", "ppo", "cmo", "logr", "delay", "identity")
 
 

@@ -39,7 +39,7 @@ function Field({ label, value, onChange, unit, hint }: { label: string; value: s
   );
 }
 
-export function DcfScenarioLab({ inp, v, w }: { inp: DcfInputs | null | undefined; v: FcffValuation | null | undefined; w: Partial<Wacc> | null | undefined }) {
+export function DcfScenarioLab({ inp, v, w, onCalculated }: { onCalculated?: (detail: unknown) => void; inp: DcfInputs | null | undefined; v: FcffValuation | null | undefined; w: Partial<Wacc> | null | undefined }) {
   const t = useChartTheme();
   const oneCurrency = !inp?.price_currency || !inp?.currency || inp.price_currency === inp.currency;
   const p100 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? '' : String(+fixedDp((x * 100), 3)));
@@ -81,8 +81,8 @@ export function DcfScenarioLab({ inp, v, w }: { inp: DcfInputs | null | undefine
       const { response: r, json: j } = await fetchJSONWithDeadline('/api/v1/mkt/dcf-scenarios', new AbortController().signal, 20_000,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!r.ok || !j) throw new Error(typeof j?.detail === 'string' ? j.detail : `Scenario engine error (${r.status})`);
-      setRes(j);
-    } catch (e) { setErr(e instanceof Error ? e.message : 'Scenario engine unavailable'); setRes(null); }
+      setRes(j); onCalculated?.({ inputs: body, results: j });
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Scenario engine unavailable'); setRes(null); onCalculated?.(null); }
     finally { setBusy(false); }
   };
 

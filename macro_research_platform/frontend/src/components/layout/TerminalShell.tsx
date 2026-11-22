@@ -1,3 +1,4 @@
+import { DeskOpinions } from '../ml/DeskOpinions';
 // UPGRADE-6: Terminal Shell with Keyboard Shortcuts — Analyst Workflow
 // Comprehensive keyboard navigation for power users
 
@@ -85,8 +86,9 @@ export function TerminalShell({
   const drawerOpener = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const close = () => setDrawerOpen(false);            // a Markets function picked in the drawer
-    window.addEventListener('hashchange', close);
-    return () => window.removeEventListener('hashchange', close);
+    const navigationEvents = ['hashchange', 'popstate', 'hub-mode', 'pe-tab', 'ml-tab', 'ml-task'];
+    navigationEvents.forEach(event => window.addEventListener(event, close));
+    return () => navigationEvents.forEach(event => window.removeEventListener(event, close));
   }, []);
   // Drawer focus: opening moves focus into the navigation; closing (Escape, backdrop, navigation) returns it to the
   // control that opened it. Escape is handled here so it works even while focus is inside the drawer.
@@ -413,6 +415,7 @@ export function TerminalShell({
         <a href="#terminal-content" onClick={e=>{e.preventDefault();document.getElementById('terminal-content')?.focus();document.getElementById('terminal-content')?.scrollIntoView();}} className="sr-only focus:not-sr-only focus:block focus:p-3">Skip to workspace content</a>
         <WorkspaceTools onCommand={() => setCommandPaletteOpen(true)} onHelp={() => setShortcutsHelpOpen(true)}
           onSidebar={toggleSidebar} refreshing={_loading} />
+        <DeskOpinions />
         <div id="terminal-content" tabIndex={-1} className="min-h-[calc(100vh-64px)]">
           {children}
         </div>

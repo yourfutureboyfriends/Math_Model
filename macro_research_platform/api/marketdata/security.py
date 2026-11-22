@@ -456,7 +456,9 @@ def options(symbol: str, expiry: Optional[str] = None) -> Dict[str, Any]:
             g = bs_greeks(S, df["strike"].to_numpy(), T, r, q, np.nan_to_num(ivs), call, days_per_year=TRADING_DAYS)
             rows = []
             for j, (_, x) in enumerate(df.iterrows()):
-                rows.append({"contract": x.get("contractSymbol"), "strike": _f(x.get("strike")), "last": _f(x.get("lastPrice")),
+                trade_time = x.get("lastTradeDate")
+                rows.append({"contract": x.get("contractSymbol"),
+                             "last_trade_time": pd.Timestamp(trade_time).isoformat() if pd.notna(trade_time) else None, "strike": _f(x.get("strike")), "last": _f(x.get("lastPrice")),
                              "bid": _f(x.get("bid")), "ask": _f(x.get("ask")), "change_pct": _f(x.get("percentChange")),
                              "volume": _f(x.get("volume")), "open_interest": _f(x.get("openInterest")),
                              "iv": _f(ivs[j]), "itm": bool(x.get("inTheMoney")),

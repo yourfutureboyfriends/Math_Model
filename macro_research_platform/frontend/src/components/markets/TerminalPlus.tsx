@@ -1,3 +1,4 @@
+import { WorkflowOpinion } from '@/components/ml/WorkflowOpinion';
 // CHART (formula charts), DATA (BDP / BDH grids), OVDV (vol surface), CDR (exchange hours), ILBE (breakevens),
 // YAS (Treasuries + bond calculator), FXCA (FX carry), CACS / DVDC (corporate actions), MGMT (management),
 // PGEO (segments), DDIS (debt maturities), MRGR (merger arbitrage), MEMB (index members), FSRC (ETF screener).
@@ -57,7 +58,7 @@ const GKEY = 'mkt_chart_v1';
 export function ChartView({ seed }: { seed?: string }) {
   const [rows, setRows] = useState<string[]>(() => {
     if (seed) return [seed];
-    try { const v = JSON.parse(localStorage.getItem(GKEY) || '[]'); return Array.isArray(v) && v.length ? v : ['AAPL/SPY']; } catch { return ['AAPL/SPY']; }
+    try { const v = JSON.parse(localStorage.getItem(GKEY) || '[]'); return Array.isArray(v) && v.length && v.every(item => typeof item === 'string') ? v : ['AAPL/SPY']; } catch { return ['AAPL/SPY']; }
   });
   const [draft, setDraft] = useState(rows);
   const [period, setPeriod] = useState('5y');
@@ -184,6 +185,7 @@ export function OvdvView({ symbol }: { symbol: string }) {
       })();
       return (
         <div className="space-y-3">
+          <WorkflowOpinion key={symbol} workflow="options" subject={symbol} />
           <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-2">
             <Tile label="30-day implied vol" value={pc(d.iv30)} sub={d.option_root !== d.symbol ? `options on ${d.option_root}` : 'at the money'} />
             <Tile label="Realised vol (20d)" value={pc(d.rv20)} sub={`60-day ${pc(d.rv60)}`} />

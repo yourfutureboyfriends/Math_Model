@@ -508,11 +508,33 @@ def search(q: str, limit: int = 12) -> List[Dict[str, Any]]:
         return []
 
     def fetch():
-        import yfinance as yf
+        from api.asset_coverage import MARKET_BASKETS, LISTED_PRODUCTS
+        tokens = q.casefold().replace("_", " ").split()
+        local = {}
+        for key, basket in MARKET_BASKETS.items():
+            for symbol in basket["symbols"]:
+                words = f"{symbol} {key.replace('_', ' ')} {basket['label']}".casefold()
+                if all(token in words for token in tokens):
+                    local.setdefault(symbol, {"symbol": symbol, "name": symbol, "sector": None, "industry": None,
+                                              "exchange": None, "type": "ETF" if symbol in LISTED_PRODUCTS else
+                                              ("FX" if symbol.endswith("=X") else "Crypto")})
+        failure = None
         try:
+            import yfinance as yf
             res = yf.Search(q, max_results=limit, news_count=0, enable_fuzzy_query=True).quotes or []
         except Exception as e:
-            raise Upstream(f"Search unavailable: {e}")
+            failure = e
+            res = []
+        if not res:
+            from api import global_universe
+            universe = global_universe.load(rebuild_if_stale=False)
+            for row in universe.get("stocks", []):
+                symbol = row.get("symbol", "")
+                if all(t in f"{symbol} {row.get('name', '')}".casefold() for t in tokens):
+                    local.setdefault(symbol, {"symbol": symbol, "name": row.get("name") or symbol, "type": "Stock",
+                                              "exchange": row.get("exchange"), "sector": row.get("sector"), "industry": None})
+            if failure and not local and q.lower() not in SEARCH_ALIASES:
+                raise Upstream(f"Search unavailable: {failure}") from failure
         out = []
         for r in res:
             sym = r.get("symbol")
@@ -526,7 +548,11 @@ def search(q: str, limit: int = 12) -> List[Dict[str, Any]]:
         if alias and alias[0] not in {h["symbol"] for h in out}:
             out.insert(0, {"symbol": alias[0], "name": alias[1], "type": "Stock", "exchange": None, "sector": None, "industry": None,
                            "home_listing": True})
-        return _home_first(out)[:limit]
+        present = {r["symbol"] for r in out}
+        out.extend(row for symbol, row in local.items() if symbol not in present)
+        ranked = _home_first(out)
+        ranked.sort(key=lambda row: row["symbol"].casefold() != q.casefold())
+        return ranked[:limit]
     return _cached(f"search:{q.lower()}:{limit}", 600, fetch)
 
 
@@ -701,6 +727,9 @@ def crypto_overlay(rows: List[Dict[str, Any]], price_key: str = "price", change_
             prev = old / (1 + r[change_key])
             r[change_key] = p / prev - 1
         r[price_key], r["live"] = p, True
+        if "price_source" in r:
+            r.update(price_source=live["source"], quote_currency=live.get("currency"),
+                     price_time=live.get("fetched_at"))
         used = True
     return live["source"] if used else None
 

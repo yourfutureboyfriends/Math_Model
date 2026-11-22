@@ -1,3 +1,4 @@
+import {SupplyMonitor} from '@/components/markets/SupplyMonitor';
 import { ResearchContextBar, ResearchContextBoundary } from '@/components/markets/ResearchContext';
 import { ResearchContextValue } from '@/components/markets/ResearchContext.lib';
 import '@/styles/markets-structure.css';
@@ -10,6 +11,12 @@ import { SavedLayouts } from '@/components/markets/SavedLayouts';
 // Markets mode — a universal, Bloomberg-style market workstation.
 // Routes live in the URL hash so every screen can be linked or bookmarked:
 //   #mkt/wei · #mkt/des/7203.T · #mkt/omon/SPY · #mkt/eqs · #mkt/imap …
+import { useAuth } from '@/context/AuthContext.lib';
+import { currentFund } from '@/lib/fund';
+import { saveUi, scopeKey } from '@/components/sections/model/quant/drafts.lib';
+import { recordSpreadReview } from '@/components/markets/spreadReview';
+
+import { openPanel } from '@/lib/commands';
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { Bell, BookOpen, Briefcase, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -36,6 +43,9 @@ import { ActionsView } from '@/components/markets/ActionsView';
 const FlyView = lazy(() => import('@/components/markets/TrackingViews').then(m => ({ default: m.FlyView })));
 const QuakeView = lazy(() => import('@/components/markets/TrackingViews').then(m => ({ default: m.QuakeView })));
 const ShipView = lazy(() => import('@/components/markets/TrackingViews').then(m => ({ default: m.ShipView })));
+const ChainLiquidity = lazy(() => import('@/components/markets/FlowView').then(m => ({ default: m.ChainLiquidity })));
+const Perpetuals = lazy(() => import('@/components/markets/Perpetuals'));
+const AssetDirectory = lazy(() => import('@/components/markets/AssetDirectory'));
 const FlowView = lazy(() => import('@/components/markets/FlowView').then(m => ({ default: m.FlowView })));
 const CotView = lazy(() => import('@/components/markets/EdgeViews').then(m => ({ default: m.CotView })));
 const EdgeBoard = lazy(() => import('@/components/markets/EdgeViews').then(m => ({ default: m.EdgeBoard })));
@@ -250,7 +260,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
         {code === 'DARK' && <DarkView symbol={symbol} />}
         {code === 'TRAN' && <TranView symbol={symbol} />}
         {code === 'DS' && <DsView symbol={symbol} onGo={onGo} />}
-        {code === 'DCF' && <DcfView symbol={symbol} />}
+        {code === 'DCF' && <DcfView key={symbol} symbol={symbol} />}
         {code === 'VAL' && <ValuationHub symbol={symbol} onGo={onGo} />}
         {code === 'CF' && <CfView symbol={symbol} />}
         {code === 'TECH' && <TechView symbol={symbol} />}
@@ -266,7 +276,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
         {code === 'OSA' && <OsaView symbol={symbol} />}
         {code === 'SI' && <SiView symbol={symbol} />}
         {code === 'INSD' && <InsdView symbol={symbol} />}
-        {code === 'SPLC' && <SplcView symbol={symbol} onOpen={(s) => onGo('DES', s)} />}
+        {code === 'SPLC' && <SplcView key={symbol} symbol={symbol} onOpen={(s) => onGo('SPLC', s)} />}
     </div></Suspense>
   );
 }
@@ -400,6 +410,33 @@ const SECURITY_GROUPS: { name: string; codes: string[] }[] = [
 ];
 
 /** The body of any market-wide function (used by the main view and by launchpad windows). */
+function OptionsDesk() {
+  const { user } = useAuth();
+  const scope = scopeKey(user?.username, currentFund());
+  const [symbol, setSymbol] = useState('SPY');
+  const [input, setInput] = useState('SPY');
+  const [view, setView] = useState('Strategy builder');
+  return <div className="space-y-3">
+    <div className="mkt-controls flex flex-wrap items-center gap-3 text-xs">
+      <form className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); setSymbol(input.trim().toUpperCase()); }}>
+        <label>Underlying <input required maxLength={20} pattern="[A-Za-z0-9.^=\-]+" value={input}
+          onChange={e => setInput(e.target.value)} className="w-24 bg-surface-1 border border-border p-1" /></label>
+        <button className="text-bloomberg underline">Load chain</button>
+      </form>
+      <strong>{symbol}</strong>
+      {['Strategy builder', 'Contract chain', 'Volatility'].map(label => <button key={label} aria-pressed={view === label}
+        className={view === label ? 'text-bloomberg underline' : 'text-text-secondary'} onClick={() => setView(label)}>{label}</button>)}
+    </div>
+    <div hidden={view !== 'Strategy builder'}><OsaView key={symbol} symbol={symbol} onReview={review => {
+      recordSpreadReview(scope, review);
+      saveUi(scope, { tab: 'options' });
+      openPanel('quant-lab');
+    }} /></div>
+    {view === 'Contract chain' && <OmonView key={symbol} symbol={symbol} />}
+    {view === 'Volatility' && <OvdvView key={symbol} symbol={symbol} />}
+  </div>;
+}
+
 export function MarketBody({ code, seed, onGo, open, classic, compact = false }: { code: string; seed?: string; onGo: (fn: string, s?: string) => void;
   open: (s: string) => void; classic: boolean; compact?: boolean }) {
   const region = useRegion();
@@ -416,6 +453,11 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'EQS' && <ScreenerView onOpen={open} />}
     {code === 'IMAP' && <ImapView onOpen={open} />}
     {code === 'MAP' && <WorldMap onOpen={open} onGo={onGo} />}
+    {code === 'ASSETS' && <AssetDirectory onOpen={open} />}
+    {code === 'OPTIONS' && <OptionsDesk />}
+    {code === 'CHAINS' && <ChainLiquidity />}
+    {code === 'PERPS' && <Perpetuals />}
+    {code === 'CRYPTOMACRO' && <CompView initialSymbols="BTC-USD, ETH-USD, QQQ, DX-Y.NYB" />}
     {code === 'CRYPTO' && <><CryptoView onOpen={open} /><RelatedOdds terms={['bitcoin', 'ethereum', 'solana', 'crypto', 'xrp']} title="Crypto price odds" limit={8} className="mt-3" /></>}
     {code === 'CMDTY' && <><CmdtyView onOpen={open} /><RelatedOdds terms={['oil', 'crude', 'wti', 'brent', 'gold', 'natural gas', 'opec', 'gas price']} title="Commodity odds" limit={8} className="mt-3" /></>}
     {code === 'COMP' && <CompView seed={seed} />}
@@ -491,6 +533,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'W' && <WatchlistsView onOpen={open} />}
     {code === 'ALRT' && <AlertsView seed={seed} />}
     {code === 'EXEC' && <ExecutionPlanner />}
+    {code === 'SGEO' && <SupplyMonitor onOpen={s=>onGo('SPLC',s)} />}
     {code === 'STRESS' && <StressLab />}
     {code === 'FXH' && <FxCashPlanner />}
     {code === 'RDESK' && <ResearchDesk />}
@@ -589,6 +632,7 @@ function LaunchpadGrid({ classic }: { classic: boolean }) {
         {Object.keys(LAYOUTS).map((k) => <button key={k} onClick={() => setSt((s) => ({ ...s, layout: k }))}
           className={cn('px-2 py-0.5 border font-mono', st.layout === k ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>{k}</button>)}
         <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => { const symbol = panes.find(p => p.symbol)?.symbol ?? 'AAPL'; restoreLayout({context:st.context,layout:'2x2',panes:['GP','ERN','CF','VAL'].map(fn => ({fn,symbol,link:'blue' as Link}))}); }}>Linked company research</button>
+        <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => { const symbol = panes.find(p => p.symbol)?.symbol ?? 'AAPL'; restoreLayout({context:st.context,layout:'2x2',panes:['SPLC','GP','CN','FA'].map(fn => ({fn,symbol,link:'blue' as Link}))}); }}>Supply-chain research</button>
         <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => { const symbol = panes.find(p => p.symbol)?.symbol ?? 'AAPL'; restoreLayout({context:st.context,layout:'2x2',panes:['ERN','ANR','CN','FA'].map(fn => ({fn,symbol,link:'green' as Link}))}); }}>Earnings workspace</button>
         <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => restoreLayout({context:st.context,layout:'2x2',panes:['WEI','ECO','GC','CRED'].map(fn=>({fn}))})}>Macro monitoring</button>
         <button className="px-2 py-0.5 border border-border text-bloomberg" onClick={() => restoreLayout({context:st.context,layout:'2x2',panes:['RDESK','RMON','W','ECO'].map(fn=>({fn}))})}>Portfolio review</button>
@@ -655,7 +699,7 @@ export function MarketsPage() {
         <ViewTools code={f.code} density={display.density} onDensity={display.setDensity} focused={display.focused} onFocus={()=>display.setFocused(v=>!v)} onHelp={help.toggle}/>
       </> : <>
         <WorkspaceTabs />
-        {!f.security && <MarketNavigation current={f} onGo={onGo} />}
+        <MarketNavigation current={f} onGo={code => onGo(code, findFunction(code)?.security ? route.symbol : undefined)} />
         {/* the same page header as every other area: where you are, what this page is, its actions, then the command line */}
         <MarketsHeader f={f} symbol={route.symbol} security={!!(f.security && route.symbol)}>
           <CommandLine current={f.security ? route.symbol : undefined} onGo={onGo} />
@@ -671,7 +715,7 @@ export function MarketsPage() {
       {f.security && route.symbol ? (
         <div className="mkt-security-layout grid grid-cols-1 xl:grid-cols-[230px_minmax(0,1fr)] gap-2 items-start">
           <div className="mkt-watch-column"><WatchColumn current={route.symbol} onOpen={(s) => onGo(f.code, s)} /></div>
-          <div className="min-w-0 mkt-function-content" id="mkt-fn-body"><SecurityView fn={f.code} symbol={route.symbol} onGo={onGo} /></div>
+          <div className="min-w-0 mkt-function-content" id="mkt-fn-body"><ErrorBoundary key={f.code + route.symbol} sectionName={f.name}><SecurityView fn={f.code} symbol={route.symbol} onGo={onGo} /></ErrorBoundary></div>
         </div>
       ) : (
         <div className={classic ? 'space-y-2' : 'space-y-3'}>

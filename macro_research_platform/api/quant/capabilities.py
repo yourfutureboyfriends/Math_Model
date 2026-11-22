@@ -26,7 +26,7 @@ def _row(cap: str, status: str, detail: str) -> Dict[str, str]:
 def engine_of(res: Dict[str, Any]) -> Dict[str, str]:
     """Which engine produced a result: real LEAN, the platform's QuantConnect-compatible layer, or the native engine."""
     prov = res.get("provenance") or {}
-    if res.get("engine") == "lean" or "LEAN" in str(prov.get("engine") or "") or "QuantConnect LEAN" in str(prov.get("runtime") or ""):
+    if res.get("engine") == "lean" or prov.get("engine") in ("QuantConnect LEAN", "QuantConnect LEAN (unmodified)") or str(prov.get("runtime") or "").startswith("QuantConnect LEAN ("):
         return {"id": "lean", "label": "QuantConnect LEAN (actual engine, Docker image)",
                 "version": str(prov.get("image") or prov.get("engine") or "unknown image")}
     if (res.get("qc") or {}).get("api_version") or prov.get("api_version"):

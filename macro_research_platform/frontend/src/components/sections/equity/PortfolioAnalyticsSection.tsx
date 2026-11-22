@@ -1,3 +1,4 @@
+import { WorkflowOpinion } from '@/components/ml/WorkflowOpinion';
 // Book analytics on the actual holdings: Brinson attribution and tracking error vs the fund's benchmark, liquidity
 // (days to liquidate, LVaR cost), FIFO lots, transaction-cost analysis of fills, and trade-idea P&L.
 // Data: /api/v1/portfolio/analytics/*, /api/v1/portfolio/lots, /tca, /ideas/performance.
@@ -168,6 +169,7 @@ function Tca() {
   if (!d?.available) return <Unavailable d={d} loading={loading} error={error} />;
   return (
     <div className="space-y-2 text-xs">
+      <WorkflowOpinion workflow="execution" subject={d.fills[0]?.symbol} />
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
         {Object.entries(d.by_book).map(([b, s]) => (
           <div key={b} className="p-2 bg-surface-2 border border-border-subtle">

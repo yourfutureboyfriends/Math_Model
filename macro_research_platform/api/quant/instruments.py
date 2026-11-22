@@ -99,5 +99,5 @@ def meta(symbols: List[str]) -> Dict[str, Dict[str, Any]]:
         out[s] = {"country": country, "quote_currency": q, "currency": ccy, "unit_divisor": divisor,
                   "fx_ticker": fx_ticker(ccy), "tax_buy_bps": buy, "tax_sell_bps": sell, "tax_note": why,
                   "sec_fee": country == "US", "name": row.get("name"), "sector": row.get("sector"),
-                  "region": row.get("region"), "market_class": row.get("market_class"), "asset_class": "equity"}
+                  "region": row.get("region"), "market_class": row.get("market_class"), "asset_class": "etf" if asset_type(s) == "ETF" else "equity"}
     return out

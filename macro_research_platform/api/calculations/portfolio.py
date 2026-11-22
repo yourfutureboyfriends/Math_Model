@@ -78,7 +78,7 @@ def add_weights(positions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     total_gross = sum(_gross(p.get("market_value")) for p in positions)
     for p in positions:
         mv = p.get("market_value")
-        p["weight_pct"] = round(_gross(mv) / total_gross, 6) if total_gross else None
+        p["weight_pct"] = round(_gross(mv) / total_gross, 6) if total_gross and mv is not None else None
         # Signed share of gross (shorts negative) — what the positions table shows.
         p["net_weight_pct"] = (round(mv / total_gross, 6)
                                if total_gross and isinstance(mv, (int, float)) else None)
@@ -93,7 +93,7 @@ def portfolio_summary(positions: List[Dict[str, Any]]) -> Dict[str, Any]:
                    if isinstance(p.get("market_value"), (int, float)) and p["market_value"] < 0)
     total_pnl = sum(p["unrealized_pnl"] for p in positions
                     if isinstance(p.get("unrealized_pnl"), (int, float)))
-    priced = sum(1 for p in positions if p.get("price_available"))
+    priced = sum(1 for p in positions if p.get("price_available") and p.get("market_value") is not None)
     return {
         "position_count": len(positions),
         # positions whose cost basis is unknown carry no unrealised P&L (excluded from the total, counted here)

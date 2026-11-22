@@ -32,7 +32,7 @@ export function MarketsSidebar({ collapsed }: { collapsed?: boolean }) {
     });
   }, [sym]);
   const [query,setQuery]=useState('');
-  const activeArea = cur && !cur.security ? MARKET_AREAS.find(area => area.id === marketAreaFor(cur)) : undefined;
+  const activeArea = cur ? MARKET_AREAS.find(area => area.id === marketAreaFor(cur)) : undefined;
   const [closed,setClosed]=useState<string[]>(() => ['Countries', 'Regions', ...GROUPS.filter(label => label !== activeArea?.label)]);
   useEffect(() => { if (activeArea) setClosed(previous => [...previous.filter(label => !MARKET_AREAS.some(area => area.label === label)), ...GROUPS.filter(label => label !== activeArea.label)]); }, [activeArea]);
   const needle=collapsed?'':query.trim().toLowerCase();
@@ -44,12 +44,19 @@ export function MarketsSidebar({ collapsed }: { collapsed?: boolean }) {
   const head = (label:string,count?:number) => !collapsed&&<button type="button" className="markets-nav-heading" aria-expanded={!!needle||!closed.includes(label)} onClick={()=>toggle(label)}><span>{label}</span><span>{count!=null&&<b>{count}</b>}<ChevronDown className={cn('w-3 h-3',!needle&&closed.includes(label)&&'-rotate-90')}/></span></button>;
   const region = useRegion();
   const shown = region === 'global'||needle ? ['americas', 'europe', 'mea', 'apac'] : [region];
+  const countryCount = shown.flatMap(r => REGION_COUNTRIES[r]).filter(([iso, name]) => matches(iso, name)).length;
+  const regionCount = REGIONS.filter(r => r.id === 'global' ? matches('global', 'world', 'atlas') : matches(r.id, r.label)).length;
+  const groups = MARKET_AREAS.map(area => {
+    const pages = marketAreaFunctions(area.id);
+    const securityPages = sym ? FUNCTIONS.filter(f => f.security && marketAreaFor(f) === area.id && (needle || f.code === cur?.code)) : [];
+    return { area, pages: [...pages, ...securityPages].filter(f => matches(area.label, f.code, f.name, f.desc)) };
+  }).filter(group => group.pages.length);
   return (
     <nav aria-label="Markets functions" className={cn("markets-navigation flex flex-col h-full overflow-y-auto pb-4",collapsed&&"is-collapsed")}>
       {!collapsed&&<div className="markets-nav-brand"><div><Globe2 className="w-4 h-4"/><span>MARKETS<span>RESEARCH DESK</span></span></div><button title="Open world atlas" onClick={()=>goMarkets('MAP')}>ATLAS ↗</button></div>}
       {!collapsed&&<div className="markets-nav-search"><Search className="w-3.5 h-3.5"/><input aria-label="Search Markets navigation" placeholder="Find a function or country…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setQuery('');}}/>{query&&<button aria-label="Clear navigation search" onClick={()=>setQuery('')}><X className="w-3 h-3"/></button>}</div>}
       {!collapsed&&cur&&!needle&&<div className="markets-nav-current"><span>{cur.code}</span><div><small>CURRENT WORKSPACE</small><strong>{cur.name}</strong></div></div>}
-      {head('Regions',REGIONS.length)}
+      {regionCount > 0 && head('Regions', regionCount)}
       {(collapsed||needle||!closed.includes('Regions'))&&<>
       {matches('global','world','atlas')&&<button onClick={()=>{setRegion('global');goMarkets('MAP');}} className={item(cur?.code==='MAP'&&region==='global')} title="Global world atlas"><span className="w-10 shrink-0 font-mono text-[10px] font-semibold text-amber text-left">WORLD</span>{!collapsed&&<span>World atlas</span>}</button>}
       {REGIONS.filter((r) => r.id !== 'global'&&matches(r.id,r.label)).map((r) => (
@@ -59,23 +66,29 @@ export function MarketsSidebar({ collapsed }: { collapsed?: boolean }) {
         </button>))}
       </>}
       {!collapsed && <>
-        {head('Countries',shown.flatMap(r=>REGION_COUNTRIES[r]).filter(([iso,name])=>matches(iso,name)).length)}
-        {(needle||!closed.includes('Countries'))&&<>
+        {countryCount > 0 && head('Countries', countryCount)}
+        {countryCount > 0 && (needle||!closed.includes('Countries'))&&<>
         <div className="mkt-controls px-4 flex flex-wrap gap-1">{shown.flatMap((r) => REGION_COUNTRIES[r]).filter(([iso,name])=>matches(iso,name)).map(([iso, name]) => (
           <button key={iso} onClick={() => goMarkets('CTRY', iso)} title={name}
             className={cn('min-w-[30px] px-1.5 py-0.5 rounded-md text-[10px] font-medium tabular-nums transition-colors', cur?.code === 'CTRY' && route.symbol === iso ? 'bg-bloomberg/15 text-bloomberg ring-1 ring-bloomberg/40' : 'bg-text-primary/[0.04] text-text-secondary hover:bg-text-primary/[0.08] hover:text-text-primary')}>{iso}</button>))}</div>
         </>}
       </>}
-      {MARKET_AREAS.filter(area=>marketAreaFunctions(area.id).some(f=>matches(f.code,f.name,f.desc))).map((area) => { const g=area.label; return (
-        <div key={g}>
-          {head(g,marketAreaFunctions(area.id).filter(f=>matches(f.code,f.name,f.desc)).length)}
-          {(collapsed||needle||!closed.includes(g))&&marketAreaFunctions(area.id).filter((f) => matches(f.code,f.name,f.desc)).map((f) => (
-            <button key={f.code} onClick={() => goMarkets(f.code)} aria-current={cur?.code===f.code?'page':undefined} className={item(cur?.code === f.code)} title={`${f.code} — ${f.desc}`}>
-              <span className="w-10 shrink-0 font-mono text-[10px] font-semibold text-bloomberg/90 text-left">{f.code}</span>
-              {!collapsed && <span className="truncate">{f.name}</span>}
-            </button>))}
-        </div>);})}
-      {!collapsed&&needle&&!FUNCTIONS.some(f=>matches(f.code,f.name,f.desc))&&!shown.flatMap(r=>REGION_COUNTRIES[r]).some(([iso,name])=>matches(iso,name))&&!REGIONS.some(r=>matches(r.id,r.label))&&!matches('global','world','atlas')&&<p className="markets-nav-empty">No matching function or country.</p>}
+      {groups.map(({ area, pages }) => (
+        <div key={area.id} className="markets-nav-group">
+          {head(area.label, pages.length)}
+          {(collapsed || needle || !closed.includes(area.label)) && pages.map(f => (
+            <button key={f.code} onClick={() => goMarkets(f.code, f.security ? sym : undefined)}
+              aria-current={cur?.code === f.code ? 'page' : undefined}
+              aria-label={`${f.name} (${f.code})`} title={`${f.name} (${f.code}) — ${f.desc}`}
+              className={cn(item(cur?.code === f.code), 'markets-nav-function')}>
+              {!collapsed && <span className="markets-nav-label">{f.name}</span>}
+              <span className="markets-nav-code">{f.code}</span>
+            </button>
+          ))}
+        </div>
+      ))}
+      {!collapsed && needle && !groups.length && !countryCount && !regionCount &&
+        <p className="markets-nav-empty">No matching function or country.</p>}
       {!collapsed && !needle && recent.length > 0 && (
         <div>
           <div className="markets-nav-recent-heading"><History className="w-3 h-3" />Recent instruments</div>

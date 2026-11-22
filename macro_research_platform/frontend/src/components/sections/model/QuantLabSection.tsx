@@ -1,3 +1,4 @@
+import {EventDatasetSection} from '../macro/EventDatasetSection';
 /**
  * Quant Lab — write strategy code and test it (in your browser), with every cost, walk-forward
  * optimisation, Monte Carlo sizing and a deep analysis; start from the institutional strategy library;
@@ -23,8 +24,11 @@ import { dismissLegacy, importLegacy, isUnsaved, legacyOffer, loadDraft, loadUi,
 import { CapabilityMatrix } from './quant/Capabilities';
 import type { SavedStrategy } from '@/types/quant/codelab';
 
+import { fixedDp } from '@/lib/format';
+import { spreadReview } from '@/components/markets/spreadReview';
+
 const TABS = [
-  ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
+  ['events', 'Macro event lab', BookOpen], ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
   ['options', 'Options research', CandlestickChart], ['engine', 'Options engine', ShieldCheck], ['relval', 'Arb & market making', ArrowLeftRight], ['research', 'Research', BookOpen],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -67,6 +71,7 @@ function QuantLab({ scope }: { scope: string }) {
   useEffect(loadMine, [loadMine]);
   useEffect(() => { if (tab === 'relval' && !meta && !metaErr) api<RelValueMeta>('/api/v1/quant/meta').then(setMeta).catch((e) => setMetaErr(errorMessage(e))); }, [tab, meta, metaErr]);
 
+  const review = spreadReview(scope);
   const [dialog, ask] = useConfirm();
   const openCode = async (c: string, n: string, id: number | null = null) => {
     if (unsaved && c !== code && !(await ask({ title: 'Replace unsaved code?', body: `“${name || 'The editor'}” has changes that are not saved to a strategy. They are replaced by “${n}”.`, confirmLabel: 'Replace' }))) return;
@@ -120,7 +125,16 @@ function QuantLab({ scope }: { scope: string }) {
       {tab === 'mine' && <Mine rows={mine} me={user?.username} isAdmin={user?.role === 'admin'} onOpen={(s) => openCode(s.spec.code ?? "", s.name, s.id)} onChanged={loadMine} />}
       {tab === 'relval' && (meta ? <RelValue meta={meta} /> : metaErr ? <ErrorNote msg={`Could not load the market data catalogue: ${metaErr}`} /> : <div className="text-2xs text-text-tertiary">Loading…</div>)}
       {tab === 'research' && <Research />}
-      {tab === 'options' && <OptionsResearch />}
+      {tab === 'events' && <EventDatasetSection />}
+      {tab === 'options' && <>
+        {review && <section className="border border-border p-3 text-xs space-y-1">
+          <h3>{review.symbol} spread · expiry {review.expiry}</h3>
+          <p>Market snapshot · underlying valuation time {review.valuationTime}</p>
+          {review.legs.map((leg, i) => <p key={i} className="font-mono">{leg.side === 1 ? 'Buy' : 'Sell'} {leg.qty} × {leg.contract} @ ${fixedDp(leg.premium, 2)}</p>)}
+          <p>Net {review.debit >= 0 ? 'debit' : 'credit'} ${fixedDp(Math.abs(review.debit), 2)} · Breakevens {review.breakevens.map(p => fixedDp(p, 2)).join(' / ') || '—'}</p>
+        </section>}
+        <OptionsResearch />
+      </>}
       {tab === 'engine' && <OptionsEngine />}
     </div>
   );

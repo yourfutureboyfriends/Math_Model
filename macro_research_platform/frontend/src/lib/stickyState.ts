@@ -9,16 +9,27 @@ function read<T>(key: string, fallback: T): T {
     const raw = localStorage.getItem(PREFIX + key);
     if (raw == null) return fallback;
     const v = JSON.parse(raw);
-    return typeof v === typeof fallback || fallback == null ? v : fallback;   // ignore a stored value of the wrong type
+    if (Array.isArray(fallback)) {
+      if (!Array.isArray(v)) return fallback;
+      if (fallback.length && v.some(item => typeof item !== typeof fallback[0])) return fallback;
+      return v as T;
+    }
+    if (fallback === null) return v === null || typeof v === 'string' ? v : fallback;
+    return v !== null && !Array.isArray(v) && typeof v === typeof fallback ? v : fallback;
   } catch {
     return fallback;
   }
 }
 
 export function useStickyState<T>(key: string, initial: T): [T, (v: T) => void] {
-  const [value, setValue] = useState<T>(() => read(key, initial));
+  const [entry, setEntry] = useState(() => ({ key, value: read(key, initial) }));
+  let value = entry.value;
+  if (entry.key !== key) {
+    value = read(key, initial);
+    setEntry({ key, value });
+  }
   const set = useCallback((v: T) => {
-    setValue(v);
+    setEntry({ key, value: v });
     try { localStorage.setItem(PREFIX + key, JSON.stringify(v)); } catch { /* not persisted; still works this session */ }
   }, [key]);
   return [value, set];

@@ -58,6 +58,7 @@ export function Workbench() {
   const [deal, setDeal] = useState<{ id?: number; name: string; stage?: string }>({ name: '' });
   const [note, setNote] = useState<string | null>(null);
   const runId = useRef(0);
+  const dealRequest = useRef(0);
 
   useEffect(() => {
     // Read pending hand-offs without consuming them and ignore a superseded run: in development the effect runs twice,
@@ -67,7 +68,7 @@ export function Workbench() {
     if (pending) { setSym(pending.toUpperCase()); void Promise.resolve(loadCompany(pending.toUpperCase())).finally(clearPending); return () => { cancelled = true; }; }
     const priv = peekPendingPrivate();                 // opened from private-company discovery / the shortlist
     api<PeDefaultsResponse>('/api/v1/pe/defaults').then((j) => {
-      if (cancelled) return;
+      if (cancelled || dealRequest.current) return;
       if (!priv) { setInputs(j.inputs); return; }
       clearPending();
       // Structure assumptions come from the template; company facts do not. No ticker, no market price, no
@@ -82,14 +83,17 @@ export function Workbench() {
       let kept = false; try { kept = !!sessionStorage.getItem(draftKey); } catch { /* storage unavailable */ }
       setNote('Private company opened as a new, unsaved model without market data. Enter sourced LTM figures before relying on it.'
               + (kept ? ' Your kept draft is unchanged — use Restore draft to return to it. Saved pipeline deals are not touched.' : ''));
-    }).catch((e) => { if (!cancelled) setErr(errorMessage(e)); });
+    }).catch((e) => { if (!cancelled && !dealRequest.current) setErr(errorMessage(e)); });
     return () => { cancelled = true; };
   }, []);                                                // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onOpenDeal(async (id) => {
+    const request = ++dealRequest.current;
+    setErr(null);
     try {
       const d = await api<DealDetail>(`/api/v1/pe/deals/${id}`);
+      if (request !== dealRequest.current) return;
       setInputs(d.inputs); setDeal({ id: d.id, name: d.name, stage: d.stage }); setSources(null); setMarket(null); setSym(d.symbol ?? '');
-    } catch (e) { setErr(errorMessage(e)); }
+    } catch (e) { if (request === dealRequest.current) setErr(errorMessage(e)); }
   }), [setInputs]);
 
   // Re-run the model whenever an assumption changes (debounced; only the latest run is shown)

@@ -311,7 +311,7 @@ export function QuoteWorkstation({ q, onOpen, onGo }: { q: MarketQuote; onOpen: 
         <BookBox q={q} />
         <RelatedOdds terms={predTerms(q.symbol, q.name, q.type)} limit={4} />
         <TapeBoxes symbol={q.symbol} q={q} />
-        <div id="mkt-ticket" className="scroll-mt-24"><Box title="Trade (paper)"><OrderTicket q={q} /></Box></div>
+        <div id="mkt-ticket" className="scroll-mt-24"><Box title="Record portfolio entry"><OrderTicket q={q} /></Box></div>
       </div>
     </div>
     </div>

@@ -11,9 +11,11 @@ import { toTerminal } from './bbg';
 import { ErrorBox, Loading, Panel } from './shared';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
-import { fixedDp, signedPct as pct } from '@/lib/format';
+import { fixedDp, signedPct as pct, utcTimestamp } from '@/lib/format';
 import type { CorrResponse, FrdResponse, RrgResponse, SeasResponse } from '@/types/markets/insights';
 import type { OmonResponse, OptionContract } from '@/types/markets/security';
+
+import type { SpreadReview } from './spreadReview';
 
 const enc = encodeURIComponent;
 const heat = (v: number | null | undefined, scale: number) => {
@@ -320,7 +322,7 @@ const TEMPLATES: [string, (k: (m: number) => number) => Omit<Leg, 'premium' | 'i
   ['Call butterfly', (k) => [{ kind: 'call', side: 1, strike: k(0.95), qty: 1 }, { kind: 'call', side: -1, strike: k(1), qty: 2 }, { kind: 'call', side: 1, strike: k(1.05), qty: 1 }]],
 ];
 
-export function OsaView({ symbol }: { symbol: string }) {
+export function OsaView({ symbol, onReview }: { symbol: string; onReview?: (review: SpreadReview) => void }) {
   const [expiry, setExpiry] = useState<string | null>(null);
   const { data, error, loading } = useJSON<OmonResponse>(`/api/v1/mkt/omon/${enc(symbol)}${expiry ? `?expiry=${expiry}` : ''}`);
   const [tpl, setTpl] = useState('Bull call spread');
@@ -332,7 +334,7 @@ export function OsaView({ symbol }: { symbol: string }) {
     if (l.kind === 'stock') return { ...l, premium: S, iv: null, quoted: S > 0 };
     const r = chainRow(l.kind, l.strike);
     // a leg with neither a two-sided quote nor a last trade has no price: it is flagged, never priced at zero
-    const mid = r?.bid != null && r.ask != null && r.bid > 0 && r.ask > 0 ? (r.bid + r.ask) / 2 : r?.last != null && r.last > 0 ? r.last : null;
+    const mid = r?.bid != null && r.ask != null && r.bid > 0 && r.ask >= r.bid ? (r.bid + r.ask) / 2 : r?.last != null && r.last > 0 ? r.last : null;
     return { ...l, premium: mid ?? 0, quoted: mid != null, iv: r?.iv ?? data?.atm_iv ?? null, greeks: r };
   };
   const strikes: number[] = useMemo(() => [...new Set<number>([...(data?.calls ?? []), ...(data?.puts ?? [])].map((r) => r.strike))].sort((a, b) => a - b), [data]);
@@ -349,13 +351,21 @@ export function OsaView({ symbol }: { symbol: string }) {
   // build legs once the chain arrives (and whenever the expiry changes)
   const legsNow: Leg[] = useMemo(() => {
     if (!data || !strikes.length) return [];
-    if (legs && legs.every((l) => l.kind === 'stock' || chainRow(l.kind, l.strike))) return legs.map((l) => ({ ...quoteLeg(l), premium: l.premium, quoted: l.quoted }));
+    if (legs) return legs.map(quoteLeg);
     return TEMPLATES.find((x) => x[0] === tpl)![1](nearest).map(quoteLeg);
   }, [data, legs, tpl, strikes]); // eslint-disable-line react-hooks/exhaustive-deps -- chainRow / nearest / quoteLeg read only data and strikes
 
   if (loading && !data) return <Loading label="Loading the option chain…" />;
   if (error && !data) return <ErrorBox msg={error} />;
-  if (!data || !legsNow.length) return null;
+  if (!data) return <p role="status">Option chain unavailable.</p>;
+  const expirySelector = <select aria-label="Expiry" value={data.expiry}
+    onChange={e => { setExpiry(e.target.value); setLegs(null); }}
+    className="ml-auto bg-surface-1 border border-border px-2 py-0.5 font-mono">
+    {data.expirations.map(e => <option key={e}>{e}</option>)}
+  </select>;
+  if (!legsNow.length) return <div className="mkt-controls flex flex-wrap items-center gap-2 text-xs">
+    <p role="status">No contracts returned for {symbol} on {data.expiry}.</p>{expirySelector}
+  </div>;
 
   const mult = 100;
   const unquoted = legsNow.filter((l) => !l.quoted);
@@ -395,9 +405,13 @@ export function OsaView({ symbol }: { symbol: string }) {
     <div className="space-y-3">
       <div className="mkt-controls flex flex-wrap items-center gap-1 text-xs">
         {TEMPLATES.map(([n]) => <button key={n} onClick={() => applyTpl(n)} className={cn('px-2 py-0.5 border', tpl === n ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary hover:text-text-primary')}>{n}</button>)}
-        <select value={data.expiry} onChange={(e) => { setExpiry(e.target.value); setLegs(null); }} className="ml-auto bg-surface-1 border border-border px-2 py-0.5 font-mono" aria-label="Expiry">
-          {data.expirations.map((e: string) => <option key={e}>{e}</option>)}</select>
+        {expirySelector}
       </div>
+      <p className="text-xs text-text-secondary">Yahoo delayed chain · underlying valuation time {data.quote_time || 'unavailable'} · entry uses bid/ask midpoint where available, otherwise last trade.</p>
+      {onReview && <button className="text-xs text-bloomberg underline" disabled={!!unquoted.length} onClick={() => onReview({
+        symbol, expiry: data.expiry, valuationTime: data.quote_time, debit: netCost, breakevens,
+        legs: legsNow.map(l => ({ contract: l.kind === 'stock' ? symbol : chainRow(l.kind, l.strike)?.contract || `${symbol} ${data.expiry} ${l.kind} ${l.strike}`, side: l.side, qty: l.qty, premium: l.premium })),
+      })}>Review spread in Quant Lab</button>}
       {unquoted.length > 0 && <p role="alert" className="text-xs text-amber">No price for {unquoted.map((l) => `${l.kind} ${l.strike}`).join(', ')} (no bid/ask and no last trade): cost, profit, loss and breakevens are not computed. Choose another strike or expiry.</p>}
       {unquoted.length === 0 && <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
         {[['Net ' + (netCost >= 0 ? 'debit' : 'credit'), money(Math.abs(netCost))], ['Max profit', money(maxP)], ['Max loss', money(maxL)],
@@ -405,28 +419,29 @@ export function OsaView({ symbol }: { symbol: string }) {
           ['Days / sessions', `${data.days} / ${data.sessions ?? '—'}`]].map(([k, v]) => (
           <div key={k} className="border border-border bg-surface-1 px-2 py-1.5"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{k}</div><div className="font-mono text-text-primary">{v}</div></div>))}
       </div>}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-3">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)] gap-3">
         <div className="border border-border bg-surface-1 p-2">
           {unquoted.length === 0 ? <PayoffChart grid={grid} pay={pay} now={now} spot={S} breakevens={breakevens} money={money} /> : <p className="text-xs text-text-tertiary p-4">Payoff not drawn: a leg has no price.</p>}
           <div className="text-[10px] text-text-tertiary"><span className="text-text-primary">━</span> at expiry · <span className="text-blue">┅</span> today (each leg at its implied vol) · per 1 contract = 100 shares</div>
         </div>
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <div className="border border-border bg-surface-1">
             <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono">
-              <thead><tr className="text-text-tertiary"><th className="text-left font-normal px-1.5">Leg</th><th className="font-normal">Strike</th><th className="font-normal">Qty</th><th className="text-right font-normal">Price</th><th className="text-right font-normal px-1.5">IV</th></tr></thead>
+              <thead><tr className="text-text-tertiary"><th className="text-left font-normal px-1.5">Leg</th><th className="font-normal">Strike</th><th className="font-normal">Qty</th><th className="text-right font-normal">Bid / ask</th><th className="text-right font-normal">Entry</th><th className="text-right font-normal">Last trade (UTC)</th><th className="text-right font-normal px-1.5">IV</th></tr></thead>
               <tbody>{legsNow.map((l, i) => (
                 <tr key={i} className="border-t border-border-subtle">
                   <td className="px-1.5"><button onClick={() => setLeg(i, { side: (l.side * -1) as 1 | -1 })} className={l.side > 0 ? 'text-green' : 'text-red'}>{l.side > 0 ? 'BUY' : 'SELL'}</button> {l.kind}</td>
                   <td className="text-center">{l.kind === 'stock' ? '—' : (
-                    <select value={l.strike} onChange={(e) => setLeg(i, { strike: Number(e.target.value) })} className="bg-transparent">{strikes.map((k) => <option key={k} value={k}>{k}</option>)}</select>)}</td>
-                  <td className="text-center"><input type="number" min={1} value={l.qty} onChange={(e) => setLeg(i, { qty: Math.max(1, Number(e.target.value) || 1) })} className="w-10 bg-transparent text-center" /></td>
-                  <td className="text-right">{l.quoted ? fmtPrice(l.premium) : <span className="text-amber">no quote</span>}</td><td className="text-right px-1.5">{l.iv != null ? `${fixedDp((l.iv * 100), 1)}%` : '—'}</td></tr>))}</tbody>
+                    <select aria-label={`Leg ${i + 1} strike`} value={l.strike} onChange={(e) => setLeg(i, { strike: Number(e.target.value) })} className="bg-transparent">{!chainRow(l.kind, l.strike) && <option value={l.strike}>{l.strike} (unavailable)</option>}
+                      {(l.kind === 'call' ? data.calls : data.puts).map(r => <option key={r.strike} value={r.strike}>{r.strike}</option>)}</select>)}</td>
+                  <td className="text-center"><input aria-label={`Leg ${i + 1} quantity`} type="number" min={1} step={1} value={l.qty} onChange={(e) => setLeg(i, { qty: Math.max(1, Math.trunc(e.target.valueAsNumber) || 1) })} className="w-10 bg-transparent text-center" /></td>
+                  <td className="text-right">{l.greeks?.bid ?? '—'} / {l.greeks?.ask ?? '—'}</td><td className="text-right">{l.quoted ? fmtPrice(l.premium) : <span className="text-amber">no quote</span>}</td><td className="text-right">{utcTimestamp(l.greeks?.last_trade_time)}</td><td className="text-right px-1.5">{l.iv != null ? `${fixedDp((l.iv * 100), 1)}%` : '—'}</td></tr>))}</tbody>
             </table></div>
           </div>
           <div className="border border-border bg-surface-1 p-2 grid grid-cols-4 gap-2 text-[11px]">
             {greeks.map(([g, v]) => <div key={g}><div className="text-text-tertiary capitalize">{g}</div><div className="font-mono text-text-primary">{fixedDp(v, g === 'gamma' ? 3 : 1)}</div></div>)}
           </div>
-          <p className="text-[10px] text-text-tertiary leading-relaxed">Prices are bid/ask mids (15-min delayed). Chance of profit assumes a lognormal price at expiry with the at-the-money implied vol ({data.atm_iv != null ? `${fixedDp((data.atm_iv * 100), 1)}%` : 'unavailable — not computed'}), risk-free rate {rate != null ? `${fixedDp(rate * 100, 2)}%` : 'unavailable'} and dividend yield {data.dividend_yield != null ? `${fixedDp(data.dividend_yield * 100, 2)}%` : '0% (none reported)'}. Greeks are position totals (theta per trading day). Click BUY/SELL to flip a leg.</p>
+          <p className="text-[10px] text-text-tertiary leading-relaxed">Chance of profit assumes a lognormal price at expiry with the at-the-money implied vol ({data.atm_iv != null ? `${fixedDp((data.atm_iv * 100), 1)}%` : 'unavailable — not computed'}), risk-free rate {rate != null ? `${fixedDp(rate * 100, 2)}%` : 'unavailable'} and dividend yield {data.dividend_yield != null ? `${fixedDp(data.dividend_yield * 100, 2)}%` : '0% (none reported)'}. Greeks are position totals (theta per trading day). Click BUY/SELL to flip a leg.</p>
           {data.warning && <p className="text-[11px] text-amber">{data.warning}</p>}
         </div>
       </div>

@@ -19,7 +19,12 @@ export const getPeTab = peTab.get, setPeTab = peTab.set, usePeTab = peTab.use;
 export const OPEN_EVT = 'pe-open-deal';
 /** Open a saved deal in the workbench (the pipeline's "Open"). */
 
-export function openDeal(id: number) { setPeTab('workbench'); setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN_EVT, { detail: id })), 0); }
+let pendingDeal: number | null = null;
+export function openDeal(id: number) {
+  pendingDeal = id;
+  setPeTab('workbench');
+  window.dispatchEvent(new CustomEvent(OPEN_EVT, { detail: id }));
+}
 export const PENDING_KEY = 'pe_pending_symbol';
 /** Open a listed company in the LBO workbench from anywhere (Markets' "LBO" button): the workbench loads it on mount. */
 
@@ -91,7 +96,12 @@ export function clearPending() {
   try { sessionStorage.removeItem(PENDING_PRIVATE_KEY); sessionStorage.removeItem(PENDING_KEY); } catch { /* storage unavailable */ }
 }
 export function onOpenDeal(fn: (id: number) => void) {
-  const h = (e: Event) => fn(Number((e as CustomEvent).detail));
+  const h = (e: Event) => { pendingDeal = null; fn(Number((e as CustomEvent).detail)); };
+  if (pendingDeal !== null) {
+    const id = pendingDeal;
+    pendingDeal = null;
+    fn(id);
+  }
   window.addEventListener(OPEN_EVT, h);
   return () => window.removeEventListener(OPEN_EVT, h);
 }
@@ -168,6 +178,10 @@ export async function download(url: string, body: unknown, filename: string) {
   finally { clearTimeout(timer); }
   if (!r.ok) throw failure(r.status, await r.json().catch(() => null));
   const blob = await r.blob();
+  if (filename.toLowerCase().endsWith('.xlsx')) {
+    const signature = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+    if (signature.join(',') !== '80,75,3,4') throw new Error('The server returned an invalid Excel download. Refresh the terminal and retry.');
+  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = filename;

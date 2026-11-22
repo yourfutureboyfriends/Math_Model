@@ -25,3 +25,4 @@ export { RegimeTransitionSection } from './RegimeTransitionSection';
 export { SystemHealthSection } from './SystemHealthSection';
 export { SystemAuditSection } from './SystemAuditSection';
 export { TransmissionSection } from './TransmissionSection';
+export { MacroStudioSection } from './MacroStudioSection';

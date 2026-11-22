@@ -17,6 +17,8 @@ cumulative quantities) and raises:
 """
 from __future__ import annotations
 
+from api.oms.ticket import ALGO_LIMIT_TYPES
+
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -221,7 +223,7 @@ class AlpacaPaperAdapter:
         return {"APCA-API-KEY-ID": self.key, "APCA-API-SECRET-KEY": self.secret}
 
     def capabilities(self) -> Dict[str, Any]:
-        return {"adapter": self.name, "mode": self.mode, "order_types": ["market", "limit", "stop", "stop_limit"],
+        return {"adapter": self.name, "mode": self.mode, "order_types": ["market", "limit", "stop", "stop_limit", *ALGO_LIMIT_TYPES],
                 "time_in_force": ["day", "gtc"], "sessions": ["regular"], "bracket": None,
                 "bracket_reason": "not implemented for the Alpaca paper adapter (no verified broker-paper trial)",
                 "cancel": True, "lookup_by_client_id": True, "partial_fills": True, "fees": "not reported per order",
@@ -294,6 +296,14 @@ class AlpacaPaperAdapter:
         body = {"symbol": order["symbol"], "qty": f"{float(order['quantity']):g}", "side": order["side"].lower(),
                 "type": order.get("order_type") or "market", "time_in_force": order.get("tif") or "day",
                 "client_order_id": order["client_order_id"]}
+        if body["type"] in ALGO_LIMIT_TYPES:
+            from api.oms.ticket import errors
+            problems = errors(order, self.capabilities())
+            if problems:
+                raise Refused(", ".join(problems))
+            body["advanced_instructions"] = {"algorithm": body["type"].upper()}
+            body["order_class"] = "simple"
+            body["type"] = "limit"
         if order.get("limit_price") is not None:
             body["limit_price"] = f"{float(order['limit_price']):g}"
         if order.get("stop_price") is not None:

@@ -1,3 +1,4 @@
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 /** Private investment sourcing: direct equity, fund selection, property and buyout underwriting. */
 import { WorkspaceHeader } from '@/components/layout/WorkspaceHeader';
 import { PageSections } from '@/components/markets/PageSections';
@@ -25,7 +26,7 @@ export function PrivateEquityPage() {
           {PE_TABS.map((x) => <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setPeTab(x.id)} className="seg-item">{x.label}</button>)}
         </div>
       </div>
-      <div className="pe-tool-body"><PageSections page={`pe-${tab}`}/>
+      <div className="pe-tool-body"><ErrorBoundary key={tab} sectionName={t.label}><PageSections page={`pe-${tab}`}/>
       {(tab === 'companies' || tab === 'pipeline') && <div className="pe-glance"><PeGlance /></div>}
       {tab === 'companies' && <CompanyOpportunities />}
       {tab === 'funds' && <FundFinder />}
@@ -35,6 +36,7 @@ export function PrivateEquityPage() {
       {tab === 'precedents' && <Precedents />}
       {tab === 'waterfall' && <Waterfall />}
       {tab === 'performance' && <Performance />}
+      </ErrorBoundary>
       </div>
     </div>
   );

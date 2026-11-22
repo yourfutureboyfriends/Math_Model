@@ -284,3 +284,41 @@ def test_approvals_and_amendments_around_attempts(env):
     service.reconcile(ok["oms"]["id"], b)
     assert service.reservations("AAPL") == 10
     assert c["analyst"].patch(f"/api/v1/orders/{oid2}", json={"quantity": 9}).status_code == 409      # executed
+
+
+def test_execution_log_filters_and_cursor(env):
+    clients, _ = env
+    for symbol in ("AAPL", "MSFT", "AAPL"):
+        oid = _approved(clients, symbol=symbol)
+        response = clients["pm"].post(f"/api/v1/orders/{oid}/execute", json={"mode": "local_simulation"})
+        assert response.status_code == 200, response.text
+    url = "/api/v1/oms/executions"
+    params = {"symbol": "aapl", "side": "BUY", "limit": 1}
+    newest = clients["pm"].get(url, params=params).json()
+    older = clients["pm"].get(url, params={**params, "before": newest["next_before"]}).json()
+    assert newest["executions"][0]["symbol"] == older["executions"][0]["symbol"] == "AAPL"
+    assert newest["executions"][0]["id"] > older["executions"][0]["id"]
+    assert older["next_before"] is None
+    assert clients["pm"].get(url, params={"side": "SELL"}).json()["executions"] == []
+    assert clients["pm"].get(url, params={"end": "2000-01-01"}).json()["executions"] == []
+    assert clients["pm"].get(url, params={"start": "2020-01-02", "end": "2020-01-01"}).status_code == 422
+
+
+def test_vwap_approved_parent_reaches_paper_endpoint_once(env, monkeypatch):
+    from api.oms import modes
+    from api.oms.adapters import AlpacaPaperAdapter
+    from api.tests.test_oms import _S, _R
+
+    c, _ = env
+    session = _S(POST=_R(200, {"id": "paper-algo", "status": "accepted", "filled_qty": "0"}))
+    adapter = AlpacaPaperAdapter(session=session, key="fixture", secret="fixture")
+    monkeypatch.setattr(adapter, "verify", FakeBroker().verify)
+    monkeypatch.setattr(adapter, "asset_rules", FakeBroker().asset_rules)
+    modes.set_adapter_factory(lambda mode: adapter)
+    oid = _approved(c, order_type="vwap", limit_price=100, tif="day")
+    route = f"/api/v1/orders/{oid}/execute"
+    response = c["pm"].post(route, json={"mode": "broker_paper"})
+    assert response.status_code == 200, response.text
+    assert response.json()["oms"]["state"] == "acknowledged"
+    assert c["pm"].post(route, json={"mode": "broker_paper"}).status_code == 409
+    assert [call[2]["advanced_instructions"] for call in session.calls] == [{"algorithm": "VWAP"}]

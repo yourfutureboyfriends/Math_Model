@@ -66,7 +66,10 @@ def observe():
     known=deep._labels_known(fr,origin)
     counts={task:int(np.isfinite(known[:,j]).sum()) for j,task in enumerate(fr['tasks'])}
     digest=signature(fr,origin)
-    return {'known_label_counts':counts,'digest':digest,'as_of':fr['months'][-1],'months':len(fr['months']),
+    from api.ml.terminal_inputs import GROUPS
+    coverage = {key: int(np.isfinite(fr["T"][:, col]).sum())
+                for col, key in enumerate(fr["text_keys"]) if key in GROUPS}
+    return {'terminal_coverage':coverage,'known_label_counts':counts,'digest':digest,'as_of':fr['months'][-1],'months':len(fr['months']),
             'tasks':fr['tasks'],'core_inputs':len(fr['core_keys']),'panel_inputs':len(fr['panel_keys']),'news_inputs':len(fr['text_keys']),
             'limitation':'Some macro/news history is revised data, not a complete first-release archive.'}
 

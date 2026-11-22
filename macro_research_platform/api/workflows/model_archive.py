@@ -81,13 +81,18 @@ def calculate(inp,model='fcff',**kwargs):
     return result
 
 
-def replay_forecast(valuation):
-    ref=valuation.get('_model_archive') or {};rid=ref.get('id','')
-    if len(rid)!=64 or any(c not in '0123456789abcdef' for c in rid):raise ValueError('No trusted server forecast artifact is linked to this valuation')
+def read_record(rid):
+    if not isinstance(rid, str) or len(rid)!=64 or any(c not in '0123456789abcdef' for c in rid):raise ValueError('No trusted server forecast artifact is linked to this valuation')
     path=root()/'runs'/f'{rid}.json'
     if not path.exists():raise ValueError('Forecast artifact is unavailable on this server')
     raw=json.loads(path.read_text())
     if digest(raw)!=rid:raise ValueError('Forecast artifact checksum mismatch')
+    return raw
+
+
+def replay_forecast(valuation):
+    rid=(valuation.get('_model_archive') or {}).get('id')
+    raw=read_record(rid)
     if digest({k:v for k,v in valuation.items() if k!='_model_archive'})!=digest(raw['result']):raise ValueError('Captured valuation does not match the server artifact')
     worker=Path(__file__).with_name('model_replay_worker.py')
     result=subprocess.run([sys.executable,'-I',str(worker),str(root()),rid],capture_output=True,text=True,timeout=20,

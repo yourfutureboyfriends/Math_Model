@@ -193,12 +193,30 @@ def implied_erp() -> Dict[str, Any]:
 
 def _region_files(country: Optional[str]) -> Dict[str, str]:
     c = (country or "").strip().lower()
-    if c in ("united states", "usa", "us", ""):
+    if c in ("united states", "usa", "us"):
         return {"beta": "betas.xls", "margin": "margin.xls", "capex": "capex.xls", "wacc": "wacc.xls", "region": "US"}
-    beta = ("betaEurope.xls" if c in EUROPE else "betaJapan.xls" if c == "japan"
-            else "betaGlobal.xls" if c in DEVELOPED_OTHER else "betaemerg.xls")
-    region = "Europe" if c in EUROPE else "Japan" if c == "japan" else "Global" if c in DEVELOPED_OTHER else "Emerging markets"
-    return {"beta": beta, "margin": "marginGlobal.xls", "capex": "capexGlobal.xls", "wacc": "waccGlobal.xls", "region": region}
+    groups = {"china": ("China", "China"), "india": ("India", "India"), "japan": ("Japan", "Japan")}
+    if c in EUROPE:
+        suffix, region = "Europe", "Europe"
+    elif c in ("australia", "new zealand", "canada"):
+        suffix, region = "Rest", "Australia, New Zealand and Canada"
+    elif not c or c in DEVELOPED_OTHER:
+        suffix, region = "Global", "Global"
+    else:
+        suffix, region = groups.get(c, ("emerg", "Emerging markets"))
+    return {**{k: f"{k}{suffix}.xls" for k in ("beta", "margin", "capex", "wacc")}, "region": region}
+
+
+def _peer_metric(filename, industry_name, column, global_file):
+    for source in dict.fromkeys((filename, global_file)):
+        try:
+            value = _num(_table(source).get(industry_name, {}).get(column))
+        except (OSError, ValueError, KeyError) as exc:
+            logger.warning("Cannot read industry benchmark %s: %s", source, exc)
+            continue
+        if value is not None:
+            return value, source
+    return None, None
 
 
 def industry(yahoo_industry: Optional[str], country: Optional[str]) -> Dict[str, Any]:
@@ -215,12 +233,13 @@ def industry(yahoo_industry: Optional[str], country: Optional[str]) -> Dict[str,
         out["unlevered_beta"] = _num(b.get("Unlevered beta corrected for cash"))
         out["levered_beta"] = _num(b.get("Beta"))
         out["firms"] = _num(b.get("Number of firms"))
-        m = _table(files["margin"]).get(dname) or {}
-        out["margin"] = _num(m.get("Pre-tax Unadjusted Operating Margin"))
-        cx = _table(files["capex"]).get(dname) or {}
-        out["sales_to_capital"] = _num(cx.get("Sales/ Invested Capital (LTM)"))
-        w = _table(files["wacc"]).get(dname) or {}
-        out["debt_ratio"] = _num(w.get("D/(D+E)"))
+        for field, dataset, column in (
+            ("margin", "margin", "Pre-tax Unadjusted Operating Margin"),
+            ("sales_to_capital", "capex", "Sales/ Invested Capital (LTM)"),
+            ("debt_ratio", "wacc", "D/(D+E)"),
+        ):
+            out[field], out[field + "_file"] = _peer_metric(
+                files[dataset], dname, column, dataset + "Global.xls")
         out["source"] = f"Damodaran {files['region']} industry data — {dname}"
     except Exception as e:
         logger.warning("[damodaran] industry lookup failed: %s", e)

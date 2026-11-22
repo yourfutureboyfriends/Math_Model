@@ -14,3 +14,9 @@ export const num = (v?: number | null, d = 2): string =>
 
 /** `v.toFixed(d)` that never throws: a missing or non-finite value shows "—" instead of crashing or printing "NaN". */
 export const fixedDp = (v: number | null | undefined, d = 0): string => (bad(v) ? '—' : v.toFixed(d));
+
+export function utcTimestamp(value: string | number | null | undefined): string {
+  if (value == null) return '—';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 19).replace('T', ' ') : '—';
+}

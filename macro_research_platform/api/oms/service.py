@@ -157,13 +157,25 @@ def list_orders(view: Optional[str] = None, idea_id: Optional[int] = None, limit
         return [_decode(r) for r in c.execute(q, a)]
 
 
-def executions(order_id: Optional[int] = None, limit: int = 500) -> List[Dict[str, Any]]:
+def executions(order_id: Optional[int] = None, limit: int = 500, *, symbol=None, side=None, before=None, start=None, end=None) -> List[Dict[str, Any]]:
     init_db()
     q, a = "SELECT e.*, o.symbol, o.side, o.book, o.execution_mode FROM oms_executions e JOIN oms_orders o ON o.id = e.order_id", []
-    if order_id is not None:
-        q += " WHERE e.order_id = ?"
-        a.append(order_id)
-    q += f" ORDER BY e.id DESC LIMIT {int(limit)}"
+    conditions = []
+    for column, value in (("e.order_id", order_id), ("o.symbol", symbol), ("o.side", side)):
+        if value is not None:
+            conditions.append(column + " = ?")
+            a.append(value)
+    for operator, day in ((">=", start), ("<=", end)):
+        if day is not None:
+            conditions.append(f"date(e.received_at) {operator} ?")
+            a.append(day.isoformat())
+    if before is not None:
+        conditions.append("e.id < ?")
+        a.append(before)
+    if conditions:
+        q += " WHERE " + " AND ".join(conditions)
+    q += " ORDER BY e.id DESC LIMIT ?"
+    a.append(limit)
     with _conn() as c:
         return [dict(r) for r in c.execute(q, a)]
 

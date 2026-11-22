@@ -274,6 +274,64 @@ def usd_return(p0: float, fx0: Optional[float], p1: float, fx1: Optional[float])
     return p1 / p0 - 1
 
 
+MACRO_PROXIES = ("USO", "UUP", "TLT")
+
+
+def macro_exposures(frame, symbols):
+    """Weekly partial correlations and slopes conditional on ACWI, using matched weeks."""
+    if frame is None or frame.empty:
+        return {}
+    import pandas as pd
+    prices = frame.xs("Close", axis=1, level=1).sort_index()
+    if "ACWI" not in prices:
+        return {}
+    # Only include weeks whose Friday has ended, without filling missing weeks.
+    today = pd.Timestamp.now(tz="UTC").tz_localize(None).normalize()
+    closes = prices.resample("W-FRI").last()
+    closes = closes.loc[closes.index.tz_localize(None) < today]
+    returns = closes.where(closes > 0).pct_change(fill_method=None).tail(52)
+    result = {}
+    for proxy in MACRO_PROXIES:
+        if proxy not in returns:
+            continue
+        history = returns[[proxy, "ACWI"]].dropna()
+        if history.empty:
+            continue
+        extremes = {"best": history[proxy].idxmax(), "worst": history[proxy].idxmin()}
+        for symbol in symbols:
+            if symbol in (*MACRO_PROXIES, "ACWI") or symbol not in returns:
+                continue
+            sample = returns[[symbol, proxy, "ACWI"]].dropna()
+            if len(sample) < 32 or (today - sample.index[-1].tz_localize(None)).days > 14:
+                continue
+            market = sample["ACWI"].to_numpy()
+            design = np.column_stack((np.ones(len(sample)), market))
+            residual = sample.iloc[:, :2].to_numpy()
+            market_fit = np.linalg.lstsq(design, residual, rcond=None)[0]
+            residual = residual - design @ market_fit
+            ry, rx = residual.T
+            if min(np.std(rx), np.std(ry), np.std(market)) < 1e-8:
+                continue
+            proxy_beta = float(rx @ ry / (rx @ rx))
+            market_beta = float(market_fit[1, 0] - proxy_beta * market_fit[1, 1])
+            replay = {}
+            for label, week in extremes.items():
+                observed = returns.at[week, symbol]
+                replay[label] = {
+                    "week": week.date().isoformat(),
+                    "proxy_pct": round(float(history.at[week, proxy]) * 100, 4),
+                    "market_pct": round(float(history.at[week, "ACWI"]) * 100, 4),
+                    "stock_pct": round(float(observed) * 100, 4) if np.isfinite(observed) else None,
+                }
+            result.setdefault(symbol, {})[proxy] = {
+                "market_beta": round(market_beta, 6), "replay": replay,
+                "correlation": round(float(np.corrcoef(ry, rx)[0, 1]), 4),
+                "beta": round(proxy_beta, 6),
+                "weeks": len(sample), "through": sample.index[-1].date().isoformat(),
+            }
+    return result
+
+
 async def build_ideas() -> Dict[str, Any]:
     """Screen the universe and the watchlist for entry signals and save the idea list."""
     from api import global_universe as gu
@@ -293,7 +351,7 @@ async def build_ideas() -> Dict[str, Any]:
     except Exception:
         pass
     syms = sorted(meta)
-    df = await asyncio.to_thread(_download, syms + ["ACWI"])
+    df = await asyncio.to_thread(_download, list(dict.fromkeys([*syms, "ACWI", *MACRO_PROXIES])))
     snaps, last_px = [], {}
     for s in syms:
         try:
@@ -317,6 +375,12 @@ async def build_ideas() -> Dict[str, Any]:
         bench_now = float(acwi.iloc[-1])
     except Exception:
         acwi, bench_now = None, None
+
+    if not snaps:
+        raise ValueError("No usable stock price histories were downloaded. Previous screen retained.")
+    exposures = await asyncio.to_thread(macro_exposures, df, [r["symbol"] for r in snaps])
+    macro_candidates = [{k: r[k] for k in ("symbol", "name", "sector", "country", "region", "market_class")}
+                        | {"factors": exposures[r["symbol"]]} for r in snaps if r["symbol"] in exposures]
 
     # Stage 2: strongest price set-ups per MSCI class, capped per country; plus the watchlist.
     strong = [r for r in snaps if (r["price_setup"] or -9) >= st.BUY_SETUP]
@@ -377,7 +441,7 @@ async def build_ideas() -> Dict[str, Any]:
         "build_seconds": round(time.time() - t0, 1), "market": market,
         "stage2_verdicts": {v: sum(1 for e in enriched if e["verdict"] == v) for v in sorted({e["verdict"] for e in enriched})},
         "fundamentals_coverage": round(sum(1 for e in enriched if e.get("upside") is not None) / len(enriched), 3) if enriched else None,
-        "buy": buy, "pullback": pullback, "watchlist": watch_rows,
+        "macro_candidates": macro_candidates, "buy": buy, "pullback": pullback, "watchlist": watch_rows,
         "by_class": _group_stats(snaps, "market_class"), "by_region": _group_stats(snaps, "region"),
         "by_country": _group_stats(snaps, "country", name_field="country_name"),
         "sector_counts": _sector_counts([x for x in snaps if x.get("sector")]),

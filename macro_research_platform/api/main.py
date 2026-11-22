@@ -793,6 +793,14 @@ async def lifespan(app: FastAPI):
             ops_summary.flush()
         _scheduler.add_job(func=_ops_flush, trigger="interval", minutes=15, id="ops_summary_flush", replace_existing=True,
                            max_instances=1, coalesce=True)
+        from api.marketdata.supply_archive import sync_awards, sync_shipments
+        _scheduler.add_job(sync_shipments, trigger="interval", hours=1, id="supply_shipments",
+                           replace_existing=True, max_instances=1, coalesce=True)
+        _scheduler.add_job(sync_awards, trigger="interval", hours=1, id="uk_supply_awards",
+                           replace_existing=True, max_instances=1, coalesce=True)
+        from api.ml.valuation_shadow import collect as collect_valuation_observations
+        _scheduler.add_job(collect_valuation_observations, CronTrigger(day_of_week="mon-fri", hour=22, minute=15, timezone="UTC"),
+                           id="valuation_shadow_capture", replace_existing=True, max_instances=1, coalesce=True)
         from api.workflows.monitor import run_due as _research_monitor_due
         _scheduler.add_job(func=_research_monitor_due,trigger="interval",minutes=1,id="research_monitor",replace_existing=True,max_instances=1,coalesce=True)
 
@@ -1204,6 +1212,8 @@ from api.routers.ops_diagnostics import router as ops_diagnostics_router   # per
 app.include_router(ops_diagnostics_router)
 from api.routers.oms import router as oms_router   # order management: intents, executions, reconciliation
 app.include_router(oms_router)
+from api.routers.macro_studio import router as macro_studio_router   # macro discretionary studio: theses, tilts, blotter
+app.include_router(macro_studio_router)
 
 @app.middleware("http")
 async def workflow_performance(request: Request, call_next):

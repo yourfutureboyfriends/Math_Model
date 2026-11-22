@@ -4,6 +4,7 @@ their state history and executions, cancel requests, reconciliation, busts, and 
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -79,11 +80,18 @@ async def oms_order(oms_id: int, request: Request):
 
 
 @router.get("/api/v1/oms/executions")
-async def oms_executions(request: Request, limit: int = 300):
+async def oms_executions(request: Request, limit: int = Query(300, ge=1, le=5000),
+                         symbol: Optional[str] = Query(None, max_length=64),
+                         side: Optional[str] = Query(None, pattern="^(BUY|SELL)$"),
+                         before: Optional[int] = Query(None, gt=0), start: Optional[date] = None, end: Optional[date] = None):
     """Every execution (fills, busts, corrections), newest first."""
     from api.oms import service
     web.require(request, "view_book")
-    return {"executions": await _t(lambda: service.executions(None, limit))}
+    if start and end and start > end:
+        raise HTTPException(422, "Start date must be on or before the end date.")
+    rows = await _t(lambda: service.executions(None, limit + 1, symbol=symbol.strip().upper() if symbol else None,
+                                              side=side, before=before, start=start, end=end))
+    return {"executions": rows[:limit], "next_before": rows[limit - 1]["id"] if len(rows) > limit else None}
 
 
 @router.post("/api/v1/oms/orders/{oms_id}/cancel")

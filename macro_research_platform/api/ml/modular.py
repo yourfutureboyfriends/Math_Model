@@ -25,9 +25,10 @@ def feature_groups(core_keys, n_factors, text_keys):
     if n_factors:groups['macro_factors']=list(range(offset,offset+n_factors))
     offset+=n_factors
     if text_keys:
+        from api.ml.terminal_inputs import GROUPS
         from api.ml.context import SPECS
         for i,key in enumerate(text_keys):
-            group=SPECS[key][2] if key in SPECS else 'news'
+            group=SPECS[key][2] if key in SPECS else GROUPS.get(key, 'news')
             groups.setdefault(group,[]).extend([offset+i,offset+len(text_keys)+i])
     return groups
 

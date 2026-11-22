@@ -36,6 +36,13 @@ export default defineConfig(({ mode }) => {
     server: {
       port: parseInt(process.env.VITE_PORT ?? "5173", 10),
       proxy: {
+        // During a rolling local update only workbook requests need the new API.
+        ...(env.VITE_DCF_EXPORT_PORT ? {
+          "^/api/v1/mkt/dcf/[^/?]+/xlsx(?:\\?|$)": {
+            target: `http://127.0.0.1:${Number(env.VITE_DCF_EXPORT_PORT)}`,
+            changeOrigin: true,
+          },
+        } : {}),
         // Optional local connector instance when the main API cannot be restarted.
         ...(env.VITE_CHINA_API_PORT ? {
           "/api/v1/mkt/tracking/china": {

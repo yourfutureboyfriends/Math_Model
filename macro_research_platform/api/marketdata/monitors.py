@@ -336,6 +336,7 @@ def crypto(limit: int = 100) -> Dict[str, Any]:
         except Exception as ex:
             raise Upstream(f"CoinGecko unavailable: {ex}")
         rows = [{"symbol": f"{str(c.get('symbol', '')).upper()}-USD", "coin": str(c.get("symbol", "")).upper(), "name": c.get("name"),
+                 "price_source": "CoinGecko", "quote_currency": "USD", "price_time": c.get("last_updated"),
                  "rank": c.get("market_cap_rank"), "price": _f(c.get("current_price")), "market_cap": _f(c.get("market_cap")),
                  "volume_24h": _f(c.get("total_volume")),
                  "change_1h": (_f(c.get("price_change_percentage_1h_in_currency")) or 0) / 100 if c.get("price_change_percentage_1h_in_currency") is not None else None,

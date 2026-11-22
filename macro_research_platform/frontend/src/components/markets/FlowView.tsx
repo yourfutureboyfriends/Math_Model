@@ -215,7 +215,7 @@ function Liquidity({ d, error }: { d: FlowLiquidityResponse | null; error: strin
       {error && !d && <ErrorBox msg={error} />}
       {!d && !error && <Loading />}
       {d && <>
-        <div className="grid grid-cols-4 gap-1.5 text-[11px] mb-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] mb-2">
           {[['Net liquidity', `$${fixedDp((d.latest.net_liquidity / 1000), 2)}T`], ['4 weeks', usd(d.chg_4w, 'bn')], ['13 weeks', usd(d.chg_13w, 'bn')], ['As of', d.latest.date]].map(([k, v]) => (
             <div key={k}><div className="text-text-tertiary">{k}</div><div className="font-mono text-text-primary">{v}</div></div>))}
         </div>
@@ -228,17 +228,37 @@ function Liquidity({ d, error }: { d: FlowLiquidityResponse | null; error: strin
   );
 }
 
+export function ChainLiquidity() {
+  const { data, error } = useJSON<FlowCryptoResponse>('/api/v1/mkt/flow/crypto', 3_600_000);
+  const [chain, setChain] = useState('ethereum');
+  return <div className="space-y-3"><Stablecoins d={data} error={error} />
+    <Panel title="Decentralised exchange volume">
+      <label className="text-xs">Chain <select value={chain} className="bg-surface-1 border border-border p-1" onChange={e => setChain(e.target.value)}>
+        {['Ethereum', 'Solana', 'Base', 'Arbitrum', 'BSC'].map(name => <option key={name} value={name.toLowerCase()}>{name}</option>)}
+      </select></label>
+      <DexVolume key={chain} chain={chain} />
+    </Panel>
+  </div>;
+}
+
+function DexVolume({ chain }: { chain: string }) {
+  const { data, error } = useJSON<{ day: number | null; week: number | null }>(`/api/v1/mkt/dex-volume/${chain}`, 900_000);
+  if (!data) return error ? <ErrorBox msg={error} /> : <Loading />;
+  const volume = (value: number | null) => value == null ? 'Unavailable' : '$' + value.toLocaleString();
+  return <p className="py-2 text-xs">24h {volume(data.day)} · 7d {volume(data.week)} · DefiLlama</p>;
+}
+
 function Stablecoins({ d, error }: { d: FlowCryptoResponse | null; error: string | null }) {
   return (
     <Panel title="Crypto money flows — stablecoin supply">
       {error && !d && <ErrorBox msg={error} />}
       {!d && !error && <Loading />}
       {d && <>
-        <div className="grid grid-cols-4 gap-1.5 text-[11px] mb-2">
-          {[['Supply', `$${fixedDp((d.total / 1e9), 1)}B`], ['7 days', usd(d.chg_7d, 'usd')], ['30 days', usd(d.chg_30d, 'usd')], ['90 days', usd(d.chg_90d, 'usd')]].map(([k, v]) => (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] mb-2">
+          {[['Supply', d.total == null ? 'Unavailable' : `$${fixedDp((d.total / 1e9), 1)}B`], ['7 days', usd(d.chg_7d, 'usd')], ['30 days', usd(d.chg_30d, 'usd')], ['90 days', usd(d.chg_90d, 'usd')]].map(([k, v]) => (
             <div key={k}><div className="text-text-tertiary">{k}</div><div className="font-mono text-text-primary">{v}</div></div>))}
         </div>
-        <div className="mkt-chart-surface"><LineChart rows={d.history.map((h) => ({ date: h.date, usd: h.usd / 1e9 }))} x="date" height={150} fmt={(v) => `$${fixedDp(v, 0)}B`} lines={[{ key: 'usd', label: 'Stablecoin supply ($bn)', color: 'rgb(var(--c-green))' }]} /></div>
+        {d.history.length > 0 ? <div className="mkt-chart-surface"><LineChart rows={d.history.map((h) => ({ date: h.date, usd: h.usd / 1e9 }))} x="date" height={150} fmt={(v) => `$${fixedDp(v, 0)}B`} lines={[{ key: 'usd', label: 'Stablecoin supply ($bn)', color: 'rgb(var(--c-green))' }]} /></div> : <p className="text-xs text-text-secondary">Supply history unavailable.</p>}
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-[11px] font-mono mt-2">
           <thead><tr className="text-text-tertiary"><th className="text-left font-normal">Chain</th><th className="text-right font-normal">Supply</th><th className="text-right font-normal">7 days</th><th className="text-right font-normal">30 days</th></tr></thead>
           <tbody>{d.chains.slice(0, 10).map((c) => (

@@ -65,6 +65,7 @@ import {
   KeyMetricsSection,
   LiquiditySection,
   MacroModelSection,
+  MacroStudioSection,
   MarketClockSection,
   MasterSignalSection,
   ModelAgreementSection,
@@ -206,7 +207,7 @@ export function DashboardPage() {
     });
   }, []);
 
-  if (isLoading) {
+  if (hub === 'macro' && isLoading) {
     return (
       <div className="space-y-4 p-4">
         <SectionSkeleton />
@@ -216,7 +217,7 @@ export function DashboardPage() {
     );
   }
 
-  if (isError) {
+  if (hub === 'macro' && isError) {
     return (
       <div className="flex items-center justify-center p-12">
         <div className="text-center space-y-2">
@@ -937,6 +938,14 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Transmission"><WhenNear label="Transmission">
           <Suspense fallback={<SectionSkeleton />}>
             <TransmissionSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="macro-studio" className="terminal-section">
+        <ErrorBoundary sectionName="Macro Studio"><WhenNear label="Macro Studio">
+          <Suspense fallback={<SectionSkeleton />}>
+            <MacroStudioSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

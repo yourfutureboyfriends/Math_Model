@@ -1,28 +1,14 @@
-"""
-SPLC — supply-chain and competitor links from SEC filings (free).
-
-US rules (ASC 280) require a company to disclose customers above 10% of revenue, and many
-also name key customers and competitors in their 10-K text. SEC full-text search finds
-annual reports that say e.g. "sales to Walmart" or "Apple accounted for", so:
-
-  · Suppliers of X  = filers that name X as a customer
-  · Competitors of X = filers that name X as a competitor
-
-Coverage is partial by nature (US filers, last ~2 years of 10-Ks, explicit wording only) —
-the paid feeds add analyst-curated links and revenue shares.
-"""
+"""Discover candidate commercial relationships in SEC filings by matched wording."""
 from __future__ import annotations
 
 import concurrent.futures as cf
-import logging
 import re
-import urllib.parse
 from datetime import date, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict
+from time import monotonic
 
-from api.marketdata.core import NotFound, _cached, _info
+from api.marketdata.core import Upstream, _cached, _info
 
-logger = logging.getLogger(__name__)
 FTS = "https://efts.sec.gov/LATEST/search-index"
 SUFFIX = re.compile(r"(,?\s+(inc\.?|incorporated|corporation|corp\.?|company|co\.?|ltd\.?|limited|plc|s\.a\.|n\.v\.|ag|se|holdings?|group|the))+\s*$", re.I)
 # How companies are usually named in other firms' filings, where it differs from the legal name
@@ -33,99 +19,105 @@ ALIASES = {"ALPHABET": ["Google"], "META": ["Meta", "Facebook"], "AMAZON.COM": [
 CUSTOMER = ['"sales to {x}"', '"{x} accounted for"', '"{x} represented"', '"{x}, our largest customer"', '"{x} was our largest customer"',
             '"revenue from {x}"', '"revenues from {x}"', '"customer, {x}"', '"customers, {x}"', '"customers include {x}"',
             '"customers including {x}"', '"net sales to {x}"']
+PURCHASE = ['"purchases from {x}"', '"we purchase from {x}"', '"our suppliers include {x}"',
+            '"components supplied by {x}"', '"our largest supplier, {x}"']
 COMPETITOR = ['"compete with {x}"', '"competitors include {x}"', '"competitors such as {x}"', '"competitors, including {x}"',
               '"competing with {x}"', '"competitors, {x}"']
 
 
-RANK = {"strong": 0, "likely": 1, "weak": 2}
-# Co-mentions in the same 10-K: the legal name together with customer-concentration wording
 LIKELY = ['"{x}" "largest customer"', '"{x}" "largest end customer"']
-STRONG = ['"sales to {x}"', '"{x} accounted for"', '"{x} represented"', '"revenue from {x}"', '"revenues from {x}"', '"net sales to {x}"']
 
 
-def _legal_names(symbol: str) -> List[str]:
-    raw = (_info(symbol).get("longName") or "").strip()
-    if not raw or not SUFFIX.search(raw):
-        return []
-    return list(dict.fromkeys([raw, raw.rstrip(".")]))
+FORMS = ("10-K", "10-Q", "20-F", "40-F", "6-K", "8-K")
+PAGE_SIZE = 100
+MAX_PAGES = 3
 
 
-def _merge(a: List[Dict[str, Any]], b: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Combine two evidence lists by company, re-grading and re-ranking."""
-    by = {r["cik"]: dict(r) for r in a}
-    for r in b:
-        if r["cik"] in by:
-            x = by[r["cik"]]
-            x["evidence"] = sorted(set(x["evidence"]) | set(r["evidence"]))
-            x["strength"] = len(x["evidence"])
-            x["confidence"] = min((x["confidence"], r["confidence"]), key=RANK.get)
-            x["latest_10k"] = max(x["latest_10k"], r["latest_10k"])
-        else:
-            by[r["cik"]] = dict(r)
-    rows = sorted(by.values(), key=lambda r: r["latest_10k"], reverse=True)
-    rows.sort(key=lambda r: -r["strength"])
-    rows.sort(key=lambda r: RANK[r["confidence"]])
-    return rows
+def _names(symbol):
+    info = _info(symbol)
+    raw = (info.get("longName") or info.get("shortName") or "").strip()
+    if not raw:
+        raise Upstream(f"Missing company name for {symbol}. Supply-chain search requires an issuer name.")
+    base = SUFFIX.sub("", raw).strip().rstrip(",") or raw
+    return list(dict.fromkeys([raw, base, *ALIASES.get(base.upper(), [])]))
 
 
-def _names(symbol: str) -> List[str]:
-    i = _info(symbol)
-    raw = (i.get("longName") or i.get("shortName") or symbol).strip()
-    base = SUFFIX.sub("", raw).strip().rstrip(",")
-    key = base.upper()
-    out = ALIASES.get(key) or [base.replace(".com", "")]
-    return [n for n in dict.fromkeys(out) if len(n) >= 3]
-
-
-def _search(phrase: str) -> List[Dict[str, Any]]:
+def _search(phrase, deadline=None):
     import requests
-    from api.providers.sec_edgar import USER_AGENT as ua           # SEC fair-access User-Agent
-    start = (date.today() - timedelta(days=730)).isoformat()
-    url = f"{FTS}?q={urllib.parse.quote(phrase)}&forms=10-K&dateRange=custom&startdt={start}&enddt={date.today()}"
-    for _ in range(2):                                   # EDGAR search occasionally 500s; retry once
+    from api.providers.sec_edgar import USER_AGENT, wait_for_request_slot
+    end = date.today()
+    params = {"q": phrase, "forms": ",".join(FORMS), "dateRange": "custom",
+              "startdt": (end - timedelta(days=730)).isoformat(), "enddt": end.isoformat(),
+              "size": PAGE_SIZE}
+    hits = []
+    for page in range(MAX_PAGES):
+        if deadline is not None and monotonic() >= deadline:
+            return hits, "time limit reached"
         try:
-            r = requests.get(url, headers={"User-Agent": ua}, timeout=30)
-            if r.status_code == 200:
-                return r.json().get("hits", {}).get("hits", [])
-        except Exception as e:
-            logger.debug("[splc] %s: %s", phrase, e)
-    return []
+            wait_for_request_slot()
+            response = requests.get(FTS, params={**params, "from": page * PAGE_SIZE},
+                                    headers={"User-Agent": USER_AGENT}, timeout=8)
+            response.raise_for_status()
+            result = response.json()["hits"]
+            batch = result["hits"]
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            return hits, "failed"
+        hits.extend(batch)
+        total = result.get("total")
+        if isinstance(total, dict):
+            total = total.get("value") if total.get("relation") == "eq" else None
+        if len(batch) < PAGE_SIZE or (isinstance(total, int) and len(hits) >= total):
+            return hits, None
+    return hits, "page limit reached"
 
 
-def _collect(names: List[str], templates: List[str], self_cik: str) -> List[Dict[str, Any]]:
-    phrases = [t.format(x=n) for n in names for t in templates]
-    with cf.ThreadPoolExecutor(4) as ex:                 # SEC allows 10 requests a second
-        results = list(ex.map(_search, phrases))
-    firms: Dict[str, Dict[str, Any]] = {}
-    for phrase, hits in zip(phrases, results):
-        for h in hits:
-            src = h.get("_source", {})
-            disp = (src.get("display_names") or [""])[0]
-            cik = (src.get("ciks") or [""])[0]
-            if not cik or cik.lstrip("0") == self_cik.lstrip("0"):
-                continue
-            m = re.match(r"(.+?)\s+\(([A-Z0-9.\-, ]+)\)\s+\(CIK", disp)
-            name = (m.group(1) if m else disp.split("  (")[0]).strip()
-            ticker = m.group(2).split(",")[0].strip() if m else None
-            f = firms.setdefault(cik, {"name": name, "ticker": ticker, "cik": cik, "phrases": set(), "filings": set(), "latest": ""})
-            f["phrases"].add(phrase.strip('"'))
-            f["filings"].add(src.get("adsh") or h.get("_id", "").split(":")[0])
-            f["latest"] = max(f["latest"], src.get("file_date") or "")
+def _collect(names, templates, self_cik, symbol):
+    phrases = list(dict.fromkeys(t.format(x=n) for n in names for t in templates))
+    deadline = monotonic() + 22
+    firms, incomplete = {}, []
+    with cf.ThreadPoolExecutor(4) as pool:
+        for phrase, (hits, reason) in zip(phrases, pool.map(lambda term: _search(term, deadline), phrases)):
+            if reason:
+                incomplete.append(reason)
+            for hit in hits:
+                src = hit.get("_source", {})
+                ciks = src.get("ciks") or []
+                # A joint filing does not establish which registrant made the disclosure.
+                if len(ciks) != 1:
+                    continue
+                cik = str(ciks[0]).lstrip("0")
+                if not cik.isdigit() or cik == self_cik.lstrip("0"):
+                    continue
+                display = (src.get("display_names") or [""])[0]
+                match = re.match(r"(.+?)\s+\(([A-Z0-9.\-, ]+)\)\s+\(CIK", display)
+                name = match[1].strip() if match else display.split("  (")[0].strip()
+                ticker = match[2].split(",")[0].strip() if match else None
+                if ticker == symbol or name.casefold() in {n.casefold() for n in names}:
+                    continue
+                accession = src.get("adsh") or hit.get("_id", "").split(":")[0]
+                if not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession):
+                    continue
+                filings = firms.setdefault(cik, {})
+                filing = filings.setdefault(accession, {"name": name, "ticker": ticker, "date": src.get("file_date") or "",
+                    "form": src.get("form") or "Form unavailable", "terms": set(),
+                    "url": f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}/"})
+                filing["terms"].add(phrase)
     rows = []
-    for f in firms.values():
-        adsh = sorted(f["filings"])[-1] if f["filings"] else None
-        link = (f"https://www.sec.gov/Archives/edgar/data/{int(f['cik'])}/{adsh.replace('-', '')}/" if adsh else None)
-        # List-style phrases ("customers, Apple") also match "customers, Apple Pay"; revenue
-        # disclosures ("Apple accounted for", "sales to Apple") are the reliable evidence.
-        grades = ["likely" if '" "' in ph else "weak" if re.match(r"customers?,|customers includ", ph) else "strong" for ph in f["phrases"]]
-        conf = "strong" if "strong" in grades else "likely" if "likely" in grades else "weak"
-        rows.append({"name": f["name"], "ticker": f["ticker"], "cik": f["cik"], "evidence": sorted(f["phrases"]),
-                     "strength": len(f["phrases"]), "confidence": conf,
-                     "latest_10k": f["latest"], "filing_url": link})
-    rows.sort(key=lambda r: r["latest_10k"], reverse=True)       # newest first …
-    rows.sort(key=lambda r: -r["strength"])                       # … within the strongest evidence first …
-    rows.sort(key=lambda r: RANK[r["confidence"]])                # … revenue disclosures, then co-mentions, then name lists
-    return rows
+    for cik, filings in firms.items():
+        documents = sorted(filings.values(), key=lambda f: (f["date"], f["url"]), reverse=True)
+        for doc in documents:
+            doc["terms"] = sorted(doc["terms"])
+        latest = documents[0]
+        terms = latest["terms"]
+        direct = any(term.lower().startswith(('"sales to ', '"net sales to ', '"revenue from ', '"revenues from ',
+                                               '"purchases from ', '"we purchase from ', '"components supplied by ',
+                                               '"compete with ', '"competing with ')) for term in terms)
+        rows.append({"name": latest["name"], "ticker": latest["ticker"], "cik": cik, "evidence": terms,
+                     "strength": len(terms), "confidence": "direct wording" if direct else "context needed",
+                     "latest_10k": latest["date"], "latest_form": latest["form"], "filing_url": latest["url"],
+                     "filings": documents})
+    rows.sort(key=lambda row: (row["confidence"] != "direct wording", row["name"].casefold(), row["cik"]))
+    return rows, incomplete
 
 
 def supply_chain(symbol: str) -> Dict[str, Any]:
@@ -141,19 +133,15 @@ def supply_chain(symbol: str) -> Dict[str, Any]:
             self_cik = str((sec_edgar.resolve(s) or {}).get("cik") or "")
         except Exception:
             self_cik = ""
-        def not_self(r):        # a company's own 10-K naturally mentions itself
-            n = r["name"].lower()
-            return not (any(x.lower() in n for x in names) or (r["ticker"] and r["ticker"][:4] == s.split(".")[0][:4]))
-        # Revenue disclosures usually use the legal name ("Apple Inc. accounted for 87%"): search those too
-        legal = [n for n in _legal_names(s) if n not in names]
-        suppliers = [r for r in _merge(_collect(names, CUSTOMER, self_cik), _collect(legal, STRONG + LIKELY, self_cik)) if not_self(r)]
-        competitors = [r for r in _collect(names, COMPETITOR, self_cik) if not_self(r)]
-        if not suppliers and not competitors:
-            raise NotFound(f"No SEC filings name {names[0]} as a customer or competitor in the last two years "
-                           "(coverage is US 10-K filers using explicit wording).")
-        return {"symbol": s, "searched_as": names, "suppliers": suppliers, "competitors": competitors,
-                "method": "SEC full-text search of 10-K annual reports filed in the last two years. Suppliers: filings that name "
-                          f"{names[0]} as a customer (\"sales to …\", \"… accounted for\", \"customers include …\"); competitors: "
-                          "filings that name it as a competitor. Evidence = the phrases found; open the filing to read the context.",
+        unavailable, groups = [], {}
+        for group, templates in (("suppliers", CUSTOMER + LIKELY), ("customers", PURCHASE), ("competitors", COMPETITOR)):
+            groups[group], issues = _collect(names, templates, self_cik, s)
+            if issues:
+                unavailable.append(f"{group} ({len(issues)} queries incomplete: {', '.join(sorted(set(issues)))})")
+        return {"symbol": s, "unavailable": unavailable, "searched_as": names, **groups,
+                "method": f"English-language searches of SEC {', '.join(FORMS)} filings over the past two years. "
+                          "Includes domestic and foreign registrants. Results are candidate connections. "
+                          "Joint filings are excluded where the reporting party is ambiguous. "
+                          "Private contracts and disclosures outside EDGAR may be absent.",
                 "source": "SEC EDGAR full-text search"}
-    return _cached(f"splc:{s}", 86400, fetch)
+    return _cached(f"splc:v3:{s}", 900, fetch)

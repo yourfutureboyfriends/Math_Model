@@ -72,8 +72,9 @@ function App() {
   // Highlight the active section in the sidebar as the user scrolls. Re-attach once the
   // terminal is rendered (it used to run once on the login screen and observe nothing).
   useEffect(() => {
-    if (!isAuthenticated || !hasData) return;
-    const sections = document.querySelectorAll('.terminal-section[id], section[id]');
+    if (!isAuthenticated || !isDashboardMode(hubMode) || typeof IntersectionObserver === 'undefined') return;
+    const root = document.querySelector('main') ?? document.body;
+    const selector = '.dashboard-workspace .terminal-section[id]';
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -82,9 +83,17 @@ function App() {
       },
       { threshold: 0.2, rootMargin: '-80px 0px 0px 0px' }
     );
-    sections.forEach((s) => observer.observe(s));
-    return () => observer.disconnect();
-  }, [isAuthenticated, hasData]);
+    root.querySelectorAll(selector).forEach(section => observer.observe(section));
+    const updates = new MutationObserver(records => {
+      for (const record of records) for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches(selector)) observer.observe(node);
+        node.querySelectorAll(selector).forEach(section => observer.observe(section));
+      }
+    });
+    updates.observe(root, { childList: true, subtree: true });
+    return () => { updates.disconnect(); observer.disconnect(); };
+  }, [isAuthenticated, hasData, hubMode]);
 
   // Live alert count for the topbar badge (was hard-coded to 0, hiding real alerts).
   const [alertCount, setAlertCount] = useState(0);
@@ -102,6 +111,10 @@ function App() {
   const handleNavigate = (sectionId: string) => { setActiveSection(sectionId); };
 
   const handleRefresh = () => {
+    if (!isDashboardMode(hubMode)) {
+      window.dispatchEvent(new Event('workspace-refresh'));
+      return;
+    }
     fetchDashboard();
     reconnectWebSocket();
   };
@@ -136,9 +149,9 @@ function App() {
           : hubMode === 'pe' ? (collapsed) => <PeSidebar collapsed={collapsed} />
           : hubMode === 'ml' ? (collapsed) => <MlSidebar collapsed={collapsed} /> : undefined}
       >
-        {isDashboardMode(hubMode) && !hasData ? <div className="m-4 p-6 rounded-xl border border-border bg-surface-1" role="status">
+        {hubMode === 'macro' && !hasData ? <div className="m-4 p-6 rounded-xl border border-border bg-surface-1" role="status">
           <h2 className="text-sm font-semibold">{meta.dataStatus === 'error' ? 'Macro data is unavailable' : 'Loading macro data…'}</h2>
-          <p className="text-xs text-text-secondary mt-2">Markets and PE remain available from the top navigation.</p>
+          <p className="text-xs text-text-secondary mt-2">Trading, Quant, Markets, PE and ML are available from the workspace navigation.</p>
           {wsError && <p className="text-xs text-text-tertiary mt-2">{wsError}</p>}
           <button onClick={handleRefresh} className="mt-3 px-3 py-1.5 border border-border rounded text-xs">Retry macro data</button>
         </div> : page}

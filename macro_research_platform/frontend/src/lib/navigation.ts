@@ -41,6 +41,7 @@ export const navigation: NavSection[] = [
       { id: 'macro-releases', label: 'Release Ledger', icon: '◈', permission: 'master_signal' },
       { id: 'macro-monitor', label: 'Macro Monitoring', icon: '◈', permission: 'master_signal' },
       { id: 'macro-models', label: 'Models & Uncertainty', icon: '◈', permission: 'master_signal' },
+      { id: 'macro-studio', label: 'Macro Studio', icon: '◈', permission: 'master_signal' },
       { id: 'macro-scenarios', label: 'Macro Scenarios', icon: '◈', permission: 'master_signal' },
     ],
   },
@@ -173,7 +174,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
     { title: 'CROSS-ASSET', ids: ['yield-curve', 'fx-monitor', 'commodities-dashboard', 'fixed-income-dashboard', 'cycle-risk', 'risk-indicators',
       'correlation', 'correlation-matrix', 'advanced', 'reflexivity', 'transmission', 'sector-allocation', 'factor-rotation', 'cot-positioning',
       'cta-trend', 'news-sentiment', 'event-vol'] },
-    { title: 'SCENARIOS', ids: ['macro-scenarios'] },
+    { title: 'SCENARIOS', ids: ['macro-scenarios', 'macro-studio'] },
   ] },
   { id: 'trading', label: 'Trading', desc: 'Ideas, pre-trade checks, positions, risk and governance', groups: [
     { title: 'DECIDE', ids: ['trading-workstation', 'trade-ideas', 'trade-recommendations', 'stock-ideas', 'stock-timing', 'pretrade-desk', 'pitch-review',

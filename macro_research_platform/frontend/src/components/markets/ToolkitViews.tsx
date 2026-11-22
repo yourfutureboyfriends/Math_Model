@@ -268,7 +268,7 @@ export function EcosView({ seed }: { seed?: string }) {
   const [dq, setDq] = useState('');
   const [ids, setIds] = useState<string[]>(() => {
     if (seed) return [seed.toUpperCase()];
-    try { const v = JSON.parse(localStorage.getItem(EKEY) || '[]'); return Array.isArray(v) && v.length ? v : ['UNRATE']; } catch { return ['UNRATE']; }
+    try { const v = JSON.parse(localStorage.getItem(EKEY) || '[]'); return Array.isArray(v) && v.length && v.every(item => typeof item === 'string') ? v : ['UNRATE']; } catch { return ['UNRATE']; }
   });
   const [tf, setTf] = useState<Tf>('level');
   useEffect(() => { const t = setTimeout(() => setDq(q), 350); return () => clearTimeout(t); }, [q]);

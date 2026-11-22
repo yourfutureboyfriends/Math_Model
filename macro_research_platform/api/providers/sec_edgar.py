@@ -95,12 +95,16 @@ class EdgarError(RuntimeError):
     pass
 
 
-def _get(url: str) -> Any:
+def wait_for_request_slot() -> None:
     with _rate_lock:                                     # ≤ ~8 requests / second
         wait = 0.125 - (time.time() - _last_call[0])
         if wait > 0:
             time.sleep(wait)
         _last_call[0] = time.time()
+
+
+def _get(url: str) -> Any:
+    wait_for_request_slot()
     r = requests.get(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"}, timeout=30)
     if r.status_code == 404:
         return None

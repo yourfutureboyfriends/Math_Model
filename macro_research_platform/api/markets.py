@@ -173,9 +173,16 @@ def country_of(symbol: str) -> str:
 _CRYPTO = re.compile(r"^[A-Z0-9]{2,10}-(USD|USDT|USDC|EUR|GBP|BTC|ETH)$")
 
 
+from api.asset_coverage import LISTED_PRODUCTS
+
+
 def asset_type(symbol: str) -> str:
     """Instrument type from the Yahoo ticker form (ETFs are recognised later from quote data)."""
     s = (symbol or "").upper()
+    if s in LISTED_PRODUCTS:
+        return "ETF"
+    if re.fullmatch(r"[A-Z0-9.]{1,6}\d{6}[CP]\d{8}", s):
+        return "Option"
     if s.endswith("=X"):
         return "Currency"
     if s.endswith("=F"):
@@ -192,7 +199,7 @@ def classify(symbol: str, country: Optional[str] = None) -> Dict[str, Any]:
     country equity listings, so they carry no MSCI market class (an index takes its home
     country when it is a known benchmark)."""
     kind = asset_type(symbol)
-    if kind != "Equity" and not country:
+    if kind not in ("Equity", "ETF") and not country:
         home = next((c for c, m in COUNTRIES.items() if m.get("bench") == (symbol or "").upper()), None) \
             if kind == "Index" else None
         m = COUNTRIES.get(home, {}) if home else {}

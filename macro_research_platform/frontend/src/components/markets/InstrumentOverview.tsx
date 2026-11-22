@@ -1,5 +1,6 @@
 // Brokerage-style instrument overview (DES): chart + order ticket, key statistics with a
 // 52-week range bar, analyst consensus gauge, earnings card, similar stocks, news, about.
+import { openOrderTicket } from '@/lib/openOrderTicket';
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -95,39 +96,48 @@ function useHolding(symbol: string) {
 }
 
 export function OrderTicket({ q }: { q: MarketQuote }) {
+  return <PortfolioEntry key={q.symbol} q={q} />;
+}
+
+function PortfolioEntry({ q }: { q: MarketQuote }) {
   const [side, setSide] = useState<'buy' | 'sell'>('buy');
   const [mode, setMode] = useState<'shares' | 'amount'>('shares');
   const [qty, setQty] = useState('');
   const [limit, setLimit] = useState('');
   const [type, setType] = useState<'market' | 'limit'>('market');
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState<{ price: number; quantity: number } | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { pos, nav, reload, loadNav } = useHolding(q.symbol);
-  useEffect(() => { setPreview(false); setMsg(null); }, [q.symbol]);
-  const px = type === 'limit' && Number(limit) > 0 ? Number(limit) : q.price;
-  const shares = mode === 'shares' ? Number(qty) : px ? Number(qty) / px : 0;
+  const px = preview?.price ?? (type === 'limit' ? (limit.trim() ? Number(limit) : null) : q.price);
+  const enteredUnits = mode === 'shares' ? Number(qty) : px ? Number(qty) / px : 0;
+  const shares = preview?.quantity ?? Number(fixedDp(enteredUnits, 6));
   const cost = shares && px ? shares * px : null;
   const held = pos?.quantity ?? 0;
   const after = held + (side === 'buy' ? 1 : -1) * (shares || 0);
   const navPct = (units: number) => (nav && px ? (units * px) / nav : null);
   const review = () => {
-    if (!shares || shares <= 0 || !px) { setMsg({ ok: false, text: 'Enter a quantity.' }); return; }
+    if (px == null || !Number.isFinite(px) || px <= 0) {
+      setMsg({ ok: false, text: 'A positive entry price is required.' }); return;
+    }
+    if (!Number.isFinite(shares) || shares <= 0) {
+      setMsg({ ok: false, text: 'Enter a quantity of at least 0.000001 units.' }); return;
+    }
     if (nav == null) loadNav();                         // the account may not have answered yet
-    setMsg(null); setPreview(true);
+    setMsg(null); setPreview({ price: px, quantity: shares });
   };
   const submit = async () => {
     setBusy(true); setMsg(null);
     try {
       const r = await fetch('/api/v1/portfolio/positions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol: q.symbol, quantity: (side === 'buy' ? 1 : -1) * +fixedDp(shares, 6), avg_cost: px,
+        body: JSON.stringify({ symbol: q.symbol, quantity: (side === 'buy' ? 1 : -1) * shares, avg_cost: px,
           asset_class: q.type === 'Stock' ? 'Equity' : q.type, book: 'Discretionary' }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(apiError(j, r.status));
-      setMsg({ ok: true, text: `Paper ${side} of ${+fixedDp(shares, 4)} ${q.symbol} at ${fmtPrice(px, q.type)} recorded in My Portfolio.` });
-      setQty(''); setPreview(false); reload();
+      setMsg({ ok: true, text: `Paper ${side} of ${shares} ${q.symbol} at ${fmtPrice(px, q.type)} recorded in My Portfolio.` });
+      setQty(''); setPreview(null); reload();
     } catch (e) { setMsg({ ok: false, text: errorMessage(e) }); } finally { setBusy(false); }
   };
   const positionLine = (
@@ -146,8 +156,8 @@ export function OrderTicket({ q }: { q: MarketQuote }) {
   );
   if (preview) {
     const rows: [string, React.ReactNode][] = [
-      ['Action', <span className={side === 'buy' ? 'text-green' : 'text-red'}>{side.toUpperCase()} {+fixedDp(shares, 4)} {q.symbol}</span>],
-      ['Order', type === 'market' ? 'Market' : `Limit ${fmtPrice(px, q.type)}`],
+      ['Action', <span className={side === 'buy' ? 'text-green' : 'text-red'}>{side.toUpperCase()} {shares} {q.symbol}</span>],
+      ['Entry price', fmtPrice(px, q.type)],
       [side === 'buy' ? 'Est. cost' : 'Est. proceeds', `${fmtPrice(cost, q.type)} ${q.currency ?? ''}`],
       ['Order size', navPct(shares) != null ? `${fixedDp((navPct(shares)! * 100), 1)}% of NAV` : '—'],
       ['Position after', `${+fixedDp(after, 4)}${after < 0 ? ' (short)' : ''}`],
@@ -155,14 +165,14 @@ export function OrderTicket({ q }: { q: MarketQuote }) {
     ];
     return (
       <div className="space-y-3" role="group" aria-label="Order preview">
-        <div className="text-[11px] uppercase tracking-wide text-text-tertiary">Review paper order</div>
+        <div className="text-[11px] uppercase tracking-wide text-text-tertiary">Review portfolio entry</div>
         <dl className="text-xs space-y-1">
           {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-2"><dt className="text-text-tertiary">{k}</dt><dd className="font-mono tabular-nums text-right">{v}</dd></div>)}
         </dl>
         {side === 'sell' && after < 0 && <p className="text-[11px] text-amber">This sells more than the fund holds and opens a short.</p>}
         {navPct(after) != null && Math.abs(navPct(after)!) > 0.1 && <p className="text-[11px] text-amber">The position would be over 10% of NAV — check the single-name limit.</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => setPreview(false)} disabled={busy} className="py-2 rounded-md text-sm border border-border text-text-secondary hover:bg-surface-3">Back</button>
+          <button onClick={() => setPreview(null)} disabled={busy} className="py-2 rounded-md text-sm border border-border text-text-secondary hover:bg-surface-3">Back</button>
           <button onClick={submit} disabled={busy} className={cn('py-2 rounded-md text-sm font-semibold text-white disabled:opacity-50', side === 'buy' ? 'bg-green hover:bg-green/90' : 'bg-red hover:bg-red/90')}>
             {busy ? 'Recording…' : `Confirm ${side}`}</button>
         </div>
@@ -174,28 +184,30 @@ export function OrderTicket({ q }: { q: MarketQuote }) {
   return (
     <div className="space-y-3">
       {positionLine}
+      {['Stock', 'ETF', 'Crypto'].includes(q.type) && <button type="button" className="text-xs text-bloomberg underline"
+        onClick={() => openOrderTicket(q.symbol)}>Open order in Trading Workstation</button>}
       <div className="grid grid-cols-2 rounded-md overflow-hidden border border-border">
         {(['buy', 'sell'] as const).map((s) => (
           <button key={s} onClick={() => setSide(s)} className={cn('py-2 text-sm font-semibold capitalize transition-colors',
             side === s ? (s === 'buy' ? 'bg-green text-white' : 'bg-red text-white') : 'text-text-secondary hover:bg-surface-3')}>{s}</button>))}
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
-        <label className="text-text-tertiary">Order type
+        <label className="text-text-tertiary">Entry price
           <select value={type} onChange={(e) => setType(e.target.value as typeof type)} className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-1.5 text-text-primary">
-            <option value="market">Market</option><option value="limit">Limit</option></select></label>
-        <label className="text-text-tertiary">Buy in
+            <option value="market">Quoted price</option><option value="limit">Manual price</option></select></label>
+        <label className="text-text-tertiary">Size by
           <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-1.5 text-text-primary">
             <option value="shares">Units</option><option value="amount">{q.currency ?? 'Amount'}</option></select></label>
       </div>
-      {type === 'limit' && <label className="block text-xs text-text-tertiary">Limit price
+      {type === 'limit' && <label className="block text-xs text-text-tertiary">Manual price
         <input type="number" min="0" step="any" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder={fmtPrice(q.price, q.type)}
           className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-1.5 font-mono text-text-primary" /></label>}
-      <label className="block text-xs text-text-tertiary">{mode === 'shares' ? 'Quantity' : `Amount (${q.currency})`}
+      <label className="block text-xs text-text-tertiary">{mode === 'shares' ? 'Quantity' : `Amount (${q.currency ?? 'quote currency'})`}
         <input type="number" min="0" step="any" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="0"
           className="mt-1 w-full bg-surface-2 border border-border rounded px-2 py-2 text-base font-mono text-text-primary" /></label>
       <div className="text-xs space-y-1 border-t border-border-subtle pt-2">
-        <div className="flex justify-between"><span className="text-text-tertiary">{type === 'market' ? 'Market price' : 'Limit price'}</span><span className="font-mono">{fmtPrice(px, q.type)}</span></div>
-        {mode === 'amount' && <div className="flex justify-between"><span className="text-text-tertiary">Units</span><span className="font-mono">{shares ? +fixedDp(shares, 4) : '—'}</span></div>}
+        <div className="flex justify-between"><span className="text-text-tertiary">{type === 'market' ? 'Market price' : 'Manual price'}</span><span className="font-mono">{fmtPrice(px, q.type)}</span></div>
+        {mode === 'amount' && <div className="flex justify-between"><span className="text-text-tertiary">Units</span><span className="font-mono">{shares ? shares : '—'}</span></div>}
         <div className="flex justify-between font-semibold"><span className="text-text-secondary">Estimated {side === 'buy' ? 'cost' : 'proceeds'}</span>
           <span className="font-mono">{cost != null ? `${fmtPrice(cost, q.type)} ${q.currency ?? ''}` : '—'}</span></div>
       </div>
@@ -299,7 +311,7 @@ export function InstrumentOverview({ q, onOpen, onGo }: { q: MarketQuote; onOpen
       <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_340px] gap-3">
         <div className="bg-surface-1 border border-border rounded-md overflow-hidden"><Chart symbol={q.symbol} height={420} /></div>
         <div className="space-y-3">
-          <Card title="Trade (paper)"><OrderTicket q={q} /></Card>
+          <Card title="Record portfolio entry"><OrderTicket q={q} /></Card>
         </div>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">

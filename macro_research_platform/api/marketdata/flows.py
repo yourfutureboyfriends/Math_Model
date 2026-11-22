@@ -320,6 +320,64 @@ def etf() -> Dict[str, Any]:
 
 
 # ── Stablecoins ─────────────────────────────────────────────────────────────
+def dex_volume(chain: str) -> Dict[str, Any]:
+    def build():
+        report = _get(f"https://api.llama.fi/overview/dexs/{chain}", timeout=10,
+                      params={"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"}).json()
+        return {"day": report.get("total24h"), "week": report.get("total7d")}
+    return _cached(f"dex:volume:{chain}", 900, build)
+
+
+def perpetuals() -> Dict[str, Any]:
+    from requests import RequestException
+
+    def build():
+        rows = []
+        for asset in ("BTC", "ETH"):
+            instrument = f"{asset}-PERPETUAL"
+            try:
+                quote = _get("https://www.deribit.com/api/v2/public/ticker",
+                             timeout=6, params={"instrument_name": instrument}).json()["result"]
+                mark = quote.get("mark_price")
+                funding_8h = quote.get("funding_8h")
+                interest = quote.get("open_interest")
+                timestamp = quote.get("timestamp")
+                index_p = quote.get("index_price")
+
+                # Derivatives metrics: Annualized funding rate (3 x 8h periods x 365 days)
+                ann_funding = round(funding_8h * 3 * 365 * 100, 4) if funding_8h is not None else None
+                basis_usd = round(mark - index_p, 2) if (mark is not None and index_p is not None) else None
+                basis_pct = round((basis_usd / index_p) * 100, 4) if (basis_usd is not None and index_p) else None
+
+                if ann_funding is not None:
+                    if ann_funding >= 10.0:
+                        signal = "CASH_AND_CARRY"
+                    elif ann_funding <= -5.0:
+                        signal = "REVERSE_CARRY"
+                    else:
+                        signal = "NEUTRAL"
+                else:
+                    signal = "NEUTRAL"
+
+                rows.append({
+                    "instrument": instrument,
+                    "asset": asset,
+                    "mark": mark,
+                    "index": index_p,
+                    "basis_usd": basis_usd,
+                    "basis_pct": basis_pct,
+                    "funding": funding_8h,
+                    "annualized_funding_pct": ann_funding,
+                    "signal": signal,
+                    "interest": interest,
+                    "time": timestamp
+                })
+            except (KeyError, ValueError, TypeError, RequestException):
+                rows.append({"instrument": instrument})
+        return {"rows": rows}
+    return _cached("flow:perps", 60, build)
+
+
 def crypto() -> Dict[str, Any]:
     """Stablecoin supply: total, 7 / 30 / 90-day change, history and split by chain."""
     def build():

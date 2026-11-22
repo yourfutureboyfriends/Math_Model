@@ -83,6 +83,11 @@ def eligibility(decision: Dict[str, Any], dep: Dict[str, Any], exec_day: str) ->
     return True, f"recorded {rec.isoformat()} — after the inputs closed ({inputs_close.isoformat()}) and before execution ({ex.isoformat()})"
 
 
+def marked_nav(cash, valuations):
+    """Account-currency cash plus marked position values."""
+    return cash + sum(position["value"] for position in valuations.values())
+
+
 def compute(dep: Dict[str, Any], decisions: List[Dict[str, Any]], prices: Prices, fx: FX,
             instruments: Dict[str, Dict[str, Any]], account_ccy: str, sessions: List[str],
             final_through: Optional[str] = None) -> Dict[str, Any]:
@@ -171,7 +176,7 @@ def compute(dep: Dict[str, Any], decisions: List[Dict[str, Any]], prices: Prices
                        holdings={k: v for k, v in units.items() if abs(v) > 1e-12}, cash=cash)
             rows.append(row)
             return _out(rows, capital, account_ccy, "pending", row["reason"])
-        nav = cash + sum(v["value"] for v in val.values())
+        nav = marked_nav(cash, val)
         row.update(holdings={k: v for k, v in units.items() if abs(v) > 1e-12}, cash=cash, valuation=val, nav=nav,
                    ret=nav / nav_prev - 1 if nav_prev > 0 else None)
         if final_through and s > final_through:

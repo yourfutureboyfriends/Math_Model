@@ -96,7 +96,10 @@ def convert_position(p: Dict, base: str, usd_now: Optional[float]) -> Dict:
             p["cost_fx_estimated"] = True           # no entry date: cost converted at today's rate
         b_now, b_entry = base_per_usd(base), base_per_usd(base, entry) if entry else base_per_usd(base)
         if not (usd_now and usd_cost and b_now and b_entry):
-            p["fx_unavailable"] = True
+            # Downstream totals consume market_value and unrealized_pnl as base currency.
+            p.update(fx_unavailable=True, value_currency=base,
+                     market_value_local=p.get("market_value"), unrealized_pnl_local=p.get("unrealized_pnl"),
+                     market_value=None, unrealized_pnl=None)
             return p
         rate_now, rate_cost = usd_now * b_now, usd_cost * b_entry
     p["fx_rate_to_base"], p["cost_fx_rate_to_base"] = rate_now, rate_cost

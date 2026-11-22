@@ -19,7 +19,7 @@ import { fmtBig } from './shared.lib';
 import { fmtPct } from './shared.lib';
 import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
-import { fixedDp } from '@/lib/format';
+import { fixedDp, utcTimestamp } from '@/lib/format';
 import type { BtmmResponse, CompResponse, CryptoResponse, EvtsResponse, FuturesCurveResponse, FuturesPoint, FuturesRootsResponse, GcResponse, GovCurve, ImapResponse, ImapRow, ImapSector, NewsResponse, WcrsResponse } from '@/types/markets/global';
 import type { EventCalendarData } from '@/types/dashboard';
 
@@ -220,14 +220,14 @@ export function CryptoView({ onOpen }: { onOpen: (s: string) => void }) {
       <Panel title="Top coins by market cap — click to chart">
         <div className="overflow-x-auto"><table className="w-full text-2xs">
           <thead><tr className="text-text-tertiary">
-            {th('rank', '#', 'text-left py-1', false)}{th('name', 'Coin', 'text-left', false)}{th('price', 'Price', 'text-right')}
+            {th('rank', '#', 'text-left py-1', false)}{th('name', 'Coin', 'text-left', false)}{th('price', 'Price', 'text-right')}<th>Source / time (UTC)</th>
             {th('change_1h', '1h', 'text-right')}{th('change_24h', '24h', 'text-right')}{th('change_7d', '7d', 'text-right')}{th('change_30d', '30d', 'text-right')}
             {th('market_cap', 'Market cap', 'text-right')}{th('volume_24h', 'Volume 24h', 'text-right')}{th('ath_change', 'From ATH', 'text-right')}
             <th className="font-normal text-right">7 days</th></tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.symbol} onClick={() => onOpen(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-3" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
               <td className="text-text-tertiary py-1">{r.rank}</td><td><span className="font-mono text-text-primary">{r.coin}</span> <span className="text-text-secondary">{r.name}</span></td>
-              <td className="text-right font-mono">{fmtPrice(r.price)}</td><td className="text-right"><Chg v={r.change_1h} d={1} /></td><td className="text-right"><Chg v={r.change_24h} d={1} /></td>
+              <td className="text-right font-mono">{fmtPrice(r.price)} {r.quote_currency}</td><td className="text-center text-text-tertiary">{r.price_source} {utcTimestamp(r.price_time)}</td><td className="text-right"><Chg v={r.change_1h} d={1} /></td><td className="text-right"><Chg v={r.change_24h} d={1} /></td>
               <td className="text-right"><Chg v={r.change_7d} d={1} /></td><td className="text-right"><Chg v={r.change_30d} d={1} /></td>
               <td className="text-right font-mono">{fmtBig(r.market_cap)}</td><td className="text-right font-mono">{fmtBig(r.volume_24h)}</td>
               <td className="text-right"><Chg v={r.ath_change} d={0} /></td><td className="text-right"><Spark values={r.spark} /></td></tr>))}</tbody>
@@ -459,8 +459,8 @@ export function NewsView() {
 }
 
 // ── COMP ─────────────────────────────────────────────────────────────────────
-export function CompView({ seed }: { seed?: string }) {
-  const [text, setText] = useState(seed ? `${seed}, SPY` : 'SPY, QQQ, GLD, TLT, BTC-USD');
+export function CompView({ seed, initialSymbols }: { seed?: string; initialSymbols?: string }) {
+  const [text, setText] = useState(initialSymbols ?? (seed ? `${seed}, SPY` : 'SPY, QQQ, GLD, TLT, BTC-USD'));
   const [period, setPeriod] = useState('5y');
   const [syms, setSyms] = useState(text);
   const { data, error, loading } = useJSON<CompResponse>(`/api/v1/mkt/comp?symbols=${encodeURIComponent(syms.replace(/\s/g, ''))}&period=${period}`);

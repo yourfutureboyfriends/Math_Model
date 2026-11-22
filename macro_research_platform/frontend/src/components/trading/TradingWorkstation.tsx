@@ -17,6 +17,7 @@ import { currentFund } from '@/lib/fund';
 import { useAuth } from '@/context/AuthContext.lib';
 import { type OrderLevel, PriceChart } from '@/components/ui/PriceChart';
 import { ReplayPanel } from './ReplayPanel';
+import { CsvButton } from '@/components/ui/CsvButton';
 import { useConfirm } from '@/components/ui/useConfirm';
 import type { BlotterSummary, GovernanceOverview, InstrumentInfo, ModeRow, OmsEvent, OmsExecution, OmsOrder, OmsStatus, OrderRow, PositionRow, PretradeCheck } from '@/types/oms';
 import {
@@ -49,6 +50,8 @@ function useOmsStatus() {
   return { st, gov, reload: load };
 }
 
+import { takeOrderSymbol } from '@/lib/openOrderTicket';
+
 export function TradingWorkstation() {
   const { user } = useAuth();
   const role = user?.role ?? '';
@@ -59,12 +62,20 @@ export function TradingWorkstation() {
   const [watch, setWatch] = useStickyState<string[]>('trading.watchlist', ['SPY', 'AAPL', 'MSFT', 'VOD.L']);
   const [selected, setSelected] = useStickyState<string>('trading.symbol', 'SPY');
   const [slots, setSlots] = useStickyState<string[]>('trading.slots', ['SPY', 'QQQ', 'IWM', 'TLT']);
+  useEffect(() => {
+    const symbol = takeOrderSymbol();
+    if (!symbol) return;
+    setSelected(symbol);
+    setTicket(emptyTicket(symbol));
+    setSlots([symbol, ...slots.slice(1)]);
+  }, [setSelected, setSlots, slots]);
   const [add, setAdd] = useState('');
   const [tab, setTab] = useStickyState<BottomTab>('trading.tab', 'orders');
   const { st, gov, reload: reloadStatus } = useOmsStatus();
   const [mode, setMode] = useStickyState<string>('trading.mode', 'local_simulation');
   const [ticket, setTicket] = useState<Ticket>(() => emptyTicket(selected));
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [panelRevision, setPanelRevision] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: string } | null>(null);
   const [amend, setAmend] = useState<{ id: number; before: OrderRow; after: Record<string, unknown> } | null>(null);
@@ -83,7 +94,8 @@ export function TradingWorkstation() {
     const sym = s.trim().toUpperCase();
     if (!sym) return;
     setSelected(sym);
-    setTicket((t) => ({ ...t, symbol: sym }));
+    setTicket(t => t.symbol === sym ? t : emptyTicket(sym));
+    setMsg(null);
     if (L.linkSymbols) setSlots([sym, ...slots.slice(1)]);
   };
 
@@ -267,14 +279,14 @@ export function TradingWorkstation() {
               className={cn('px-3 py-1.5', tab === k ? 'text-bloomberg border-b border-bloomberg' : 'text-text-secondary hover:text-text-primary')}>
               {k === 'orders' ? 'Orders' : k === 'executions' ? 'Executions' : k === 'positions' ? 'Positions & account' : k === 'risk' ? 'Risk & operations' : 'Replay (simulated)'}
             </button>))}
-          <button type="button" onClick={() => { loadOrders(); reloadStatus(); }} aria-label="Refresh" className="ml-auto px-2 text-text-tertiary">
+          <button type="button" onClick={() => { loadOrders(); reloadStatus(); setPanelRevision(r => r + 1); }} aria-label="Refresh" className="ml-auto px-2 text-text-tertiary">
             {refreshing ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}</button>
         </div>
         <div role="tabpanel" className="p-2">
           {tab === 'orders' && <OrdersView orders={orders} canApprove={canApprove} canExecute={canExecute} user={user?.username} mode={mode} act={act}
             onExecute={(o) => setConfirmExec(o)} />}
-          {tab === 'executions' && <ExecutionsView />}
-          {tab === 'positions' && <PositionsView onSelect={select} />}
+          {tab === 'executions' && <ExecutionsView revision={panelRevision} onSelect={select} />}
+          {tab === 'positions' && <PositionsView key={panelRevision} onSelect={select} />}
           {tab === 'risk' && <RiskOpsView st={st} gov={gov} act={act} />}
           {tab === 'replay' && <ReplayPanel symbol={selected} />}
         </div>
@@ -405,6 +417,7 @@ function OrderTicket({ ticket, setTicket, mode, caps, modeRow, onSubmit, msg }: 
             {t.replace('_', '-')}{caps?.order_types && !caps.order_types.includes(t) ? ' (not supported)' : ''}</option>)}</select>)}
         {field('Time in force', <select aria-label="Time in force" value={ticket.tif} onChange={(e) => up({ tif: e.target.value as Ticket['tif'] })} className={cn(input, 'w-full')}>
           <option value="day">Day</option><option value="gtc">Good till cancelled</option></select>)}
+        {(ticket.order_type === 'twap' || ticket.order_type === 'vwap') && <p className="col-span-2 text-xs text-amber">Alpaca Elite limit instruction · broker default regular-session window. Paper accepts the instruction but does not simulate the execution schedule.</p>}
         {needsLimit(ticket.order_type) && field('Limit price', <input aria-label="Limit price" inputMode="decimal" value={ticket.limit_price} onChange={(e) => up({ limit_price: e.target.value })} className={cn(input, 'w-full')} />)}
         {needsStop(ticket.order_type) && field('Stop price', <input aria-label="Stop price" inputMode="decimal" value={ticket.stop_price} onChange={(e) => up({ stop_price: e.target.value })} className={cn(input, 'w-full')} />, 'triggers; not a guaranteed fill price')}
         {field('Session', <select aria-label="Trading session" value="regular" disabled className={cn(input, 'w-full')}><option value="regular">Regular hours</option></select>, 'extended hours not supported')}
@@ -439,10 +452,14 @@ function OrderTicket({ ticket, setTicket, mode, caps, modeRow, onSubmit, msg }: 
 function OrdersView({ orders, canApprove, canExecute, user, act, onExecute }: {
   orders: OrderRow[]; canApprove: boolean; canExecute: boolean; user?: string; mode: string; act: (l: string, u: string, b?: unknown) => void; onExecute: (o: OrderRow) => void;
 }) {
+  const [orderSymbol, setOrderSymbol] = useState('');
+  const [book, setBook] = useState('');
   const [view, setView] = useStickyState<BlotterView>('trading.blotterView', 'all');
   const [open, setOpen] = useState<number | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
   const rows = orders.filter((o) => {
+    if (orderSymbol.trim() && o.symbol !== orderSymbol.trim().toUpperCase()) return false;
+    if (book && o.book !== book) return false;
     const s = o.oms?.state;
     if (view === 'working') return s && ['acknowledged', 'partially_filled', 'cancel_pending'].includes(s);
     if (view === 'unsettled') return s && ['submitting', 'submission_unknown'].includes(s);
@@ -452,7 +469,11 @@ function OrdersView({ orders, canApprove, canExecute, user, act, onExecute }: {
   });
   return (
     <div className="space-y-2">
-      <div className="flex gap-1 text-2xs" role="group" aria-label="Order filter">
+      <div className="flex flex-wrap gap-1 text-2xs" role="group" aria-label="Order filter">
+        <label>Symbol <input className={input} placeholder="All symbols" value={orderSymbol} onChange={e => setOrderSymbol(e.target.value)} /></label>
+        <label>Book <select className={input} value={book} onChange={e => setBook(e.target.value)}>
+          <option value="">All books</option>{Array.from(new Set(orders.map(o => o.book))).sort().map(b => <option key={b}>{b}</option>)}
+        </select></label>
         {(['all', 'working', 'unsettled', 'executions', 'rejected'] as BlotterView[]).map((v) => (
           <button type="button" key={v} aria-pressed={view === v} onClick={() => setView(v)}
             className={cn('px-2 py-0.5 border', view === v ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary')}>
@@ -494,7 +515,7 @@ function OrdersView({ orders, canApprove, canExecute, user, act, onExecute }: {
             })}
           </tbody></table></div>)}
       <ProtectionOrders canExecute={canExecute} act={act} />
-      {open != null && <OrderHistory order={orders.find((o) => o.id === open)} />}
+      {open != null && <OrderHistory key={open} order={rows.find((o) => o.id === open)} />}
     </div>
   );
 }
@@ -573,23 +594,65 @@ function OrderHistory({ order }: { order?: OrderRow }) {
   );
 }
 
-function ExecutionsView() {
-  const [rows, setRows] = useState<OmsExecution[] | null>(null);
-  useEffect(() => { apiCall('/api/v1/oms/executions').then((j) => setRows((j as { executions: OmsExecution[] }).executions)).catch(() => setRows([])); }, []);
-  if (!rows) return <Loader2 className="w-3 h-3 animate-spin" />;
-  if (!rows.length) return <div className="text-xs text-text-tertiary p-2">No executions yet.</div>;
-  return (
+export function ExecutionsView({ revision, onSelect }: { revision: number; onSelect: (symbol: string) => void }) {
+  const [symbol, setSymbol] = useState('');
+  const [side, setSide] = useState('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [cursors, setCursors] = useState<number[]>([]);
+  const [reload, setReload] = useState(0);
+  const [page, setPage] = useState<{ executions: OmsExecution[]; next_before?: number | null } | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setPage(null);
+    setError('');
+    const query = new URLSearchParams({ limit: '100' });
+    if (symbol.trim()) query.set('symbol', symbol.trim().toUpperCase());
+    if (side) query.set('side', side);
+    if (start) query.set('start', start);
+    if (end) query.set('end', end);
+    if (cursors.length) query.set('before', String(cursors[cursors.length - 1]));
+    const timer = setTimeout(async () => {
+      try {
+        const result = await apiCall<NonNullable<typeof page>>('/api/v1/oms/executions?' + query);
+        if (!Array.isArray(result.executions)) throw new Error('Unexpected execution log response.');
+        if (result.next_before === undefined && (symbol.trim() || side || start || end || cursors.length))
+          throw new Error('Restart the terminal API to load searchable execution history.');
+        if (active) setPage(result);
+      } catch (e) { if (active) setError((e as Error).message); }
+    }, 150);
+    return () => { active = false; clearTimeout(timer); };
+  }, [symbol, side, start, end, cursors, reload, revision]);
+  const rows = page?.executions ?? [];
+  return (<>
+    <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
+      <label>Symbol <input className={input} value={symbol} placeholder="All symbols" onChange={e => {setSymbol(e.target.value); setCursors([]);}} /></label>
+      <label>Side <select className={input} value={side} onChange={e => {setSide(e.target.value); setCursors([]);}}>
+        <option value="">Both</option><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
+      <label>From (UTC) <input className={input} type="date" value={start} max={end || undefined} onChange={e => {setStart(e.target.value); setCursors([]);}} /></label>
+      <label>Through (UTC) <input className={input} type="date" value={end} min={start || undefined} onChange={e => {setEnd(e.target.value); setCursors([]);}} /></label>
+      <button onClick={() => {setCursors([]); setReload(n => n + 1);}}>Refresh executions</button>
+      <button disabled={!cursors.length} onClick={() => setCursors(c => c.slice(0, -1))}>Newer</button>
+      <button disabled={!page?.next_before} onClick={() => {if (page?.next_before) setCursors([...cursors, page.next_before]);}}>Older</button>
+      {page && <span>Page {cursors.length + 1} · {rows.length} records</span>}
+      {!!rows.length && <CsvButton filename="execution-log" label="Export page" getData={() => ({
+        columns: ['Received','Execution time','Currency','Reference price','Corrects execution ID','Execution ID','OMS order ID','Trade ID','Kind','Symbol','Side','Book','Quantity','Price','Fees','Taxes','Fee source','Mode'],
+        rows: rows.map(x => [x.received_at,x.exec_ts,x.currency,x.reference_price,x.corrects_exec_id,x.exec_id,x.order_id,x.trade_id,x.kind,x.symbol,x.side,x.book,x.quantity,x.price,x.fees,x.taxes,x.fee_source,x.execution_mode])
+      })} />}
+    </div>
+    {error ? <p role="alert">{error}</p> : !page ? <Loader2 className="w-3 h-3 animate-spin" /> : !rows.length ? <p>No executions match this view.</p> :
     <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-2xs text-text-tertiary text-left">
-      <th className="px-2">Received</th><th>Exec id</th><th>Kind</th><th>Order</th><th className="text-right">Qty</th><th className="text-right">Price</th><th className="text-right">Fees</th><th>Fee source</th><th>Mode</th></tr></thead>
+      <th className="px-2">Received</th><th>Exec id</th><th>Kind</th><th>Order</th><th className="text-right">Qty</th><th className="text-right">Price</th><th className="text-right">Fees</th><th className="text-right">Taxes</th><th>Currency</th><th>Fee source</th><th>Mode</th></tr></thead>
       <tbody>{rows.map((x) => (
         <tr key={x.id} className="border-t border-border-subtle">
-          <td className="px-2 font-mono text-text-tertiary">{String(x.received_at).slice(5, 19).replace('T', ' ')}</td>
+          <td className="px-2 font-mono text-text-tertiary">{String(x.received_at).slice(0, 19).replace('T', ' ')}</td>
           <td className="font-mono text-2xs">{x.exec_id}</td><td>{x.kind}</td>
-          <td><span className={x.side === 'BUY' ? 'text-green' : 'text-red'}>{x.side}</span> {x.symbol} · {x.book}</td>
+          <td><span className={x.side === 'BUY' ? 'text-green' : 'text-red'}>{x.side}</span> {x.symbol && <button title="Select symbol in workstation" onClick={() => onSelect(x.symbol!)}>{x.symbol}</button>} · {x.book}</td>
           <td className="text-right font-mono">{x.quantity}</td><td className="text-right font-mono">{px(x.price, 4)}</td>
-          <td className="text-right font-mono">{x.fees == null ? '—' : px(x.fees + (x.taxes ?? 0))}</td><td className="text-2xs">{x.fee_source}</td>
+          <td className="text-right font-mono">{x.fees == null ? '—' : px(x.fees)}</td><td className="text-right font-mono">{px(x.taxes)}</td><td>{x.currency ?? '—'}</td><td className="text-2xs">{x.fee_source}</td>
           <td className="text-2xs font-mono">{MODE_LABEL[x.execution_mode ?? ''] ?? x.execution_mode}</td>
-        </tr>))}</tbody></table></div>);
+        </tr>))}</tbody></table></div>}</>);
 }
 
 function PositionsView({ onSelect }: { onSelect: (s: string) => void }) {

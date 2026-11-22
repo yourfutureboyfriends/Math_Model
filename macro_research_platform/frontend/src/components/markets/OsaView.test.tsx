@@ -47,3 +47,38 @@ it('names the kind of data failure', async () => {
   expect(classifyFailure(undefined, 'Failed to fetch', true)).toMatch(/^Source unreachable/);
   expect(classifyFailure(404, 'No options listed')).toBe('No options listed');      // not applicable stays neutral
 });
+
+it('hands the priced legs and their expiry to Quant Lab', async () => {
+  const data = chain(0.25);
+  state.data = { ...data, calls: data.calls.map(r => ({ ...r, contract: 'TEST-C' + r.strike })) };
+  const review = vi.fn();
+  await act(async () => root.render(<OsaView symbol="TEST" onReview={review} />));
+  const button = Array.from(host.querySelectorAll('button')).find(b => b.textContent === 'Review spread in Quant Lab')!;
+  act(() => button.click());
+  expect(review).toHaveBeenCalledWith(expect.objectContaining({
+    symbol: 'TEST', expiry: data.expiry, debit: 200,
+    legs: [
+      { contract: 'TEST-C100', side: 1, qty: 1, premium: 3.1 },
+      { contract: 'TEST-C105', side: -1, qty: 1, premium: 1.1 },
+    ],
+  }));
+});
+
+it('keeps expiry selection usable when an expiry has no contracts', async () => {
+  state.data = { ...chain(null), calls: [], puts: [] };
+  await act(async () => root.render(<OsaView symbol="TEST" />));
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('No contracts');
+  expect(host.querySelector('select[aria-label="Expiry"]')).toBeTruthy();
+});
+
+it('offers only listed call strikes and drops an edited entry when its quote disappears', async () => {
+  state.data = chain(0.25);
+  await act(async () => root.render(<OsaView symbol="TEST" />));
+  const select = host.querySelector<HTMLSelectElement>('[aria-label="Leg 1 strike"]')!;
+  expect(Array.from(select.options, option => option.value)).toEqual(['100', '105']);
+  act(() => select.dispatchEvent(new Event('change', { bubbles: true })));
+  state.data = chain(0.25, false);
+  await act(async () => root.render(<OsaView symbol="TEST" />));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('No price for call 105');
+  expect(host.textContent).not.toContain('Net debit');
+});

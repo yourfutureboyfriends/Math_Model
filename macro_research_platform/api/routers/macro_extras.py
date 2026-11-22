@@ -265,6 +265,29 @@ async def ml_features(request: Request):
     return {"features": cov}
 
 
+@router.get('/api/v1/ml/workflow-opinion')
+async def workflow_opinion(request: Request, domain: str = Query(pattern="^(valuation|options|pe|execution)$"),
+                           subject: str = Query(min_length=1, max_length=80)):
+    from api.core import web
+    from api.ml.workflow_opinions import report
+    web.user(request, ("pm", "quant", "analyst", "risk", "trader"))
+    return await web.run(report, domain, subject)
+
+
+@router.get('/api/v1/ml/desk-opinions')
+async def desk_opinions(request: Request):
+    """Read the current research cohort without queuing a fit on navigation."""
+    from api.core import web
+    from api.ml import deep
+    from api.ml.tasks import TASKS
+    web.user(request, None)
+    report = await asyncio.to_thread(deep.peek)
+    forecasts = (report or {}).get("now", {})
+    return {"as_of": (report or {}).get("as_of"), "opinions": [
+        {"task": task.name, "question": task.title, "probability": forecasts.get(task.name)}
+        for task in TASKS.values()]}
+
+
 @router.get('/api/v1/ml/deep/status')
 async def ml_deep_status(request: Request):
     from api.core import web

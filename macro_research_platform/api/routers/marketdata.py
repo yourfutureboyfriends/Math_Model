@@ -4,7 +4,7 @@ import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 
 router = APIRouter(tags=["markets"])
 logger = logging.getLogger(__name__)
@@ -54,6 +54,24 @@ async def mkt_yield_curves():
     """GC: official daily government curves (US, DE, euro AAA, UK, JP, CA, AU) with 1W/1M changes."""
     from api.marketdata import curves
     return await _run(curves.curves, timeout=120)
+
+
+@router.get("/api/v1/mkt/coverage")
+async def mkt_coverage():
+    from api.asset_coverage import MARKET_BASKETS
+    from api.markets import classify
+    from api.oms.instruments import execution_support
+    groups = []
+    for key, basket in MARKET_BASKETS.items():
+        instruments = []
+        for symbol in basket["symbols"]:
+            listing = classify(symbol)
+            kind = {"Currency": "fx", "Crypto": "crypto", "ETF": "etf"}[listing["asset_type"]]
+            record = {"symbol": symbol, "asset_class": kind, "country": listing["country"]}
+            instruments.append({**record, "simulation": execution_support(record, "local_simulation") is None,
+                                "broker_paper": execution_support(record, "broker_paper") is None})
+        groups.append({"key": key.upper(), "label": basket["label"], "note": basket["note"], "instruments": instruments})
+    return {"groups": groups}
 
 
 @router.get("/api/v1/mkt/search")
@@ -240,14 +258,16 @@ async def mkt_dcf(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le
                   governance_risk_premium: Optional[float] = Query(None, ge=0, le=.2),
                   scenario_profile: str = Query("reported",pattern="^(reported|western_tech|china_structural)$"),
                   bear_probability: float = Query(.25,ge=0,le=1), base_probability: float = Query(.5,ge=0,le=1), bull_probability: float = Query(.25,ge=0,le=1),
-                  include_scenarios: bool = True):
+                  include_scenarios: bool = True, base_record: Optional[str] = Query(None, pattern="^[0-9a-f]{64}$"), analyst_view: str = Query("base", pattern="^(base|bullish|bearish)$")):
     """Valuation (FCFF / excess return / DDM) plus a 24-month price outlook built on it."""
     from api.marketdata import dcf
     from api.marketdata.core import _info, div_yield
     if include_scenarios and abs(bear_probability+base_probability+bull_probability-1)>1e-9:raise HTTPException(422,"Scenario probabilities must sum to one")
     res = await _dcf_core(symbol, growth, years, terminal_growth, target_margin, sales_to_capital, ronic, discount, beta, erp,
                           include_leases, mid_year, roe, terminal_roe, payout, model, method, ke_method, fade_years, working_capital_ratio,
-                          normalized_erp=normalized_erp, erp_basis=erp_basis, country_risk_premium=country_risk_premium, governance_risk_premium=governance_risk_premium)
+                          normalized_erp=normalized_erp, erp_basis=erp_basis, country_risk_premium=country_risk_premium, governance_risk_premium=governance_risk_premium, analyst_view=analyst_view, base_record=base_record)
+    scenario_inputs = res.pop("_scenario_inputs", res["inputs"])
+    applied = res.pop("_equity_overrides", {})
     weights = None
     if country_weights is not None:
         import json
@@ -261,6 +281,7 @@ async def mkt_dcf(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le
                    sales_to_capital=sales_to_capital, ronic=ronic, beta=beta, include_leases=include_leases,
                    mid_year=mid_year, roe=roe, terminal_roe=terminal_roe, payout=payout,
                    method=method, fade_years=fade_years, working_capital_ratio=working_capital_ratio)
+    view_kw.update(applied)
     res["market_views"] = await _run(dcf.market_views, res["inputs"], res["model"], view_kw,
                                      normalized_erp, weights, timeout=30)
     v = res["valuation"]
@@ -272,13 +293,15 @@ async def mkt_dcf(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le
     if res["model"] == "fcff" and include_scenarios:
         from api.marketdata.dcf_scenarios import operating_scenarios
         try:
-            res["analyst_scenarios"] = await _run(operating_scenarios,res["inputs"],
+            res["analyst_scenarios"] = await _run(operating_scenarios,scenario_inputs,
                 {**view_kw,"discount":discount,"erp":v.get("wacc",{}).get("erp")},
                 {"bear":bear_probability,"base":base_probability,"bull":bull_probability},scenario_profile, timeout=30)
         except ValueError as exc:
             raise HTTPException(422,str(exc)) from exc
     from api.marketdata import dcf_fundamentals
     from api.marketdata.developed_markets import context
+    from api.marketdata.valuation_research import research
+    res["valuation_research"] = research(res["inputs"], v)
     res["market_context"]=context(res["inputs"])
     res["calculation_details"] = dcf_fundamentals.diagnostics(res["inputs"], v, res["model"])
     res["research_status"] = dcf_fundamentals.research_status(res["inputs"], v, res["model"], res["calculation_details"])
@@ -300,6 +323,19 @@ async def mkt_dcf(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le
     if value and res["research_status"]["eligible"]:
         u.update(buy_price=value * u["buy_below"], sell_price=value * u["sell_above"])
     res["uncertainty"] = u
+    default_inputs = (growth, years, terminal_growth, target_margin, sales_to_capital, ronic,
+                      discount, beta, erp, roe, terminal_roe, payout, model, method, ke_method,
+                      fade_years, working_capital_ratio, country_weights, country_risk_premium,
+                      governance_risk_premium, base_record)
+    if (analyst_view == "base" and all(x is None for x in default_inputs) and mid_year
+            and not include_leases and normalized_erp == 0.05 and erp_basis == "normalized"
+            and res["research_status"]["eligible"]):
+        from api.ml import valuation_shadow
+        try:
+            await asyncio.to_thread(valuation_shadow.capture, res)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Could not archive base valuation for %s", symbol)
     return res
 
 
@@ -312,12 +348,24 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
                   payout: Optional[float] = Query(None, ge=0, le=1.0), model: Optional[str] = Query(None, pattern="^(fcff|excess_return|ddm)$"),
                   method: Optional[str] = None, ke_method: Optional[str] = None, fade_years: Optional[int] = None,
                   working_capital_ratio: Optional[float] = None, normalized_erp: float = 0.05, erp_basis: str = "normalized",
-                  country_risk_premium: Optional[float] = None, governance_risk_premium: Optional[float] = None):
+                  country_risk_premium: Optional[float] = None, governance_risk_premium: Optional[float] = None, analyst_view: str = "base", base_record: Optional[str] = None):
     """FCFF discounted at WACC (Damodaran / McKinsey) for operating companies; Damodaran's excess-return
     model for banks and insurers; a dividend discount model for dividend payers (and as the fallback where
     a DCF can't be built). Reverse DCF and sensitivity grids for all three."""
     from api.marketdata import dcf
-    inp = dict(await _run(dcf.inputs, symbol, timeout=60))
+    if base_record:
+        from api.workflows.model_archive import read_record
+        try:
+            record = await asyncio.to_thread(read_record, base_record)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        inp = dict(record["inputs"])
+        if inp["symbol"].upper() != symbol.upper() or record["model"] != "fcff" or inp.get("analyst_view"):
+            raise HTTPException(422, "Select an unshifted base record for this security")
+        model = "fcff"
+        inp.setdefault("snapshot_fx", record["fx_usd_per_unit"])
+    else:
+        inp = dict(await _run(dcf.inputs, symbol, timeout=60))
     if country_risk_premium is not None:inp["country_risk_premium"]=country_risk_premium
     if governance_risk_premium is not None:inp["governance_risk_premium"]=governance_risk_premium
     from api.workflows.model_archive import calculate as archived_value
@@ -335,9 +383,27 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
     suits_ddm = ind.startswith("REIT") or ind.startswith("Utilities")
     recommended = "excess_return" if inp.get("is_financial") else ("ddm" if suits_ddm and ddm else "fcff")
 
+    equity_view = analyst_view in ("bullish", "bearish")
+    if equity_view and model is None:
+        model = recommended
+    direction = 1 if analyst_view == "bullish" else -1
+    equity_comparison = None
+    applied = {}
+    if model == "ddm" and equity_view and ddm:
+        original = ddm
+        if growth is None:
+            candidate_kw = {**ddm_kw, "growth": min(.50, max(-.50, ddm["assumptions"]["growth"] + direction * .02))}
+            candidate = await _run(dcf.value_ddm, inp, **candidate_kw)
+            if direction * (candidate["per_share"] - original["per_share"]) > 0:
+                ddm, ddm_kw = candidate, candidate_kw
+                applied["growth"] = candidate_kw["growth"]
+        inp["analyst_view"] = analyst_view
+        inp["analyst_view_note"] = ("Initial growth shifted by two percentage points." if applied else
+                                   "Manual growth or model constraints leave this case at Base.")
+        equity_comparison = {"base": original["per_share"], "impact": None}
     def ddm_response(reason: Optional[str] = None):
         sens = dcf.sensitivity_ddm(inp, ddm, **ddm_kw)
-        return {"inputs": inp, "valuation": ddm, "sensitivity": sens, "model": "ddm", "ddm": ddm, "recommended": recommended,
+        return {"analyst_comparison": equity_comparison, "_equity_overrides": applied, "inputs": inp, "valuation": ddm, "sensitivity": sens, "model": "ddm", "ddm": ddm, "recommended": recommended,
                 "fallback_reason": reason,
                 "method": "Dividend discount model (Damodaran): dividends grow at the lower of sustainable growth (ROE × retention) and "
                           "their 5-year history, fade to stable growth (≤ the risk-free rate, ≤ 2% real + inflation, ≥ 3 points under the "
@@ -350,16 +416,50 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
     try:
         if chosen == "excess_return":
             kw = dict(years=years or 10, roe=roe, terminal_roe=terminal_roe, payout=payout, terminal_growth=terminal_growth, beta=beta, erp=erp, discount=discount)
+            if equity_view:
+                original = await _run(dcf.value_financial, inp, **kw)
+                assumptions = original["assumptions"]
+                changes = {}
+                if roe is None:
+                    changes["roe"] = assumptions["roe_now"] + direction * .02
+                if terminal_roe is None:
+                    changes["terminal_roe"] = max(assumptions["terminal_growth"] + .005, assumptions["roe_terminal"] + direction * .01)
+                candidate = await _run(dcf.value_financial, inp, **{**kw, **changes})
+                if direction * (candidate["equity_value"] - original["equity_value"]) > 0:
+                    applied.update(changes)
+                    kw.update(changes)
+                inp["analyst_view"] = analyst_view
+                inp["analyst_view_note"] = ("House ROE shifts: two percentage points initially and one at maturity. Manual inputs take precedence."
+                                           if applied else "Manual ROE or model constraints leave this case at Base.")
+                equity_comparison = {"base": original["per_share"], "impact": None}
             val = await _run(archived_value, inp, model='excess_return', **kw)
             sens = await _run(dcf.sensitivity_financial, inp, val, **kw)
             implied = await _run(dcf.reverse_financial, inp, **{k: v for k, v in kw.items() if k not in ("roe", "terminal_roe")})
-            return {"inputs": inp, "valuation": val, "sensitivity": sens, "market_implied_roe": implied, "model": "excess_return",
+            return {"analyst_comparison": equity_comparison, "_equity_overrides": applied, "inputs": inp, "valuation": val, "sensitivity": sens, "market_implied_roe": implied, "model": "excess_return",
                     "ddm": ddm, "recommended": recommended,
                     "method": "Excess-return model: equity = book value + PV of (ROE − cost of equity) × book value, with ROE and payout "
                               "converging to stable levels and stable growth ≤ the risk-free rate. Source: Damodaran (NYU Stern)."}
+        base_inputs = dict(inp)
+        if analyst_view in ("bullish", "bearish"):
+            growth_shift, margin_shift = (.05, .02) if analyst_view == "bullish" else (-.05, -.03)
+            inp["analyst_view"] = analyst_view
+            if growth is None:
+                for key in ("growth_y1", "growth"):
+                    baseline = inp.get(key, inp.get("growth"))
+                    if baseline is not None:
+                        inp[key] = max(-.5, min(2., baseline + growth_shift))
+                inp["growth_source"] = f"{inp.get('growth_source') or 'Company baseline'}; {analyst_view} shift {growth_shift:+.0%} points before bounds"
+            margin = inp.get("target_margin_default")
+            if margin is None:
+                margin = inp.get("margin")
+            if target_margin is None and margin is not None:
+                inp["target_margin_default"] = max(-1., min(.9, margin + margin_shift))
+                inp["target_margin_source"] = f"{analyst_view.capitalize()} shift {margin_shift:+.0%} points from baseline {margin:.2%} before bounds"
         kw = dict(growth=growth, years=years, terminal_growth=terminal_growth, target_margin=target_margin, sales_to_capital=sales_to_capital,
                   ronic=ronic, discount=discount, beta=beta, erp=erp, include_leases=include_leases, mid_year=mid_year,
                   method=method, ke_method=ke_method, fade_years=fade_years, working_capital_ratio=working_capital_ratio)
+        if analyst_view in ("bullish", "bearish"):
+            inp, base = await _run(dcf.directional_inputs, base_inputs, inp, analyst_view, kw)
         val = await _run(archived_value, inp, **kw)
     except HTTPException as e:
         if chosen == "excess_return" and model is None and not inp.get("is_bank_like", False):
@@ -385,7 +485,21 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
     implied = await _run(dcf.reverse, inp, **rkw)
     bound = await _run(dcf.reverse_bound, inp, **rkw) if implied is None else None
     implied_r = await _run(dcf.implied_discount, inp, **kw)
-    return {"inputs": inp, "valuation": val, "sensitivity": sens, "market_implied_growth": implied, "market_implied_growth_bound": bound,
+    if analyst_view in ("bullish", "bearish"):
+        try:
+            base_price = None if base["equity_negative"] else base["per_share"]
+            growth_only = {**inp, "target_margin_default": base["assumptions"]["target_margin"]}
+            intermediate = await _run(dcf.value, growth_only, **kw)
+            mid = intermediate["per_share"]
+            impact = None
+            if all(v is not None for v in (base_price, mid, val["per_share"])) and not (intermediate["equity_negative"] or val["equity_negative"]):
+                impact = {"growth": mid - base_price, "margin": val["per_share"] - mid}
+            comparison = {"base": base_price, "impact": impact, "growth_override": growth is not None, "margin_override": target_margin is not None}
+        except HTTPException:
+            comparison = None
+    else:
+        comparison = None
+    return {"analyst_comparison": comparison, "_scenario_inputs": base_inputs, "inputs": inp, "valuation": val, "sensitivity": sens, "market_implied_growth": implied, "market_implied_growth_bound": bound,
             "market_implied_discount": implied_r, "model": "fcff", "ddm": ddm, "recommended": recommended,
             "method": ("Three-stage FCFF at WACC (Morningstar's structure): an explicit forecast, a fade stage whose length is set by "
                        "how persistently the firm has out-earned its cost of capital (its moat), and a perpetuity in which new investment "
@@ -396,33 +510,50 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
                       "Koller, Goedhart & Wessels, Valuation (McKinsey)."}
 
 
-@router.get("/api/v1/mkt/dcf/{symbol}/xlsx")
-async def mkt_dcf_excel(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le=2.0), years: Optional[int] = Query(None, ge=3, le=30),
-                        terminal_growth: Optional[float] = Query(None, ge=-0.05, le=0.15), target_margin: Optional[float] = Query(None, ge=-1.0, le=0.9),
-                        sales_to_capital: Optional[float] = Query(None, gt=0, le=20), ronic: Optional[float] = Query(None, gt=0, le=2.0),
-                        discount: Optional[float] = Query(None, gt=0, lt=0.4), beta: Optional[float] = Query(None, ge=-1, le=5),
-                        erp: Optional[float] = Query(None, ge=0, le=0.15), include_leases: bool = False, mid_year: bool = True,
-                        method: Optional[str] = Query(None, pattern="^(three_stage|two_stage)$"),
-                        ke_method: Optional[str] = Query(None, pattern="^(capm|building_block)$"),
-                        fade_years: Optional[int] = Query(None, ge=0, le=40),
-                        working_capital_ratio: Optional[float] = Query(None, ge=-1, le=1),
-                        normalized_erp: float = Query(0.05, ge=0, le=0.15),
-                        erp_basis: str = Query("normalized", pattern="^(normalized|market_implied)$")):
-    """The FCFF model as an Excel workbook with live formulas (edit the inputs in Excel)."""
+async def _dcf_download(symbol, report):
+    import re
     from fastapi.responses import Response
-    from api.marketdata import dcf, dcf_excel
-    from api.marketdata.dcf_expectations import apply_risk_basis
-    inp = await _run(dcf.inputs, symbol, timeout=60)
-    inp, erp = apply_risk_basis(inp, erp_basis, normalized_erp, erp, discount)
-    if inp.get("is_financial"):
-        raise HTTPException(404, "Excel export covers the FCFF model; banks and insurers use the excess-return model on screen.")
-    val = await _run(dcf.value, inp, growth=growth, years=years, terminal_growth=terminal_growth, target_margin=target_margin,
-                     sales_to_capital=sales_to_capital, ronic=ronic, discount=discount, beta=beta, erp=erp,
-                     include_leases=include_leases, mid_year=mid_year, method=method, ke_method=ke_method, fade_years=fade_years, working_capital_ratio=working_capital_ratio)
-    data, _ = await asyncio.to_thread(dcf_excel.build, inp, val)
-    name = f"DCF_{inp['symbol'].replace('^', '').replace('=', '')}.xlsx"
+    from api.marketdata import dcf_excel
+    try:
+        from api.marketdata.valuation_export import check_unarchived_value, validate
+        report = dict(report)
+        report["export_provenance"] = await asyncio.to_thread(validate, report, symbol)
+        inputs, valuation = report["inputs"], report["valuation"]
+        if inputs["symbol"].upper() != symbol.upper():
+            raise ValueError("Symbol mismatch")
+        data, _ = await asyncio.to_thread(dcf_excel.build, inputs, valuation, report)
+        if report["export_provenance"].startswith("Displayed"):
+            await asyncio.to_thread(check_unarchived_value, data, valuation)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (KeyError, TypeError, AttributeError, IndexError, ArithmeticError) as exc:
+        raise HTTPException(422, "Incomplete or invalid DCF snapshot") from exc
+    filename = re.sub(r"[^A-Za-z0-9._-]", "_", symbol)
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+                    headers={"Content-Disposition": f'attachment; filename="DCF_{filename}.xlsx"'})
+
+
+@router.get("/api/v1/mkt/dcf/{symbol}/xlsx")
+async def mkt_dcf_excel(symbol: str, report: dict = Depends(mkt_dcf)):
+    return await _dcf_download(symbol, report)
+
+
+@router.post("/api/v1/mkt/dcf/{symbol}/xlsx")
+async def export_displayed_dcf(symbol: str, request: Request):
+    import json
+    from api.marketdata.valuation_export import MAX_BYTES
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "Displayed valuation exceeds the export size limit")
+        body.extend(chunk)
+    try:
+        report = json.loads(body)
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(422, "Expected a JSON valuation report") from exc
+    if not isinstance(report, dict):
+        raise HTTPException(422, "Expected a valuation report object")
+    return await _dcf_download(symbol, report)
 
 
 # ── Global monitors ──────────────────────────────────────────────────────────
@@ -462,6 +593,23 @@ async def mkt_short_selling(symbol: str, days: int = Query(60, ge=10, le=120)):
     """Short interest (official, twice monthly) and FINRA daily short-sale volume."""
     from api.marketdata import shorts
     return await _run(shorts.short_selling, symbol, days, timeout=120)
+
+
+@router.get("/api/v1/mkt/splc-disclosures")
+def issuer_disclosures(company: str = Query(..., min_length=1, max_length=240), as_of: Optional[str] = None, group: bool = False):
+    from datetime import date
+    from api.marketdata.issuer_network import network
+    try:
+        cutoff = date.fromisoformat(as_of) if as_of else None
+    except ValueError as exc:
+        raise HTTPException(422, "Use YYYY-MM-DD for as_of") from exc
+    return network(company, cutoff, group)
+
+
+@router.get("/api/v1/mkt/splc/{symbol}/awards")
+async def mkt_supply_awards(symbol: str):
+    from api.marketdata.supply_awards import awards
+    return await _run(awards, symbol, timeout=45)
 
 
 @router.get("/api/v1/mkt/splc/{symbol}")
@@ -585,12 +733,20 @@ async def mkt_photos(kind: str = Query(..., pattern="^(ship|aircraft)$"), imo: O
     return await _run(photos.aircraft, hex_id or "", registration, timeout=40)
 
 
+@router.get("/api/v1/mkt/dex-volume/{chain}")
+async def mkt_dex_volume(chain: str):
+    from api.marketdata import flows
+    if chain not in {"ethereum", "solana", "base", "arbitrum", "bsc"}:
+        raise HTTPException(404, "Unsupported chain")
+    return await _run(flows.dex_volume, chain)
+
+
 @router.get("/api/v1/mkt/flow/{layer}")
 async def mkt_flow(layer: str):
     """Money flows: tic (cross-border portfolio flows), bis (bank lending), etf (fund creations and money flow),
     crypto (stablecoin supply), liquidity (Fed net liquidity)."""
     from api.marketdata import flows
-    fn = {"tic": flows.tic, "bis": flows.bis, "etf": flows.etf, "crypto": flows.crypto, "liquidity": flows.liquidity}.get(layer)
+    fn = {"tic": flows.tic, "bis": flows.bis, "etf": flows.etf, "crypto": flows.crypto, "perps": flows.perpetuals, "liquidity": flows.liquidity}.get(layer)
     if not fn:
         raise HTTPException(404, "Unknown flow layer")
     return await _run(fn, timeout=120)
@@ -1170,7 +1326,6 @@ async def mkt_news_hub(q: Optional[str] = Query(None, max_length=60), limit: int
 
 
 # ── Your tools: watchlists, alerts, journal (per signed-in user) ─────────────
-from fastapi import Request
 from pydantic import BaseModel
 
 

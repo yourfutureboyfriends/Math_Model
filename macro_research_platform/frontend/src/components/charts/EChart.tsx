@@ -5,7 +5,7 @@
  * Colours may be passed as the app's CSS expressions (`rgb(var(--c-blue))`, `var(--text-tertiary)`); `color()`
  * resolves them, since ECharts draws on a canvas and cannot read CSS variables.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
 import { echarts } from '@/components/charts/echartsCore';
 import { baseOption } from '@/components/charts/EChart.lib';
@@ -47,31 +47,45 @@ export function EChart({ option, height = 300, group, onReady, ariaLabel, classN
   const latest = useRef(option);
   latest.current = option;
   const sig = useRef('');
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!el.current) return;
     if (isTestDom()) return;                      // jsdom: keep the labelled container, skip drawing
     let c: echarts.ECharts;
-    try { c = echarts.init(el.current, undefined, { renderer: renderer ?? (canDraw() ? 'canvas' : 'svg') }); } catch { return; }
+    try { c = echarts.init(el.current, undefined, { renderer: renderer ?? (canDraw() ? 'canvas' : 'svg') }); } catch { setFailed(true); return; }
     chart.current = c;
     if (group) { c.group = group; echarts.connect(group); }
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { try { c.resize(); } catch { /* chart mid-update */ } }) : null;
     ro?.observe(el.current);
     // re-theme when the app's theme changes
-    const mo = new MutationObserver(() => c.setOption(withBase(latest.current), { notMerge: true }));
+    const draw = () => {
+      try {
+        c.setOption(withBase(latest.current), { notMerge: true });
+        sig.current = JSON.stringify(latest.current);
+        setFailed(false);
+      } catch { setFailed(true); }
+    };
+    const mo = new MutationObserver(draw);
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
-    try { c.setOption(withBase(latest.current), { notMerge: true }); sig.current = JSON.stringify(latest.current); } catch { /* bad option: leave blank */ }
+    draw();
     onReady?.(c);
     return () => { ro?.disconnect(); mo.disconnect(); c.dispose(); chart.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group]);
+  }, [group, renderer, attempt]);
   // Parents often rebuild an identical option (inline formatters); redraw only when its content changed, so a
   // re-render never resets the user's zoom or replays the animation. Functions are left out of the comparison.
   useEffect(() => {
     let next = '';
     try { next = JSON.stringify(option); } catch { next = String(Math.random()); }
     if (next === sig.current) return;
-    sig.current = next;
-    try { chart.current?.setOption(withBase(option), merge ? { notMerge: false, lazyUpdate: true } : { notMerge: true }); } catch { /* keep last frame */ }
+    if (!chart.current) return;
+    try {
+      chart.current.setOption(withBase(option), merge ? { notMerge: false, lazyUpdate: true } : { notMerge: true });
+      sig.current = next;
+      setFailed(false);
+    } catch { sig.current = ''; setFailed(true); }
   }, [option, merge]);
-  return <div ref={el} className={className} style={{ height, width: '100%' }} role="img" aria-label={ariaLabel} />;
+  return <><div ref={el} className={className} style={{ height, width: '100%', display: failed ? 'none' : undefined }} role="img" aria-label={ariaLabel} />
+    {failed && <div role="status" className="p-3 text-xs text-text-secondary">Chart unavailable. <button className="underline" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Retry chart</button></div>}</>;
 }

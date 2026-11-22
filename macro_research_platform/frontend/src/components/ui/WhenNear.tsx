@@ -12,7 +12,7 @@ export function WhenNear({ children, minHeight = 220, ids, label }: { children: 
     const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) setNear(true); }, { rootMargin: '1400px 0px' });
     io.observe(ref.current);
     const onPrint = () => setNear(true);
-    const onReveal = (e: Event) => { const id = (e as CustomEvent).detail; if (id === '*' || ids?.includes(id)) setNear(true); };
+    const onReveal = (e: Event) => { const id = (e as CustomEvent).detail; if (id === '*' || ids?.includes(id) || ref.current?.closest('.terminal-section[id]')?.id === id) setNear(true); };
     window.addEventListener('beforeprint', onPrint);
     window.addEventListener('whennear:reveal', onReveal);
     return () => { io.disconnect(); window.removeEventListener('beforeprint', onPrint); window.removeEventListener('whennear:reveal', onReveal); };

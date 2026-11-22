@@ -11,8 +11,8 @@ type Cell = string | number | null | undefined;
 /** RFC-4180 field escaping: quote fields containing comma, quote, or newline. */
 function escapeCell(v: Cell): string {
   if (v === null || v === undefined) return '';
-  const s = String(v);
-  if (/[",\n]/.test(s)) {
+  const s = typeof v === 'string' && /^\s*[=+@-]/.test(v) ? "'" + v : String(v);
+  if (/[",\r\n]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;

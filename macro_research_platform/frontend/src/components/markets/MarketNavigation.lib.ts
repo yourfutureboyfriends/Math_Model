@@ -3,6 +3,8 @@ import { FUNCTIONS, type MktFunction } from './functions';
 export const MARKET_AREAS = [
   { id: 'overview', label: 'Overview', description: 'Global markets, regions and the trading day.', home: 'WEI' },
   { id: 'equities', label: 'Equities & funds', description: 'Discover companies, funds and market opportunities.', home: 'MOST' },
+  { id: 'digital', label: 'Digital Assets', description: 'Spot markets, blockchain liquidity and perpetual futures.', home: 'CRYPTO' },
+  { id: 'options', label: 'Options', description: 'Listed options, volatility and strategy payoffs.', home: 'OPTIONS' },
   { id: 'rates', label: 'Rates & FX', description: 'Interest rates, currencies and credit markets.', home: 'GC' },
   { id: 'economy', label: 'Economy & policy', description: 'Economic releases, forecasts and policy decisions.', home: 'ECO' },
   { id: 'risk', label: 'Risk & strategy', description: 'Volatility, positioning and portfolio behaviour.', home: 'RISK' },
@@ -13,13 +15,15 @@ export const MARKET_AREAS = [
 export type MarketAreaId = typeof MARKET_AREAS[number]['id'];
 
 const OVERRIDES: Partial<Record<MarketAreaId, readonly string[]>> = {
-  overview: ['WEI', 'RMON', 'CTRY', 'MAP', 'CDR', 'N', 'CRYPTO', 'CMDTY'],
+  overview: ['WEI', 'ASSETS', 'RMON', 'CTRY', 'MAP', 'CDR', 'N', 'CMDTY'],
   equities: ['MOST', 'IMAP', 'EQS', 'MEMB', 'FSRC', 'ETFA', 'IMOV', 'MRR', 'EARN', 'EVTS', 'IPO', 'ACTN', 'DVDC', 'BORROW', 'EXTH', '13F', 'MRGR', 'WPE'],
-  risk: ['RISK', 'VOL', 'BRDT', 'CORR', 'RRG', 'COT', 'EDGE', 'IMPM', 'UOA', 'PORT', 'TRA', 'SPRD', 'AWP', 'HGRL'],
+  digital: ['CRYPTO', 'CHAINS', 'PERPS', 'CRYPTOMACRO'],
+  options: ['OPTIONS', 'UOA', 'IMPM', 'OMON', 'OSA', 'OVDV', 'OVME', 'PROB'],
+  risk: ['RISK', 'VOL', 'BRDT', 'CORR', 'RRG', 'COT', 'EDGE', 'PORT', 'TRA', 'SPRD', 'AWP', 'HGRL'],
   rates: ['FXH', 'GC', 'WB', 'BTMM', 'WCRS', 'CRED'],
   economy: ['ECO', 'ECST', 'ECFC', 'CBRT', 'NOW'],
   alternative: ['FLOW', 'SHIP', 'FLY', 'EIA', 'WETR', 'QUAK'],
-  research: ['EXEC', 'STRESS', 'COMP', 'CHART', 'DATA', 'ALPHA', 'PROOF', 'LEAG'],
+  research: ['SGEO', 'EXEC', 'STRESS', 'COMP', 'CHART', 'DATA', 'ALPHA', 'PROOF', 'LEAG'],
   workspace: ['RDESK', 'W', 'ALRT', 'JRNL', 'AI', 'LP'],
 };
 

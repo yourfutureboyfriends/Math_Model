@@ -125,6 +125,7 @@ export interface DvdResponse {
 }
 
 export interface OptionContract {
+  last_trade_time?: string | null;
   contract: string;
   strike: number;
   last: number | null;

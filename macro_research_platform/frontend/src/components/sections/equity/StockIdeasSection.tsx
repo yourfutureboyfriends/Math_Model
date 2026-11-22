@@ -35,6 +35,12 @@ function MarketTag({ r }: { r: StockIdea }) {
 export function StockIdeasSection() {
   const [data, setData] = useState<StockIdeasResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [proxy, setProxy] = useState('USO');
+  const [scenario, setScenario] = useState('screen');
+  const [proxyMove, setProxyMove] = useState('1');
+  const [marketMove, setMarketMove] = useState('0');
+  const [tail, setTail] = useState('losses');
+  const [direction, setDirection] = useState(1);
   const [cls, setCls] = useState('All');
   const [region, setRegion] = useState('All');
   const [country, setCountry] = useState('All');
@@ -46,7 +52,7 @@ export function StockIdeasSection() {
       const r = await fetch('/api/v1/stock/ideas');
       const j = await r.json();
       if (!r.ok) throw new Error(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`);
-      setData(j); setError(null);
+      setData(j); setError(j.status?.error ?? null);
     } catch (e) { setError(errorMessage(e) || 'Unavailable'); }
   }, []);
 
@@ -58,17 +64,36 @@ export function StockIdeasSection() {
   }, [data?.status?.running, load]);
 
   const refresh = async () => {
-    await fetch('/api/v1/stock/ideas/refresh', { method: 'POST' }).catch(() => {});
+    try {
+      const response = await fetch('/api/v1/stock/ideas/refresh', { method: 'POST' });
+      if (!response.ok) throw new Error(`Screen refresh failed (HTTP ${response.status})`);
+    } catch (e) { setError(errorMessage(e)); return; }
     setData((d) => ({ available: true, ...d, status: { running: true } }));
     setTimeout(load, 1500);
   };
 
   const all = useMemo(() => [...(data?.buy ?? []), ...(data?.pullback ?? [])], [data]);
-  const opts = (key: 'market_class' | 'region' | 'country' | 'sector', base: StockIdea[] = all) => ['All', ...Array.from(new Set(base.map((r) => r[key]).filter(Boolean))).sort()];
-  const match = (r: StockIdea) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)
+  type Geography = Pick<StockIdea, 'country' | 'region' | 'market_class' | 'sector'>;
+  const universe: Geography[] = [...all, ...(data?.macro_candidates ?? [])];
+  const opts = (key: 'market_class' | 'region' | 'country' | 'sector', base: Geography[] = universe) => ['All', ...Array.from(new Set(base.map((r) => r[key]).filter(Boolean))).sort()];
+  const match = (r: Geography) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)
     && (country === 'All' || r.country === country) && (sector === 'All' || r.sector === sector);
   const buy = (data?.buy ?? []).filter(match);
   const pullback = (data?.pullback ?? []).filter(match);
+  const candidates = (data?.macro_candidates ?? []).filter(match)
+    .filter(r => r.factors[proxy]?.correlation * direction > 0)
+    .sort((a, b) => direction * (b.factors[proxy].correlation - a.factors[proxy].correlation))
+    .slice(0, 10);
+  const validMoves = [proxyMove, marketMove].every(v => v.trim() && Number.isFinite(Number(v)) && Number(v) >= -100);
+  const scenarioRows = scenario === 'screen' ? [] : (data?.macro_candidates ?? []).filter(match).flatMap(stock => {
+    const f = stock.factors[proxy];
+    if (!f) return [];
+    const replay = f.replay?.[scenario];
+    const change = scenario === 'custom'
+      ? validMoves && f.market_beta != null ? f.beta * Number(proxyMove) + f.market_beta * Number(marketMove) : null
+      : replay?.stock_pct;
+    return change == null || !Number.isFinite(change) ? [] : [{ stock, change, replay }];
+  }).sort((a, b) => (tail === 'losses' ? 1 : -1) * (a.change - b.change) || a.stock.symbol.localeCompare(b.stock.symbol));
   const running = data?.status?.running;
   const tr = data?.track_record;
   const countryName = (c: string) => (data?.by_country ?? []).find((x) => x.key === c)?.name ?? c;
@@ -138,7 +163,7 @@ export function StockIdeasSection() {
               </div>
               <Select value={region} set={(v) => { setRegion(v); setCountry('All'); }} options={opts('region')} label="Region" />
               <Select value={country} set={setCountry} label="Country"
-                options={opts('country', all.filter((r) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)))}
+                options={opts('country', universe.filter((r) => (cls === 'All' || r.market_class === cls) && (region === 'All' || r.region === region)))}
                 render={(c) => `${countryName(c)} (${c})`} />
               <Select value={sector} set={setSector} options={opts('sector')} label="Sector" />
             </div>
@@ -153,6 +178,47 @@ export function StockIdeasSection() {
               </div>
             )}
           </div>
+
+          <section className="p-3 bg-surface-1 border border-border space-y-2">
+            <h3 className="text-xs font-medium">Macro thesis stock screen</h3>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <select aria-label="Macro proxy" value={proxy} onChange={e => setProxy(e.target.value)}>
+                <option value="USO">Oil futures fund (USO)</option><option value="UUP">US dollar fund (UUP)</option>
+                <option value="TLT">Long US Treasuries (TLT)</option>
+              </select>
+              <select aria-label="Analysis" value={scenario} onChange={e => setScenario(e.target.value)}>
+                <option value="screen">Directional stock screen</option><option value="custom">Custom weekly stress</option>
+                <option value="worst">Replay weakest proxy week</option><option value="best">Replay strongest proxy week</option>
+              </select>
+              {scenario === 'screen' && <select aria-label="Expected proxy direction" value={direction} onChange={e => setDirection(Number(e.target.value))}>
+                <option value={1}>Proxy rises</option><option value={-1}>Proxy falls</option>
+              </select>}
+              {scenario === 'custom' && <>
+                <label>{proxy} move (%) <input className="w-16" type="number" step="any" min="-100" value={proxyMove} onChange={e => setProxyMove(e.target.value)} /></label>
+                <label>ACWI move (%) <input className="w-16" type="number" step="any" min="-100" value={marketMove} onChange={e => setMarketMove(e.target.value)} /></label>
+              </>}
+              {scenario !== 'screen' && <select aria-label="Ranking" value={tail} onChange={e => setTail(e.target.value)}>
+                <option value="losses">Lowest returns first</option><option value="gains">Highest returns first</option>
+              </select>}
+            </div>
+            {scenario !== 'screen' ? <div className="space-y-2 text-xs">
+              <p>{scenario === 'custom' ? 'Estimated local stock return from simultaneous weekly proxy and ACWI shocks. Each contribution uses a joint regression slope. Other drivers are held flat.' : 'Observed local stock returns in the same historical week across today’s eligible stocks. The week is selected from up to 52 completed weeks of proxy and ACWI history.'}</p>
+              {scenarioRows[0]?.replay && <p>Week ending {scenarioRows[0].replay.week} · {proxy} {scenarioRows[0].replay.proxy_pct}% · ACWI {scenarioRows[0].replay.market_pct}%</p>}
+              <p>{scenarioRows.length} stocks with scenario results.</p>
+              {scenario === 'custom' && !validMoves ? <p>Enter both percentage moves, each at least −100%.</p> : !scenarioRows.length ? <p>Re-screen to load scenario history, or widen the filters.</p> :
+                <table className="w-full text-left"><thead><tr><th>Company</th>{scenario === 'custom' && <><th>{proxy} contribution (pp)</th><th>ACWI contribution (pp)</th></>}<th>{scenario === 'custom' ? 'Estimated move' : 'Observed move'}</th></tr></thead>
+                  <tbody>{scenarioRows.slice(0, 10).map(({ stock, change }) => <tr key={stock.symbol}><td><button className="text-bloomberg" onClick={() => openStockAnalysis(stock.symbol)}>{stock.symbol} · {stock.name}</button></td>
+                    {scenario === 'custom' && <><td>{fixedDp(stock.factors[proxy].beta * Number(proxyMove), 2)}</td><td>{fixedDp(stock.factors[proxy].market_beta! * Number(marketMove), 2)}</td></>}
+                    <td>{fixedDp(change, 2)}%</td></tr>)}</tbody></table>}
+            </div> : <><p className="text-2xs text-text-secondary">Long candidates ranked by historical correlation with the selected move after controlling for ACWI. Sensitivity estimates the local-currency stock move for a 1% proxy move with ACWI flat. Based on 32–52 matched weekly returns from Yahoo adjusted closes.</p>
+            {candidates.length ? <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr>
+              {['Company', 'Sector', 'Correlation', 'Sensitivity for selected move', 'Weeks', 'Through'].map(x => <th key={x} className="text-left">{x}</th>)}
+            </tr></thead><tbody>{candidates.map(r => {
+              const f = r.factors[proxy];
+              return <tr key={r.symbol}><td><button className="text-bloomberg" onClick={() => openStockAnalysis(r.symbol)}>{r.symbol} · {r.name || r.symbol}</button></td>
+                <td>{r.sector || '—'}</td><td>{fixedDp(f.correlation, 2)}</td><td>{fixedDp(direction * f.beta, 2)}%</td><td>{f.weeks}</td><td>{f.through}</td></tr>;
+            })}</tbody></table></div> : <p className="text-xs text-text-tertiary">{data.macro_candidates ? 'No matching stocks with sufficient recent proxy history.' : 'Re-screen to calculate macro sensitivities for this universe.'}</p>}</>}
+          </section>
 
           {/* Buy now */}
           <div>

@@ -22,6 +22,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'regional-macro': 'Global Macro',
   'macro-releases': 'Release Ledger',
   'macro-models': 'Models & Uncertainty',
+  'macro-studio': 'Macro Studio',
   'macro-scenarios': 'Macro Scenarios',
   'macro-monitor': 'Macro Monitoring',
   'stock-ideas': 'Stock Ideas',

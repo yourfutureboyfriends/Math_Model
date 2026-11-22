@@ -68,3 +68,27 @@ def test_gappy_price_series_gives_no_nan_score():
     assert snap is None or np.isfinite(snap["price_setup"])
     rows = si._group_stats([{"country": "LT", "price_setup": float("nan"), "above_200d": True}], "country")
     assert rows[0]["avg_setup"] is None
+
+
+def test_macro_scenarios_separate_market_exposure_and_replay_same_week():
+    import pandas as pd
+    from api.stock_ideas import macro_exposures
+
+    rng = np.random.default_rng(43)
+    dates = pd.date_range(end=pd.Timestamp.now().normalize() - pd.Timedelta(days=1), periods=60, freq="W-FRI")
+    market, independent = rng.normal(0, 0.01, (2, len(dates)))
+    proxy = market + independent
+    proxy[-5] = -0.09
+    moves = pd.DataFrame({"ACWI": market, "USO": proxy, "A": 2 * proxy - market,
+                          "B": market - proxy}, index=dates)
+    prices = (1 + moves).cumprod()
+    prices.loc[dates[-5], "B"] = np.nan
+    prices.columns = pd.MultiIndex.from_product([prices.columns, ["Close"]])
+    result = macro_exposures(prices, ["A", "B"])
+    a = result["A"]["USO"]
+    assert (a["beta"], a["market_beta"]) == (2.0, -1.0)
+    assert a["beta"] * -3 + a["market_beta"] * -2 == -4
+    worst = a["replay"]["worst"]
+    assert worst["week"] == dates[-5].date().isoformat()
+    assert worst["stock_pct"] == round(moves.loc[dates[-5], "A"] * 100, 4)
+    assert result["B"]["USO"]["replay"]["worst"]["stock_pct"] is None

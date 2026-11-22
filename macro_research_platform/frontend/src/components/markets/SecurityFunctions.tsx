@@ -1,3 +1,4 @@
+import { WorkflowOpinion } from '@/components/ml/WorkflowOpinion';
 import {AnalystScenarios,DevelopedMarketContext} from './AnalystScenarios';
 // Security function screens: ERN, ANR, HDS, DVD, OMON, RV, HP, BETA, DCF.
 import { useMemo, useRef, useState } from 'react';
@@ -18,6 +19,8 @@ import { fmtPrice } from './shared.lib';
 import { useJSON } from './shared.lib';
 
 import { ExpectationsPanel } from './ExpectationsPanel';
+import { download } from '../pe/peShared.lib';
+import { valuationResearch } from './valuationResearch';
 import { DcfScenarioLab } from './DcfScenarioLab';
 import { earningsInsights } from '@/lib/earningsInsights';
 import { fixedDp } from '@/lib/format';
@@ -719,14 +722,22 @@ export function DcfView({ symbol }: { symbol: string }) {
   const [leases, setLeases] = useState(false);
   const [midYear, setMidYear] = useState(true);
   const [formErr, setFormErr] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const lab = useRef<{symbol: string; detail: unknown} | null>(null);
   const modelRef = useRef<ValModel>('fcff');
   const pinned = useRef(false);            // the user picked a model (otherwise the server recommends one)
-  const build = (): string | null => {
+  const [analystView, setAnalystView] = useState('base');
+  const [targetMove, setTargetMove] = useState('5');
+  const baseRecord = useRef<string | null>(null);
+  const build = (view = analystView, inputs = form): string | null => {
     const p = new URLSearchParams();
     const bad: string[] = [];
+    if (view !== 'base') { p.set('analyst_view', view); p.set('model', modelRef.current); }
+    if (modelRef.current === 'fcff' && baseRecord.current) p.set('base_record', baseRecord.current);
     if (pinned.current) p.set('model', modelRef.current);
     for (const [k, label, kind] of (modelRef.current === 'excess_return' ? FIN_FIELDS : modelRef.current === 'ddm' ? DDM_FIELDS : DCF_FIELDS)) {
-      const raw = form[k];
+      const raw = inputs[k];
       if (raw === undefined || raw.trim() === '') continue;
       const n = Number(raw);
       const [lo, hi] = DCF_LIMITS[k];
@@ -747,7 +758,12 @@ export function DcfView({ symbol }: { symbol: string }) {
   const { data: fresh, error, loading } = useJSON<DcfResponse>(url);
   // keep the last good model on screen when a recalculation fails, so the inputs can be fixed
   const lastGood = useRef<DcfResponse | null>(null);
-  if (fresh) lastGood.current = fresh;
+  if (fresh) {
+    lastGood.current = fresh;
+    if (fresh.model === 'fcff' && !url.includes('base_record=') && !url.includes('analyst_view=')) {
+      baseRecord.current = fresh.valuation._model_archive?.id ?? null;
+    }
+  }
   const data = fresh ?? lastGood.current;
   if (loading && !data) return <Loading label="Building the valuation model…" />;
   if (error && !data) return <ErrorBox msg={error} />;
@@ -757,8 +773,20 @@ export function DcfView({ symbol }: { symbol: string }) {
   modelRef.current = data.model;
   const inp = data.inputs, val = data.valuation;
   const FIELDS = isFin ? FIN_FIELDS : isDdm ? DDM_FIELDS : DCF_FIELDS;
-  const pick = (m: ValModel) => { pinned.current = true; modelRef.current = m; setForm({}); setFormErr(null); setUrl(`/api/v1/mkt/dcf/${enc(symbol)}?model=${m}`); };
+  const pick = (m: ValModel) => { setAnalystView('base'); pinned.current = true; modelRef.current = m; setForm({}); setFormErr(null); setUrl(`/api/v1/mkt/dcf/${enc(symbol)}?model=${m}`); };
   const available: ValModel[] = [inp.is_financial ? 'excess_return' : 'fcff', ...(data.ddm != null || isDdm ?['ddm' as ValModel] : [])];
+  const legacyDcf = !("analyst_comparison" in data) && !data.fallback_reason;
+  const targetSign = analystView === 'bearish' ? -1 : 1;
+  const requestedMove = Number(targetMove);
+  const targetPrice = val.price != null && requestedMove > 0 && requestedMove < 100
+    ? val.price * (1 + targetSign * requestedMove / 100) : null;
+  const grid = data.model === 'fcff' ? data.sensitivity : null;
+  const targetCase = targetPrice == null || !grid ? undefined : grid.per_share_growth_margin.flatMap((row, m) =>
+    row.map((perShare, g) => ({perShare, growth: grid.growth_rates[g], margin: grid.target_margins[m]}))
+  ).filter(row => row.perShare != null && row.perShare > 0 && targetSign * (row.perShare - targetPrice) >= 0
+    && row.growth >= -0.5 && row.growth <= 2 && row.margin >= -1 && row.margin <= 0.9
+  ).sort((a, b) => Math.abs(a.perShare! - targetPrice) - Math.abs(b.perShare! - targetPrice))[0];
+  const research = data.valuation_research ?? valuationResearch(data);
   const modelBar = (
     <div className="space-y-2">
       <div className="mkt-controls flex flex-wrap items-center gap-1 text-[11px]">
@@ -766,10 +794,58 @@ export function DcfView({ symbol }: { symbol: string }) {
         {available.map((m) => (
           <button key={m} onClick={() => pick(m)} className={cn('px-2.5 py-1 border rounded-sm', data.model === m ? 'border-bloomberg text-bloomberg bg-bloomberg/10' : 'border-border text-text-secondary hover:text-text-primary')}>
             {MODEL_LABEL[m]}{data.recommended === m && <span className="ml-1 text-[10px] uppercase text-green">recommended</span>}</button>))}
+        {<label className="ml-2 inline-flex items-center gap-2">Analyst view
+          <select value={legacyDcf ? "base" : analystView} disabled={loading || legacyDcf} onChange={e => {
+            const view = e.target.value;
+            const next = build(view);
+            if (next) { setAnalystView(view); setUrl(next); }
+          }} className="bg-surface-1 border border-border px-2 py-1">
+            <option value="base">Base case</option>
+            <option value="bullish">Bullish</option>
+            <option value="bearish">Bearish</option>
+          </select>
+        </label>}
+        <button disabled={exporting || loading || !fresh} className="inline-flex items-center gap-1 px-3 py-1 text-xs border border-border disabled:opacity-50"
+          onClick={async () => {
+            setExporting(true); setExportError('');
+            try {
+              const ticker = inp.symbol || symbol;
+              const snapshot = !isFin && !isDdm && lab.current?.symbol === ticker
+                ? {...data, scenario_lab: lab.current.detail} : data;
+              await download(`/api/v1/mkt/dcf/${enc(ticker)}/xlsx`, {...snapshot, valuation_research: research}, `DCF_${ticker.replace(/[^a-z0-9._-]/gi, '_')}.xlsx`);
+            } catch (e) { setExportError(e instanceof Error ? e.message : 'Workbook download failed'); }
+            finally { setExporting(false); }
+          }}><Download className="w-3.5 h-3.5" />{exporting ? 'Exporting…' : 'Export DCF to Excel'}</button>
+        {exportError && <span role="alert" className="text-red">{exportError}</span>}
         {!data.ddm && !isDdm && <span className="text-text-tertiary ml-2">No dividend, so no DDM.</span>}
       </div>
+      {legacyDcf && <p role="status" className="text-xs text-amber">This API is serving an older DCF model. Restart the local API to enable analyst views.</p>}
+      {!legacyDcf && analystView !== 'base'  && <p className="text-xs text-text-secondary">
+        {inp.analyst_view_note ?? (analystView === 'bullish' ? 'Bullish defaults add 5 percentage points to near-term revenue growth and 2 to target operating margin.' : 'Bearish defaults subtract 5 percentage points from near-term revenue growth and 3 from target operating margin.')} Manual inputs take precedence.
+      </p>}
+      {!legacyDcf && data.model === 'fcff' && analystView !== 'base' && fresh && !error && <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
+        <label>Target {targetSign > 0 ? 'upside' : 'downside'} vs market (%) <input aria-label="Target move versus market in percent" type="number" min="0.1" max="99.9" step="0.1" value={targetMove}
+          onChange={e => setTargetMove(e.target.value)} className="w-16 rounded border border-border bg-surface-1 px-2 py-1" /></label>
+        {targetPrice != null && <span>Target {fmtPrice(targetPrice)} {inp.price_currency}</span>}
+        {targetCase ? <button disabled={loading} className="rounded border border-border px-2 py-1 text-text-primary" onClick={() => {
+          const nextForm = {...form, growth: String(Number((100 * targetCase.growth).toFixed(6))), target_margin: String(Number((100 * targetCase.margin).toFixed(6)))};
+          const next = build(analystView, nextForm);
+          if (next) { setForm(nextForm); setUrl(next); }
+        }}>Apply tested case · {fmtPct(targetCase.growth, 1)} growth / {fmtPct(targetCase.margin, 1)} margin</button>
+        : <span>{targetPrice == null ? 'Enter a target between 0% and 100%.' : 'No tested growth and margin combination reaches this target.'}</span>}
+      </div>}
+      {(isFin || isDdm) && data.analyst_comparison?.base != null && <p className="text-xs text-text-secondary">
+        Base {fmtPrice(data.analyst_comparison.base)} · selected {fmtPrice(val.per_share)} {inp.price_currency}
+      </p>}
       {data.fallback_reason && <div className="px-3 py-2 border border-blue/50 bg-blue/5 text-2xs text-text-secondary">{data.fallback_reason}</div>}
       <ValuationSummary symbol={symbol} data={data} />
+      <Panel title={research.method}>
+        <div className="flex flex-wrap gap-4">{research.measures.map(m =>
+          <Stat key={m.label} label={m.label} value={m.value == null ? 'Unavailable' : m.value.toLocaleString(undefined, {maximumFractionDigits: 2})} sub={m.unit} />
+        )}</div>
+        <p className="mt-2 text-xs text-text-secondary">{research.basis}</p>
+        <p className="text-xs text-text-tertiary">{research.source}</p>
+      </Panel>
       {data.outlook && <PriceOutlook o={data.outlook} ccy={inp.price_currency ?? inp.currency ?? ''} />}
     </div>);
 
@@ -801,10 +877,7 @@ export function DcfView({ symbol }: { symbol: string }) {
           {!isFin && !isDdm && <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={leases} onChange={(e) => setLeases(e.target.checked)} />Treat operating leases as debt</label>}
           {!isFin && !isDdm && <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={midYear} onChange={(e) => setMidYear(e.target.checked)} />Mid-year discounting</label>}
           <button onClick={() => { const u = build(); if (u) setUrl(u); }} className="px-4 py-1.5 text-xs bg-bloomberg text-text-inverse">Recalculate</button>
-          {!isFin && !isDdm && <a href={url.replace(/^(\/api\/v1\/mkt\/dcf\/[^?]+)/, '$1/xlsx')} download
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs border border-border hover:border-bloomberg hover:text-bloomberg"
-            title="The model with live formulas — change any input in Excel and the value updates"><Download className="w-3.5 h-3.5" />Excel model</a>}
-          <button onClick={() => { setForm({}); setLeases(false); setMidYear(true); setFormErr(null); pinned.current = false; setUrl(`/api/v1/mkt/dcf/${enc(symbol)}`); }} className="text-text-tertiary hover:text-text-primary">Reset to defaults</button>
+          <button onClick={() => { setAnalystView('base'); setForm({}); setLeases(false); setMidYear(true); setFormErr(null); pinned.current = false; setUrl(`/api/v1/mkt/dcf/${enc(symbol)}`); }} className="text-text-tertiary hover:text-text-primary">Reset to defaults</button>
         </div>
       </Panel>
     </>
@@ -815,15 +888,25 @@ export function DcfView({ symbol }: { symbol: string }) {
   return (
     <div className="space-y-3">
       {modelBar}
+      {data.analyst_comparison?.impact && <p className="text-xs text-text-secondary">
+        {v.per_share != null && v.price != null && v.upside != null && v.upside < 0 &&
+          `The selected case is ${fmtPrice(v.price - v.per_share)} ${pccy} per share below the quote. `}
+        Largest change from base: {Math.abs(data.analyst_comparison.impact.growth) === Math.abs(data.analyst_comparison.impact.margin)
+          ? 'equal contributions' : Math.abs(data.analyst_comparison.impact.growth) > Math.abs(data.analyst_comparison.impact.margin) ? 'revenue growth' : 'target margin'}.
+        Per share ({pccy}), applying growth first: growth {fmtPrice(data.analyst_comparison.impact.growth)}
+        {data.analyst_comparison.growth_override && ' (manual override)'} · margin {fmtPrice(data.analyst_comparison.impact.margin)}
+        {data.analyst_comparison.margin_override && ' (manual override)'}.
+        {data.market_implied_growth == null && ' The solver could not bracket a market-implied growth rate.'}
+      </p>}
       {data?.market_context&&<DevelopedMarketContext data={data.market_context}/>}
       {data.analyst_scenarios&&<AnalystScenarios data={data.analyst_scenarios}/>}
       {data.expectations && <ExpectationsPanel data={data.expectations} />}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-        <Stat label="Intrinsic value / share" value={v.per_share != null ? fmtPrice(v.per_share) : '—'} sub={pccy} />
-        <Stat label="vs price" value={v.upside != null ? fmtPct(v.upside, 1) : '—'} tone={v.upside != null ? (v.upside > 0 ? 'up' : 'down') : null} sub={v.price ? `price ${fmtPrice(v.price)}` : 'no exchange rate'} />
+        <Stat label="Intrinsic value / share" value={v.per_share != null ? fmtPrice(v.per_share) : '—'} sub={v.equity_negative ? 'Equity floored at zero after the bridge' : data.analyst_comparison?.base != null ? `Base ${fmtPrice(data.analyst_comparison.base)} ${pccy}` : pccy} />
+        <Stat label="Upside vs market price" value={v.upside != null ? fmtPct(v.upside, 1) : '—'} tone={v.upside != null ? (v.upside > 0 ? 'up' : 'down') : null} sub={v.price ? `price ${fmtPrice(v.price)}` : 'no exchange rate'} />
         <Stat label="Growth the price implies" value={data.market_implied_growth != null ? pctS(data.market_implied_growth)
           : data.market_implied_growth_bound === 'below' ? '< −60%' : data.market_implied_growth_bound === 'above' ? '> +150%' : '—'}
-          sub={`years 1–3 revenue growth (model: ${pctS(a.growth)})`} />
+          sub={`constant years 1–3 growth, other assumptions fixed (model Y1 ${pctS(a.growth_y1)}, then ${pctS(a.growth)})`} />
         <Stat label="WACC" value={`${pctS(w.wacc, 2)} → ${pctS(a.discount_terminal, 2)}`}
           sub={data.market_implied_discount != null
             ? <span title="The single discount rate at which this model's value equals today's price — the return the market is demanding on these cash flows">
@@ -882,7 +965,7 @@ export function DcfView({ symbol }: { symbol: string }) {
           </div>
         </Panel>
       </div>
-      <DcfScenarioLab inp={inp} v={v} w={w} />
+      <DcfScenarioLab key={inp.symbol} inp={inp} v={v} w={w} onCalculated={detail => { lab.current = detail ? {symbol: inp.symbol || symbol, detail} : null; }} />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <SensGrid title={`Value per share — WACC (rows) × terminal growth (columns)${sens.discount_basis ? `; ${sens.discount_basis}` : ''}`} rows={sens.discount_rates} cols={sens.terminal_growth} grid={sens.per_share} price={v.price} />
         <SensGrid title="Value per share — target margin (rows) × years 1–3 growth (columns)" rows={sens.target_margins} cols={sens.growth_rates} grid={sens.per_share_growth_margin} price={v.price} />
@@ -1023,6 +1106,7 @@ function ValuationSummary({ symbol, data }: { symbol: string; data: DcfResponse 
   const pos = (x: number) => `${((x - lo) / (hi - lo || 1)) * 100}%`;
   return (
     <div className="border border-border bg-surface-1 rounded-md px-3 py-2">
+      <WorkflowOpinion key={symbol} workflow="valuation" subject={symbol} />
       <div className="text-[10px] uppercase tracking-wider text-text-tertiary mb-1">Valuation summary — value per share ({data.inputs.price_currency ?? ''})</div>
       <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-3 items-center">
         <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="text-2xs w-full"><tbody>

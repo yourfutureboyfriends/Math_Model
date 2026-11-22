@@ -2229,7 +2229,8 @@ table[data-autosort="on"] > thead th[data-sort-dir="asc"]::after { content: " â–
 }
 
 /* PE: the left sidebar already lists the tools; the tab row is only needed where the sidebar is narrow */
-@media (min-width: 1024px) { .pe-tool-navigation { display: none; } }
+.pe-tool-navigation { min-width: 0; max-width: 100%; overflow-x: auto; }
+.pe-tool-navigation .seg-item { flex-shrink: 0; white-space: nowrap; }
 
 /* Markets page header (MarketsHeader): the area header card, with the function code as the emblem */
 .mkt-root .workspace-hero.mkt-hero { margin: 0; padding: 16px 18px 14px; }

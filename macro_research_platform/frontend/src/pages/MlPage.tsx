@@ -1,3 +1,4 @@
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { DataContracts, ExperimentsForecasts, JobsHealth } from '@/components/ml/Operations';
 import { CandidateDecisions, ComparisonsPanel, RetrainingPanel, RevisionExplorer } from '@/components/ml/Decisions';
 import { CampaignCentre, EfficiencyReport, MaturityCalendar } from '@/components/ml/Campaigns';
@@ -57,7 +58,8 @@ const span = (n: number) => ({ gridColumn: `span ${n} / span ${n}` });
 const toneOf = (v: number | null | undefined) => (v == null ? '' : v > 0 ? 'text-green' : v < 0 ? 'text-red' : '');
 
 function usePicked() {
-  const [p, setP] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(PICK_KEY) ?? 'null') ?? ['champion', 'network', 'boosting', 'deep_sequence']; } catch { return ['champion', 'network', 'boosting', 'deep_sequence']; } });
+  const [p, setP] = useState<string[]>(() => { try { const saved: unknown = JSON.parse(localStorage.getItem(PICK_KEY) ?? 'null');
+    return Array.isArray(saved) && saved.every(v => typeof v === 'string') ? saved : ['champion', 'network', 'boosting', 'deep_sequence']; } catch { return ['champion', 'network', 'boosting', 'deep_sequence']; } });
   useEffect(() => { try { localStorage.setItem(PICK_KEY, JSON.stringify(p)); } catch { /* storage unavailable */ } }, [p]);
   const toggle = (m: string) => setP((x) => (x.includes(m) ? x.filter((k) => k !== m) : [...x, m].slice(-4)));
   return { picked: p.slice(0, 4), toggle };
@@ -777,8 +779,9 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       <nav className="ml-tabs" role="tablist" aria-label="Machine learning">
         {ML_TABS.map((x) => <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setMlTab(x.id)}>{x.label}</button>)}
       </nav>
+      <ErrorBoundary key={tab + ':' + sel} sectionName={ML_TABS.find(item => item.id === tab)?.label}>
       {['lab', 'sections', 'visualizer', 'explain', 'monitoring'].includes(tab) && <TaskHero tasks={tasksQ.data} />}
-      {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. Retrying…</div></div>}
+      {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. <button className="underline" onClick={() => tasksQ.refetch()}>Retry</button></div></div>}
       {tab === 'overview' && <Overview tasks={tasksQ.data} />}
       {tab === 'jobs' && <div className="space-y-2.5"><OperationsPanel /><JobsHealth /></div>}
       {tab === 'candidates' && <div className="space-y-2.5"><CandidateDecisions /><MaturityCalendar /></div>}
@@ -796,6 +799,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {tab === 'thresholds' && <DecisionThresholds key={sel} />}
       {tab === 'architecture' && <ArchitectureOperations />}
       {tab === 'method' && <Method />}
+      </ErrorBoundary>
     </div>
   );
 }
@@ -806,6 +810,11 @@ export function MlPage() {
   // read it, and each one's poll resumes automatically if the socket drops or its producer fails.
   const { token } = useAuth();
   const stream = useNeuralStream({ token });
+  useEffect(() => {
+    const refresh = () => { void mlQueryClient.refetchQueries({ type: 'active' }); };
+    window.addEventListener('workspace-refresh', refresh);
+    return () => window.removeEventListener('workspace-refresh', refresh);
+  }, []);
   return <QueryClientProvider client={mlQueryClient}><Workbench stream={stream} /></QueryClientProvider>;
 }
 

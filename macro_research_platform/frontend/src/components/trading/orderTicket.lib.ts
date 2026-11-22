@@ -2,19 +2,19 @@
 // submission. The server re-checks everything at creation and again at submission; this is guidance, not the gate.
 
 export type Side = 'BUY' | 'SELL';
-export type OrderType = 'market' | 'limit' | 'stop' | 'stop_limit';
+export type OrderType = 'market' | 'limit' | 'stop' | 'stop_limit' | 'twap' | 'vwap';
 export interface Ticket {
   symbol: string; side: Side; quantity: string; order_type: OrderType; limit_price: string; stop_price: string;
   tif: 'day' | 'gtc'; session: 'regular'; take_profit: string; stop_loss: string; book: string; thesis: string;
 }
 export interface Capabilities { adapter?: string; order_types?: string[]; time_in_force?: string[]; bracket?: string | null; bracket_reason?: string }
 
-export const ORDER_TYPES: OrderType[] = ['market', 'limit', 'stop', 'stop_limit'];
+export const ORDER_TYPES: OrderType[] = ['market', 'limit', 'stop', 'stop_limit', 'twap', 'vwap'];
 export const emptyTicket = (symbol = ''): Ticket => ({ symbol, side: 'BUY', quantity: '', order_type: 'market', limit_price: '', stop_price: '',
   tif: 'day', session: 'regular', take_profit: '', stop_loss: '', book: 'Macro', thesis: '' });
 
 const num = (s: string): number | null => (s.trim() === '' ? null : Number(s));
-export const needsLimit = (t: OrderType) => t === 'limit' || t === 'stop_limit';
+export const needsLimit = (t: OrderType) => t === 'limit' || t === 'stop_limit' || t === 'twap' || t === 'vwap';
 export const needsStop = (t: OrderType) => t === 'stop' || t === 'stop_limit';
 
 /** Price increment at `price` under the provider / simulation rules (mirror of api/oms/instruments.tick_for). */
@@ -30,6 +30,7 @@ export function ticketErrors(t: Ticket, caps?: Capabilities | null, increment?: 
   rules?: { available?: boolean; reason?: string; price_increment?: number | null; tick_rule?: string | null } | null): string[] {
   const e: string[] = [];
   const q = num(t.quantity), lim = num(t.limit_price), stp = num(t.stop_price), tp = num(t.take_profit), sl = num(t.stop_loss);
+  if ((t.order_type === 'twap' || t.order_type === 'vwap') && t.tif !== 'day') e.push('Broker algorithms require day time in force');
   if (!t.symbol.trim()) e.push('choose an instrument');
   if (q == null || !Number.isFinite(q) || q <= 0) e.push('quantity must be positive');
   else if (increment && Math.abs(q / increment - Math.round(q / increment)) > 1e-9) e.push(`quantity must be a multiple of ${increment}`);

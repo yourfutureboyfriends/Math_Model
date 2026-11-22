@@ -80,7 +80,7 @@ def prices() -> Dict[str, Any]:
                 coins = {k.upper(): float(f"{1 / float(v):.8g}") for k, v in rates.items() if v and float(v) > 0}   # 1/rate, without float noise
                 if coins:
                     _stamp()
-                    return {"coins": coins, "source": "Coinbase (real-time)"}
+                    return {"coins": coins, "source": "Coinbase (real-time)", "currency": "USD", "fetched_at": last_fetched_at()}
         except Exception as e:
             logger.debug("[crypto] coinbase rates: %s", e)
         try:
@@ -89,7 +89,7 @@ def prices() -> Dict[str, Any]:
                 coins = {x["symbol"][:-4]: float(x["price"]) for x in r.json() if x.get("symbol", "").endswith("USDT")}
                 if coins:
                     _stamp()
-                    return {"coins": coins, "source": "Binance (real-time, USDT)"}
+                    return {"coins": coins, "source": "Binance (real-time, USDT)", "currency": "USDT", "fetched_at": last_fetched_at()}
         except Exception as e:
             logger.debug("[crypto] binance all: %s", e)
         return {"coins": {}, "source": None}

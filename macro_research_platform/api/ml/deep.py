@@ -328,8 +328,8 @@ def load_frame(include_targets=True) -> Dict[str, Any]:
     from api.ml.engine import FFILL_MONTHS, _carry, panel_keys
     from api.ml.tasks import TASKS
     feats, panel, text = F.load(), PN.load(), F.load_text()
-    from api.ml import context
-    text = {**text, **context.load()}
+    from api.ml import context, terminal_inputs
+    text = {**text, **context.load(), **terminal_inputs.load()}
     tasks = [t for t in TASKS.values() if all(k in feats for k in t.features)]
     if len(tasks)!=len(TASKS):raise ValueError('Required task inputs are missing')
     pk = panel_keys(panel)

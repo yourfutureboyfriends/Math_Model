@@ -1,3 +1,4 @@
+import { WorkflowOpinion } from '@/components/ml/WorkflowOpinion';
 // Comparables: where a deal's entry and exit multiples sit against listed peers (trading comps), the fund's own
 // precedent transactions and the industry — and the precedent book itself (add / remove, every multiple sourced).
 // Reads /api/v1/pe/{benchmark,precedents}.
@@ -64,6 +65,7 @@ export function Comparables({ inputs, industry, onUse }: { inputs: LboDraft; ind
     <Card title="Comparables" right={<span className="text-[10.5px] text-text-tertiary inline-flex items-center gap-3">
       {busy && <Loader2 className="w-3 h-3 animate-spin" />}<span><span className="inline-block w-2 h-2 rotate-45 bg-amber mr-1" />entry</span>
       <span><span className="inline-block w-2 h-2 rotate-45 bg-green mr-1" />exit</span><span>EV / EBITDA</span></span>}>
+      <WorkflowOpinion key={b?.sector ?? inputs.symbol} workflow="pe" subject={b?.sector ?? undefined} />
       {err && <div className="text-xs text-amber mb-2">{err}</div>}
       {b && <div className="space-y-2.5">
         {!ts && !ps && !industry?.ev_ebitda && (

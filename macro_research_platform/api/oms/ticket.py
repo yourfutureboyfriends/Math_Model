@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-ORDER_TYPES = ("market", "limit", "stop", "stop_limit")
+ALGO_LIMIT_TYPES = ("twap", "vwap")
+ORDER_TYPES = ("market", "limit", "stop", "stop_limit", *ALGO_LIMIT_TYPES)
 TIFS = ("day", "gtc")
 SESSIONS = ("regular",)
 SIDES = ("BUY", "SELL")
@@ -44,13 +45,15 @@ def errors(t: Dict[str, Any], caps: Optional[Dict[str, Any]] = None) -> List[str
     if t["session"] not in SESSIONS:
         e.append(f"session {t['session']!r} is not supported (regular hours only)")
     ot = t["order_type"]
-    if ot in ("limit", "stop_limit") and not t["limit_price"]:
+    if ot in ALGO_LIMIT_TYPES and t["tif"] != "day":
+        e.append("Alpaca execution algorithms require day time in force")
+    if ot in ("limit", "stop_limit", *ALGO_LIMIT_TYPES) and not t["limit_price"]:
         e.append(f"a {ot.replace('_', '-')} order needs a limit price")
     if ot in ("stop", "stop_limit") and not t["stop_price"]:
         e.append(f"a {ot.replace('_', '-')} order needs a stop price")
     if ot in ("market", "stop") and t["limit_price"] is not None:
         e.append(f"a {ot} order can't carry a limit price")
-    if ot in ("market", "limit") and t["stop_price"] is not None:
+    if ot in ("market", "limit", *ALGO_LIMIT_TYPES) and t["stop_price"] is not None:
         e.append(f"a {ot} order can't carry a stop price")
     for k in ("limit_price", "stop_price", "take_profit", "stop_loss"):
         if t[k] is not None and t[k] <= 0:

@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {Panel} from './ui/Controls';
 import {useDeepStatusQ} from './api';
 import { fixedDp } from '@/lib/format';
-const LABELS:Record<string,string>={financial_stress:'Financial stress',credit_cycle:'Credit cycle',liquidity:'Liquidity',expectations:'Rate expectations',global_trade:'Global trade',labour_housing:'Labour & housing',rates_credit:'Rates & credit',real_economy:'Real economy',market_prices:'Market prices',macro_factors:'Macro factors',news:'News & missing flags',other_core:'Other inputs',combined_inputs:'Combined inputs'};
+const LABELS:Record<string,string>={options_market:'Option market volatility',release_surprises:'Release surprises',stock_screen:'Stock idea breadth',valuation_breadth:'Valuation signals',transport_activity:'Observed air traffic',financial_stress:'Financial stress',credit_cycle:'Credit cycle',liquidity:'Liquidity',expectations:'Rate expectations',global_trade:'Global trade',labour_housing:'Labour & housing',rates_credit:'Rates & credit',real_economy:'Real economy',market_prices:'Market prices',macro_factors:'Macro factors',news:'News & missing flags',other_core:'Other inputs',combined_inputs:'Combined inputs'};
 export function ModularNetwork(){
  const q=useDeepStatusQ();const d=q.data;const [selected,setSelected]=useState<string|null>(null);
  if(!d)return <Panel title="Modular sequence network"><p role="status">{q.isError?'Network metadata unavailable. Retry when the backend is reachable.':'Loading network metadata…'}</p><button className="ml-btn" onClick={()=>q.refetch()}>Refresh metadata</button></Panel>;
@@ -24,6 +24,8 @@ export function ModularNetwork(){
   </div>
  </div>
  <div className="grid sm:grid-cols-2 gap-4 mt-4 text-xs"><div><b>{LABELS[info]??info}</b><p className="text-text-secondary mt-2">{observed?`${actualModules[info]?.length??0} features enter this module.`:'Feature counts and learned routing will appear after a model completes.'} Routing weights describe internal combination, not causal importance or portfolio weights.</p></div><div><b>Training evidence</b><p className="text-text-secondary mt-2">{reports.length?`${reports.length} completed seeds · ${reports[0].parameters?.toLocaleString()} parameters per seed`:'No completed training report for this version yet.'}</p><p className="text-text-tertiary mt-2">The interactive shallow model has separate exported weights and controls. Rebuilding this model does not block that view.</p></div></div>
+ {d.continual?.observation?.terminal_coverage && <details className="mt-3 text-xs"><summary>Terminal input coverage at last learning check</summary>
+ <table className="w-full text-left"><thead><tr><th>Series</th><th>Months observed</th></tr></thead><tbody>{Object.entries(d.continual.observation.terminal_coverage).map(([key,count])=><tr key={key}><td>{key.replace(/_/g,' ')}</td><td>{count}</td></tr>)}</tbody></table></details>}
  {d.error&&<p role="alert" className="text-xs text-red mt-3">{d.error}</p>}
  </Panel>;
 }

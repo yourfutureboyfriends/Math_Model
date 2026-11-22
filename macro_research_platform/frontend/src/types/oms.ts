@@ -21,6 +21,7 @@ export interface OrderRow {
 
 export interface OmsEvent { id: number; ts: string; kind: string; from_state: string | null; to_state: string | null; detail?: { reason?: string } | null }
 export interface OmsExecution {
+  exec_ts?: string | null; currency?: string | null; corrects_exec_id?: string | null; reference_price?: number | null;
   id: number; order_id: number; exec_id: string; kind: string; quantity: number; price: number; fees: number | null; taxes: number | null;
   fee_source: string; trade_id: number | null; received_at: string; symbol?: string; side?: string; book?: string; execution_mode?: string;
 }

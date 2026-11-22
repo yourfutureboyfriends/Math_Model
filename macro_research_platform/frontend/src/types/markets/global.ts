@@ -78,6 +78,9 @@ export interface ImapResponse {
 }
 
 export interface CryptoRow {
+  price_source?: string;
+  quote_currency?: string;
+  price_time?: string | null;
   symbol: string;
   coin: string;
   name: string;
