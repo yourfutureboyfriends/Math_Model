@@ -85,7 +85,7 @@ it('builds queries with private defaults and maps unsupported filters', () => {
 it('a picked record carries identity and evidence with no ticker, price or figures', () => {
   const o = fromRecord(rec('例商事株式会社', 'JP:gleif:5299000EXAMPLE000001', '5299000EXAMPLE000001', 'JP', 'Cjk'));
   expect(o.identity).toEqual({ jurisdiction: 'JP', registry: 'gleif', number: '5299000EXAMPLE000001' });
-  expect(o.currency).toBe('JPY'); expect(o.values).toBeUndefined(); expect(o.registry_snapshot.names.legal.script).toBe('Cjk');
+  expect(o.currency).toBe('JPY'); expect(o.values).toBeUndefined(); expect((o.registry_snapshot as Pick<Rec, 'names'>).names.legal.script).toBe('Cjk');
   expect(JSON.stringify(o)).not.toMatch(/symbol|market_cap|"price"/);
 });
 

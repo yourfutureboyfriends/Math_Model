@@ -3,10 +3,13 @@ import {createRoot} from 'react-dom/client';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {FactorDiscovery} from './FactorDiscovery';
 
-type QueryDouble={data:unknown;isError:boolean;error?:unknown;refetch:()=>void};
+type QueryDouble<D>={data:D|undefined;isError:boolean;error?:unknown;refetch:()=>void};
+// Fixtures are partial payloads, edited field by field per test: the doubles type only the fields the tests set.
+type DiscoveryDouble={ledger:Record<string,unknown>}&Record<string,unknown>;
+type LifecycleDouble={records?:unknown[]}&Record<string,unknown>;
 const state=vi.hoisted(()=>({
- discovery:{data:undefined,isError:false,refetch:vi.fn()} as QueryDouble,
- lifecycle:{data:undefined,isError:false,refetch:vi.fn()} as QueryDouble,
+ discovery:{data:undefined,isError:false,refetch:vi.fn()} as QueryDouble<DiscoveryDouble>,
+ lifecycle:{data:undefined,isError:false,refetch:vi.fn()} as QueryDouble<LifecycleDouble>,
  sent:[] as {url:string,method:string,body?:unknown}[],
  reply:{result:{decision:'hold',reason:'No attested paired serving-incumbent cohort'}} as unknown,
 }));
@@ -45,7 +48,7 @@ it('shows negative prospective evidence without claiming production eligibility'
 });
 
 it('reports realized coverage against the nominal rate once outcomes mature',async()=>{
- state.discovery.data.ledger.evaluations=[{identity:'s',candidate_id:'cand',origins:18,brier_gain:.002,
+ (state.discovery.data as DiscoveryDouble).ledger.evaluations=[{identity:'s',candidate_id:'cand',origins:18,brier_gain:.002,
   status:'collecting evidence',realized_coverage:.72,nominal_coverage:.9}];
  const {host,unmount}=await render();
  try{
@@ -56,7 +59,7 @@ it('reports realized coverage against the nominal rate once outcomes mature',asy
 });
 
 it('names every promotion blocker and offers only the actions the owner allows',async()=>{
- state.lifecycle.data.records=[{id:'factor:abc',family:'factor',task:'oil_up_3m',name:'x:mean6',stage:'shadow',
+ (state.lifecycle.data as LifecycleDouble).records=[{id:'factor:abc',family:'factor',task:'oil_up_3m',name:'x:mean6',stage:'shadow',
   horizon:2,issued_forecasts:3,observed_origins:0,promotion_eligible:false,
   promotion_blockers:['No matured origin forecast by both the candidate and the serving incumbent','Calibration insufficient'],
   coverage:{available:false,origins:0},uncertainty:{calibration:'insufficient'},
@@ -73,7 +76,7 @@ it('names every promotion blocker and offers only the actions the owner allows',
 });
 
 it('posts a transition and surfaces a hold rather than pretending it applied',async()=>{
- state.lifecycle.data.records=[{id:'factor:abc',family:'factor',task:'oil_up_3m',name:'x:mean6',stage:'shadow',
+ (state.lifecycle.data as LifecycleDouble).records=[{id:'factor:abc',family:'factor',task:'oil_up_3m',name:'x:mean6',stage:'shadow',
   promotion_eligible:false,promotion_blockers:['blocked'],policy:'p',actions:['retire']}];
  const {host,unmount}=await render();
  try{
@@ -90,7 +93,7 @@ it('posts a transition and surfaces a hold rather than pretending it applied',as
 });
 
 it('shows the multiplicity correction beside each screened factor',async()=>{
- state.discovery.data.results=[{factor:'a:surprise24',task:'oil_up_3m',discovery_gain:.0094,
+ (state.discovery.data as DiscoveryDouble).results=[{factor:'a:surprise24',task:'oil_up_3m',discovery_gain:.0094,
   recent_48m_gain:.0245,p_value:.012,adjusted_p:.288,trials_searched:24,
   status:'not supported after multiplicity control'}];
  const {host,unmount}=await render();
@@ -103,7 +106,7 @@ it('shows the multiplicity correction beside each screened factor',async()=>{
 });
 
 it('reports an interrupted run instead of leaving it looking in flight',async()=>{
- state.discovery.data.interrupted_runs=[{run_id:'deadbeefcafe',started_at:'2026-11-12T16:16:00+00:00'}];
+ (state.discovery.data as DiscoveryDouble).interrupted_runs=[{run_id:'deadbeefcafe',started_at:'2026-11-12T16:16:00+00:00'}];
  const {host,unmount}=await render();
  try{
   expect(host.textContent).toContain('Interrupted runs: deadbeef');

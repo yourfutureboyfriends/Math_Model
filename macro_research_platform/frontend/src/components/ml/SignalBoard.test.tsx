@@ -61,7 +61,7 @@ it('names every no-result state: cold start, queued, failed and changed definiti
 
 it('labels a stale result as stale while its refit runs, and keeps serving it', async () => {
   const t = { task: 'recession_12m', title: 'US recession within 12 months', ready: true, flags: [], base_rate: 0.17, month: '2026-10',
-    state: 'stale', training: true, signal: { probability: 0.08, model: 'champion', skill_vs_base_rate: 0.2 }, as_of: '2026-09' };
+    state: 'stale', training: true, signal: { probability: 0.08, model: 'champion', skill_vs_base_rate: 0.2, useful: true }, as_of: '2026-09' };
   await act(async () => root.render(<TaskHero tasks={[t]} />));
   expect(host.textContent).toContain('8.0%');
   expect(host.textContent).toContain('2026-10');

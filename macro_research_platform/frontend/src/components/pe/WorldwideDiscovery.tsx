@@ -15,7 +15,10 @@ export type Rec = {
   employees: { band?: string; count?: number; as_of?: string; basis: string; source: string } | null;
   financials: { metric: string; value: number; currency: string; units: string; period: string; scope: string; accounting_basis: string; kind: string; source: string; document?: string | null; extraction: string }[];
   website?: { value: string; verified: boolean; label: string } | null;
-  classification: Record<string, { value: string; label: string; source: string | null; field: string | null; retrieved_at: string; as_of?: string | null }> & { category: { value: string; label: string; caveats: string[] } };
+  /** Six evidence-backed facts about the company, plus the overall category and its caveats. */
+  classification: Record<'legal_form' | 'exchange_listing' | 'ownership_control' | 'parent_relationship' | 'operating_status' | 'deal_availability',
+    { value: string; label: string; source: string | null; field: string | null; retrieved_at: string; as_of?: string | null }>
+    & { category: { value: string; label: string; caveats: string[] } };
   source: { provider: string; name: string; url?: string | null; retrieved_at: string; licence: string };
   /** Provider-specific detail, shown as captured. */
   ownership?: unknown; filings?: unknown; accounts?: unknown; charges?: unknown;

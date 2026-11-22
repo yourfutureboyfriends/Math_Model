@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useNarrowViewport } from './useNarrowViewport';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); });
 
 it('follows a window resize even when the media query fires no change event', () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,11 +16,11 @@ it('follows a window resize even when the media query fires no change event', ()
   const host = document.createElement('div');
   const root = createRoot(host);
   act(() => root.render(<Probe />));
-  expect(seen.at(-1)).toBe(false);
+  expect(seen[seen.length-1]).toBe(false);
   act(() => { width = 375; window.dispatchEvent(new Event('resize')); });
-  expect(seen.at(-1)).toBe(true);
+  expect(seen[seen.length-1]).toBe(true);
   expect(onChange).toHaveBeenCalledWith(true);
   act(() => { width = 1280; window.dispatchEvent(new Event('resize')); });
-  expect(seen.at(-1)).toBe(false);
+  expect(seen[seen.length-1]).toBe(false);
   act(() => root.unmount());
 });

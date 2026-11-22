@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {CampaignCentre,EfficiencyReport,MaturityCalendar} from './Campaigns';
 
 const q=(data?:unknown,error?:Error)=>({data,isError:!!error,error,refetch:vi.fn()});
-const state=vi.hoisted(()=>({sent:[] as unknown[],reject:null as Error|null,map:{} as Record<string,unknown>}));
+const state=vi.hoisted(()=>({sent:[] as {url:string;method:string;body?:unknown}[],reject:null as Error|null,map:{} as Record<string,unknown>}));
 vi.mock('./ui/EChart',()=>({EChart:({ariaLabel}:{ariaLabel:string})=><div data-chart={ariaLabel}/>}));
 vi.mock('./api',()=>({
  send:vi.fn(async(url:string,method:string,body?:unknown)=>{state.sent.push({url,method,body});if(state.reject)throw state.reject;return {campaign_id:'c1',frozen_digest:'abcdef1234567'};}),
@@ -51,7 +51,7 @@ it('surfaces stale and forbidden actions as such',async()=>{
  const {host,unmount}=await render(<CampaignCentre/>);
  state.reject=new Error('Stale: Campaign membership changed since this view was loaded');
  await click(btn(host,'Seal membership'));
- expect(state.sent.at(-1).body).toEqual({expected_version:3});
+ expect(state.sent[state.sent.length-1].body).toEqual({expected_version:3});
  expect(host.textContent).toContain('Reload and review again.');
  state.reject=new Error("Role 'analyst' cannot do this");
  await click(btn(host,'Seal membership'));

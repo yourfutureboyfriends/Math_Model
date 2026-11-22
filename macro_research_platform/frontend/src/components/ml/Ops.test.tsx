@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {OperationsPanel,ReadinessPanel} from './Ops';
 
 const q=(data?:unknown,error?:Error)=>({data,isError:!!error,error,refetch:vi.fn()});
-const state=vi.hoisted(()=>({sent:[] as unknown[],reject:null as Error|null,map:{} as Record<string,unknown>}));
+const state=vi.hoisted(()=>({sent:[] as {url:string;method:string;body?:unknown}[],reject:null as Error|null,map:{} as Record<string,unknown>}));
 vi.mock('./api',()=>({
  send:vi.fn(async(url:string,method:string,body?:unknown)=>{state.sent.push({url,method,body});if(state.reject)throw state.reject;return {};}),
  useOpsSummaryQ:()=>({data:undefined,isError:false}),useOpsStatusQ:()=>state.map.status,useSchedulesQ:()=>state.map.schedules,useIncidentsQ:()=>state.map.incidents,
