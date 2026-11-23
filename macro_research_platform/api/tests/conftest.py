@@ -25,6 +25,9 @@ if os.environ.get("MACRO_TEST_REAL_DB") != "1":
 # MACRO_TEST_OFFLINE=1: refuse every outside connection (localhost still works), so the suite is fast and
 # deterministic; tests marked `network` (they read live Yahoo / FRED / feeds) are skipped.
 _OFFLINE = os.environ.get("MACRO_TEST_OFFLINE") == "1"
+# The suite drives thousands of anonymous requests from one client: the per-IP limit (api/core/rate_limit.py) is
+# off here and switched on by its own tests.
+os.environ.setdefault("RATE_LIMIT_DISABLED", "1")
 if _OFFLINE:
     # yfinance talks through libcurl (curl_cffi), which bypasses Python sockets: send all proxied traffic to a
     # closed local port so it fails at once too

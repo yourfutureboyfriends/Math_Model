@@ -1097,6 +1097,9 @@ app = FastAPI(
 )
 
 # Authentication: verify the bearer token on every request (see api/core/access.py).
+# Registered first so it runs INSIDE the auth middleware and sees request.state.user (api/core/rate_limit.py).
+from api.core.rate_limit import rate_limit_middleware as _rate_limit_middleware
+app.middleware("http")(_rate_limit_middleware)
 from api.core.access import auth_middleware as _auth_middleware
 app.middleware("http")(_auth_middleware)
 
