@@ -2,6 +2,7 @@
 deployed strategies) and the Macro Trader (paper-trades the macro model) — api/quant,
 api/macro_trader."""
 import asyncio
+import logging
 import time
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Union
@@ -9,6 +10,8 @@ from typing import Any, Dict, List, Optional, Union
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 from api.core import web
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["quant"])
 _results: "OrderedDict[tuple, tuple]" = OrderedDict()
@@ -815,9 +818,119 @@ def _handoff_record(owner: str, d: Dict[str, Any], body: "DeployIn", fund: Optio
             "capabilities": capabilities.for_result(res) if res else None,
             "approval": {"model_id": body.model_id, "governed": body.model_id is not None},
             "frozen_at": d.get("created_at"), "live_from": d.get("deployed_at"),
-            "oms": {"available": False,
-                    "reason": "deployments are paper simulations in the Quant Trader; the research → OMS contract "
-                              "(docs/QUANT_OMS_HANDOFF_CONTRACT.md) is not yet satisfied, so nothing is routed to the OMS"}}
+            "oms": {"available": True, "route": "staged trade ideas (four-eyes approval), never direct orders",
+                    "plan": f"/api/v1/quant/trader/deployments/{d['id']}/oms-plan",
+                    "stage": f"/api/v1/quant/trader/deployments/{d['id']}/oms-intents",
+                    "reason": "each recorded decision can be staged as one 'Proposed' trade idea per instrument "
+                              "(docs/QUANT_OMS_HANDOFF_CONTRACT.md); the Quant paper ledger is never imported"}}
+
+
+async def _oms_plan(did: int, mode: Optional[str] = None) -> tuple:
+    """(deployment, decision, plan) for the latest recorded decision of deployment `did`."""
+    from api import fund_store, portfolio_store
+    from api.oms import modes
+    from api.quant import oms_handoff, store, trader
+    from api.routers import fund as fund_router
+    from api.handlers.market_handler import _fetch_closes_literal
+    d = await asyncio.to_thread(store.get_deployment, did)
+    if not d:
+        raise HTTPException(404, "deployment not found")
+    decs = await asyncio.to_thread(store.decisions, did)
+    dec = decs[max(decs)] if decs else None
+    mode = mode or modes.configured_mode()
+    book = trader.BOOK_LABEL.get(d.get("book") or "macro", "Macro")
+    pos_rows = await asyncio.to_thread(portfolio_store.list_positions, book)
+    positions: Dict[str, float] = {}
+    for r in pos_rows:
+        s = str(r["symbol"]).upper()
+        positions[s] = positions.get(s, 0.0) + float(r.get("quantity") or 0.0)
+    syms = sorted({str(k).upper() for k in ((dec or {}).get("weights") or {})} | set(positions))
+
+    async def _last(sym: str):
+        try:
+            c = await _fetch_closes_literal(sym)
+            return sym, (float(c[-1]) if c else None)
+        except Exception:                                          # noqa: BLE001 — a missing price blocks the intent
+            return sym, None
+    prices = dict(await asyncio.gather(*(_last(s) for s in syms))) if syms else {}
+    nav = None
+    try:
+        settings = await asyncio.to_thread(fund_store.get_settings)
+        raw = await asyncio.to_thread(portfolio_store.list_positions, None)
+        nav = (await fund_router._book_state(raw, settings, include_liquidity=False, include_factors=False)).get("nav")
+    except Exception as e:                                         # noqa: BLE001 — reported as a refusal
+        logger.warning(f"[quant→oms] account NAV unavailable: {e}")
+    p = oms_handoff.plan(d, dec, nav, prices, positions, mode)
+    p["book"] = book
+    return d, dec, p
+
+
+@router.get("/api/v1/quant/trader/deployments/{did}/oms-plan")
+async def quant_oms_plan(did: int, request: Request, mode: Optional[str] = Query(None)):
+    """What staging the latest recorded decision would create (read-only): one intent per instrument, the sizing basis,
+    and every reason the hand-off is refused."""
+    _user(request)
+    _, _, p = await _oms_plan(did, mode)
+    return p
+
+
+class StageIntentsIn(BaseModel):
+    """Stage the latest recorded decision; `weights_hash` must match the plan the user reviewed."""
+    weights_hash: str
+    mode: Optional[str] = None
+
+
+@router.post("/api/v1/quant/trader/deployments/{did}/oms-intents")
+async def quant_oms_stage(did: int, body: StageIntentsIn, request: Request):
+    """Stage the decision as 'Proposed' trade ideas (one per instrument), each through the pre-trade check. Idempotent:
+    an intent that was already staged returns its existing idea. Nothing is executed or sent to a broker."""
+    from api import audit_store, blotter_store, portfolio_store
+    from api.quant import oms_handoff
+    from api.routers import fund as fund_router
+    u = _user(request, ("pm", "quant"))
+    web.require(request, "propose_orders")
+    d, dec, p = await _oms_plan(did, body.mode)
+    if (dec or {}).get("weights_hash") != body.weights_hash:
+        raise HTTPException(409, "the recorded decision changed since this plan was shown — review the new plan")
+    if not p["available"]:
+        raise HTTPException(409, {"message": "hand-off refused", "reasons": p["reasons"]})
+    note = oms_handoff.evidence_summary(d, dec)
+    out = []
+    async with _stage_lock:
+        for it in p["intents"]:
+            if not it.get("quantity"):
+                continue
+            existing = await asyncio.to_thread(blotter_store.idea_by_intent, it["intent_id"])
+            if existing:
+                out.append({"intent_id": it["intent_id"], "idea_id": existing["id"], "state": existing["state"],
+                            "created": False})
+                continue
+            signed = it["quantity"] if it["side"] == "BUY" else -it["quantity"]
+            check = await fund_router._run_pretrade(it["symbol"], signed, p["book"])
+            idea = await asyncio.to_thread(lambda it=it: portfolio_store.add_trade_idea({
+                "symbol": it["symbol"], "direction": "LONG" if it["side"] == "BUY" else "SHORT",
+                "thesis": f"{it['side']} {it['quantity']:g} {it['symbol']} → target weight {it['target_weight']:.2%} "
+                          f"({it['intent_id']})",
+                "conviction": "MEDIUM", "rationale": note, "suggested_size": it["quantity"], "book": p["book"],
+                "allow_duplicate": True}, u["username"]))
+            await asyncio.to_thread(lambda i=idea, it=it: blotter_store.set_order_fields(
+                i["id"], side=it["side"], quantity=it["quantity"], order_type="market", tif="day",
+                session="regular", intent_id=it["intent_id"], model_id=d.get("model_id")))
+            await asyncio.to_thread(lambda i=idea, it=it, c=check: audit_store.add_decision(
+                "order_created", f"{it['side']} {it['quantity']:g} {it['symbol']} ({p['book']}) from {it['intent_id']} "
+                                 f"— pre-trade {c['decision']}",
+                user=u["username"], target=f"order:{i['id']}",
+                after_state={"pretrade": c["decision"], "intent_id": it["intent_id"], "decision_id": dec.get("id")}))
+            out.append({"intent_id": it["intent_id"], "idea_id": idea["id"], "state": "Proposed", "created": True,
+                        "pretrade": check["decision"], "reasons": check.get("reasons") or []})
+    await asyncio.to_thread(_audit, u["username"], "quant_oms_stage",
+                            f"Staged {sum(1 for o in out if o['created'])} trade ideas from deployment #{did} decision "
+                            f"{dec.get('inputs_asof')} ({len(out) - sum(1 for o in out if o['created'])} already staged)")
+    return {"deployment_id": did, "inputs_asof": dec.get("inputs_asof"), "book": p["book"], "ideas": out,
+            "execution": "none — ideas await four-eyes approval in Trading"}
+
+
+_stage_lock = asyncio.Lock()
 
 
 @router.get("/api/v1/quant/trader/live")

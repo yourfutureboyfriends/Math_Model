@@ -21,7 +21,9 @@ _ORDER_COLUMNS = {"side": "TEXT", "quantity": "REAL", "approved_by": "TEXT",
                   "model_id": "INTEGER",
                   # order terms (api/oms): type, prices, time in force, session and optional bracket legs
                   "order_type": "TEXT", "limit_price": "REAL", "stop_price": "REAL", "tif": "TEXT",
-                  "session": "TEXT", "take_profit": "REAL", "stop_loss": "REAL"}
+                  "session": "TEXT", "take_profit": "REAL", "stop_loss": "REAL",
+                  # research → OMS hand-off: QNT-<deployment>-<inputs_asof>-<symbol> (unique; api/quant/oms_handoff.py)
+                  "intent_id": "TEXT"}
 
 
 def _now() -> str:
@@ -89,7 +91,17 @@ def _init_db_locked() -> None:
                 except _sqlite3.OperationalError as e:   # another process added it first
                     if "duplicate column" not in str(e):
                         raise
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_ideas_intent ON pm_trade_ideas(intent_id) "
+                     "WHERE intent_id IS NOT NULL")
         conn.commit()
+
+
+def idea_by_intent(intent_id: str) -> Optional[Dict[str, Any]]:
+    """The trade idea created for a research hand-off intent, or None."""
+    init_db()
+    with _conn() as conn:
+        r = conn.execute("SELECT id FROM pm_trade_ideas WHERE intent_id = ?", (intent_id,)).fetchone()
+    return get_idea(int(r["id"])) if r else None
 
 
 def book_fill(book: str, symbol: str, signed_qty: float, price: float, commission: float,

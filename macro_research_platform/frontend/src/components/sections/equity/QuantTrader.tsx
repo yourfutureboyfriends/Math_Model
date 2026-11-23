@@ -20,6 +20,7 @@ import { api } from '../model/quant/shared.lib';
 import { DeepAnalysis } from '@/components/sections/model/quant/DeepReport';
 import { LivePerformance } from './LivePerformance';
 import { PaperAccount } from './PaperAccount';
+import { OmsHandoff } from './OmsHandoff';
 import { errorMessage } from '@/lib/errors';
 import type { TraderBook, TraderDeployment } from '@/types/quant/trader';
 
@@ -234,6 +235,7 @@ const AlgoCard = memo(function AlgoCard({ x, canManage, onStop }: { x: TraderDep
           {x.version ? ` · version ${x.version}` : ''} · paper simulation, no broker orders
         </div>)}
       <PaperAccount id={x.id} name={x.name} canManage={canManage && (x.owner === user?.username || user?.role === 'admin')} />
+      {canManage && <OmsHandoff deploymentId={x.id} />}
       {band.p5 != null && (
         <div className="text-[10px] text-text-tertiary">
           Expected range for {x.live_days} sessions: {spct(band.p5)} to {spct(band.p95)}.
