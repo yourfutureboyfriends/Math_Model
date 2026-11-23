@@ -7,13 +7,12 @@
 // 2–12 characters, not a chart period (1M, 3Y), not a plain word longer than five letters (REFLATION) and not a
 // common table word, region or currency code. The card only opens when the quote service recognises the
 // symbol, so a false candidate costs one cached lookup and shows nothing. Esc or moving away closes it.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BarChart3, Bell, FileText, Newspaper } from 'lucide-react';
 import { openChart } from '../ui/ChartModal.lib';
 import { goMarkets } from '@/lib/marketsRoute';
 import { pushPopup } from '@/lib/popups';
 import { cn } from '@/lib/utils';
-import { MiniChart } from '@/components/charts/MiniChart';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { symbolOf } from '@/components/layout/HoverCard.lib';
@@ -66,9 +65,16 @@ const fmt = (v: number | null | undefined, d = 2) =>
 const big = (v?: number | null) => (v == null ? '—' : v >= 1e12 ? `${fixedDp((v / 1e12), 2)}T` : v >= 1e9 ? `${fixedDp((v / 1e9), 1)}B` : v >= 1e6 ? `${fixedDp((v / 1e6), 1)}M` : fmt(v, 0));
 const decimals = (p?: number) => (p == null ? 2 : Math.abs(p) >= 1000 ? 0 : Math.abs(p) >= 1 ? 2 : 4);
 
+// The chart engine loads with the first card, not with the page.
+const MiniChart = lazy(() => import('@/components/charts/MiniChart').then((m) => ({ default: m.MiniChart })));
+
 function Spark({ s }: { s: number[] }) {
   if (s.length < 2) return <div className="h-10" />;
-  return <MiniChart values={s} fill height={40} ariaLabel="One-year price" fmt={(v) => fmt(v, decimals(v))} />;
+  return (
+    <Suspense fallback={<div className="h-10" />}>
+      <MiniChart values={s} fill height={40} ariaLabel="One-year price" fmt={(v) => fmt(v, decimals(v))} />
+    </Suspense>
+  );
 }
 
 function Range({ lo, hi, v, label }: { lo?: number | null; hi?: number | null; v?: number | null; label: string }) {

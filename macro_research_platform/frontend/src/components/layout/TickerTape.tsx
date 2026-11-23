@@ -4,17 +4,18 @@
 // crawl; a click opens the chart.
 //
 // Data: the shared market feed (lib/marketPulse — Yahoo Finance, delayed, polled once a minute).
-import { memo, useMemo } from 'react';
+import { Suspense, lazy, memo, useMemo } from 'react';
 import { openChart } from '../ui/ChartModal.lib';
 import { type PulseRow, SHORT, TAPE_SECTIONS, fmtPulseChange, fmtPulsePrice, useMarketPulse } from '@/lib/marketPulse';
 import { cn } from '@/lib/utils';
-import { MiniChart } from '@/components/charts/MiniChart';
+// Sparklines load after the first paint, so the chart engine is not part of the first page load.
+const MiniChart = lazy(() => import('@/components/charts/MiniChart').then((m) => ({ default: m.MiniChart })));
 import { useTickFlash } from '@/components/layout/TickerTape.lib';
 
 /** A tiny 60-day sparkline coloured by the period's direction. */
 function MiniSpark({ data }: { data: number[] }) {
   if (data.length < 2) return null;
-  return <MiniChart values={data} width={36} height={12} area={false} dot={false} />;
+  return <Suspense fallback={<span className="inline-block w-9 h-3" />}><MiniChart values={data} width={36} height={12} area={false} dot={false} /></Suspense>;
 }
 
 const Quote = memo(function Quote({ r }: { r: PulseRow }) {

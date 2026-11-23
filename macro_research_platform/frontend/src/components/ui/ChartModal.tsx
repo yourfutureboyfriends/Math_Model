@@ -2,10 +2,12 @@
 // calling openChart(symbol, title). One modal for the whole terminal; Esc or the backdrop
 // closes it. Symbols are Yahoo tickers (AAPL, EURUSD=X, GC=F, ^GSPC, 7203.T …).
 
-import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
-import { PriceChart } from './PriceChart';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { Loader2, X } from 'lucide-react';
 import { EVENT } from '@/components/ui/ChartModal.lib';
+
+// Loaded on first open: the chart engine (ECharts) is not part of the first page load.
+const PriceChart = lazy(() => import('./PriceChart').then((m) => ({ default: m.PriceChart })));
 
 export function ChartModal() {
   const [open, setOpen] = useState<{ symbol: string; title?: string } | null>(null);
@@ -29,7 +31,9 @@ export function ChartModal() {
           </button>
         </div>
         <div className="p-3">
-          <PriceChart key={open.symbol} symbol={open.symbol} height={420} />
+          <Suspense fallback={<div className="h-[420px] flex items-center justify-center text-2xs text-text-tertiary gap-1"><Loader2 className="w-3 h-3 animate-spin" />Loading chart…</div>}>
+            <PriceChart key={open.symbol} symbol={open.symbol} height={420} />
+          </Suspense>
         </div>
       </div>
     </div>
