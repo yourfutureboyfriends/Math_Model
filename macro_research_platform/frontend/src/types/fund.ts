@@ -56,7 +56,13 @@ export interface RiskLimit {
   available: boolean;
 }
 /** GET /api/v1/risk/limits. */
-export interface RiskLimitsResponse { overall: string; limits: RiskLimit[] }
+export interface RiskLimitsResponse { overall: string; limits: RiskLimit[]; unavailable?: string[]; data_window?: string }
+/** GET /api/v1/risk/limits/history: one limit status transition. */
+export interface LimitEvent {
+  id: number; metric: string; label: string | null; from_status: string | null; to_status: string;
+  value: number | null; soft: number | null; hard: number | null; unit: string | null; nav: number | null;
+  source: string | null; at: string; ack_by: string | null; ack_at: string | null; ack_note: string | null;
+}
 
 /** POST /api/v1/risk/pretrade. */
 export interface PretradeCheck {

@@ -390,8 +390,44 @@ async def risk_limits():
     raw = await _thread(portfolio_store.list_positions, None)
     state = await _book_state(raw, settings)
     limits = merge_limits(await _thread(fund_store.get_limit_overrides))
-    return {"nav": state["nav"], **evaluate_limits(state["metrics"], limits),
-            "as_of": datetime.now().isoformat()}
+    ev = evaluate_limits(state["metrics"], limits)
+    from api import limit_monitor
+    try:
+        await _thread(limit_monitor.observe, ev, state["nav"], "risk_limits_read")
+    except Exception as e:                                         # noqa: BLE001 — the read still answers
+        logger.warning(f"[fund] limit history not recorded: {e}")
+    return {"nav": state["nav"], **ev, "as_of": datetime.now().isoformat(),
+            "data_window": "positions as of now; VaR from the risk snapshot's history window; drawdown from the NAV "
+                           "history (time-weighted)"}
+
+
+@router.get("/api/v1/risk/limits/history")
+async def risk_limit_history(limit: int = 200, metric: Optional[str] = None):
+    """Append-only history of limit status transitions (OK / WARN / BREACH / N/A), newest first."""
+    from api import limit_monitor
+    return {"events": await _thread(limit_monitor.history, max(1, min(limit, 1000)), metric)}
+
+
+class LimitAckIn(BaseModel):
+    """An acknowledgement note for a limit event."""
+    note: Optional[str] = None
+
+
+@router.post("/api/v1/risk/limits/events/{event_id}/ack")
+async def ack_limit_event(event_id: int, body: LimitAckIn, request: Request):
+    """Acknowledge a limit event (risk role; once; audit-logged)."""
+    from api import audit_store, limit_monitor
+    from api.core.access import require_roles
+    user = require_roles(request, {"risk"})["username"]
+    try:
+        row = await _thread(limit_monitor.acknowledge, event_id, user, body.note)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    if not row:
+        raise HTTPException(404, "limit event not found")
+    await _thread(lambda: audit_store.add_decision("risk_limit_ack", f"Acknowledged {row['label']} {row['to_status']}",
+                                                   user=user, target=f"limit_event:{event_id}", after_state=row))
+    return row
 
 
 @router.put("/api/v1/risk/limits")

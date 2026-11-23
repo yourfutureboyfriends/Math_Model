@@ -11,6 +11,7 @@ import { LineChart } from '@/components/ui/LineChart';
 import { BarList } from '@/components/ui/BarList';
 import { Briefcase, RefreshCw } from 'lucide-react';
 import { actorHeaders } from '@/lib/actor';
+import { LimitHistory } from './LimitHistory';
 import { useAuth } from '@/context/AuthContext.lib';
 import { fmtPct, fmtPrice, fmtSignal } from '@/utils/format';
 import type { BlotterResponse, FundOrder, FundOverview, ModelScorecard, OrderError, OrderExecuted, OrderSubmitted, OrdersResponse, PretradeCheck, RebalancePlan, RiskLimitsResponse } from '@/types/fund';
@@ -26,7 +27,7 @@ const pct = (v: number | null | undefined, d = 1) => fmtPct(v ?? null, d);
 const pctSigned = (v: number | null | undefined, d = 2) => fmtPct(v ?? null, d, true);
 
 const STATUS_STYLE: Record<string, string> = {
-  OK: 'text-green border-green/40', WARN: 'text-amber border-amber/40', BREACH: 'text-red border-red/40',
+  'N/A': 'text-text-tertiary border-border', OK: 'text-green border-green/40', WARN: 'text-amber border-amber/40', BREACH: 'text-red border-red/40',
   PASS: 'text-green border-green/40', BLOCK: 'text-red border-red/40',
 };
 
@@ -175,7 +176,7 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
               <span className="w-44 shrink-0 text-text-secondary">{l.label}</span>
               <div className="flex-1 relative h-2 bg-surface-3">
                 <div className="absolute top-0 bottom-0 bg-amber/40" style={{ left: `${(l.soft / l.hard) * 100 / 1.2}%`, width: '1px' }} />
-                <div className={`h-full ${l.status === 'BREACH' ? 'bg-red' : l.status === 'WARN' ? 'bg-amber' : 'bg-green'}`}
+                <div className={`h-full ${l.status === 'BREACH' ? 'bg-red' : l.status === 'WARN' ? 'bg-amber' : l.status === 'N/A' ? 'bg-transparent' : 'bg-green'}`}
                      style={{ width: `${(util / 1.2) * 100}%` }} />
               </div>
               <span className="w-20 text-right font-mono">{l.available ? fmt(l.value) : 'n/a'}</span>
@@ -186,6 +187,8 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
         })}
       </div>
 
+      {limits?.data_window && <div className="text-2xs text-text-tertiary">Data window: {limits.data_window}</div>}
+      <LimitHistory refreshKey={limits} />
       <div className="p-3 bg-surface-1 border border-border">
         <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Pre-trade compliance check</div>
         <div className="workspace-controls flex flex-wrap items-end gap-2">

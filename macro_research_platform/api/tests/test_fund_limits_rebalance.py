@@ -74,7 +74,8 @@ def test_evaluate_limits_status_and_utilization():
     assert by["var95_1d"]["status"] == "BREACH"
     assert by["var95_1d"]["utilization"] == pytest.approx(1.25)
     assert ev["overall"] == "BREACH"
-    assert by["drawdown"]["available"] is False
+    assert by["drawdown"]["available"] is False and by["drawdown"]["status"] == "N/A"
+    assert "drawdown" in ev["unavailable"]
 
 
 def test_pretrade_blocks_new_hard_breach_and_allows_reductions():

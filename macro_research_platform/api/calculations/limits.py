@@ -65,13 +65,15 @@ def evaluate_limits(metrics: Dict[str, Optional[float]], limits: Dict[str, Dict]
             "value": None if val is None else round(float(val), 4),
             "soft": lim["soft"], "hard": lim["hard"],
             "utilization": None if val is None or not lim["hard"] else round(float(val) / lim["hard"], 3),
-            "status": _status(val, lim["soft"], lim["hard"]),
+            # a metric that could not be computed is "N/A", never a reassuring "OK"
+            "status": _status(val, lim["soft"], lim["hard"]) if val is not None else "N/A",
             "available": val is not None,
         })
-    worst = max((r["status"] for r in rows), key=_ORDER.get, default="OK")
+    worst = max((r["status"] for r in rows if r["status"] in _ORDER), key=_ORDER.get, default="OK")
     return {"overall": worst, "limits": rows,
             "breaches": [r for r in rows if r["status"] == "BREACH"],
-            "warnings": [r for r in rows if r["status"] == "WARN"]}
+            "warnings": [r for r in rows if r["status"] == "WARN"],
+            "unavailable": [r["metric"] for r in rows if not r["available"]]}
 
 
 def pretrade_check(before: Dict[str, Optional[float]], after: Dict[str, Optional[float]],
