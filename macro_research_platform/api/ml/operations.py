@@ -536,7 +536,11 @@ def job_receipts(config, progress, job):
                 older.append({'source': name, 'last_success': rec.get('last_success'), 'reason': rec.get('error')})
     except Exception:                       # noqa: BLE001 — the receipts themselves are already recorded
         older = []
+    reasons = ([f"{len(out['quality_failures'])} series failed their quality contract"] if out['quality_failures'] else []) + \
+        [f"{o['source']} served from its last good copy ({o.get('reason') or 'refresh failed'})" for o in older]
     return {'series': len(series), 'digest': out['digest'], 'quality_failures': len(out['quality_failures']),
             'older_inputs': older,
+            # a receipt built on any degraded input says so (it is still recorded: the archive keeps what was seen)
+            'status': 'degraded' if reasons else 'ok', 'degraded_reasons': reasons,
             'new_receipts': sum(c['receipts']['new'] for c in out['contracts'].values()),
             'revisions': sum(c['receipts']['revisions'] for c in out['contracts'].values())}

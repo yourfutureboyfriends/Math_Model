@@ -66,9 +66,38 @@ def _fmt_move(m: Dict[str, Any]) -> str:
         else f"{m.get('name')}: —"
 
 
+def data_quality() -> Dict[str, Any]:
+    """Whether the brief's inputs are current: headline contracted series (api/data_layer.py) and the scheduled free
+    source monitor. Any degraded / unavailable / failing input marks the brief degraded, with the reasons."""
+    reasons: List[str] = []
+    try:
+        from api import data_layer
+        for sid in ("cpi_yoy", "gdp_growth", "unemployment"):
+            r = data_layer.get(sid)
+            if r["status"] != "ok":
+                reasons.append(f"{r['label']}: {r['status']} — {'; '.join(r['reasons'])[:160]}")
+    except Exception as e:                                                    # noqa: BLE001 — reported, not raised
+        reasons.append(f"data contracts unavailable: {str(e)[:120]}")
+    try:
+        from api import source_monitor
+        for row in source_monitor.status().get("sources") or []:
+            if row.get("status") in ("failing", "degraded", "stale"):
+                reasons.append(f"{row.get('name') or row.get('id') or 'source'}: {row['status']}"
+                               + (f" ({str(row.get('error'))[:100]})" if row.get("error") else ""))
+    except Exception as e:                                                    # noqa: BLE001
+        reasons.append(f"source monitor unavailable: {str(e)[:120]}")
+    return {"status": "degraded" if reasons else "ok", "reasons": reasons}
+
+
 def render(b: Dict[str, Any]) -> str:
     """The brief as plain text (subject on the first line: notify uses it as the e-mail subject)."""
-    lines: List[str] = [f"Daily Brief {b.get('date', '')} — {b.get('headline') or b.get('regime') or ''}".strip(), ""]
+    dq = b.get("dataQuality") or {}
+    tag = " [DATA DEGRADED]" if dq.get("status") == "degraded" else ""
+    lines: List[str] = [f"Daily Brief {b.get('date', '')} — {b.get('headline') or b.get('regime') or ''}{tag}".strip(), ""]
+    if dq.get("status") == "degraded":
+        lines.append("DATA QUALITY — some inputs are degraded; figures that depend on them may be stale:")
+        lines += [f"  {r}" for r in dq.get("reasons", [])[:8]]
+        lines.append("")
     if b.get("summary"):
         lines += [b["summary"], ""]
     pr = b.get("priorities") or []
@@ -137,10 +166,12 @@ async def send(reason: str = "manual") -> Dict[str, Any]:
     if not any(ch.values()):
         return {"sent": {}, "error": "No delivery channel configured (ALERT_WEBHOOK_URL or ALERT_SMTP_* in .env)."}
     brief = await get_morning_brief_data()
+    brief = {**brief, "dataQuality": await asyncio.to_thread(data_quality)}
     text = render(brief)
     sent = await asyncio.to_thread(notify.deliver, "Daily Brief", text)
     s = _state()
-    s.update(last_sent=datetime.now().isoformat(timespec="seconds"), last_result={"sent": sent, "reason": reason},
+    s.update(last_sent=datetime.now().isoformat(timespec="seconds"),
+             last_result={"sent": sent, "reason": reason, "data_quality": brief["dataQuality"]},
              last_date=brief.get("date"))
     _save_state(s)
     logger.info("[brief] delivered (%s): %s", reason, sent)
