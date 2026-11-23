@@ -44,6 +44,10 @@ class RegimeData(BaseModel):
     # 10Y–3M spread vs its 5-year norm (z); with growth it drives the duration call
     carryZ: Optional[float] = None
     durationTilt: Optional[str] = None   # the model's live duration call: 'short' / 'neutral' / 'long'
+    # per confirmed label: hit rate of its growth side vs the S&P's next 63 trading days over the replay window
+    callRecord: Optional[Dict[str, Any]] = None
+    # which 0–1 scores moved over the last 21 trading days, with classifier thresholds crossed
+    drivers: Optional[Dict[str, Any]] = None
 
     @field_validator('confidenceScore', mode='before')
     @classmethod

@@ -420,3 +420,67 @@ def current_run_length(regimes) -> int:
             break
         n += 1
     return n
+
+
+# ── Regime call record and score drivers (shown with the headline) ─────────────
+GROWTH_UP = {"goldilocks", "reflation", "expansion", "recovery"}
+GROWTH_DOWN = {"stagflation", "slowdown", "contraction"}
+
+
+def confirmed_path(labels_oldest_first: List[str], confirm: int = CONFIRM_DAYS) -> List[Optional[str]]:
+    """The confirmed label on each day under the confirmation rule (same rule as confirmed_run_start)."""
+    cur, cand, n, out = None, None, 0, []
+    for raw in labels_oldest_first:
+        if raw is not None:
+            if cur is None:
+                cur = raw
+            elif raw == cur:
+                cand, n = None, 0
+            else:
+                n = n + 1 if raw == cand else 1
+                cand = raw
+                if n >= confirm:
+                    cur, cand, n = raw, None, 0
+        out.append(cur)
+    return out
+
+
+def regime_call_record(confirmed: List[Optional[str]], closes: List[Optional[float]], horizon: int = 63) -> Dict:
+    """Per confirmed label: how often its growth side matched the sign of the S&P's next `horizon`-day return.
+
+    A growth-up call (goldilocks / reflation / expansion / recovery) is a hit when the forward return is positive, a
+    growth-down call when it is negative. Days without a complete forward window are not scored. Overlapping windows:
+    consecutive days are not independent, so the count of days overstates the evidence — `episodes` is reported too."""
+    by: Dict[str, Dict] = {}
+    for i, lab in enumerate(confirmed):
+        if lab is None or i + horizon >= len(closes) or closes[i] is None or closes[i + horizon] is None:
+            continue
+        side = "up" if lab.lower() in GROWTH_UP else "down" if lab.lower() in GROWTH_DOWN else None
+        if side is None:
+            continue
+        fwd = closes[i + horizon] / closes[i] - 1.0
+        hit = (fwd > 0) if side == "up" else (fwd < 0)
+        b = by.setdefault(lab, {"days": 0, "hits": 0, "fwd": [], "episodes": 0, "_last": None})
+        b["days"] += 1
+        b["hits"] += int(hit)
+        b["fwd"].append(fwd)
+        if b["_last"] != i - 1:
+            b["episodes"] += 1
+        b["_last"] = i
+    return {lab: {"days_scored": b["days"], "episodes": b["episodes"], "hit_rate": round(b["hits"] / b["days"], 3),
+                  "mean_forward_return": round(sum(b["fwd"]) / len(b["fwd"]), 4), "side": "growth up" if lab.lower() in GROWTH_UP else "growth down"}
+            for lab, b in by.items() if b["days"]}
+
+
+def score_drivers(now: Dict[str, float], then: Dict[str, float], days: int) -> List[Dict]:
+    """Which regime inputs (0–1 scores) moved over `days`, largest first, with the classifier thresholds crossed."""
+    out = []
+    for k in ("growth", "inflation", "liquidity"):
+        a, b = then.get(k), now.get(k)
+        if a is None or b is None:
+            out.append({"input": k, "now": b, "then": a, "change": None, "crossed": []})
+            continue
+        lines = (0.3, 0.6) if k == "liquidity" else (0.4, 0.5, 0.6)
+        crossed = [t for t in lines if (a - t) * (b - t) < 0]
+        out.append({"input": k, "now": round(b, 3), "then": round(a, 3), "change": round(b - a, 3), "crossed": list(crossed)})
+    return sorted(out, key=lambda r: -abs(r["change"] or 0))

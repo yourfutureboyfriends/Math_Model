@@ -194,9 +194,20 @@ export interface MorningBriefData {
 
 // ── Regime ────────────────────────────────────────────────────────────────────
 
+export interface RegimeCallRecord {
+  by_regime: Record<string, { days_scored: number; episodes: number; hit_rate: number; mean_forward_return: number; side: string }>;
+  horizon_days: number; window: [string, string] | null; rule: string;
+}
+export interface RegimeDrivers {
+  since: string; days: number;
+  inputs: { input: string; now: number | null; then: number | null; change: number | null; crossed: number[] }[];
+}
+
 export interface RegimeData {
   /** The rates-duration call derived from growth and the term spread (api/schemas/models.py RegimeData). */
   durationTilt?: string | null;
+  callRecord?: RegimeCallRecord | null;
+  drivers?: RegimeDrivers | null;
   current: string;
   confidence: string;
   confidenceScore: number;

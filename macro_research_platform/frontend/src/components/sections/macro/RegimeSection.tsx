@@ -7,6 +7,7 @@ import { SkeletonCard } from '@/components/ui';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtDuration, fmtProbability, fmtRegime } from '@/utils/format';
 import type { RegimeData } from '@/types';
+import { RegimeEvidence } from './RegimeEvidence';
 
 interface RegimeSectionProps {
   data?: RegimeData;
@@ -193,6 +194,8 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
             </table></div>
           </div>
         )}
+
+        <RegimeEvidence drivers={data?.drivers} record={data?.callRecord} current={data?.current ?? ''} />
 
         {/* Regime History */}
         {data?.history && data.history.length > 0 && (

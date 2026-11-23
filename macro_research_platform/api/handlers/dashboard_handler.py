@@ -522,7 +522,7 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     from api.calculations.regime import confirmed_run_start
     # The last ~3 years, replayed forward exactly as the headline is (each step re-reads the price list, so the whole
     # history would cost O(n²)); a regime older than the window is reported as a lower bound ("36+ months").
-    _seq, _p = [], None
+    _seq, _p, _scores = [], None, []
     for i in range(max(0, len(spx_closes) - 781), len(spx_closes) - 1):
         d = spx_s.dates[i]
         g_d = calculate_growth_signal(None, spx_closes[:i + 1])[0]
@@ -532,12 +532,33 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
             continue
         _p = classify_regime(g_d, i_d, l_d, previous=_p)[0]
         _seq.append((d, _p))
+        _scores.append({"date": d, "growth": g_d, "inflation": i_d, "liquidity": l_d, "close": spx_closes[i]})
     _seq.append((now.strftime("%Y-%m-%d"), raw_regime))
     run_start, duration_bounded, _run_label = confirmed_run_start(_seq)
     if _run_label != regime_name or run_start is None:   # the long replay disagrees with the headline: don't guess
         run_start, duration_bounded = None, False
     regime_duration = max(0, round((now.date() - _date.fromisoformat(run_start)).days / 30.44)) if run_start else None
     regime_duration_label = f"{regime_duration}{'' if duration_bounded else '+'} months" if regime_duration is not None else "unknown"
+
+    # The record behind the call: per confirmed label, how often its growth side matched the S&P's next 3 months over
+    # the same replay window, and which scores moved over the last month (calculations/regime.py).
+    from api.calculations.regime import confirmed_path, regime_call_record, score_drivers
+    regime_call = None
+    regime_drivers = None
+    try:
+        _conf = confirmed_path([lab for _, lab in _seq[:len(_scores)]])
+        _rec = regime_call_record(_conf, [r["close"] for r in _scores], horizon=63)
+        regime_call = {"by_regime": _rec, "horizon_days": 63,
+                       "window": [_scores[0]["date"], _scores[-1]["date"]] if _scores else None,
+                       "rule": "a growth-up call is a hit when the S&P 500 is higher 63 trading days later; a growth-down "
+                               "call when it is lower. Overlapping windows: days are not independent (see episodes)."}
+        if len(_scores) > 21:
+            _then = _scores[-22]
+            regime_drivers = {"since": _then["date"], "days": 21,
+                              "inputs": score_drivers({"growth": growth_score, "inflation": inflation_score,
+                                                       "liquidity": liquidity_score}, _then, 21)}
+    except Exception as e:                                             # noqa: BLE001 — optional evidence
+        logger.warning(f"[dashboard_handler] regime call record unavailable: {e}")
 
     # Get regime characteristics
     regime_chars = get_regime_characteristics(regime_name)
@@ -645,6 +666,8 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
         growthScore=growth_score,
         carryZ=carry_z,
         durationTilt=duration_tilt(regime_name, growth_score, carry_z),
+        callRecord=regime_call,
+        drivers=regime_drivers,
     )
 
     # Create scores
