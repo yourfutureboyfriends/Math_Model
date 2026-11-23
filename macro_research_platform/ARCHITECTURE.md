@@ -498,7 +498,35 @@ data freshness (`frontend/src/lib/macroFreshness.ts`). See `docs/MACRO_WORKSPACE
 * Results (`store.code_results`): pinned / protected results are never pruned; research bundles and reproduction
   checks (`api/quant/bundle.py`) compare component input hashes recorded by `codeserver.load_data`.
 * Capabilities (`api/quant/capabilities.py`): per-run engine / data card and a workspace matrix.
-* Deployments carry a frozen hand-off record (paper simulation only); OMS routing stays unavailable until the
-  contract in `docs/QUANT_OMS_HANDOFF_CONTRACT.md` is met.
+* Deployments carry a frozen hand-off record (paper simulation only). Since 2026-11-23 a deployment's latest recorded
+  decision can be staged into Trading as 'Proposed' trade ideas (`api/quant/oms_handoff.py`; contract in
+  `docs/QUANT_OMS_HANDOFF_CONTRACT.md`): idempotent intent ids, sizing against the OMS book, four-eyes approval;
+  nothing executes from Quant.
 * Prospective paper days require a decision recorded before the session (`paper_decisions`,
   `evidence.classify_day`); catch-up and legacy days are retrospective.
+
+
+## Upgrade programme round (2026-11-23)
+
+Record: `docs/UPGRADE_ROUND_2026-11-23.md`.
+
+* **Data layer** (`api/data_layer.py`, `api/routers/data_health.py`): headline series have a contract (units,
+  frequency, release lag, expected range, freshness window) and an ordered chain of free sources (CPI: FRED → BLS →
+  BIS). `resolve()` returns the first valid observation with provenance `{source, ref, fetched_at, as_of, vintage}`
+  and a status: ok, degraded (fallback or stale, reasons named) or unavailable (value None, every attempt listed).
+  Per-source telemetry (calls, error rate, cache hits, p50/p95 latency, last success / error) is recorded by the
+  FRED HTTP loader, Yahoo downloads and every chain source. `GET /api/v1/data/health` shows contracts, telemetry and
+  the source monitor; it is the "Data health" panel under System Health. `/api/health` integrity uses the contracts.
+* **Price bars** (`api/market_dates.py`): US-session histories lose NYSE-holiday and placeholder bars
+  (`drop_bad_bars`); `excluded_bars(ticker)` lists what was dropped and why.
+* **Macro engine**: the regime payload carries `callRecord` (hit rate per confirmed call vs the S&P 500's next 63
+  trading days, with episodes) and `drivers` (score moves over 21 trading days, thresholds crossed). The recession
+  ensemble reports its rolling-origin record at 6, 12 and 18 months and per-input attribution (inside `evaluation`).
+  The GDP nowcast carries a statistical error band (±1 RMSE of GDPNow's final estimates) and its release-calendar
+  position.
+* **Risk limits** (`api/limit_monitor.py`): append-only status transitions with acknowledgement; uncomputable
+  limits read N/A.
+* **Platform**: `GET /api/ready` (database, dataset, disk; 503 when not ready); request ids on every log line
+  (`LOG_FORMAT=json` for JSON lines); per-client token-bucket rate limits for anonymous traffic and the login route
+  (`api/core/rate_limit.py`). Quant Lab runs record their seed.
+* **Frontend**: the chart engine (ECharts) is loaded lazily; the entry chunk is 146 kB gzip.

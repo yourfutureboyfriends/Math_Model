@@ -356,8 +356,10 @@ def _cpi():
     us = next(r for r in w["rows"] if r["iso"] == "US")
     cpi = fred("CPIAUCSL", 500)
     ks = sorted(cpi)
-    last = ks[-1]
-    prev = next(k for k in ks if k.startswith(str(int(last[:4]) - 1) + last[4:7]))
+    # the latest month that HAS a year-ago observation (October 2025 was never published, so October 2026 has no
+    # y/y from the index — the platform reports September then, and so does this reference)
+    pairs = [(k, next((p for p in ks if p.startswith(str(int(k[:4]) - 1) + k[4:7])), None)) for k in reversed(ks)]
+    last, prev = next((k, p) for k, p in pairs if p)
     yoy = (cpi[last] / cpi[prev] - 1) * 100
     record("Macro", f"US CPI y/y used for real yield ({us.get('inflation_source')})", us.get("inflation"), yoy, f"FRED CPIAUCSL {last[:7]}", 0.15,
            note="BIS publishes the same BLS index; small gaps are seasonal adjustment (FRED SA vs BIS NSA)")

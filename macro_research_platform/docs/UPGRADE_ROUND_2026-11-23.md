@@ -1,0 +1,110 @@
+# Upgrade programme round — 2026-11-23
+
+Branch `fix/macro-os-repair`, from `fcb15e52`. Commits are listed in §2; none are pushed. Ground rules held
+throughout:
+- $0 spend; free sources only.
+- Paper trading only: live execution stays disabled, and the Quant hand-off stages ideas, it never executes.
+- No credentials were used or created. No branch was merged.
+- `data/us_economic_data.csv` and `.qwen_checklist.md` were not committed.
+
+## 1. Phase 0 — baseline and loose ends
+
+| Gate | Baseline (fcb15e52) | After this round |
+|---|---|---|
+| Backend offline (`make test-backend`) | 2,395 passed / 31 skipped / 0 failed | 2,435 passed / 31 skipped / 0 failed |
+| Torch (`make test-torch`) | 68 passed | 68 passed |
+| `tsc --noEmit -p tsconfig.eslint.json` | 24 errors (all in test files) | 0 |
+| ESLint (`--ext ts,tsx --max-warnings 0`) | 0 errors, 0 warnings | 0 errors, 0 warnings |
+| Vitest | 926 passed / 2 skipped | 934 passed / 2 skipped |
+| Production build | ok; entry chunk 453 kB gzip | ok; entry 151 kB gzip, largest chunk 291 kB (ECharts, lazy) |
+
+Loose ends:
+- **The "~2,366 `any` warnings" figure was stale.** `no-explicit-any` has been an error since the typing branch
+  merge (844bed65), and lint was already clean.
+- **Typing branch.** 103 of its 104 commits were merged in 844bed65. The remaining one, 50350cfb (test typing only),
+  was not merged. The same fixes were written here instead (eb3b2541), so that commit is now redundant.
+- **Trading round "not accepted".** The reason (TRADING_CAPABILITY_AUDIT §7.7) was the lint gate's warnings. That
+  gate now passes, so the reason no longer applies.
+- **`regime_data` None handling.** Already committed in 7068003d.
+- **Quant → OMS "unavailable".** Implemented (9e89e4e5; contract doc updated).
+- **Failed Quant session.** It left nothing half-written: the tree was clean apart from the two excluded files.
+
+## 2. What changed (by phase)
+
+| Phase | Commit | Change |
+|---|---|---|
+| 0/5 | 9e89e4e5 | Quant → OMS hand-off: plan and stage a deployment's recorded decision as 'Proposed' trade ideas. Sizing is against the OMS book, a research-only instrument refuses the whole intent, and `QNT-…` intent ids make staging idempotent. |
+| 1 | a626d317 | Data layer: series contracts with ordered free fallbacks (CPI FRED → BLS → BIS), provenance per value, degraded or unavailable status with reasons, per-source telemetry, `/api/v1/data/health`, and the Data health panel. |
+| 9 | f4953447 | `/api/ready`; request ids on every log line; `LOG_FORMAT=json`. |
+| 3 | 5a1366f8 | Risk-limit status history with acknowledgement. A limit that cannot be computed reads N/A, not OK. |
+| 4 | 4500155e | Every Quant Lab run is seeded and records its seed. The run comparison shows it. |
+| 2 | 135a25b8 | Recession ensemble: the rolling-origin record at 6, 12 and 18 months, and per-input attribution. |
+| 2 | 2067ed9f | Regime: hit rate per confirmed call and the score drivers over the last month. |
+| 2 | 574f765e | GDP nowcast: statistical error band (±1 RMSE of GDPNow's final estimates) and release-calendar position. |
+| 3 | b155630d | NYSE-holiday and placeholder bars excluded from US-session price histories, with the reason recorded. |
+| 7 | 5421e01c | The daily brief is marked `[DATA DEGRADED]` with reasons, and receipts carry a degraded status. |
+| 8 | d8216104 | ECharts is loaded lazily. Entry chunk 453 → 146 kB gzip; every chunk is under 300 kB. |
+| 9 | 74e14024 | Per-client rate limits on anonymous traffic and the login route. |
+| 8 | eb3b2541 | Test-only typing fixes; type check clean. |
+
+## 3. Already in place (verified, not rebuilt)
+
+- **VaR and CVaR.** Historical, parametric, Monte Carlo, Cornish–Fisher, EWMA and filtered historical simulation,
+  plus a VaR backtest, stress tests, reverse stress, Brinson and factor attribution. The sample window is stated in
+  `/api/v1/risk/var`.
+- **Regime transitions.** Empirical transition matrix with counts (`build_regime_transitions`,
+  `/api/v1/regime-transition`).
+- **Recession record.** Honest pseudo-out-of-sample evaluation: refit every January, AUROC, Brier, log loss and a
+  calibration table.
+- **Prospective nowcast tracking.** `macro_workspace.nowcast_evidence` compares server-recorded nowcasts with ALFRED
+  first releases.
+- **Job queue.** Durable, with retries, timeouts, cancellation and a jobs page (`api/ml/jobs.py`,
+  `api/quant/jobs.py`).
+- **Backups.** Daily, kept 14 days, integrity-checked (`api/backup.py`).
+- **Account security.** Lockout and two-factor sign-in.
+- **Receipts.** Wait for their inputs to refresh (`receipt_inputs_pending`).
+- **Model disagreement.** Noted in the regime alert (`_model_disagreement`).
+
+## 4. Verification
+
+- **Unit and route tests added:**
+  - backend: `test_quant_oms_handoff` (7), `test_data_layer` (12), `test_limit_monitor` (3), `test_rate_limit` (2),
+    `test_regime_call_record` (3), `test_nowcast_band` (2), `test_bar_quality` (5), `test_brief_data_quality` (3),
+    and recession-ensemble window and attribution (2);
+  - frontend: `OmsHandoff`, `DataHealthPanel`, `LimitHistory`, `RegimeEvidence`.
+- **Live CPI chain.** All three sources answered and agreed: FRED 3.72% (seasonally adjusted), BLS 3.74%, BIS 3.74%
+  (both not adjusted). The month is 2026-09: October 2025 CPI was never published, so October 2026 has no
+  year-on-year value from the index, and the chain reports September rather than inventing one.
+- **Isolated backend (current code, port 8020).** `/api/ready` returned 200 with all checks passing.
+  `POST /api/v1/data/health/resolve` refused an anonymous caller (401). Request ids appear in the log lines.
+- **`scripts/audit_accuracy.py` against the isolated backend:**
+  - 68 PASS, 3 WARN, 1 FAIL, 8 ERROR.
+  - Six errors are 503s: Yahoo was rate-limiting this machine ("pausing requests for 77s"). One is a Yahoo
+    `YFRateLimitError`.
+  - One error was a fault in the audit script itself: it assumed every month has a year-ago CPI value. It is fixed
+    here, and that check now passes for both CPI and unemployment.
+  - The FAIL is today's SPY close, which was not stored yet (intraday).
+  - The WARNs are the dashboard-vs-macro-model regime disagreement (flagged in the regime alert) and two DCF
+    terminal-value sanity notes.
+- **Final suite counts** (offline backend run at the last code commit, 74e14024; the later commits change tests,
+  the audit script and docs only):
+  - backend: 2,435 passed / 31 skipped / 0 failed (13m43s);
+  - torch: 68 passed;
+  - frontend: tsc 0 errors; ESLint 0 errors and 0 warnings; Vitest 934 passed / 2 skipped; build ok.
+
+## 5. Still open
+
+- **Browser walk-through.** Every page in light, dark and 375 px with screenshots was not done. The app opens on the
+  sign-in page and no credentials were entered (by rule). It needs the user to sign in in the browser pane. The live
+  backend on :8000 belongs to another session and runs code from before this round; restarting it to load this
+  round's backend changes is the user's call.
+- **Provenance on every payload.** Provenance is carried by the contracted headline series and shown on hover in
+  Data health. Most other panels still show their own source line rather than the shared provenance record.
+- **Fallback chains.** Only CPI has three sources. GDP, unemployment, fed funds and the 10-year have a FRED source
+  only, though FRED's last-good disk copy is used and flagged stale.
+- **Phases 5–7.** Order lifecycle and audit trail, private-company discovery, LBO edge cases and research packages
+  were done by earlier rounds and were not re-audited end to end here. Brand isolation between Moriah and BIFS was
+  not re-tested.
+- **Limits.** Limits are firm-level. Per-book limit sets are not implemented.
+- **Network suite.** Not run this round (live Yahoo, FRED, SEC and LEAN; about 15 minutes). Yahoo was
+  rate-limiting this machine at the time.

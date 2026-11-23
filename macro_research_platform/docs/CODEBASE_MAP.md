@@ -34,8 +34,11 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `auto_trader.py` | Auto portfolio — a systematic PAPER book that trades the stock entry model by itself. |
 | `backup.py` | Daily backups of every fund's database, kept for 14 days, with an optional second copy off this disk. |
 | `blotter_store.py` | Trade blotter store — fills, and the order fields on the trade-idea workflow. |
+
 | `brief_delivery.py` | Scheduled delivery of the Daily Brief through the alert channels (api/notify.py: webhook and / or email, configured only in .env). Opt-in: |
 | `celery_app.py` | Celery app (Redis broker) for the optional background task workers in api/tasks/. |
+| `data_layer.py` | Series contracts with ordered free-source fallbacks (CPI: FRED → BLS → BIS), provenance per value, degraded / unavailable status with reasons, and per-source telemetry. |
+| `limit_monitor.py` | Risk-limit status history (OK / WARN / BREACH / N/A transitions) with value, thresholds and NAV at the time; one acknowledgement per event. |
 | `config.py` | Centralized configuration for Macro Terminal API. |
 | `context.py` | Security context — everything the platform knows about one listed company, gathered from every area so a stock page can show it in one strip: |
 | `corporate_actions.py` | Corporate actions on held positions: stock splits (and reverse splits / share consolidations). |
@@ -157,6 +160,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | File | What it does |
 |---|---|
 | `access.py` | Request authentication & authorization. |
+| `rate_limit.py` | Per-client token buckets: anonymous API traffic (RATE_LIMIT_ANON_PER_MIN) and POST /api/auth/login (RATE_LIMIT_LOGIN_PER_MIN); 429 with Retry-After. |
 | `accounts.py` | Account security: password policy, lockout, token revocation, user administration. |
 | `app_db.py` | The application database file (users, positions, trades, NAV, signal performance...). |
 | `auth.py` | Authentication utilities. |
@@ -389,6 +393,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | File | What it does |
 |---|---|
 | `alphalab.py` | Stock Signal Lab — which stock-level signals actually predicted returns in the S&P 500, a composite of the ones that work, and today's ranked ideas. |
+| `oms_handoff.py` | Research → OMS hand-off: a deployment's latest recorded decision as one intent per instrument (sized against the OMS book, whole-intent refusal for research-only instruments), staged as 'Proposed' trade ideas with idempotent `QNT-…` intent ids. |
 | `backtest.py` | Full Quant Lab backtest report for one strategy spec: performance (net and gross of costs), benchmark comparison, monthly table, curves, today's target positions, robustness tests, warnings and a plain-English… |
 | `cachefmt.py` | Portable on-disk caches for DataFrames (and {name: DataFrame} dicts): Parquet via pyarrow, written atomically. A legacy pickle at the same base path (written by this server) is read once and migrated; an unreadable… |
 | `codelab.py` | Code Lab engine — one file, numpy + pandas only, so the *same* code runs on the server and in the browser (Pyodide). A strategy is plain Python: |
@@ -482,6 +487,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `audit.py` | Audit-trail endpoints: the decision log and point-in-time snapshots of the platform's state. |
 | `auth.py` | Authentication endpoints: sign in, sign out, change password, policy status and "who am I". |
 | `book.py` | The fund's book: positions, trade ideas, and the risk of what is held. |
+| `data_health.py` | `GET /api/v1/data/health` (contracts, last resolution, source telemetry, source monitor), `POST …/resolve`, and `GET /api/ready`. |
 | `broker_ibkr.py` | IBKR link per fund (api/brokerage/ibkr.py) — read-only: status, broker snapshot, broker reconciliation, and a one-time import of the broker's positions into the fund's book. No order routing. |
 | `business.py` | Business layer endpoints (trade-ideas, recommendations, expected-returns, etc.). |
 | `dashboard.py` | Dashboard endpoints. |
@@ -823,6 +829,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | File | What it does |
 |---|---|
 | `BrokerLink.tsx` | Broker link (Interactive Brokers) for the current fund — read-only: connection status, set-up steps, the broker's |
+| `OmsHandoff.tsx` | "Review hand-off to Trading" on a Quant Trader algo card: the plan for the latest recorded decision (sizing, refusals) and staging as 'Proposed' trade ideas. |
 | `EquityResearchSection.tsx` | Equity Research Dashboard — 7-Module Equity Research Integration |
 | `ExpectedReturnsSection.tsx` | Phase 8 — Expected Returns Section (Redesigned) |
 | `FactorRotationSection.tsx` | Factor Rotation Section — factor ETF relative strength. |
@@ -859,6 +866,8 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 |---|---|
 | `AdvancedIndicatorsSection.tsx` | Phase 8 — Advanced Indicators Section (Redesigned) |
 | `AnomaliesStripSection.tsx` | AnomaliesStripSection — Phase 3 system-wide anomaly strip, pinned to the top of Overview. |
+| `DataHealthPanel.tsx` | Data health (System Health): contracted series with their source chain, status, reasons and provenance on hover; per-source telemetry. |
+| `RegimeEvidence.tsx` | The regime call's record (hit rate per confirmed call vs the S&P 500's next 63 days) and the inputs that moved over the last month. |
 | `DataExplorerSection.tsx` | Phase 8 — Data Explorer Section (Redesigned) |
 | `DataProvidersSection.tsx` | DataProvidersSection — Universal Data Layer health (Phase 5C / 6). |
 | `DataToWatchSection.tsx` | Phase 8 — Data to Watch Section (Redesigned) |
@@ -943,6 +952,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | File | What it does |
 |---|---|
 | `AnomalyDetectionSection.tsx` | Phase 8 — Anomaly Detection Section (Redesigned) |
+| `LimitHistory.tsx` | Risk-limit status history in the Fund cockpit's Limits tab, with acknowledge for the risk role. |
 | `COTPositioningSection.tsx` | COT Positioning Section — CFTC Commitments of Traders analysis + Phase 2 Format Library |
 | `CorrelationMatrixSection.tsx` | CorrelationMatrixSection — Phase 4 cross-asset correlation heatmap. |
 | `CorrelationRegimeSection.tsx` | Phase 8 — Correlation Regime Adjustment Section (Redesigned) |
@@ -1047,6 +1057,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 |---|---|
 | `accentContrast.ts` | Text on the accent colour, readable whatever the accent is. The accent changes with the theme and with the fund's |
 | `actor.ts` | actorHeaders — kept for call-site compatibility. Identity now comes from the signed JWT |
+| `provenance.ts` | The Provenance record type and `provenanceTitle()` for hover titles on figures from api/data_layer. |
 | `apiClient.ts` | Typed API client with runtime validation |
 | `apiPort.ts` | Dynamic API port resolution — never hardcode a port. |
 | `apiValidation.ts` | Runtime API response validation |
