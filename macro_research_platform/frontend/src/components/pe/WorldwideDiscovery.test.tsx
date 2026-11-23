@@ -31,7 +31,7 @@ const rec = (name: string, key: string, number: string, j = 'FR', script = 'Lati
   industries: [], employees: null, financials: [], classification: { legal_form: { value: 'private', label: 'Private', source: 's', field: 'f', retrieved_at: '2026-11-14T12:00:00' }, exchange_listing: { value: 'unknown', label: 'Unknown', source: null, field: null, retrieved_at: 'x' },
     ownership_control: { value: 'unknown', label: 'u', source: null, field: null, retrieved_at: 'x' }, parent_relationship: { value: 'unknown', label: 'u', source: null, field: null, retrieved_at: 'x' },
     operating_status: { value: 'active', label: 'active', source: 's', field: 'f', retrieved_at: 'x' }, deal_availability: { value: 'no_evidence', label: 'none', source: null, field: null, retrieved_at: 'x' },
-    category: { value: 'private_evidence', label: 'Private company', caveats: [] } }, source: { provider: 'p', name: 'P', url: 'https://example.org/c', retrieved_at: '2026-11-14T12:00:00', licence: 'open' } });
+    category: { value: 'private_evidence', label: 'Private company', caveats: [] } } as unknown as Rec['classification'], source: { provider: 'p', name: 'P', url: 'https://example.org/c', retrieved_at: '2026-11-14T12:00:00', licence: 'open' } });
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); state.calls = []; state.hang = new Set(); state.responses = { '/registry/coverage': coverage };
   host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
@@ -85,7 +85,7 @@ it('builds queries with private defaults and maps unsupported filters', () => {
 it('a picked record carries identity and evidence with no ticker, price or figures', () => {
   const o = fromRecord(rec('例商事株式会社', 'JP:gleif:5299000EXAMPLE000001', '5299000EXAMPLE000001', 'JP', 'Cjk'));
   expect(o.identity).toEqual({ jurisdiction: 'JP', registry: 'gleif', number: '5299000EXAMPLE000001' });
-  expect(o.currency).toBe('JPY'); expect(o.values).toBeUndefined(); expect(o.registry_snapshot.names.legal.script).toBe('Cjk');
+  expect(o.currency).toBe('JPY'); expect(o.values).toBeUndefined(); expect((o.registry_snapshot as { names: { legal: { script: string } } }).names.legal.script).toBe('Cjk');
   expect(JSON.stringify(o)).not.toMatch(/symbol|market_cap|"price"/);
 });
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, PE_TIMEOUT_MS, api } from './peShared.lib';
 const res = (status: number, body: string) => ({ ok: status < 400, status, text: async () => body }) as unknown as Response;
 const hang = () => vi.fn((_u: string, init: RequestInit) => new Promise((_r, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('a', 'AbortError')))));
-beforeEach(() => vi.useFakeTimers()); afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+beforeEach(() => { vi.useFakeTimers(); }); afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('a write that times out is reported as uncertain, not as failed, and is not retried', async () => {
   const f = hang(); vi.stubGlobal('fetch', f);

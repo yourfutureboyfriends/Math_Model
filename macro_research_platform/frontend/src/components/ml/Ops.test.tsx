@@ -49,7 +49,7 @@ it('acknowledges and resolves incidents through the API, reporting refusals',asy
  vi.spyOn(window,'prompt').mockReturnValue('fixed provider');
  state.reject=new Error('403 Forbidden');
  await click(btn(host,'Resolve'));
- expect(state.sent[1].body).toEqual({note:'fixed provider'});
+ expect((state.sent[1] as {body:unknown}).body).toEqual({note:'fixed provider'});
  expect(host.textContent).toContain('Not applied: 403 Forbidden');
  await unmount();
 });

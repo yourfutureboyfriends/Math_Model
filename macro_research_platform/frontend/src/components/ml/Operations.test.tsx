@@ -60,7 +60,7 @@ it('cancels a running job and says the worker is being stopped',async()=>{
  await act(async()=>rows()[0].dispatchEvent(new MouseEvent('click',{bubbles:true})));
  expect(host.textContent).toContain('Worker output');
  await click('Cancel job');
- expect(state.sent.at(-1)).toEqual({url:'/api/v1/ml/jobs/abc12345ffff/cancel',method:'POST',body:undefined});
+ expect(state.sent[state.sent.length-1]).toEqual({url:'/api/v1/ml/jobs/abc12345ffff/cancel',method:'POST',body:undefined});
  expect(host.textContent).toContain('Cancellation requested');
  await unmount();
 });

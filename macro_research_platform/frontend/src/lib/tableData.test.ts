@@ -35,6 +35,6 @@ it('table CSV follows the same column labels and skips as the Export soft key, w
 
 it('says when a snapshot was cut at the row cap',()=>{
   const s={title:'t',headers:['a'],rows:[['1']],truncated:true};
-  expect(snapshotRows(s).at(-1)![0]).toMatch(/^# Truncated/);
+  expect(snapshotRows(s).slice(-1)[0]![0]).toMatch(/^# Truncated/);
   expect(snapshotRows({...s,truncated:false})).toEqual([['1']]);
 });

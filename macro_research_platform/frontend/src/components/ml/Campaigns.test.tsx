@@ -51,7 +51,7 @@ it('surfaces stale and forbidden actions as such',async()=>{
  const {host,unmount}=await render(<CampaignCentre/>);
  state.reject=new Error('Stale: Campaign membership changed since this view was loaded');
  await click(btn(host,'Seal membership'));
- expect(state.sent.at(-1).body).toEqual({expected_version:3});
+ expect((state.sent[state.sent.length-1] as {body:unknown}).body).toEqual({expected_version:3});
  expect(host.textContent).toContain('Reload and review again.');
  state.reject=new Error("Role 'analyst' cannot do this");
  await click(btn(host,'Seal membership'));
