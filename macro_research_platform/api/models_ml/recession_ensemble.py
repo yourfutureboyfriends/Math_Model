@@ -255,7 +255,8 @@ def platt_apply(coef: Optional[List[float]], p: float) -> float:
 
 
 def evaluate(rows: List[Dict[str, Any]], start_year: int = EVAL_START, announce_lag: int = 12,
-             groups: Optional[Dict[str, Dict[str, List[str]]]] = None, return_preds: bool = False) -> Optional[Dict[str, Any]]:
+             groups: Optional[Dict[str, Dict[str, List[str]]]] = None, return_preds: bool = False,
+             window: int = 12) -> Optional[Dict[str, Any]]:
     """Pseudo-out-of-sample: each January refit on months whose label was known (12-month window + NBER lag),
     forecast that year's months. Scores the ensemble, the term spread alone and the base rate."""
     groups = groups or GROUPS_BASE
@@ -269,7 +270,7 @@ def evaluate(rows: List[Dict[str, Any]], start_year: int = EVAL_START, announce_
     test_months: List[str] = []
     last_year = int(months[-1][:4])
     for yr in range(start_year, last_year + 1):
-        cut_y, cut_m = divmod((yr * 12) - (12 + announce_lag), 12)
+        cut_y, cut_m = divmod((yr * 12) - (window + announce_lag), 12)
         cutoff = f"{cut_y}-{cut_m + 1:02d}"
         train = [by_month[m] for m in months if m < cutoff and by_month[m]["y"] is not None]
         test = [by_month[m] for m in months if m[:4] == str(yr) and by_month[m]["y"] is not None]
@@ -331,9 +332,48 @@ def evaluate(rows: List[Dict[str, Any]], start_year: int = EVAL_START, announce_
             "models": out, "since_2005": sub, "calibration": calib,
             "calibration_now": {g: learned_platt([graw[g][i] for i in labelled_now], [ys[i] for i in labelled_now]) for g in groups},
             **({"preds": {"months": test_months, "y": ys, "calibrated": preds["ensemble_calibrated"]}} if return_preds else {}),
-            "method": f"Refit every January from {start_year} on months whose 12-month window and a {announce_lag}-month "
-                      "NBER announcement lag had closed; forecasts that year's months; scored against NBER recessions "
-                      "within 12 months. Brier skill > 0 beats always forecasting the training base rate."}
+            "method": f"Refit every January from {start_year} on months whose {window}-month window and a {announce_lag}-month "
+                      "NBER announcement lag had closed (a rolling origin, one per year); forecasts that year's months; "
+                      f"scored against NBER recessions within {window} months. Brier skill > 0 beats always forecasting "
+                      "the training base rate."}
+
+
+def horizon_record(rows: List[Dict[str, Any]], groups, horizons=(6, 12, 18)) -> Dict[str, Any]:
+    """The same rolling-origin evaluation with the target window set to each horizon (labels rebuilt per horizon)."""
+    from api import research_indicators as ri
+    months = [r["month"] for r in rows]
+    out = {}
+    for h in horizons:
+        lab = ri._recession_ahead(months, h)
+        ev = evaluate([{**r, "y": lab[r["month"]]} for r in rows], groups=groups, window=h)
+        if not ev:
+            out[f"{h}m"] = None
+            continue
+        m = ev["models"]["ensemble_calibrated"]
+        out[f"{h}m"] = {"auroc": m["auroc"], "brier": m["brier"], "brier_skill_vs_base_rate": m["brier_skill_vs_base_rate"],
+                        "log_loss": m["log_loss"], "forecasts": ev["forecasts"], "from": ev["from"], "to": ev["to"],
+                        "calibration": ev["calibration"]}
+    return out
+
+
+def attribution(fits: Dict[str, np.ndarray], specs: Dict[str, List[str]], rows: List[Dict[str, Any]],
+                x_now: Dict[str, float], x_prev: Optional[Dict[str, float]]) -> List[Dict[str, Any]]:
+    """Each input's contribution to the probit index (z units), averaged over the probits that use it: level =
+    β·(today − training mean); change = β·(today − last month). Positive raises the recession probability."""
+    out = []
+    cols = sorted({c for cs in specs.values() for c in cs})
+    for c in cols:
+        uses = [(k, cs.index(c)) for k, cs in specs.items() if c in cs]
+        mean = float(np.mean([r[c] for r in rows if r.get(c) is not None]))
+        betas = [float(fits[k][i + 1]) for k, i in uses]
+        b = float(np.mean(betas))
+        now = x_now.get(c)
+        prev = (x_prev or {}).get(c)
+        out.append({"input": c, "value": None if now is None else round(now, 3), "training_mean": round(mean, 3),
+                    "beta": round(b, 4), "level_contribution_z": None if now is None else round(b * (now - mean), 4),
+                    "change_contribution_z": None if now is None or prev is None else round(b * (now - prev), 4),
+                    "probits": [k for k, _ in uses]})
+    return sorted(out, key=lambda r: -abs(r["level_contribution_z"] or 0))
 
 
 def compute() -> Dict[str, Any]:
@@ -378,6 +418,12 @@ def compute() -> Dict[str, Any]:
             carry = {"z": round((lc["ts"] - mu) / sd, 3), "term_spread_pp": round(lc["ts"], 3),
                      "mean_5y_pp": round(mu, 3), "sd_5y_pp": round(sd, 3), "as_of": lc["date"]}
     hist = [{"date": r["month"], "probability": round(headline(r)[1], 4)} for r in usable[-24:]]
+    prev_row = usable[-1] if usable else None
+    attr = attribution(fits, specs, labelled, x_now, prev_row)
+    try:
+        horizons = horizon_record(rows, groups)
+    except Exception as e:                                         # noqa: BLE001 — the 12-month record stands alone
+        horizons = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
     return {
         "available": True, "probability": round(prob, 4), "raw_probability": round(raw, 4),
         "recalibration": {g: ([round(c, 4) for c in v] if v else None) for g, v in cal.items()},
@@ -388,7 +434,12 @@ def compute() -> Dict[str, Any]:
                    "payrolls_as_of": (data.get("payrolls_now") or {}).get("as_of")},
         "coefficients": {k: [round(float(b), 4) for b in v] for k, v in fits.items()},
         "training_months": len(labelled), "history": hist,
-        "evaluation": {**ev, "robustness": robust} if ev else ev,
+        # horizons and attribution travel inside `evaluation`, which every recession payload already carries
+        "evaluation": {**ev, "robustness": robust, "horizons": horizons,
+                       "attribution": {"inputs": attr, "previous_month": prev_row["month"] if prev_row else None,
+                                       "units": "probit index (z); positive raises the probability",
+                                       "method": "β averaged over the probits using the input; level vs the training "
+                                                 "mean, change vs the latest monthly input row"}} if ev else ev,
         "duration_carry": carry,
         "target": "NBER recession in any of the next 12 months",
         "model": ("Term spread + credit + payrolls ensemble (four probits, recalibrated)" if groups is GROUPS_LABOUR else

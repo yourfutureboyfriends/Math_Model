@@ -152,3 +152,31 @@ def test_duration_call_nets_growth_against_carry():
     assert duration_tilt("slowdown", 0.3, carry_z=-1.0) == "neutral"           # the two cancel
     assert desired_tilts("reflation", None, 0.7, 1.5)["rates"] == 1
     assert regime_budgets("reflation", None, 0.7, 1.5)["TLT"] > regime_budgets("reflation", None, 0.7, 0.0)["TLT"]
+
+
+def test_window_moves_the_training_cutoff(monkeypatch):
+    """A longer target window pushes the origin's training cutoff back by the extra months."""
+    rows = _synthetic()
+    last_train = {}
+    real = re_.probit_fit
+
+    def spy(X, y):
+        last_train.setdefault("n", []).append(len(y))
+        return real(X, y)
+    monkeypatch.setattr(re_, "probit_fit", spy)
+    re_.evaluate(rows, start_year=2000, window=12)
+    n12 = last_train.pop("n")[0]
+    re_.evaluate(rows, start_year=2000, window=18)
+    n18 = last_train.pop("n")[0]
+    assert n12 - n18 == 6
+
+
+def test_attribution_signs_and_change():
+    rows = [r for r in _synthetic() if r["y"] is not None]
+    specs = {"ts_ebp": ["ts", "ebp"]}
+    fits = {"ts_ebp": re_.probit_fit(re_._design(rows, ["ts", "ebp"]), np.array([r["y"] for r in rows], float))}
+    mean_ts = float(np.mean([r["ts"] for r in rows]))
+    a = {r["input"]: r for r in re_.attribution(fits, specs, rows, {"ts": mean_ts - 2, "ebp": 0.0},
+                                                {"ts": mean_ts - 1, "ebp": 0.0})}
+    assert a["ts"]["level_contribution_z"] > 0          # an unusually flat curve raises the probability
+    assert a["ts"]["change_contribution_z"] > 0 and a["ts"]["probits"] == ["ts_ebp"]

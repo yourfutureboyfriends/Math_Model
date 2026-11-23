@@ -102,6 +102,25 @@ function RecessionRecord() {
           {ev.calibration.map((c) => <span key={c.range} className="mr-3 font-mono whitespace-nowrap" title={`${c.forecasts} monthly forecasts averaging ${pct(c.mean_probability)}`}>
             {c.range}: {pct(c.recession_frequency)}{c.frequency_95 && <span className="opacity-70"> ({pct(c.frequency_95[0])}–{pct(c.frequency_95[1])})</span>}</span>)}
         </div>}
+        {ev.horizons && !('error' in ev.horizons) && (
+          <div className="overflow-x-auto"><table className="w-full text-2xs" aria-label="Record by horizon">
+            <thead><tr className="text-text-tertiary text-left"><th className="font-normal py-1">By horizon (recession within…)</th>
+              <th className="font-normal text-right">AUROC</th><th className="font-normal text-right">Brier</th><th className="font-normal text-right">Skill vs base rate</th><th className="font-normal text-right">Forecasts</th></tr></thead>
+            <tbody>{Object.entries(ev.horizons as Record<string, (RecessionScore & { forecasts: number }) | null>).map(([h, m]) => (
+              <tr key={h} className="border-t border-border-subtle"><td className="py-1 text-text-secondary">{h.replace('m', ' months')}</td>
+                <td className="text-right font-mono">{m?.auroc ?? '—'}</td><td className="text-right font-mono">{m?.brier ?? '—'}</td>
+                <td className={`text-right font-mono ${(m?.brier_skill_vs_base_rate ?? 0) < 0 ? 'text-red' : ''}`}>{skill(m?.brier_skill_vs_base_rate)}</td>
+                <td className="text-right font-mono">{m?.forecasts ?? '—'}</td></tr>))}
+            </tbody></table></div>)}
+        {ev.attribution && ev.attribution.inputs.length > 0 && (
+          <div className="text-2xs text-text-tertiary" title={ev.attribution.method}>
+            What drives today’s reading ({ev.attribution.units}):{' '}
+            {ev.attribution.inputs.map((a) => (
+              <span key={a.input} className="mr-3 font-mono whitespace-nowrap">
+                {FEATURE_LABEL[a.input] ?? a.input} {a.level_contribution_z == null ? '—' : `${a.level_contribution_z > 0 ? '+' : ''}${fixedDp(a.level_contribution_z, 2)}`}
+                {a.change_contribution_z != null && <span className="opacity-70"> (Δ since {ev.attribution?.previous_month}: {a.change_contribution_z > 0 ? '+' : ''}{fixedDp(a.change_contribution_z, 2)})</span>}
+              </span>))}
+          </div>)}
         <div className="text-2xs text-text-tertiary">{ev.method} The headline is recalibrated on the model's own past forecasts; readings of 70%+ have still been over-confident (the 2022–24 inverted curve brought no recession). Payrolls are as first published (ALFRED vintages); the EBP has no vintages, so the fully real-time variant, which swaps it for the never-revised Baa spread, is the lower bound.</div>
       </> : <div className="text-2xs text-text-tertiary">Out-of-sample record unavailable for this model.</div>}
     </div>

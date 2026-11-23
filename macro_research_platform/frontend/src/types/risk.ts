@@ -346,6 +346,14 @@ export interface RecessionEvaluation {
   calibration?: { range: string; forecasts: number; mean_probability: number; recession_frequency: number; frequency_95: [number, number] }[];
   method: string;
   robustness?: (RecessionScore & { model: string; since_2005: RecessionScore; from?: string; to?: string }) | null;
+  /** The same rolling-origin record with the target window at 6, 12 and 18 months. */
+  horizons?: Record<string, (RecessionScore & { forecasts: number; from: string; to: string }) | null> | { error: string };
+  /** Each input's contribution to the probit index today (level vs training mean) and since last month. */
+  attribution?: { inputs: RecessionAttribution[]; previous_month: string | null; units: string; method: string };
+}
+export interface RecessionAttribution {
+  input: string; value: number | null; training_mean: number; beta: number;
+  level_contribution_z: number | null; change_contribution_z: number | null; probits: string[];
 }
 export interface RecessionChallenger {
   available: boolean;
