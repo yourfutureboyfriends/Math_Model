@@ -271,3 +271,14 @@ def test_no_vol_target_leaves_the_single_clip_unchanged(monkeypatch):
     spec = {"risk": {"max_weight": 0.10, "vol_target": None, "max_gross": 4.0}}
     out = engine.apply_risk(spec, np.array([0.50, -0.50, 0.02, 0.0]), _RISK_RETURNS)
     assert np.allclose(out, [0.10, -0.10, 0.02, 0.0])
+
+
+def test_run_seed_is_recorded_and_reproducible():
+    import random
+    import numpy as np
+    from api.quant import codelab
+    a = codelab.run_seed({}, "00ff00ffaaaa"); x = (random.random(), np.random.rand())
+    b = codelab.run_seed({}, "00ff00ffaaaa"); y = (random.random(), np.random.rand())
+    assert a == b == int("00ff00ff", 16) and x == y
+    assert codelab.run_seed({"SEED": [42]}, "00ff00ff") == 42
+    assert codelab.run_seed({"SEED": 7}, None) == 7

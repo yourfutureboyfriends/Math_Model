@@ -46,6 +46,7 @@ adjusted prices include dividends). Units and assumptions: COST_SCHEMA.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 from collections import defaultdict
 from typing import Any, Callable, Dict, List, Optional, Sequence
@@ -2437,6 +2438,23 @@ def _run_events(on_bar: Callable, setup: Optional[Callable], data: Data, combos:
     return res, opt, standalone, rr
 
 
+def run_seed(params: Optional[Dict[str, Any]], code_hash: Optional[str]) -> int:
+    """Seed `random` and NumPy's global generator for one run and return the seed: PARAMS["SEED"] when given, else
+    derived from the code hash, so the same code on the same data snapshot reproduces the same run."""
+    import random as _random
+    raw = (params or {}).get("SEED")
+    if isinstance(raw, (list, tuple)):
+        raw = raw[0] if raw else None
+    try:
+        seed = int(raw) if raw is not None else (int(str(code_hash)[:8], 16) if code_hash else 0)
+    except (TypeError, ValueError):
+        seed = int(hashlib.sha256(str(raw).encode()).hexdigest()[:8], 16)
+    seed %= 2**32
+    _random.seed(seed)
+    np.random.seed(seed)
+    return seed
+
+
 def evaluate(fn: Optional[Callable], data: Data, params: Dict[str, Sequence[Any]], start: str,
              costs: Optional[Dict[str, float]] = None, benchmark: Optional[pd.Series] = None,
              holdout: Optional[str] = None, code_hash: Optional[str] = None, signal: Optional[Callable] = None,
@@ -2447,7 +2465,8 @@ def evaluate(fn: Optional[Callable], data: Data, params: Dict[str, Sequence[Any]
     untouched holdout (if HOLDOUT is set), validation (look-ahead check, PBO), capacity, attribution, ex-ante risk,
     the signal's information coefficients (if the code defines signal()) and a provenance record."""
     _CHARTS.clear()
-    combos = grid(params)
+    seed = run_seed(params, code_hash)
+    combos = grid({k: v for k, v in params.items() if k != "SEED"})
     if len(combos) > 48:
         raise ValueError(f"{len(combos)} parameter combinations — keep the grid to 48 or fewer.")
     if on_bar is not None:
@@ -2571,6 +2590,7 @@ def evaluate(fn: Optional[Callable], data: Data, params: Dict[str, Sequence[Any]
                          "costs": {**DEFAULT_COSTS, **(costs or {})}, "params": params, "universe": data.tickers,
                          "data_first": str(data.close.index[0].date()), "data_last": str(data.close.index[-1].date()),
                          "data_hash": _data_hash(data), "code_hash": code_hash, "rf_known": data.rf_known,
+                         "seed": seed,
                          "record_type": ("walk-forward (selection out-of-sample)" if opt["walk_forward"] else
                                          "exploratory backtest (single specification, full history)"),
                          **data.provenance}

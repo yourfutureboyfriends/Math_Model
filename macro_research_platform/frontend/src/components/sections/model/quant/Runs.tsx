@@ -227,7 +227,7 @@ function Compare({ runs, scope }: { runs: SavedRun[]; scope: string }) {
     ['Capacity', (r) => (r.result.capacity?.capacity ? usd(r.result.capacity.capacity) : '—')],
     ['Ex-ante volatility', (r) => pct(r.result.risk?.vol)], ['Account', (r) => r.result.account_currency ?? 'USD'],
     ['Record', (r) => r.result.provenance?.record_type ?? '—'], ['Engine', (r) => r.result.provenance?.engine_version ?? '—'],
-    ['Code hash', (r) => r.result.provenance?.code_hash ?? '—'], ['Parameters', (r) => JSON.stringify(r.result.optimisation?.params ?? r.result.provenance?.params ?? {})],
+    ['Code hash', (r) => r.result.provenance?.code_hash ?? '—'], ['Seed', (r) => String(r.result.provenance?.seed ?? '—')], ['Parameters', (r) => JSON.stringify(r.result.optimisation?.params ?? r.result.provenance?.params ?? {})],
   ];
   // cost settings that differ between the runs
   const costKeys = Array.from(new Set(runs.flatMap((r) => Object.keys(r.result.provenance?.costs ?? {}))));

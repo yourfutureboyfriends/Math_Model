@@ -79,6 +79,7 @@ export interface Provenance {
   data_last?: string;
   data_hash?: string;
   code_hash?: string | null;
+  seed?: number | null;
   rf_known?: boolean;
   record_type?: string;
   adjustment?: string;

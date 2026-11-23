@@ -976,7 +976,7 @@ function RecordPanel({ r, prov, ex, reg }: { r: CodeResult; prov: Provenance; ex
       <details><summary className="cursor-pointer text-text-tertiary">Provenance</summary>
         <div className="mt-1 grid grid-cols-1 md:grid-cols-2 gap-x-4 font-mono text-[10px] text-text-tertiary">
           <div>engine {prov.engine_version} · cost schema {prov.cost_schema_version}</div><div>runtime {prov.runtime ?? 'server'}</div>
-          <div>data {prov.data_first} → {prov.data_last} · hash {prov.data_hash}</div><div>code hash {prov.code_hash ?? '—'}</div>
+          <div>data {prov.data_first} → {prov.data_last} · hash {prov.data_hash}</div><div>code hash {prov.code_hash ?? '—'} · seed {prov.seed ?? '—'}</div>
           <div className="md:col-span-2 font-sans">{prov.adjustment}</div>
           {prov.account_currency && <div className="md:col-span-2 font-sans">Account {prov.account_currency} · cash: {prov.cash_rate?.source ?? 'none'}{prov.fx?.pairs ? ` · ${Object.keys(prov.fx.pairs).length} listing(s) converted at as-of FX` : ''}</div>}
           <div className="md:col-span-2 font-sans">{prov.universe_selection}</div>
