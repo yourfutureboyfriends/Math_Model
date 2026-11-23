@@ -61,10 +61,100 @@ def align_pairs(ticker: str, dates: Sequence, values: Sequence[T],
     return sorted(merged.items())
 
 
-def align_frame(ticker: str, hist, today: Optional[date] = None):
-    """Same alignment for a yfinance history DataFrame (returns a new frame)."""
-    if hist is None or getattr(hist, "empty", True) or not is_spot_fx(ticker):
+# ── exchange holidays and placeholder bars ───────────────────────────────────
+def _nth_weekday(y: int, m: int, wd: int, n: int) -> date:
+    d = date(y, m, 1)
+    d += timedelta(days=(wd - d.weekday()) % 7)
+    return d + timedelta(weeks=n - 1)
+
+
+def _last_weekday(y: int, m: int, wd: int) -> date:
+    d = date(y, m + 1, 1) - timedelta(days=1) if m < 12 else date(y, 12, 31)
+    return d - timedelta(days=(d.weekday() - wd) % 7)
+
+
+def _easter(y: int) -> date:
+    a, b, c = y % 19, y // 100, y % 100
+    d, e = b // 4, b % 4
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l_ = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 19 * l_) // 433
+    month = (h + l_ - 7 * m + 90) // 25
+    return date(y, month, (h + l_ - 7 * m + 33 * month + 19) % 32)
+
+
+def _observed(d: date) -> Optional[date]:
+    if d.weekday() == 5:
+        return None if (d.month, d.day) == (1, 1) else d - timedelta(days=1)   # NYSE: no Friday close for Jan 1 on Sat
+    return d + timedelta(days=1) if d.weekday() == 6 else d
+
+
+def nyse_holidays(year: int) -> set:
+    """NYSE full-day closures under the current rules (not special closures such as national days of mourning)."""
+    days = [_observed(date(year, 1, 1)), _nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3),
+            _easter(year) - timedelta(days=2), _last_weekday(year, 5, 0),
+            _observed(date(year, 6, 19)) if year >= 2022 else None, _observed(date(year, 7, 4)),
+            _nth_weekday(year, 9, 0, 1), _nth_weekday(year, 11, 3, 4), _observed(date(year, 12, 25))]
+    return {d for d in days if d is not None}
+
+
+def us_session(ticker: str) -> bool:
+    """A ticker that trades on the US cash-equity calendar (no exchange suffix; US indices like ^GSPC, ^VIX)."""
+    t = str(ticker).upper()
+    if is_spot_fx(t) or t.endswith("-USD") or "=F" in t:
+        return False
+    return "." not in t
+
+
+_EXCLUDED: dict = {}
+
+
+def excluded_bars(ticker: str) -> List[dict]:
+    """Bars removed from `ticker`'s last aligned history, with the reason (holiday / placeholder)."""
+    return list(_EXCLUDED.get(str(ticker).upper(), []))
+
+
+def drop_bad_bars(ticker: str, hist):
+    """Drop bars dated on an NYSE holiday and placeholder bars (zero volume, open = high = low = close = the previous
+    close) from a US-session history; records what was dropped. Other calendars are left untouched."""
+    if hist is None or getattr(hist, "empty", True) or not us_session(ticker):
         return hist
+    import pandas as pd
+    idx = [_as_date(d) for d in hist.index]
+    hol = set()
+    for y in {d.year for d in idx}:
+        hol |= nyse_holidays(y)
+    reasons = {}
+    for i, d in enumerate(idx):
+        if d in hol:
+            reasons[i] = "NYSE holiday"
+    cols = set(hist.columns)
+    if {"Open", "High", "Low", "Close", "Volume"} <= cols:
+        vol = hist["Volume"].fillna(0)
+        trades = float(vol.median()) > 0                        # indices (^VIX) have no volume: skip the rule
+        if trades:
+            prev = hist["Close"].shift(1)
+            flat = ((hist["Open"] == hist["High"]) & (hist["High"] == hist["Low"]) & (hist["Low"] == hist["Close"])
+                    & (vol == 0) & (hist["Close"] == prev))
+            for i, f in enumerate(flat.tolist()):
+                if f and i not in reasons:
+                    reasons[i] = "placeholder bar (flat, zero volume, unchanged close)"
+    _EXCLUDED[str(ticker).upper()] = [{"date": idx[i].isoformat(), "reason": r} for i, r in sorted(reasons.items())]
+    if not reasons:
+        return hist
+    keep = [i not in reasons for i in range(len(idx))]
+    return hist.loc[pd.Series(keep, index=hist.index)]
+
+
+def align_frame(ticker: str, hist, today: Optional[date] = None):
+    """Same alignment for a yfinance history DataFrame (returns a new frame); US-session histories also lose holiday
+    and placeholder bars (drop_bad_bars)."""
+    if hist is None or getattr(hist, "empty", True):
+        return hist
+    if not is_spot_fx(ticker):
+        return drop_bad_bars(ticker, hist)
     import pandas as pd
     new = align_daily(ticker, hist.index, today)
     keep = [d is not None for d in new]
