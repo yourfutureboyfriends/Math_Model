@@ -97,3 +97,25 @@ def test_health_route_reads_without_fetching(monkeypatch):
     assert r.status_code in (200, 401)
     if r.status_code == 200:
         assert {s["id"] for s in r.json()["series"]} >= {"cpi_yoy"} and not called
+
+
+def test_ready_reports_each_check():
+    from fastapi.testclient import TestClient
+    from api.main import app
+    r = TestClient(app).get("/api/ready")
+    assert r.status_code in (200, 503)
+    body = r.json()
+    assert set(body["checks"]) == {"database", "macro_dataset", "disk"} and body["ready"] == (r.status_code == 200)
+
+
+def test_log_lines_carry_the_request_id(caplog):
+    import logging
+    from api.logging_config import JsonFormatter, RequestIdFilter, request_id_var
+    tok = request_id_var.set("abc12345")
+    try:
+        rec = logging.LogRecord("api.x", logging.INFO, __file__, 1, "hello", None, None)
+        RequestIdFilter().filter(rec)
+        import json
+        assert json.loads(JsonFormatter().format(rec))["request_id"] == "abc12345"
+    finally:
+        request_id_var.reset(tok)

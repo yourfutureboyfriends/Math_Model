@@ -1226,6 +1226,8 @@ async def workflow_performance(request: Request, call_next):
     rid = request.headers.get('x-request-id') or ''
     rid = rid if re.fullmatch(r'[A-Za-z0-9-]{8,64}', rid) else _uuid.uuid4().hex
     request.state.request_id = rid
+    from api.logging_config import request_id_var
+    rid_token = request_id_var.set(rid)
     started=time.monotonic(); status=500; token=begin_request()
     try:
         response=await call_next(request); status=response.status_code
@@ -1236,6 +1238,7 @@ async def workflow_performance(request: Request, call_next):
         observe(getattr(route,'path','UNMATCHED'),request.method,status,time.monotonic()-started,end_request(token))
         if status >= 500:
             logger.warning("[request %s] %s %s -> %s", rid, request.method, getattr(route,'path','UNMATCHED'), status)
+        request_id_var.reset(rid_token)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

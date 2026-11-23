@@ -33,3 +33,44 @@ async def data_health_resolve(request: Request):
         except asyncio.TimeoutError:
             raise HTTPException(504, f"{sid}: sources did not answer within 90 s")
     return data_layer.snapshot()
+
+
+@router.get("/api/ready")
+async def ready():
+    """Readiness for traffic (503 when not ready): the application database answers a query and is writable, the
+    processed macro dataset is loaded, and the backup directory has free space. Liveness is /api/health."""
+    import os
+    import shutil
+    import sqlite3
+    import time as _t
+    from fastapi.responses import JSONResponse
+    checks = {}
+
+    def _db():
+        from api.core.app_db import app_db_path
+        c = sqlite3.connect(app_db_path(), timeout=2)
+        try:
+            c.execute("SELECT 1").fetchone()
+            c.execute("BEGIN IMMEDIATE"); c.execute("ROLLBACK")      # write lock obtainable (not read-only / locked)
+        finally:
+            c.close()
+    t0 = _t.perf_counter()
+    try:
+        await asyncio.wait_for(asyncio.to_thread(_db), timeout=5)
+        checks["database"] = {"ok": True, "ms": round((_t.perf_counter() - t0) * 1000, 1)}
+    except Exception as e:                                         # noqa: BLE001 — reported
+        checks["database"] = {"ok": False, "error": str(e)[:200]}
+    try:
+        from api.main import load_processed_data
+        df = await asyncio.to_thread(load_processed_data)
+        checks["macro_dataset"] = {"ok": df is not None and len(df) > 0, "rows": 0 if df is None else int(len(df))}
+    except Exception as e:                                         # noqa: BLE001
+        checks["macro_dataset"] = {"ok": False, "error": str(e)[:200]}
+    try:
+        base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backups")
+        free = shutil.disk_usage(base if os.path.isdir(base) else os.path.dirname(base)).free
+        checks["disk"] = {"ok": free > 500 * 2**20, "free_mb": int(free / 2**20)}
+    except Exception as e:                                         # noqa: BLE001
+        checks["disk"] = {"ok": False, "error": str(e)[:200]}
+    ok = all(c["ok"] for c in checks.values())
+    return JSONResponse({"ready": ok, "checks": checks}, status_code=200 if ok else 503)

@@ -15,12 +15,40 @@ more than once (e.g. from both import time and the app lifespan).
 """
 from __future__ import annotations
 
+import contextvars
+import json
 import logging
 import os
 import re
 import sys
 
-LOG_FORMAT = "%(asctime)s | %(levelname)-7s | %(name)s | %(message)s"
+LOG_FORMAT = "%(asctime)s | %(levelname)-7s | %(name)s | %(request_id)s | %(message)s"
+
+# The id of the HTTP request being served (set by the request middleware in api/main.py); "-" outside a request.
+request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
+
+
+class RequestIdFilter(logging.Filter):
+    """Stamps every record with the current request id, so one request's lines can be grepped together."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not hasattr(record, "request_id"):
+            record.request_id = request_id_var.get()
+        return True
+
+
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line (LOG_FORMAT=json): ts, level, logger, request_id, message, exc (redacted upstream)."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        out = {"ts": self.formatTime(record, DATE_FORMAT), "level": record.levelname, "logger": record.name,
+               "request_id": getattr(record, "request_id", "-"), "message": record.getMessage()}
+        if record.exc_info:
+            out["exc"] = record.exc_text or self.formatException(record.exc_info)
+        return json.dumps(out, default=str)
+
+
+_RID = RequestIdFilter()
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 _CONFIGURED = False
@@ -92,12 +120,15 @@ def setup_logging(level: str | None = None) -> None:
     resolved = (level or os.getenv("LOG_LEVEL", "INFO")).upper()
     lvl = getattr(logging, resolved, logging.INFO)
 
-    formatter = logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT)
+    formatter = (JsonFormatter() if os.getenv("LOG_FORMAT", "").lower() == "json"
+                 else logging.Formatter(LOG_FORMAT, datefmt=DATE_FORMAT))
     root = logging.getLogger()
     if not root.handlers:
         root.addHandler(logging.StreamHandler(sys.stdout))
     for handler in root.handlers:
         handler.setFormatter(formatter)
+        if _RID not in handler.filters:
+            handler.addFilter(_RID)
     root.setLevel(lvl)
     install_redaction()
 
