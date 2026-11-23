@@ -1214,6 +1214,8 @@ from api.routers.oms import router as oms_router   # order management: intents, 
 app.include_router(oms_router)
 from api.routers.macro_studio import router as macro_studio_router   # macro discretionary studio: theses, tilts, blotter
 app.include_router(macro_studio_router)
+from api.routers.data_health import router as data_health_router  # data contracts, provenance, source telemetry
+app.include_router(data_health_router)
 
 @app.middleware("http")
 async def workflow_performance(request: Request, call_next):
@@ -1363,19 +1365,18 @@ async def health_check():
     integrity_errors = []
     if df is not None:
         # Quick validation of key metrics
-        from api.data_fetcher import fetch_metric
-        # Wire in the live FRED fetcher — without it fetch_metric has no source and
-        # always falls back, spamming "ALL SOURCES FAILED" on every health poll.
-        for _name, _lo, _hi in (("growth", -15, 15), ("inflation", -5, 25)):
+        # Contracted series with ordered fallbacks (api/data_layer.py): CPI is FRED → BLS → BIS, so "unavailable"
+        # means every free source failed, and a fallback or stale reading is named rather than hidden.
+        from api import data_layer
+        for _sid in ("gdp_growth", "cpi_yoy"):
             try:
-                _v = fetch_metric(_name, fred_fetch_fn=_fetch_fresh_fred_value)
-            except Exception as e:
-                _v = None
-                logger.debug(f"[health] {_name} fetch failed: {e}")
-            if _v is None:
-                integrity_errors.append(f"{_name.title()} unavailable (all sources failed)")
-            elif not (_lo <= _v <= _hi):
-                integrity_errors.append(f"{_name.title()} {_v}% out of bounds")
+                _r = await asyncio.to_thread(data_layer.get, _sid)
+            except Exception as e:                                         # noqa: BLE001 — reported below
+                _r = {"label": _sid, "status": "unavailable", "reasons": [str(e)[:200]]}
+            if _r["status"] == "unavailable":
+                integrity_errors.append(f"{_r['label']} unavailable ({'; '.join(_r['reasons'])[:200]})")
+            elif _r["status"] == "degraded":
+                integrity_errors.append(f"{_r['label']} degraded ({'; '.join(_r['reasons'])[:200]})")
         if integrity_errors:
             integrity_status = "DEGRADED"
 

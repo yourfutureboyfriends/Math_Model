@@ -1,6 +1,7 @@
 // Dashboard Page — Main terminal dashboard with all sections
 // Uses REAL data from macroStore (fetched from backend API)
 
+import { DataHealthPanel } from '@/components/sections/macro/DataHealthPanel';
 import { Suspense, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/context/AuthContext.lib';
 import { useDesk } from '@/hooks/useDesk';
@@ -972,6 +973,7 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="System Health"><WhenNear label="System Health">
           <Suspense fallback={<SectionSkeleton />}>
             <SystemHealthSection />
+            <div className="mt-3"><DataHealthPanel /></div>
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

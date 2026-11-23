@@ -327,18 +327,24 @@ _FRED_CONCURRENCY = 4
 
 
 def _fetch_fred_history_sync(series_id: str, days: int) -> DatedSeries:
+    from api import data_layer
     disk_name = f"series_{series_id}_{days}d"
     fresh = _disk_load(disk_name, max_age=_FRED_SERIES_TTL)
     if fresh:
+        data_layer.record("fred_http", True, cache_hit=True)
         return DatedSeries(series_id, fresh["dates"], fresh["values"])
     start = (date.today() - timedelta(days=days)).isoformat()
+    t0 = time.perf_counter()
     res = _fred().fetch_series(series_id, start_date=start)
     for pause in (2.0, 5.0):           # back off on FRED 429s (shared per-key limit)
         if res.success or "rate limit" not in str(res.error).lower():
             break
         time.sleep(pause)
         res = _fred().fetch_series(series_id, start_date=start)
-    if not res.success or not res.data:
+    ok = bool(res.success and res.data)
+    data_layer.record("fred_http", ok, (time.perf_counter() - t0) * 1000,
+                      error=None if ok else f"{series_id}: {res.error or 'no data'}")
+    if not ok:
         logger.warning("[macro_inputs] FRED %s failed: %s", series_id, res.error)
         stale = _disk_load(disk_name)
         return DatedSeries(series_id, stale["dates"], stale["values"]) if stale else DatedSeries(series_id)

@@ -342,14 +342,18 @@ def _download_nolock(tickers, start=None, end=None, actions=False, threads=True,
     bulk = len(tks) > BULK_MIN_SYMBOLS
 
     def one(t):
+        from api import data_layer
         _TL.bulk = bulk
+        t0 = time.perf_counter()
         try:
             d = yf.Ticker(t, session=session).history(
                 period=period if period is not None else period_default, interval=interval, start=start, end=end,
                 prepost=prepost, actions=actions, auto_adjust=auto_adjust, back_adjust=back_adjust, repair=repair,
                 rounding=rounding, keepna=keepna, timeout=timeout, raise_errors=True)
+            data_layer.record("yahoo", True, (time.perf_counter() - t0) * 1000)
         except Exception as e:
             logger.debug("[yf] %s: %s", t, e)
+            data_layer.record("yahoo", False, (time.perf_counter() - t0) * 1000, error=f"{t}: {e}")
             d = yu.empty_df()
         finally:
             _TL.bulk = False
