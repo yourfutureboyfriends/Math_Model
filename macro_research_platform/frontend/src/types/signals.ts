@@ -24,6 +24,10 @@ export interface NowcastData {
   /** [low, high] across the Fed nowcasts in the live payload; {lower, upper, rmse} in older ones. */
   confidenceInterval: [number, number] | { lower: number; upper: number; rmse?: number } | null;
   bandType?: string;
+  /** ±1 RMSE of GDPNow's final estimates vs BEA GDP (statistical band, ≈68%). */
+  errorBand?: { low: number; high: number; level: string; rmse_pp: number; mae_pp: number; bias_pp: number; quarters: number; from: string; to: string; basis: string } | null;
+  /** Where today sits between quarter start and the approximate BEA advance estimate. */
+  releaseCalendar?: { quarter_start: string; quarter_end: string; advance_estimate_approx: string; days_into_quarter: number; days_to_advance_estimate: number; share_of_window_elapsed: number } | null;
   models?: NowcastModel[];
   components: NowcastComponent[];
   revisionHistory: { date: string; value?: number | null; nowcast?: number; actual?: number | null }[];

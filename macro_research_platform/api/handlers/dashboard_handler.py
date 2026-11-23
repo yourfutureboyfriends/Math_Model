@@ -1004,11 +1004,13 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
         except Exception as e:
             logger.info("[dashboard_handler] %s unavailable: %s", getattr(fn, "__name__", fn), e)
             return None
-    _cape, _aaii, _pc, _nyfed = await _dash_asyncio.gather(
-        _free(_fd.shiller_cape), _free(_fd.aaii_sentiment), _free(_fd.cboe_put_call), _free(_fd.nyfed_nowcast))
+    from api.handlers.dashboard_sections import gdpnow_error_stats
+    _cape, _aaii, _pc, _nyfed, _nc_err = await _dash_asyncio.gather(
+        _free(_fd.shiller_cape), _free(_fd.aaii_sentiment), _free(_fd.cboe_put_call), _free(_fd.nyfed_nowcast),
+        _free(gdpnow_error_stats))
 
-    # GDP Nowcast — Atlanta Fed GDPNow via FRED, with the NY Fed Staff Nowcast.
-    _nowcast = build_nowcast(_sections, now, nyfed=_nyfed)
+    # GDP Nowcast — Atlanta Fed GDPNow via FRED, with the NY Fed Staff Nowcast and GDPNow's historical error band.
+    _nowcast = build_nowcast(_sections, now, nyfed=_nyfed, errors=_nc_err)
 
     # Liquidity / financial conditions. The model score (DXY 60%, Fed funds − 10Y 40%) is
     # shown next to the standard reference, the Chicago Fed NFCI; Fed stance comes from the
