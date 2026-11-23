@@ -92,12 +92,56 @@ Loose ends:
   - torch: 68 passed;
   - frontend: tsc 0 errors; ESLint 0 errors and 0 warnings; Vitest 934 passed / 2 skipped; build ok.
 
+### Browser walk-through (2026-11-23, after the user signed in in the pane)
+
+Run against the Vite dev server on :5173. It proxies to the backend on :8000, which was started on 2026-11-22 and
+runs code from before this round (no auto-reload). The front end is current; the backend is not.
+
+- **Coverage:**
+  - all six modes (Macro, Trading, Quant, Markets, PE, ML), each with "All panels" scrolled to the bottom so every
+    lazy panel mounted (Macro 64 panel headings, Quant 42, Trading 30);
+  - every PE tab (8), every ML tab and task (23) and every Markets screen (93), each checked for an error boundary,
+    "Something went wrong", "Failed to", `undefined` or `NaN` text, and `role=alert` banners.
+- **Screenshots:** each mode's landing page in dark (desktop), light (desktop) and light at 375 px, plus Trading in
+  dark at 375 px.
+- **Phone width:** the page never scrolls sideways at 375 px (`scrollWidth` = 375 in all six modes). Only the ticker
+  tape runs past the edge, inside its own marquee.
+- **Console:** no script errors. The only error lines are failed resource loads:
+  - `/api/v1/data/health` and `/api/v1/risk/limits/history` returned 404. These routes are new this round and the
+    old backend does not have them. Both panels show their error state with a retry button: "Data health
+    unavailable: Not Found" and "History unavailable: Not Found".
+  - `/api/v1/mkt/bond` returned 404 because no free FINRA key is configured. The screen says so and names the two
+    `.env` variables to add.
+  - `/api/v1/mkt/actions` and `/api/v1/mkt/exth` returned 424 because the upstream source failed. Those screens show
+    their unavailable state.
+  - Many `ERR_ABORTED` entries are React StrictMode double-mounts cancelling the first fetch; each is followed by a
+    successful retry.
+- **Transient states seen and cleared:**
+  - "Trade recommendations unavailable" and "Equity research data unavailable" showed while the first fetch was
+    aborted. Both panels rendered data on the next pass.
+  - During the rapid 93-screen sweep, the dashboard refresh timed out once. The page showed "Refresh timed out …
+    showing retained data" and the backend recovered (`/api/health` responded in about 1 s straight after).
+  - ML Overview shows "Learning check failed (Upstream); existing forecasts remain available". That is an upstream
+    failure, reported as designed.
+- **Not visible on the old backend:**
+  - the regime call record and drivers, recession horizons and attribution, the nowcast error band, the Data health
+    tables, limit history rows and the Quant → OMS plan card all need this round's backend;
+  - the old backend still shows a VaR limit it cannot compute ("n/a") as OK. This round changes that to N/A.
+  - These are covered by unit and route tests and by the isolated :8020 run above, not by the browser walk.
+- **Timing:** a cold reload on the dev server took roughly 10–18 s to first paint at 375 px. That is unbundled Vite
+  dev mode in an emulated viewport; it is not the production build (<2 s target) and was not measured against it.
+- **Existing layout notes (not changed this round):**
+  - At 375 px, Macro, Trading and Quant show the collapsed navigation rail as unlabelled dots (PE and ML use
+    icons).
+  - The view toolbar (Recent views, Tables & export, Readable tables, Shortcuts) takes about the first third of the
+    phone screen.
+- The user's theme was put back to Dark afterwards.
+
 ## 5. Still open
 
-- **Browser walk-through.** Every page in light, dark and 375 px with screenshots was not done. The app opens on the
-  sign-in page and no credentials were entered (by rule). It needs the user to sign in in the browser pane. The live
-  backend on :8000 belongs to another session and runs code from before this round; restarting it to load this
-  round's backend changes is the user's call.
+- **Browser walk-through on this round's backend.** The walk above ran against the pre-round backend on :8000. That
+  backend belongs to another session, and restarting it to load this round's changes is the user's call. Once it
+  restarts, the panels listed under "Not visible on the old backend" need one more look.
 - **Provenance on every payload.** Provenance is carried by the contracted headline series and shown on hover in
   Data health. Most other panels still show their own source line rather than the shared provenance record.
 - **Fallback chains.** Only CPI has three sources. GDP, unemployment, fed funds and the 10-year have a FRED source
