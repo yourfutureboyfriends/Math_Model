@@ -1,4 +1,4 @@
-"""Macro extras: Fed watch (FOMC statement redline, dissents, tone), FINRA margin debt, the ops monitor and screen usage."""
+"""Macro extras: Fed watch (FOMC statement redline, dissents, tone), world central-bank watch, FINRA margin debt, the ops monitor and screen usage."""
 import asyncio
 from typing import Any, Dict, List
 
@@ -16,6 +16,18 @@ async def fed_watch():
     from api.marketdata.core import Upstream
     try:
         return await asyncio.to_thread(fedwatch.fedwatch)
+    except Upstream as e:
+        raise HTTPException(503, str(e))
+
+
+@router.get("/api/v1/mkt/cbwatch")
+async def cb_watch():
+    """Recent speeches, decisions and minutes from the Fed, ECB, BoE, BoJ, BoC and RBA, each scored hawkish or dovish
+    with the same phrase list, plus each bank's 30-day tone against the prior 60 days (each bank's own RSS feeds)."""
+    from api.marketdata import cbwatch
+    from api.marketdata.core import Upstream
+    try:
+        return await asyncio.to_thread(cbwatch.cbwatch)
     except Upstream as e:
         raise HTTPException(503, str(e))
 

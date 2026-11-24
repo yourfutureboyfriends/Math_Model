@@ -590,3 +590,19 @@ export interface PortRiskResponse {
   note: string;
   source: string;
 }
+
+/** GET /api/v1/mkt/cbwatch — world central-bank watch (api/marketdata/cbwatch.py). */
+export interface CbwItem {
+  date: string | null; kind: 'speech' | 'decision' | 'minutes'; speaker: string | null; title: string; link: string;
+  score: number | null; label?: 'hawkish' | 'dovish' | 'balanced'; words?: number; action?: 'hike' | 'hold' | 'cut' | null;
+  hawkish?: Record<string, number>; dovish?: Record<string, number>; negated?: Record<string, number>; error?: string;
+}
+export interface CbwBank {
+  id: string; name: string; currency: string; status: 'ok' | 'degraded' | 'unavailable'; reasons: string[];
+  items: CbwItem[]; history_items: number;
+  summary: { mean_30d: number | null; n_30d: number; mean_prior_60d: number | null; n_prior_60d: number; change: number | null;
+    label: 'hawkish' | 'dovish' | 'balanced' | null };
+  latest_decision: { date: string | null; title: string; link: string; action: 'hike' | 'hold' | 'cut' | null; score: number | null; label: string | null } | null;
+}
+export interface CbwResponse { as_of: string; banks: CbwBank[]; method: string; source: string; stale?: boolean }
+

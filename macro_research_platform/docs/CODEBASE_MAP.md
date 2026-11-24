@@ -214,6 +214,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `etfarb.py` | ETF premium / discount to NAV — the gap ETF market makers and authorized participants arbitrage. |
 | `extras.py` | More terminal functions on free official data: |
 | `fcig.py` | Official Federal Reserve FCI-G observations and published contribution reconciliation. |
+| `cbwatch.py` | World central-bank watch (CBW): speeches, decisions and minutes from the Fed, ECB, BoE, BoJ, BoC and RBA, scored hawkish or dovish with one phrase list (negation-aware, longest match first), with 30-day vs prior-60-day tone kept on disk. |
 | `fedwatch.py` | Fed watch: what changed in the FOMC statement, who dissented, and how hawkish or dovish the Fed's words are. |
 | `field_alerts.py` | Alert fields beyond prices: model outputs (composite, regime, recession probability, the four signals), market gauges (VIX, 10Y), survey and options sentiment, nowcasts, valuation, any FRED series… |
 | `fixed_income.py` | Fixed income and FX on free official data: |
@@ -498,7 +499,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `fund.py` | Hedge-fund layer endpoints: fund NAV & track record, risk limits with pre-trade compliance, and the regime rebalance engine (target portfolio -> staged orders). |
 | `funds.py` | Funds: list the ones you can open, create one (each gets its own database), manage its name and members. |
 | `governance.py` | Fund governance API (api/governance.py): stage and policy, approved instruments, model gates G0–G5, halts and incidents, reconciliation, the monthly reporting pack, scorecard, budget, milestones and break-even AUM. |
-| `macro_extras.py` | Macro extras: Fed watch (FOMC statement redline, dissents, tone), FINRA margin debt, the ops monitor and screen usage. |
+| `macro_extras.py` | Macro extras: Fed watch (FOMC statement redline, dissents, tone), world central-bank watch, FINRA margin debt, the ops monitor and screen usage. |
 | `macro_research.py` | Authenticated institutional-style macro evidence and research tools. |
 | `market.py` | Market data endpoints (rates, FX, commodities, prices). |
 | `marketdata.py` | Markets mode endpoints (api/marketdata): universal search, quotes, overview, profiles, statements, news + SEC filings, movers and the global screener. Read-only market data. |
@@ -740,6 +741,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `TickerView.lib.ts` | — |
 | `TickerView.tsx` | Instrument workstation — works for ANY instrument: quote header, interactive chart, |
 | `ToolkitViews.tsx` | TECH (technical analysis), SPRD (pairs / spreads), CBRT (central bank rates), ECOS (FRED explorer). |
+| `CentralBankViews.tsx` | CBW (world central-bank watch): per-bank 30-day tone, last decision, and every scored speech, decision and minutes with its phrases. |
 | `TrackerOverview.tsx` | — |
 | `TrackingCoverage.tsx` | — |
 | `TrackingViews.tsx` | Physical-economy trackers: SHIP (worldwide live vessels, port congestion, chokepoints), FLY (every aircraft worldwide), QUAK |

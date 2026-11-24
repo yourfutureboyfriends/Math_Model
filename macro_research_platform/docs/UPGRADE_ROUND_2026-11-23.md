@@ -206,3 +206,33 @@ to an anonymous caller.
 - **Limits.** Limits are firm-level. Per-book limit sets are not implemented.
 - **Network suite.** Not run this round (live Yahoo, FRED, SEC and LEAN; about 15 minutes). Yahoo was
   rate-limiting this machine at the time.
+
+## 6. After the round — world central-bank watch (CBW, 2026-11-24)
+
+Built from the Bloomberg gap review. The Fed was already covered (FOMC screen: statement redline, dissents and
+tone). The gap was the other banks and a side-by-side view.
+
+- **Module and route.** `api/marketdata/cbwatch.py` serves `/api/v1/mkt/cbwatch`. It covers the Fed, ECB, BoE, BoJ,
+  BoC and RBA from each bank's own RSS feeds, free and keyless. It keeps speeches, policy decisions and minutes, and
+  skips statistics releases, papers and videos. PDFs are read with pdfplumber.
+- **Tone.** One phrase list for every bank, (hawkish − dovish) per 1,000 words:
+  - matched longest first with no overlaps;
+  - a phrase negated in the same clause is listed, not counted;
+  - "house style" words such as "price stability" are excluded;
+  - every phrase behind a score is shown on hover.
+- **Decision action.** Read from the decision sentence ("decided to maintain …"), or from the title. A page body is
+  never used for this: the first version read the 2026-10-28 FOMC statement as a hike from boilerplate, while the
+  statement says "decided to maintain".
+- **Banks with gaps.**
+  - The BoJ's statement wording is the same for a hike and a hold ("to remain at around 1.25 percent"), so its action
+    shows "—".
+  - The RBA feed currently links a speech that returns 404. The item is listed and marked "not scored".
+- **History.** Each scored item is kept on disk (`data/processed/cbwatch/`, git-ignored). The 30-day vs prior-60-day
+  comparison therefore fills in over time; the ECB and BoJ show "none kept yet" until then.
+- **Screen.** Markets → CBW: a card per bank with 30-day tone, change and last decision, plus a filterable list of
+  items. It was checked in the isolated environment (:8020/:5180) with a test login seeded on its throwaway
+  database. It showed all six banks with no script errors, and at 375 px the page doesn't scroll sideways.
+- **Tests.** Backend `test_cbwatch` (16). Frontend `CentralBankViews.test.tsx` (3). All 50 Markets test files pass,
+  including the registry check, which caught an alias clash with CBRT.
+- **Latency.** A cold build reads about 70 documents in about 45–65 s. After that it is cached for 3 hours, and the
+  documents stay on disk.
