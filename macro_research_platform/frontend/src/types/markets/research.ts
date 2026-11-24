@@ -620,3 +620,30 @@ export interface BrvResponse {
   funding: { rate: number | null; basis: string }; history_days: number; debt_statement_date: string | null; reasons: string[];
   method: string; caveats: string; source: string; as_of: string; stale?: boolean;
 }
+
+/** GET /api/v1/mkt/ovml — FX option (api/marketdata/derivs.py). */
+export interface OvmlEtfVol { symbol?: string; expiry?: string; dte?: number; atm?: number; usable: boolean; reason: string }
+export interface OvmlResponse {
+  pair: string; spot: number; forward: number; strike: number; days: number; expiry: string; type: 'call' | 'put'; notional: number;
+  notional_ccy: string; premium_ccy: string; rates: Record<string, { rate: number; date: string; series: string; fallback?: boolean }>;
+  vol: number; vol_label: string;
+  premium: { pips: number; per_unit: number; quote_ccy: number; pct_of_notional: number; base_ccy: number };
+  greeks: { delta_spot: number; delta_forward: number; delta_premium_adjusted: number; delta_notional: number; gamma_per_1pct: number;
+    vega_per_vol_point: number; theta_per_day: number; prob_itm: number };
+  breakeven_at_expiry: number; delta_strikes: Record<string, number>;
+  vol_sources: { realised_1m?: number | null; realised_3m?: number | null; realised_1y?: number | null; etf: OvmlEtfVol; realised_as_of?: string };
+  method: string; caveats: string; source: string;
+}
+/** GET /api/v1/mkt/swpt — swaption (api/marketdata/derivs.py). */
+export interface SwptVolSource { bp?: number | null; iv30?: number; duration?: number; basis?: string; error?: string }
+export interface SwptResponse {
+  ccy: string; curve_date: string; expiry_years: number; tenor_years: number; type: 'payer' | 'receiver'; notional: number;
+  forward: number; annuity: number; strike: number; moneyness_bp: number; vol_bp: number; vol_label: string;
+  vol_sources: { move?: SwptVolSource; ief?: SwptVolSource; tlt?: SwptVolSource };
+  premium: { bp_upfront: number; amount: number; bp_running: number };
+  greeks: { delta: number; dv01: number; gamma_per_bp: number; vega_per_bp: number; theta_per_day: number; prob_itm: number };
+  daily_breakeven_bp: number; par_curve: { years: number; rate: number }[];
+  extrapolated: boolean; curve_years: number | null;
+  grid: ({ expiry: string } & Record<string, { forward: number; straddle_bp: number; extrapolated?: boolean } | null | string>)[]; grid_note: string;
+  method: string; caveats: string; source: string;
+}

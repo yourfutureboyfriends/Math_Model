@@ -124,6 +124,8 @@ export const FUNCTIONS: MktFunction[] = [
   // Rates & FX
   { code: 'GC', name: 'Yield curves', desc: 'Government curves for the US, UK, Germany, Japan, Canada and Australia.', group: 'Rates & FX', aliases: ['CURVE'] },
   { code: 'BTMM', name: 'Money markets', desc: 'Fed funds, SOFR, bills, coupons, curve spreads, credit spreads, mortgages.', group: 'Rates & FX', aliases: ['RATES'] },
+  { code: 'OVML', name: 'FX option pricer', desc: 'Garman–Kohlhagen value and Greeks for any currency pair, expiry and strike; realised, currency-ETF-implied (when liquid) or your own volatility; strikes by delta.', group: 'Rates & FX', aliases: ['FXOPT', 'FXO', 'FXVOL'] },
+  { code: 'SWPT', name: 'Swaption pricer', desc: 'Normal-model payer and receiver swaptions on the day\u2019s swap curve: premium, DV01, vega, an at-the-money straddle grid; MOVE, TLT and IEF as volatility references.', group: 'Rates & FX', aliases: ['SWAPTION', 'SWPN', 'RATESVOL'] },
   { code: 'FRD', name: 'FX forwards', desc: 'Outright forwards and forward points, 1 week to 1 year, from interest-rate parity.', group: 'Rates & FX', aliases: ['FWD', 'FXFC'] },
   { code: 'WB', name: 'World bonds', desc: '10-year government yields in ~35 markets: spreads to Treasuries and Bunds, policy rate, real yield, 2s10s and rating.', group: 'Rates & FX', aliases: ['WBOND', 'GOVTS'] },
   { code: 'FOMC', name: 'Fed portal', desc: 'Target range, every decision since 2008, the FOMC\u2019s projections (dots) and how futures pricing compares with them.', group: 'Rates & FX', aliases: ['FED'] },

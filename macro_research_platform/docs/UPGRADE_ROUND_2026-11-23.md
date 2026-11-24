@@ -322,3 +322,43 @@ as [n]. It runs free: local Ollama, or Groq's free tier, which is what's configu
   look of its own.
 - **Not done: your own documents.** Uploading private documents to ask questions of them needs a decision on where
   they live and how Moriah and BIFS documents are kept apart. It's left as a follow-up.
+
+## 9. After the round — rates and FX options (OVML, SWPT, 2026-11-24)
+
+Fourth item from the Bloomberg gap review. The platform priced equity options (OVME, OVDV); it had no FX option or
+swaption pricing.
+
+- **OVML: FX option pricer** (`api/marketdata/derivs.py`, `/api/v1/mkt/ovml`).
+  - Garman–Kohlhagen value and Greeks: spot, forward and premium-adjusted delta, gamma, vega, theta, probability of
+    finishing in the money, breakeven, and 25- and 10-delta strikes.
+  - Spot and rates come from the FX forwards screen (FRD), so the forward matches it.
+  - **Volatility.** Realised 1m, 3m or 1y vol of the pair, matched to the expiry; or the currency ETF's at-the-money
+    implied vol (FXE, FXY, FXB, FXA, FXC, FXF); or the user's own.
+  - **ETF guard.** An ETF vol is used only if it lies within 0.5–2× the pair's 3-month realised vol. Live today, FXE
+    showed 24% against 4.5% realised and was rejected, while FXY (8.1%) and FXB (7.7%) passed. Currency-ETF options
+    are thin, and the screen says so.
+- **SWPT: swaption pricer** (`/api/v1/mkt/swpt`).
+  - Bachelier value and Greeks: DV01, gamma, vega per bp, theta, and the daily breakeven.
+  - Discount factors are bootstrapped from the day's DTCC par swap rates. The forward swap rate and annuity follow
+    from them.
+  - **Volatility.** USD defaults to the MOVE index, with TLT and IEF option-implied vol converted to yield vol
+    (÷ modified duration) as cross-checks. Today they read 101, 95 and 108 bp. Other currencies need a vol entered.
+  - **Straddle grid.** An at-the-money straddle grid at one flat vol, labelled as an illustration. Cells that run up
+    to 10 years past the curve's 30-year point hold the rate flat and are marked with *.
+  - Live 1y×10y: forward 4.574%, annuity 7.56, 304.5 bp upfront at 101 bp vol.
+- **Fallback added to an existing data chain.** FRD, and therefore OVML, failed for every USD pair while FRED's
+  3-month bill series was down ("FRED DTB3 unavailable"). `_short_rate("USD")` now falls back to the 3-month bill
+  priced from TreasuryDirect FedInvest, labelled as the fallback on screen. This partly addresses the open item
+  "Fallback chains beyond CPI".
+- **Limits, stated on both screens.** No free source gives a traded FX volatility surface or a swaption vol cube.
+  Prices are model values for the stated volatility, not dealer quotes. Swaptions are single-curve with 1.0 annual
+  accruals, which ignore day counts (about 1% on the annuity).
+- **Tests.**
+  - Backend `test_derivs` (9). Garman–Kohlhagen is checked against an independently worked Black-76 value and
+    put–call parity, with vega by finite difference. Also: Bachelier at the money and payer−receiver parity; the
+    bootstrap repricing every par swap to par; the ETF guard; both pricers end to end; the USD fallback; the routes.
+  - Frontend `DerivViews.test.tsx` (3).
+  - Markets suite 53 files, 411 tests.
+- **Browser.** Checked in the isolated environment. Both screens render; a USD/JPY 60-day put priced on FXY implied
+  vol through the form. The grid shows all cells, with extrapolated ones marked. At 375 px neither page scrolls
+  sideways.

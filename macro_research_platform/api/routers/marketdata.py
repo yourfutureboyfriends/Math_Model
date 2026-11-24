@@ -588,6 +588,28 @@ async def mkt_fx_forwards(base: str = Query("EUR", pattern="^[A-Za-z]{3}$"), quo
     return await _run(analytics.fx_forwards, base, quote)
 
 
+@router.get("/api/v1/mkt/ovml")
+async def mkt_fx_option(base: str = Query("EUR", pattern="^[A-Za-z]{3}$"), quote: str = Query("USD", pattern="^[A-Za-z]{3}$"),
+                        days: int = Query(90, ge=1, le=3650), strike: Optional[float] = Query(None, gt=0, lt=1e6),
+                        type: str = Query("call", pattern="^(call|put)$"), notional: float = Query(1_000_000, gt=0, le=1e11),
+                        vol: Optional[float] = Query(None, gt=0, lt=3), vol_source: str = Query("auto", pattern="^(auto|etf)$")):
+    """FX option value and Greeks (OVML): Garman–Kohlhagen on the FX forwards screen's spot and rates, with realised,
+    currency-ETF-implied (when liquid) or user volatility."""
+    from api.marketdata import derivs
+    return await _run(derivs.fx_option, base, quote, days, strike, type == "call", notional, vol, vol_source, timeout=90)
+
+
+@router.get("/api/v1/mkt/swpt")
+async def mkt_swaption(ccy: str = Query("USD", pattern="^[A-Za-z]{3}$"), expiry: float = Query(1.0, ge=1 / 52, le=10),
+                       tenor: int = Query(10, ge=1, le=30), strike: Optional[float] = Query(None, gt=-0.05, lt=0.5),
+                       type: str = Query("payer", pattern="^(payer|receiver)$"), notional: float = Query(10_000_000, gt=0, le=1e11),
+                       vol_bp: Optional[float] = Query(None, gt=0, lt=1000)):
+    """Swaption value and Greeks (SWPT): Bachelier on a curve bootstrapped from the day's par swap rates; USD vol
+    defaults to the MOVE index, with TLT/IEF implied vol as cross-checks."""
+    from api.marketdata import derivs
+    return await _run(derivs.swaption, ccy, expiry, tenor, strike, type == "payer", notional, vol_bp, timeout=90)
+
+
 @router.get("/api/v1/mkt/si/{symbol}")
 async def mkt_short_selling(symbol: str, days: int = Query(60, ge=10, le=120)):
     """Short interest (official, twice monthly) and FINRA daily short-sale volume."""

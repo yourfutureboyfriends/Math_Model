@@ -264,7 +264,24 @@ def _short_rate(ccy: str) -> Dict[str, Any]:
         if not obs:
             raise Upstream(f"FRED {sid} unavailable")
         return {"rate": obs[-1].value / 100, "date": str(obs[-1].date)[:10], "series": sid}
-    return _cached(f"srate:{ccy}", 86400, fetch)
+    try:
+        return _cached(f"srate:{ccy}", 86400, fetch)
+    except Upstream:
+        if ccy != "USD":
+            raise
+        return _usd_bill_fallback()
+
+
+def _usd_bill_fallback() -> Dict[str, Any]:
+    """When FRED's 3-month bill series is unavailable: the 3-month Treasury bill priced from TreasuryDirect's
+    end-of-day prices (the YAS / BRV source), as a bond-equivalent yield — a few bp above FRED's discount-basis rate."""
+    from api.marketdata.fixed_income import treasuries
+    bills = [s for s in treasuries()["securities"] if s["type"] == "Bill" and s.get("ytm") is not None]
+    if not bills:
+        raise Upstream("No US 3-month bill rate: FRED and TreasuryDirect are both unavailable.")
+    b = min(bills, key=lambda s: abs(s["years"] - 0.25))
+    return {"rate": b["ytm"], "date": treasuries()["price_date"], "fallback": True,
+            "series": f"3-month T-bill {b['maturity']} (TreasuryDirect FedInvest, bond-equivalent; FRED DTB3 unavailable)"}
 
 
 def fx_forwards(base: str, quote: str) -> Dict[str, Any]:

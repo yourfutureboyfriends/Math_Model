@@ -216,6 +216,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `etfarb.py` | ETF premium / discount to NAV — the gap ETF market makers and authorized participants arbitrage. |
 | `extras.py` | More terminal functions on free official data: |
 | `fcig.py` | Official Federal Reserve FCI-G observations and published contribution reconciliation. |
+| `derivs.py` | Rates and FX options: OVML (Garman–Kohlhagen FX options; realised, sanity-checked currency-ETF implied or user vol; delta strikes) and SWPT (Bachelier swaptions on a curve bootstrapped from DTCC par swap rates; MOVE default vol with TLT/IEF cross-checks; ATM straddle grid). |
 | `bond_rv.py` | Treasury search & relative value (BRV): Nelson–Siegel–Svensson fits to off-the-run notes/bonds and to TIPS, rich/cheap in bp with a 20-day z-score, on-the-run flags (TreasuryDirect auctions), size (Monthly Statement of the Public Debt), 3-month carry and roll-down. Past FedInvest days cached on disk. |
 | `cbwatch.py` | World central-bank watch (CBW): speeches, decisions and minutes from the Fed, ECB, BoE, BoJ, BoC and RBA, scored hawkish or dovish with one phrase list (negation-aware, longest match first), with 30-day vs prior-60-day tone kept on disk. |
 | `fedwatch.py` | Fed watch: what changed in the FOMC statement, who dissented, and how hawkish or dovish the Fed's words are. |
@@ -744,6 +745,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `TickerView.lib.ts` | — |
 | `TickerView.tsx` | Instrument workstation — works for ANY instrument: quote header, interactive chart, |
 | `ToolkitViews.tsx` | TECH (technical analysis), SPRD (pairs / spreads), CBRT (central bank rates), ECOS (FRED explorer). |
+| `DerivViews.tsx` | OVML (FX option pricer) and SWPT (swaption pricer) forms, Greeks, volatility sources and the straddle grid. |
 | `BondRvViews.tsx` | BRV (Treasury search & relative value): curve chart with rich/cheap colouring, sortable bond table, search by CUSIP / coupon / maturity, on-the-run and seasoned-bond flags. |
 | `CentralBankViews.tsx` | CBW (world central-bank watch): per-bank 30-day tone, last decision, and every scored speech, decision and minutes with its phrases. |
 | `TrackerOverview.tsx` | — |
