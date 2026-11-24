@@ -314,7 +314,11 @@ as [n]. It runs free: local Ollama, or Groq's free tier, which is what's configu
 - **Panel.** Source links appear under each citation, with a "Checked: N of M cited figures found in their sources"
   line that expands to the unmatched figures. The suggested questions include a comparison and a central-bank
   question.
-- **Tests.** Backend `test_ai_grounding` (10) plus the updated `test_ai_assistant`. Frontend `RightRail.ai.test.tsx`
-  (2). Markets suite 52 files, 403 tests.
+- **Tests.** Backend `test_ai_grounding` (11) plus the updated `test_ai_assistant`. Frontend `RightRail.ai.test.tsx`
+  (3). Markets suite 52 files, 404 tests.
+- **Full backend run after these three items:** 2,458 passed, 31 skipped, 1 failed. The failure,
+  `test_ops_summary::test_route_keys_are_templates…`, is in the operations log, not in this code. It passes alone
+  (3/3) and passed in the previous full run, so it looks order- or timing-dependent within the long run; it needs a
+  look of its own.
 - **Not done: your own documents.** Uploading private documents to ask questions of them needs a decision on where
   they live and how Moriah and BIFS documents are kept apart. It's left as a follow-up.
