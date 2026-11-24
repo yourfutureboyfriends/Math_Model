@@ -99,7 +99,7 @@ function RecessionRecord() {
           </tr>)}</tbody></table></div>
         {ev.calibration && ev.calibration.length > 0 && <div className="text-2xs text-text-tertiary">
           Calibration — when the headline read… (how often a recession followed, 95% range):{' '}
-          {ev.calibration.map((c) => <span key={c.range} className="mr-3 font-mono whitespace-nowrap" title={`${c.forecasts} monthly forecasts averaging ${pct(c.mean_probability)}`}>
+          {ev.calibration.map((c) => <span key={c.range} className="inline-block mr-3 font-mono whitespace-nowrap" title={`${c.forecasts} monthly forecasts averaging ${pct(c.mean_probability)}`}>
             {c.range}: {pct(c.recession_frequency)}{c.frequency_95 && <span className="opacity-70"> ({pct(c.frequency_95[0])}–{pct(c.frequency_95[1])})</span>}</span>)}
         </div>}
         {ev.horizons && !('error' in ev.horizons) && (
@@ -116,7 +116,7 @@ function RecessionRecord() {
           <div className="text-2xs text-text-tertiary" title={ev.attribution.method}>
             What drives today’s reading ({ev.attribution.units}):{' '}
             {ev.attribution.inputs.map((a) => (
-              <span key={a.input} className="mr-3 font-mono whitespace-nowrap">
+              <span key={a.input} className="inline-block mr-3 font-mono whitespace-nowrap">
                 {FEATURE_LABEL[a.input] ?? a.input} {a.level_contribution_z == null ? '—' : `${a.level_contribution_z > 0 ? '+' : ''}${fixedDp(a.level_contribution_z, 2)}`}
                 {a.change_contribution_z != null && <span className="opacity-70"> (Δ since {ev.attribution?.previous_month}: {a.change_contribution_z > 0 ? '+' : ''}{fixedDp(a.change_contribution_z, 2)})</span>}
               </span>))}

@@ -164,6 +164,10 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
         <span className={`px-2 py-0.5 border font-mono font-bold ${STATUS_STYLE[limits?.overall ?? ''] ?? ''}`}>
           {limits?.overall ?? '—'}
         </span>
+        {(limits?.unavailable?.length ?? 0) > 0 && (
+          <span className="text-2xs text-amber" title="These limits could not be computed, so the overall status does not cover them">
+            {limits?.unavailable?.length} N/A — not covered by the overall status
+          </span>)}
         <button onClick={onChanged} className="ml-auto text-2xs text-text-tertiary hover:text-bloomberg">refresh</button>
       </div>
       <div className="bg-surface-1 border border-border">
@@ -592,7 +596,7 @@ export function FundCockpitSection() {
           {ov?.fund && <span className="section-meta">{ov.fund.fund_name} · {ov.fund.base_currency}</span>}
           {limits?.overall && (
             <span className={`ml-2 px-1.5 border text-2xs font-mono ${STATUS_STYLE[limits.overall]}`}>
-              Limits {limits.overall}
+              Limits {limits.overall}{(limits.unavailable?.length ?? 0) > 0 ? ` · ${limits.unavailable?.length} N/A` : ''}
             </span>
           )}
         </div>

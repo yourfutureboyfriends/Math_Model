@@ -527,7 +527,10 @@ def build_nowcast(inp: SectionInputs, now, nyfed: Optional[Dict[str, Any]] = Non
                             for d, v in zip(s.dates[-8:], s.values[-8:])] if s else [],
         "methodology": (f"Atlanta Fed GDPNow (FRED: GDPNOW), real GDP QoQ SAAR for {quarter}"
                         + (f"; New York Fed Staff Nowcast {ny:.2f}% for {ny_q} (dynamic factor model, weekly)" if ny is not None else "")
-                        + (". Band = the range of the two." if same_q else ". No band: the two cover different quarters or one is missing.")),
+                        + (". Model range = the two estimates' span (disagreement, not uncertainty)." if same_q
+                           else ". No model range: the two cover different quarters or one is missing.")
+                        + (" Error band = ±1 RMSE of GDPNow's final estimates against BEA real GDP (current vintage)."
+                           if errors and head is not None else "")),
         "source": "FRED GDPNOW" + ("; New York Fed Staff Nowcast" if ny is not None else ""),
         "lastUpdated": now.isoformat(),
     }

@@ -76,8 +76,8 @@ export function DataHealthPanel() {
                   <td className="text-text-primary">{s.source}</td><td className="text-right font-mono">{s.calls}</td>
                   <td className={cn('text-right font-mono', (s.error_rate ?? 0) > 0.2 && 'text-red')}>{s.error_rate == null ? '—' : pct(s.error_rate)}</td>
                   <td className="text-right font-mono">{s.cache_hit_rate == null ? '—' : pct(s.cache_hit_rate)}</td>
-                  <td className="text-right font-mono">{s.latency_p50_ms ?? '—'} / {s.latency_p95_ms ?? '—'}</td>
-                  <td className="font-mono">{t(s.last_success)}</td>
+                  <td className="text-right font-mono whitespace-nowrap">{s.latency_p50_ms ?? '—'} / {s.latency_p95_ms ?? '—'}</td>
+                  <td className="font-mono whitespace-nowrap">{t(s.last_success)}</td>
                   <td className="text-text-tertiary truncate max-w-[18rem]" title={s.last_error ?? ''}>{s.last_error ? `${t(s.last_error_at)} · ${s.last_error}` : '—'}</td>
                 </tr>))}
             </tbody></table></div>
