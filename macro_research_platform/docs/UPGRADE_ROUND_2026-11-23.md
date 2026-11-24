@@ -362,3 +362,40 @@ swaption pricing.
 - **Browser.** Checked in the isolated environment. Both screens render; a USD/JPY 60-day put priced on FXY implied
   vol through the form. The grid shows all cells, with extrapolated ones marked. At 375 px neither page scrolls
   sideways.
+
+## 10. After the round — team discussion inside each fund (2026-11-24)
+
+Fifth item from the Bloomberg gap review, which compared against Instant Bloomberg and shared Launchpad. Shared desk
+notes already existed (flat notes on an instrument or panel). The work here fixed where they were stored and turned
+them into team discussion.
+
+- **Isolation fix.** Team notes were kept in the main shared database, the one that holds accounts, and listed to
+  every signed-in user in every fund. A BIFS note on AAPL was therefore visible to Moriah users, and the other way
+  round, contrary to the separation `api/funds.py` promises. Notes now live in each fund's own database
+  (`api/team.py`, `funds.db_path()`), so crossing funds is impossible by construction. The old table was empty, so
+  no data moved. `usertools.list_notes / add_note / delete_note` and `/api/v1/mkt/notes` remain as wrappers, so the
+  instrument context panel and existing callers are fund-scoped too.
+- **Features** (`/api/v1/team`, the DESK screen, threads on DES and My Desk):
+  - **Threads.** Replies (kept one level deep) and resolve or reopen.
+  - **@mentions.** Only members of the current fund can be mentioned, with suggestions as you type. A mention, or
+    a reply to your thread, goes to the in-app inbox: unread count, mark read, link to where it was said. Nothing is
+    sent outside the app.
+  - **Edits and deletes.** Edits keep every earlier text. Deletes hide the text but keep who and when, so a thread
+    others replied to still reads in order, and a deleted note's unread mentions are withdrawn.
+  - **Feed and access.** DESK shows the fund's recent discussion. Reads need a signed-in member of the fund
+    (`/api/v1/team` is a sensitive prefix); writes need a non-read-only role.
+- **Bug found by an existing test.** `post()` looked up fund members while its own write transaction was open. For
+  the main fund the registry lives in that same database file, so it could wait on its own lock. Mentions are now
+  resolved before the write, connections are always closed, and notes without "@" skip the lookup entirely.
+- **Tests.**
+  - Backend `test_team` (7), including the HTTP path through the real login and X-Fund header: a non-member gets
+    403, and the inbox is per fund.
+  - The existing `test_collaboration` and `test_user_isolation` pass.
+  - Frontend `TeamViews.test.tsx` (3). Markets and macro frontend suites: 61 files, 438 tests.
+- **Browser** (isolated environment, generated test passwords, deleted afterwards). The analyst posted a thread,
+  picking @pm from the suggestions. Signed in as the PM, the DESK inbox showed "analyst mentioned you on Desk",
+  1 unread. The PM replied, and the feed updated. Marking it read took the inbox to 0, and the analyst received a
+  "reply" item.
+- **Seen, not changed.** Alert toasts can cover buttons near the bottom right of the page, including Reply. That's
+  the toast layer's placement, not this feature.
+- **Not done.** No unread badge outside DESK, and no delivery beyond the app. Both are choices for the fund to make.

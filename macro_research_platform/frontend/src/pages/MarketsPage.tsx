@@ -100,6 +100,7 @@ const CbwView = lazy(() => import('@/components/markets/CentralBankViews').then(
 const BrvView = lazy(() => import('@/components/markets/BondRvViews').then(m => ({ default: m.BrvView })));
 const OvmlView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.OvmlView })));
 const SwptView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.SwptView })));
+const DeskView = lazy(() => import('@/components/markets/TeamViews').then(m => ({ default: m.DeskView })));
 import { CountryView, RegionBar, RegionMonitor } from '@/components/markets/RegionViews';
 import { useRegion } from '@/lib/region';
 import { MonitorHome } from '@/components/markets/Monitor';
@@ -497,6 +498,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'BRV' && <BrvView />}
     {code === 'OVML' && <OvmlView />}
     {code === 'SWPT' && <SwptView />}
+    {code === 'DESK' && <DeskView />}
     {code === 'ECFC' && <EcfcView onGo={onGo} />}
     {code === 'EARN' && <EaView onOpen={open} />}
     {code === 'BORROW' && <BorrowView onOpen={open} />}

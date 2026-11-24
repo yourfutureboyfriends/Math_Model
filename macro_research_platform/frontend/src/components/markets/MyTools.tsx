@@ -10,7 +10,8 @@ import { useJSON } from './shared.lib';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { call, fmtLocalTime, isQuoteStale } from '@/components/markets/MyTools.lib';
-import type { AlertsResponse, JournalEntry, JournalResponse, MarketQuote, QuoteSnapshot, QuotesResponse, TeamNote, Watchlist } from '@/types/markets/quote';
+import { TeamThreads } from './TeamViews';
+import type { AlertsResponse, JournalEntry, JournalResponse, MarketQuote, QuoteSnapshot, QuotesResponse, Watchlist } from '@/types/markets/quote';
 
 const inp = 'bg-surface-1 border border-border px-2 py-1 text-xs text-text-primary';
 
@@ -273,33 +274,7 @@ export function JournalView({ seed, onOpen }: { seed?: string; onOpen: (s: strin
 }
 
 
-/** Team notes on a symbol or a panel: visible to every signed-in colleague, deletable by the author. */
+/** Team notes on a symbol or a panel: threaded discussion kept inside the current fund (TeamViews.tsx). */
 export function TeamNotes({ target, title = 'Team notes' }: { target: string; title?: string }) {
-  const [notes, setNotes] = useState<TeamNote[] | null>(null);
-  const [text, setText] = useState('');
-  const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => call(`/api/v1/mkt/notes?target=${encodeURIComponent(target)}`).then((j) => setNotes(j.notes)).catch((e) => setErr(e.message)), [target]);
-  useEffect(() => { load(); }, [load]);
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    try { await call('/api/v1/mkt/notes', 'POST', { target, text }); setText(''); load(); } catch (e2) { setErr(errorMessage(e2)); }
-  };
-  const del = async (id: number) => { try { await call(`/api/v1/mkt/notes/${id}`, 'DELETE'); load(); } catch (e2) { setErr(errorMessage(e2)); } };
-  return (
-    <Panel title={`${title} · ${target}`}>
-      <form onSubmit={add} className="flex gap-2 mb-2">
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} placeholder="Add a note for the team…" className={cn(inp, 'flex-1')} />
-        <button className="px-3 py-1 text-xs bg-bloomberg text-text-inverse">Post</button>
-      </form>
-      <ErrorBox msg={err} />
-      {!notes ? null : notes.length === 0 ? <div className="text-2xs text-text-tertiary">No notes yet.</div> : (
-        <ul className="space-y-1.5">{notes.map((n) => (
-          <li key={n.id} className="text-xs">
-            <div className="flex items-center gap-2 text-2xs text-text-tertiary"><span className="text-text-secondary">{n.author}</span>{localStamp(n.created_at)}
-              <button onClick={() => del(n.id)} className="ml-auto hover:text-red" aria-label="Delete note" title="Only the author can delete"><Trash2 className="w-3 h-3" /></button></div>
-            <div className="text-text-primary whitespace-pre-wrap">{n.text}</div>
-          </li>))}</ul>)}
-    </Panel>
-  );
+  return <TeamThreads target={target} title={title} />;
 }

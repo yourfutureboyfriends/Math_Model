@@ -56,6 +56,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `fred_guard.py` | FRED circuit breaker. |
 | `fund_store.py` | Fund store — SQLite persistence for fund settings, risk limits and the daily NAV record. |
 | `funds.py` | Several funds on one platform, kept apart. Each fund has its own database file — positions, orders, blotter, NAV history, fund settings and mandate, risk limits, analyst pitches and the audit log never mix — while… |
+| `team.py` | Team discussion kept inside each fund (the fund's own database): threads on any instrument, screen, panel or idea; @mentions limited to the fund's members; an in-app inbox; edits with history; soft delete; resolve. |
 | `global_macro.py` | Global macro monitor: Americas, Europe, Asia-Pacific and the major emerging markets (China, India, Brazil, Mexico, Indonesia, South Africa, Turkey) on one page, from official sources, every value dated and graded… |
 | `global_universe.py` | Global equity universe: the largest stocks in every market the platform covers (api/markets.COUNTRIES), each classified by MSCI market class, region, country, exchange and currency — built from Yahoo's equity… |
 | `governance.py` | Fund governance: the operating controls of a written investment plan, kept per fund (its own database). |
@@ -244,7 +245,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `tracking.py` | Physical-economy trackers, free sources: |
 | `tracking_trade.py` | Calendar-aligned PortWatch trade context, separate from receiver marker counts. |
 | `tv.py` | TV — live business and news channels (their official YouTube live streams) and recent clips about a country's economy, for the world map. |
-| `usertools.py` | Per-user tools for the Markets mode (application DB, own tables): |
+| `usertools.py` | Per-user tools for the Markets mode (application DB, own tables); team notes now delegate to api/team.py (fund-scoped): |
 | `vessel_intel.py` | Ship intelligence on top of the live AIS picture (free sources): |
 | `workbench.py` | Workbench functions: |
 
@@ -504,6 +505,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `funds.py` | Funds: list the ones you can open, create one (each gets its own database), manage its name and members. |
 | `governance.py` | Fund governance API (api/governance.py): stage and policy, approved instruments, model gates G0–G5, halts and incidents, reconciliation, the monthly reporting pack, scorecard, budget, milestones and break-even AUM. |
 | `macro_extras.py` | Macro extras: Fed watch (FOMC statement redline, dissents, tone), world central-bank watch, FINRA margin debt, the ops monitor and screen usage. |
+| `team.py` | /api/v1/team: threads, replies, edit and history, delete, resolve, inbox and read, the fund feed, mentionable members. Reads need a signed-in member of the fund. |
 | `macro_research.py` | Authenticated institutional-style macro evidence and research tools. |
 | `market.py` | Market data endpoints (rates, FX, commodities, prices). |
 | `marketdata.py` | Markets mode endpoints (api/marketdata): universal search, quotes, overview, profiles, statements, news + SEC filings, movers and the global screener. Read-only market data. |
@@ -719,6 +721,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Monitor.tsx` | Terminal launchpad: a dense multi-panel monitor — world indices, rates, FX, commodities, |
 | `MyTools.lib.ts` | — |
 | `MyTools.tsx` | Your tools: W (watchlists), ALRT (alerts), JRNL (trading journal) + the alert toast. |
+| `TeamViews.tsx` | Team discussion UI: TeamThreads (threads, replies, @mention suggestions, edit, delete, resolve) and DESK (inbox and the fund's recent discussion). TeamNotes in MyTools now renders TeamThreads. |
 | `OverviewView.tsx` | World markets at a glance: equity indices, rates & volatility, currencies, commodities, |
 | `PageEvidence.lib.ts` | — |
 | `PageEvidence.tsx` | — |

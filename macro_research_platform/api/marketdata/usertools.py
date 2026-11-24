@@ -124,38 +124,31 @@ def update_watchlist(owner: str, wid: int, name: Optional[str], symbols: Optiona
     return {"id": wid, "owner": owner, "name": new_name, "symbols": syms, "shared": bool(sh)}
 
 
-# ── Team notes (on a symbol or a panel; visible to every signed-in user) ─────
+# ── Team notes: kept in the current fund's own database (api/team.py) ─────
 MAX_NOTE = 2000
 
 
 def list_notes(target: str, limit: int = 100) -> List[Dict[str, Any]]:
-    """Notes on a panel or symbol."""
-    init()
-    with _conn() as c:
-        rows = c.execute("SELECT * FROM team_notes WHERE target = ? ORDER BY id DESC LIMIT ?", (target.strip()[:60], limit)).fetchall()
-    return [dict(r) for r in rows]
+    """Notes on a panel or symbol in the current fund (threads flattened, newest thread first)."""
+    from api import team
+    return team.flat_list(target, limit)
 
 
 def add_note(author: str, target: str, text: str) -> Dict[str, Any]:
-    """Add a note."""
-    init()
-    target, text = (target or "").strip()[:60], (text or "").strip()
-    if not target or not text:
-        raise ValueError("A note needs a target and text.")
-    if len(text) > MAX_NOTE:
+    """Add a note in the current fund."""
+    from api import team
+    if len((text or "").strip()) > MAX_NOTE:
         raise ValueError(f"Notes are limited to {MAX_NOTE} characters.")
-    with _conn() as c:
-        cur = c.execute("INSERT INTO team_notes (author, target, text, created_at) VALUES (?,?,?,?)", (author, target, text, _now()))
-        nid = cur.lastrowid
-    return {"id": nid, "author": author, "target": target, "text": text, "created_at": _now()}
+    if not (target or "").strip() or not (text or "").strip():
+        raise ValueError("A note needs a target and text.")
+    n = team.post(author, target, text)
+    return {k: n[k] for k in ("id", "author", "target", "text", "created_at")}
 
 
 def delete_note(author: str, nid: int) -> None:
-    """Delete one of your notes."""
-    init()
-    with _conn() as c:
-        if not c.execute("DELETE FROM team_notes WHERE id = ? AND author = ?", (nid, author)).rowcount:
-            raise LookupError("Note not found (only its author can delete it).")
+    """Delete one of your notes (the record of who and when is kept)."""
+    from api import team
+    team.delete(author, nid)
 
 
 def delete_watchlist(owner: str, wid: int) -> None:

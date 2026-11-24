@@ -1201,6 +1201,7 @@ app.include_router(ai_router)
 from fastapi import Request
 from api.routers.workflows import router as workflows_router
 from api.routers.macro_extras import router as macro_extras_router  # Fed watch, margin debt
+from api.routers.team import router as team_router  # team discussion inside each fund
 app.include_router(workflows_router)
 from api.routers.research_workbench import router as research_workbench_router
 app.include_router(research_workbench_router)
@@ -1209,6 +1210,7 @@ app.include_router(macro_research_router)
 from api.routers.macro_workspace import router as macro_workspace_router   # what changed, scenarios, monitoring
 app.include_router(macro_workspace_router)
 app.include_router(macro_extras_router)
+app.include_router(team_router)
 from api.routers.ml_platform import router as ml_platform_router   # durable ML jobs, data contracts, experiments, serving
 app.include_router(ml_platform_router)
 from api.routers.ops_diagnostics import router as ops_diagnostics_router   # persisted operational summaries
