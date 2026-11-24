@@ -236,3 +236,39 @@ tone). The gap was the other banks and a side-by-side view.
   including the registry check, which caught an alias clash with CBRT.
 - **Latency.** A cold build reads about 70 documents in about 45–65 s. After that it is cached for 3 hours, and the
   documents stay on disk.
+
+## 7. After the round — Treasury search and relative value (BRV, 2026-11-24)
+
+Second item from the Bloomberg gap review. YAS already priced every Treasury; BRV adds the relative-value layer.
+
+- **Module and route.** `api/marketdata/bond_rv.py` serves `/api/v1/mkt/brv`. The data is all free and keyless:
+  - FedInvest end-of-day prices; past days are cached on disk and never re-fetched;
+  - TreasuryDirect auction results, for original term, issue date and which issue is on the run;
+  - the Monthly Statement of the Public Debt by CUSIP, for size outstanding as of the last month end.
+
+  The existing per-security pricing loop moved into `fixed_income.price_rows()` so both screens price the same way.
+  `treasuries()` output is unchanged.
+- **Method.**
+  - Nelson–Siegel–Svensson fit to off-the-run notes and bonds with at least a year left. On-the-run issues and bills
+    are excluded. One robust pass drops points beyond 4 MADs.
+  - TIPS get their own real fit.
+  - Rich/cheap = yield − fitted, in bp; positive is cheap.
+  - z-score against the bond's previous 20 business days.
+  - 3-month carry + roll-down = (yield − 3-month bill) × ¼ + duration × roll-down; breakeven = that ÷ duration.
+- **Live result (2026-11-23 prices).**
+  - Nominal fit RMSE 2.2 bp over 281 bonds (11 dropped). Real fit 4.0 bp over 46 TIPS.
+  - All 10 on-the-run issues found. The new 10-year is 7.5 bp rich, as on-the-run issues usually are.
+  - 19 days of history.
+  - A cold build takes about 66 s; afterwards it is cached for 6 hours.
+- **Source finding: not verified, flagged on screen.** FedInvest prices old 30-year bonds now in the 9–15 year
+  sector 5–25 bp rich to notes of the same maturity. Example: the 4.5% Feb-2036 bond yields 4.72%, against 4.92% for
+  the 4.125% Feb-2036 note. The yield maths checks out, so the gap is in the source prices. It can't be confirmed
+  against market quotes with free data. Such bonds carry an "old 30y" badge, and the caveat says to check a market
+  quote before acting.
+- **Not covered.** Corporate bonds still need the free FINRA key (TRACE). Municipal and mortgage bonds have no
+  suitable free source.
+- **Tests.** Backend `test_bond_rv` (8): the fit recovers a known curve and drops an outlier; a planted 12 bp cheap
+  bond is found with z > 3; on-the-run selection; carry and roll arithmetic; past days cached; the parsers. Frontend
+  `BondRvViews.test.tsx` (3). Markets suite 51 files, 401 tests.
+- **Browser.** Checked in the isolated environment: chart, table, filters and badges render with no script errors,
+  and at 375 px the page doesn't scroll sideways.

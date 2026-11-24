@@ -195,6 +195,44 @@ def _fedinvest(day: date) -> List[List[str]]:
     return [[re.sub(r"<[^>]+>", "", c).strip() for c in x] for x in rows if len(x) >= 8]
 
 
+def settle_for(day: date) -> date:
+    """T+1 settlement, skipping weekends (Treasury convention)."""
+    settle = day + timedelta(days=1)
+    while settle.weekday() >= 5:
+        settle += timedelta(days=1)
+    return settle
+
+
+def price_rows(rows: List[List[str]], day: date) -> Tuple[date, List[Dict[str, Any]]]:
+    """FedInvest rows for `day` → (settlement date, priced securities with yield, duration, convexity and DV01)."""
+    settle = settle_for(day)
+    out = []
+    for cusip, kind, rate, mat, _call, buy, sell, eod in rows[:600]:
+        try:
+            m = datetime.strptime(mat, "%m/%d/%Y").date()
+            cpn = float(rate.rstrip("%")) / 100
+            px = float(eod) or float(sell) or float(buy)
+        except ValueError:
+            continue
+        if px <= 0 or (m - settle).days < 7:                 # a few days from maturity the yield is meaningless
+            continue
+        k = kind.replace("MARKET BASED ", "").title()
+        rec = {"cusip": cusip, "type": k, "coupon": cpn, "maturity": m.isoformat(), "price": px, "years": (m - settle).days / 365.25}
+        if k == "Bill":
+            days = (m - settle).days
+            rec["ytm"] = bill_bey(px, days)                                  # Treasury's bond-equivalent yield
+            rec["modified"] = days / 365 / (1 + rec["ytm"] * days / 365)
+            rec["dv01"] = rec["modified"] * px / 10000
+        elif k in ("Note", "Bond", "Tips"):
+            try:
+                bm = bond_measures(cpn, m, settle, 2, price=px)
+                rec.update({"ytm": bm["ytm"], "modified": bm["modified"], "convexity": bm["convexity"], "dv01": bm["dv01"], "accrued": bm["accrued"]})
+            except Exception:
+                pass
+        out.append(rec)
+    return settle, out
+
+
 def treasuries() -> Dict[str, Any]:
     """Every marketable US Treasury security's price and yield, and the curve built from them."""
     def build():
@@ -212,33 +250,7 @@ def treasuries() -> Dict[str, Any]:
                 break
         if not rows:
             raise Upstream("TreasuryDirect end-of-day prices are unavailable right now.")
-        settle = day + timedelta(days=1)
-        while settle.weekday() >= 5:
-            settle += timedelta(days=1)
-        out = []
-        for cusip, kind, rate, mat, _call, buy, sell, eod in rows[:600]:
-            try:
-                m = datetime.strptime(mat, "%m/%d/%Y").date()
-                cpn = float(rate.rstrip("%")) / 100
-                px = float(eod) or float(sell) or float(buy)
-            except ValueError:
-                continue
-            if px <= 0 or (m - settle).days < 7:                 # a few days from maturity the yield is meaningless
-                continue
-            k = kind.replace("MARKET BASED ", "").title()
-            rec = {"cusip": cusip, "type": k, "coupon": cpn, "maturity": m.isoformat(), "price": px, "years": (m - settle).days / 365.25}
-            if k == "Bill":
-                days = (m - settle).days
-                rec["ytm"] = bill_bey(px, days)                                  # Treasury's bond-equivalent yield
-                rec["modified"] = days / 365 / (1 + rec["ytm"] * days / 365)
-                rec["dv01"] = rec["modified"] * px / 10000
-            elif k in ("Note", "Bond", "Tips"):
-                try:
-                    bm = bond_measures(cpn, m, settle, 2, price=px)
-                    rec.update({"ytm": bm["ytm"], "modified": bm["modified"], "convexity": bm["convexity"], "dv01": bm["dv01"], "accrued": bm["accrued"]})
-                except Exception:
-                    pass
-            out.append(rec)
+        settle, out = price_rows(rows, day)
         out.sort(key=lambda r: r["maturity"])
         curve = {}
         for kind in ("nominal", "real"):

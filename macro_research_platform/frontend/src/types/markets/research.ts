@@ -606,3 +606,17 @@ export interface CbwBank {
 }
 export interface CbwResponse { as_of: string; banks: CbwBank[]; method: string; source: string; stale?: boolean }
 
+/** GET /api/v1/mkt/brv — Treasury bond search and relative value (api/marketdata/bond_rv.py). */
+export interface BrvSecurity {
+  cusip: string; type: 'Bill' | 'Note' | 'Bond' | 'Tips' | 'Frn' | string; coupon: number; maturity: string; price: number; years: number;
+  ytm?: number; modified?: number; convexity?: number; dv01?: number; term?: number; issue_date?: string | null; age_years?: number | null;
+  outstanding_bn?: number | null; on_the_run: boolean; seasoned?: boolean; fitted?: number | null; rich_cheap_bp?: number | null; z?: number | null;
+  change_5d_bp?: number | null; history_n?: number; rolldown_bp?: number; carry_3m_pct?: number; carry_roll_3m_pct?: number; breakeven_bp?: number;
+}
+export interface BrvFit { params: number[]; n: number; dropped: number; rmse_bp: number; range: [number, number] }
+export interface BrvResponse {
+  price_date: string; settle: string; securities: BrvSecurity[]; fits: { nominal: BrvFit | null; real: BrvFit | null };
+  curve: { nominal: { years: number; ytm: number }[]; real: { years: number; ytm: number }[] }; on_the_run: string[];
+  funding: { rate: number | null; basis: string }; history_days: number; debt_statement_date: string | null; reasons: string[];
+  method: string; caveats: string; source: string; as_of: string; stale?: boolean;
+}

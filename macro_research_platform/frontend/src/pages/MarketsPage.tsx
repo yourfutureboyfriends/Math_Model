@@ -97,6 +97,7 @@ const ThirteenFView = lazy(() => import('@/components/markets/ExtrasViews').then
 const WetrView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.WetrView })));
 const WirpView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.WirpView })));
 const CbwView = lazy(() => import('@/components/markets/CentralBankViews').then(m => ({ default: m.CbwView })));
+const BrvView = lazy(() => import('@/components/markets/BondRvViews').then(m => ({ default: m.BrvView })));
 import { CountryView, RegionBar, RegionMonitor } from '@/components/markets/RegionViews';
 import { useRegion } from '@/lib/region';
 import { MonitorHome } from '@/components/markets/Monitor';
@@ -491,6 +492,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'FWCV' && <FwcvView />}
     {code === 'FOMC' && <FomcView />}
     {code === 'CBW' && <CbwView />}
+    {code === 'BRV' && <BrvView />}
     {code === 'ECFC' && <EcfcView onGo={onGo} />}
     {code === 'EARN' && <EaView onOpen={open} />}
     {code === 'BORROW' && <BorrowView onOpen={open} />}

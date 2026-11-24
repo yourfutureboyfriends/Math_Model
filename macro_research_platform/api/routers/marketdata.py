@@ -910,6 +910,15 @@ async def mkt_treasuries():
     return await _run(fixed_income.treasuries, timeout=120)
 
 
+@router.get("/api/v1/mkt/brv")
+async def mkt_bond_rv():
+    """Treasury bond search and relative value (BRV): every marketable Treasury against a fitted Nelson–Siegel–Svensson
+    curve (rich/cheap in bp, its z-score over 20 business days), on-the-run flags, size outstanding, and 3-month carry
+    and roll-down. TreasuryDirect FedInvest prices and auctions; Monthly Statement of the Public Debt."""
+    from api.marketdata import bond_rv
+    return await _run(bond_rv.bond_rv, timeout=240)
+
+
 @router.get("/api/v1/mkt/yas")
 async def mkt_bond_calc(coupon: float = Query(..., ge=0, le=0.5), maturity: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
                         price: Optional[float] = Query(None, gt=0, lt=1000), ytm: Optional[float] = Query(None, gt=-0.05, lt=1.0),
