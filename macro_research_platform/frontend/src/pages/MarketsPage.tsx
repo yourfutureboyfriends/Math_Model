@@ -98,6 +98,7 @@ const WetrView = lazy(() => import('@/components/markets/ExtrasViews').then(m =>
 const WirpView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.WirpView })));
 const CbwView = lazy(() => import('@/components/markets/CentralBankViews').then(m => ({ default: m.CbwView })));
 const BrvView = lazy(() => import('@/components/markets/BondRvViews').then(m => ({ default: m.BrvView })));
+const BasketView = lazy(() => import('@/components/markets/BasketViews').then(m => ({ default: m.BasketView })));
 const OvmlView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.OvmlView })));
 const SwptView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.SwptView })));
 const DeskView = lazy(() => import('@/components/markets/TeamViews').then(m => ({ default: m.DeskView })));
@@ -496,6 +497,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'FOMC' && <FomcView />}
     {code === 'CBW' && <CbwView />}
     {code === 'BRV' && <BrvView />}
+    {code === 'BSKT' && <BasketView />}
     {code === 'OVML' && <OvmlView />}
     {code === 'SWPT' && <SwptView />}
     {code === 'DESK' && <DeskView />}

@@ -41,6 +41,7 @@ export function insertMention(text: string, cursor: number, name: string): { tex
 /** Where a discussion target lives in the app: an instrument, a Markets screen, or (for other targets) nowhere. */
 export function targetHash(target: string): string | null {
   if (/^mkt:[A-Za-z0-9]+$/.test(target)) return `#mkt/${target.slice(4).toLowerCase()}`;
+  if (/^basket:\d+$/.test(target)) return '#mkt/bskt';
   if (/^[A-Z0-9.^=-]{1,15}$/.test(target) && target !== 'desk') return `#mkt/des/${encodeURIComponent(target)}`;
   return null;
 }
@@ -48,5 +49,6 @@ export function targetHash(target: string): string | null {
 export function targetLabel(target: string): string {
   if (target === 'desk') return 'Desk';
   if (target.startsWith('mkt:')) return `${target.slice(4)} screen`;
+  if (/^basket:\d+$/.test(target)) return `Basket #${target.slice(7)}`;
   return target;
 }

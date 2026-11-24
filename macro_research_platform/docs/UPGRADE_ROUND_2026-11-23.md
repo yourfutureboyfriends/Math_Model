@@ -399,3 +399,52 @@ them into team discussion.
 - **Seen, not changed.** Alert toasts can cover buttons near the bottom right of the page, including Reply. That's
   the toast layer's placement, not this feature.
 - **Not done.** No unread badge outside DESK, and no delivery beyond the app. Both are choices for the fund to make.
+
+## 11. After the round — custom baskets (BSKT, 2026-11-24)
+
+Sixth item from the Bloomberg gap review, against Bloomberg's custom index tools. Before this, the platform had fixed
+research baskets (`api/asset_coverage.py`) and the FX carry basket, but nothing a user could define and run.
+
+- **What it does** (`api/marketdata/basket_index.py`, `api/baskets.py`, `/api/v1/baskets`, the BSKT screen):
+  - **Definition.** Up to 50 Yahoo symbols in any market. Weights are equal, as entered (in %, need not sum to
+    100, with the rest held as cash at zero return), or inverse 63-day volatility. Negative weights are shorts.
+    Rebalancing is monthly, quarterly or never (drift). The benchmark is any symbol.
+  - **Index.** Total return from adjusted closes, base 100. Members are converted to dollars with Yahoo daily FX, or
+    run in local currency as a hedged view that ignores hedging cost. Different holiday calendars are aligned by
+    carrying the last close forward up to five days. Inverse-vol weights only use data from before each rebalance.
+  - **Statistics.** Return, annual return and volatility, max drawdown, and against the benchmark: beta,
+    correlation, tracking error and excess return. Also 1M, 3M, YTD and 1Y returns.
+  - **Attribution.** Each member's contribution over the period and the last 3 months, in points of the starting
+    level. Contributions plus cash add up exactly to the index return. Share of risk uses today's weights and a
+    year's covariance. A correlation matrix is shown for up to 20 members. The index downloads as CSV.
+  - **Honest caveats in the result.**
+    - A one-day move over 40% is flagged as a possible data error, such as a unit or split change.
+    - Unrecognised currencies are flagged.
+    - Asian and European members get a note that daily beta against a US benchmark understates co-movement.
+    - A late listing that delays the start date is named.
+- **Saved inside the fund.** Baskets live in the fund's own database, like team discussion. Everyone in the fund
+  can see and run them; only the owner or an administrator can change or delete one. Every change keeps the
+  earlier definition. A saved basket has its own discussion thread (`basket:<id>`). `/api/v1/baskets` is a
+  sensitive prefix.
+- **Tests.**
+  - Backend `test_baskets` (10):
+    - exact levels for buy-and-hold, monthly rebalance, cash and long/short;
+    - attribution adding up;
+    - FX conversion;
+    - beta and tracking error against itself;
+    - inverse-vol weights and warm-up;
+    - definition checks;
+    - fund isolation and owner-only changes, over the real login.
+  - Frontend `BasketViews.test.tsx` (3). Full frontend suite: 964 passed.
+  - Full backend suite (`make test-backend`): 2,495 passed, 1 failed. The failure is the known flaky
+    `test_ops_summary` route-key test, which passed when rerun on its own.
+- **Live check.** Isolated environment, generated test password, deleted afterwards. The basket NVDA, TSM, ASML.AS,
+  005930.KS and 8035.T (inverse vol, quarterly, in USD) ran 3 years against SOXX: +99.1% against +82.6%, and the
+  members' contributions summed to the index return. The edited version (custom weights, an INTC short, monthly,
+  80% invested) ran as an unsaved preview with a 23.6% cash line. Change made after the check: "Target" now means
+  the weights set at the latest rebalance, not at the start.
+- **Not done.**
+  - Using a basket as a symbol in other screens (charts, alerts).
+  - Market-cap weighting (needs share counts per date).
+  - Trading costs and dividend withholding.
+
