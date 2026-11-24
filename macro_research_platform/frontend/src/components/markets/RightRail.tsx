@@ -76,8 +76,28 @@ function RailWatchlist({ current, onOpen }: { current?: string; onOpen: (s: stri
   );
 }
 
-type Citation = { n: number; label: string; source: string; ok: boolean; target: { mode: string; code?: string; symbol?: string | null; panel?: string } | null };
-type Turn = { role: 'user' | 'assistant'; content: string; tools?: { name: string; args: unknown; ok: boolean }[]; citations?: Citation[]; meta?: string };
+type Citation = { n: number; label: string; source: string; ok: boolean; target: { mode: string; code?: string; symbol?: string | null; panel?: string } | null;
+  links?: { url: string; label: string }[] };
+type Verification = { figures_checked: number; figures_supported: number; figures_uncited: number; bad_citations: number[]; method: string;
+  unsupported: { figure: string; cited: number[]; sentence: string }[] };
+type Turn = { role: 'user' | 'assistant'; content: string; tools?: { name: string; args: unknown; ok: boolean }[]; citations?: Citation[];
+  verification?: Verification | null; meta?: string };
+
+/** How many figures in the answer were found in the sources they cite — and which were not. */
+export function CheckLine({ v }: { v: Verification }) {
+  const bad = v.unsupported.length + v.bad_citations.length;
+  if (v.figures_checked === 0 && v.figures_uncited === 0 && v.bad_citations.length === 0) return null;
+  return (
+    <details className={cn('text-[10px]', bad ? 'text-amber' : 'text-text-tertiary')}>
+      <summary className="cursor-pointer select-none" title={v.method}>
+        {v.figures_checked > 0 ? `Checked: ${v.figures_supported} of ${v.figures_checked} cited figures found in their sources` : 'No cited figures to check'}
+        {v.figures_uncited > 0 && ` · ${v.figures_uncited} figure${v.figures_uncited === 1 ? '' : 's'} without a citation`}
+        {v.bad_citations.length > 0 && ` · citation ${v.bad_citations.map((n) => `[${n}]`).join(' ')} has no source`}
+      </summary>
+      {v.unsupported.length > 0 && <ul className="mt-0.5 space-y-0.5 pl-3 list-disc">{v.unsupported.map((u, i) => (
+        <li key={i}><b>{u.figure}</b> not found in {u.cited.map((n) => `[${n}]`).join(' ')} — “{u.sentence}”</li>))}</ul>}
+    </details>);
+}
 
 /** Open the screen a citation's data comes from. */
 function openCitation(c: Citation) {
@@ -95,16 +115,41 @@ const TOOL_LABEL: Record<string, string> = { search_instrument: 'Searched instru
   get_earnings: 'Earnings', get_analyst_ratings: 'Analyst ratings', get_holders: 'Holders', get_news: 'News', run_dcf: 'DCF', get_peers: 'Peers',
   get_movers: 'Movers', screen_stocks: 'Screener', get_market_overview: 'World markets', get_macro_view: 'Macro model',
   search_filings: 'Searched filings', get_pe_history: 'P/E history', get_world_bonds: 'World bonds',
-  get_fed: 'Fed', get_earnings_season: 'Earnings season', get_economic_forecasts: 'IMF forecasts' };
+  get_fed: 'Fed', get_earnings_season: 'Earnings season', get_economic_forecasts: 'IMF forecasts',
+  compare_filings: 'Compared filings', compare_calls: 'Compared calls', search_central_banks: 'Central-bank texts', get_earnings_call: 'Earnings calls' };
 const SUGGEST = (s?: string) => s ? [`Summarise ${s}: business, valuation vs peers and next earnings`, `What does the price of ${s} imply about growth? Run a DCF.`,
-  `What does ${s}'s latest 10-K say are its biggest risks?`, `Is ${s} cheap or expensive against its own P/E history?`] : ['What moved world markets today?', 'Which sectors does the macro model favour right now?', 'Screen for large-cap Japanese stocks with P/E under 12', 'Which government bonds pay the highest real yields?'];
+  `What does ${s}'s latest 10-K say are its biggest risks?`, `How do ${s}'s peers describe tariff exposure in their filings?`] : ['What moved world markets today?', 'Which sectors does the macro model favour right now?',
+  'How do AAPL, MSFT and GOOGL describe AI spending in their latest filings?', 'What have central bankers said about wage growth this month?'];
 
-/** Renders **bold** and line breaks safely (no HTML from the model). */
-function Rich({ text }: { text: string }) {
-  return <>{text.split('\n').map((line, i) => (
-    <p key={i} className={cn(line.trim().startsWith('- ') || line.trim().startsWith('* ') ? 'pl-3 -indent-3' : '', 'min-h-[0.5em]')}>
-      {line.replace(/^\s*[-*] /, '• ').split(/(\*\*[^*]+\*\*)/g).map((part, j) => part.startsWith('**') && part.endsWith('**')
-        ? <strong key={j} className="text-text-primary">{part.slice(2, -2)}</strong> : <span key={j}>{part}</span>)}</p>))}</>;
+const bold = (line: string) => line.split(/(\*\*[^*]+\*\*)/g).map((part, j) => part.startsWith('**') && part.endsWith('**')
+  ? <strong key={j} className="text-text-primary">{part.slice(2, -2)}</strong> : <span key={j}>{part}</span>);
+
+/** Renders **bold**, bullets, ### headings and | pipe | tables safely (React elements only, no HTML from the model). */
+export function Rich({ text }: { text: string }) {
+  const lines = text.split('\n');
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('|')) {                                  // a table: consecutive pipe lines
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|')) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells);    // skip the |---|---| separator
+        i++;
+      }
+      i--;
+      out.push(<div key={i} className="overflow-x-auto my-1"><table className="text-[11px] w-full">
+        {rows.length > 1 && <thead><tr>{rows[0].map((c, j) => <th key={j} className="text-left font-semibold text-text-primary pr-2 align-bottom">{bold(c)}</th>)}</tr></thead>}
+        <tbody>{rows.slice(rows.length > 1 ? 1 : 0).map((r, k) => <tr key={k} className="border-t border-border-subtle align-top">
+          {r.map((c, j) => <td key={j} className="pr-2 py-0.5">{bold(c)}</td>)}</tr>)}</tbody></table></div>);
+      continue;
+    }
+    const h = line.match(/^\s*#{1,4}\s+(.*)$/);
+    if (h) { out.push(<p key={i} className="font-semibold text-text-primary mt-1">{bold(h[1].replace(/\*\*/g, ''))}</p>); continue; }
+    out.push(<p key={i} className={cn(line.trim().startsWith('- ') || line.trim().startsWith('* ') ? 'pl-3 -indent-3' : '', 'min-h-[0.5em]')}>
+      {bold(line.replace(/^\s*[-*] /, '• '))}</p>);
+  }
+  return <>{out}</>;
 }
 
 export function AiChat({ context, compact }: { context?: string; compact?: boolean }) {
@@ -135,7 +180,7 @@ export function AiChat({ context, compact }: { context?: string; compact?: boole
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(apiError(j, r.status));
       if(!mounted.current)return;
-      setTurns([...next, { role: 'assistant', content: j.reply, tools: j.tool_calls, citations: j.citations, meta: `${j.model} · ${j.seconds}s` }]);
+      setTurns([...next, { role: 'assistant', content: j.reply, tools: j.tool_calls, citations: j.citations, verification: j.verification, meta: `${j.model} · ${j.seconds}s` }]);
     } catch (e) {
       if(mounted.current)setTurns([...next,{role:'assistant',content:isAbort(e)?'Request stopped.':`⚠ ${errorMessage(e)}`}]);
     } finally { if(mounted.current)setBusy(false); }
@@ -169,11 +214,17 @@ export function AiChat({ context, compact }: { context?: string; compact?: boole
               <div className="mt-1 pt-1 border-t border-border-subtle space-y-0.5">
                 <div className="text-[10px] uppercase tracking-wider text-text-tertiary">Sources</div>
                 {t.citations!.map((c) => (
-                  <button key={c.n} type="button" onClick={() => openCitation(c)} disabled={!c.target}
-                    className={cn('block text-left text-[10px]', c.target ? 'hover:text-bloomberg' : '', c.ok ? 'text-text-tertiary' : 'text-red')}
-                    title={c.target ? 'Open the screen this data comes from' : undefined}>
-                    [{c.n}] {c.label} — {c.source}{!c.ok && ' (failed)'}
-                  </button>))}
+                  <div key={c.n}>
+                    <button type="button" onClick={() => openCitation(c)} disabled={!c.target}
+                      className={cn('block text-left text-[10px]', c.target ? 'hover:text-bloomberg' : '', c.ok ? 'text-text-tertiary' : 'text-red')}
+                      title={c.target ? 'Open the screen this data comes from' : undefined}>
+                      [{c.n}] {c.label} — {c.source}{!c.ok && ' (failed)'}
+                    </button>
+                    {(c.links?.length ?? 0) > 0 && <div className="pl-4 flex flex-col">{c.links!.map((l) => (
+                      <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" className="text-[10px] text-text-tertiary hover:text-bloomberg truncate"
+                        title={l.url}>↗ {l.label}</a>))}</div>}
+                  </div>))}
+                {t.verification && <CheckLine v={t.verification} />}
               </div>)}
             {t.meta && <div className="text-[10px] text-text-tertiary">{t.meta}</div>}
           </div>))}

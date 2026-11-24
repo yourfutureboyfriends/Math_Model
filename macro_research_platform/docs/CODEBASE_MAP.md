@@ -97,6 +97,8 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | File | What it does |
 |---|---|
 | `assistant.py` | Markets AI assistant — a research analyst that answers ONLY from the terminal's data. |
+| `doc_search.py` | Assistant document tools: the same question across several companies' filings or earnings calls, and a search of the central-bank texts the CBW screen has read; every passage carries its source and link. |
+| `grounding.py` | Checks each assistant answer against the tool results it cites: every figure in a cited sentence must appear in the cited source (rounding, % and scale allowed); also normalises other citation styles to [n] and pulls source links for the citation list. |
 
 ### `api/brokerage/`
 

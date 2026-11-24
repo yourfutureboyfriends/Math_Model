@@ -272,3 +272,49 @@ Second item from the Bloomberg gap review. YAS already priced every Treasury; BR
   `BondRvViews.test.tsx` (3). Markets suite 51 files, 401 tests.
 - **Browser.** Checked in the isolated environment: chart, table, filters and badges render with no script errors,
   and at 375 px the page doesn't scroll sideways.
+
+## 8. After the round — research assistant: cited documents and checked figures (2026-11-24)
+
+Third item from the Bloomberg gap review, which compared against Bloomberg's Document Search & Analysis and ASKB.
+The assistant was already a tool-calling agent that answers only from the terminal's data and cites each tool result
+as [n]. It runs free: local Ollama, or Groq's free tier, which is what's configured now (gpt-oss-120b).
+
+- **Source links.** Filing passages now keep their EDGAR URL. Every citation lists the documents behind it as
+  links (`grounding.links`), so a reader can open the exact 10-K, 10-Q or speech.
+- **Cross-company questions.** `compare_filings` and `compare_calls` ask one question of up to six companies at once
+  and report each company separately. A company with no matching passage is reported as such, not inferred.
+- **Central-bank texts.** `search_central_banks` runs a BM25 search over the speeches, decisions and minutes the CBW
+  screen has stored.
+- **Figure check** (`grounding.check`, deterministic, no extra model call). Every figure in a cited sentence must
+  appear in the cited tool result, allowing display rounding, % form and scale words. The answer reports N of M
+  figures found, lists any that aren't, flags citation numbers with no source, and counts figures given without any
+  citation. Dates, years, small counts and form names (10-K) are not treated as figures. Another model's citation
+  style (`【1†L1-L4】`) is rewritten to [n] first. It catches invented or mis-copied numbers; it cannot judge whether
+  a correctly copied number supports the claim.
+- **Free-tier rate limit.** Groq's free tier allows 8,000 tokens a minute, and multi-tool questions hit it. On a 429
+  the assistant now waits the delay Groq states (capped at 20 s, three tries) instead of failing, and explains the
+  limit if it persists.
+- **Live check, two real questions on Groq.**
+  - "How do AAPL, MSFT and GOOGL describe AI-related capital spending in their latest filings?" used
+    `compare_filings`. The answer quoted each company with links to the 10-K and 10-Qs, and all 11 cited figures were
+    found in their sources. It stated that Apple discloses no AI capex figure. It took 180 s, most of it waiting out
+    the per-minute limit.
+  - "What have ECB and Bank of England speakers said about wage growth recently?" used `search_central_banks` and
+    linked four ECB speeches and one BoE speech (24 s). This run is what exposed the other citation style, now
+    handled.
+- **Found in the browser check and fixed.**
+  - The model sent `"bank": null` for the optional bank filter, and Groq rejected the whole call (400
+    `tool_use_failed`). Every optional tool argument now also accepts null; `run_tool` drops nulls. This affected any
+    optional argument, for example the earnings-call query and the option expiry.
+  - Answers with Markdown tables and `###` headings showed as raw pipes and hashes. The panel's renderer now draws
+    tables and headings as React elements; no model HTML is ever inserted, and a test plants an `<img onerror>` to
+    prove it.
+  - After both fixes, the same question in the browser returned a table covering BoE, the Fed (FOMC minutes), ECB
+    and BoC, with links and no error.
+- **Panel.** Source links appear under each citation, with a "Checked: N of M cited figures found in their sources"
+  line that expands to the unmatched figures. The suggested questions include a comparison and a central-bank
+  question.
+- **Tests.** Backend `test_ai_grounding` (10) plus the updated `test_ai_assistant`. Frontend `RightRail.ai.test.tsx`
+  (2). Markets suite 52 files, 403 tests.
+- **Not done: your own documents.** Uploading private documents to ask questions of them needs a decision on where
+  they live and how Moriah and BIFS documents are kept apart. It's left as a follow-up.

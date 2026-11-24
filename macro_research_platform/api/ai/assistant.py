@@ -37,6 +37,9 @@ Rules:
 - Be concise and structured: short paragraphs or bullets, key numbers in **bold**, units and currencies stated.
 - Say how current the data is (dates) and name the source (e.g. "SEC 10-Q", "Yahoo Finance", "FRED").
 - For what a company says about itself (risks, guidance, strategy, buybacks, segments) use search_filings and quote the filing briefly.
+- To compare what several companies say, use compare_filings or compare_calls once with all the tickers, and report each company separately; if a company has no matching passage, say so.
+- For what central banks have said (speeches, decisions, minutes) use search_central_banks and quote the speaker and date.
+- Copy figures exactly as they appear in the tool result you cite: each figure is checked against the cited source.
 - Every tool result starts with "[n]". Cite the number after each fact you take from it, like "revenue rose 12% [2]".
 - Distinguish facts from interpretation. Give balanced views (bull and bear points) when asked for opinions.
 - You give general research, not personalised investment advice; don't tell the user to buy or sell.
@@ -184,8 +187,23 @@ def _t_filings(symbol: str, query: str) -> Any:
     from api.marketdata import bbgplus
     r = bbgplus.filing_search(symbol, query, limit=4)
     return {"query": query, "passages": [{"filing": f"{h['form']} filed {h['filed']}", "period": h["period"], "section": h["section"],
-                                          "text": h["text"][:700]} for h in r["hits"]],
+                                          "url": h["url"], "text": h["text"][:700]} for h in r["hits"]],
             "searched": [f"{d['form']} {d['filed']}" for d in r["documents"]]}
+
+
+def _t_compare_filings(symbols: Any, query: str) -> Any:
+    from api.ai import doc_search
+    return doc_search.compare_filings(symbols, query)
+
+
+def _t_compare_calls(symbols: Any, query: str) -> Any:
+    from api.ai import doc_search
+    return doc_search.compare_calls(symbols, query)
+
+
+def _t_central_banks(query: str, bank: Optional[str] = None) -> Any:
+    from api.ai import doc_search
+    return doc_search.central_bank_search(query, bank)
 
 
 def _t_pe_history(symbol: str) -> Any:
@@ -334,32 +352,62 @@ TOOLS: Dict[str, Tuple[Callable, str, Dict[str, Any]]] = {
                           "from the DTCC public swap tape.", {}),
     "get_world_bonds": (_t_world_bonds, "10-year government yields by country with spreads to Treasuries, policy rates, real yields "
                         "and 2s10s slopes.", {}),
+    "compare_filings": (_t_compare_filings, "Ask the same question of several US-listed companies' latest 10-K, 10-Qs and 8-Ks at "
+                        "once (up to 6): the best passages per company, each with its filing and link. Use for 'how do X, Y "
+                        "and Z describe …' or 'which of these mention …'.",
+                        {"symbols": {"type": "array", "items": {"type": "string"}, "description": "tickers, e.g. ['AAPL','MSFT']"},
+                         "query": {"type": "string", "description": "A few key words, e.g. 'tariff impact'"}}),
+    "compare_calls": (_t_compare_calls, "The same question across several companies' earnings-call transcripts (up to 6): the best "
+                      "speaker turns per company with the call and date.",
+                      {"symbols": {"type": "array", "items": {"type": "string"}}, "query": {"type": "string"}}),
+    "search_central_banks": (_t_central_banks, "Search what the Fed, ECB, Bank of England, Bank of Japan, Bank of Canada and RBA have "
+                             "said in recent speeches, policy decisions and minutes; passages with speaker, date and link.",
+                             {"query": {"type": "string"}, "bank": {"type": "string", "description": "optional: Fed, ECB, England, Japan, Canada, Australia"}}),
 }
 REQUIRED = {"get_quote": ["symbol"], "get_profile": ["symbol"], "get_financials": ["symbol"], "get_earnings": ["symbol"],
             "get_analyst_ratings": ["symbol"], "get_holders": ["symbol"], "run_dcf": ["symbol"], "get_peers": ["symbol"],
             "search_instrument": ["query"], "search_filings": ["symbol", "query"], "get_pe_history": ["symbol"],
             "get_credit_profile": ["symbol"], "get_short_activity": ["symbol"], "get_option_probabilities": ["symbol"],
-            "get_earnings_call": ["symbol"]}
+            "get_earnings_call": ["symbol"], "compare_filings": ["symbols", "query"], "compare_calls": ["symbols", "query"],
+            "search_central_banks": ["query"]}
+
+
+def _nullable(prop: Dict[str, Any]) -> Dict[str, Any]:
+    """An optional argument also accepts null: models often send `"bank": null` for 'not given', and providers that
+    validate tool calls against the schema (Groq) reject the whole call otherwise. run_tool drops null arguments."""
+    t = prop.get("type")
+    if isinstance(t, str) and "enum" not in prop:
+        return {**prop, "type": [t, "null"]}
+    return prop
 
 
 def tool_specs() -> List[Dict[str, Any]]:
     """The assistant's tools in OpenAI function-calling format (name, description, parameters)."""
     return [{"type": "function", "function": {"name": n, "description": d,
-                                              "parameters": {"type": "object", "properties": p, "required": REQUIRED.get(n, [])}}}
+                                              "parameters": {"type": "object", "required": REQUIRED.get(n, []),
+                                                             "properties": {k: v if k in REQUIRED.get(n, []) else _nullable(v)
+                                                                            for k, v in p.items()}}}}
             for n, (_, d, p) in TOOLS.items()]
 
 
-def run_tool(name: str, args: Dict[str, Any]) -> Tuple[bool, str]:
-    """Run one tool call with only its declared arguments; returns (ok, compact JSON result or error)."""
+def run_tool_full(name: str, args: Dict[str, Any]) -> Tuple[bool, str, Any]:
+    """Run one tool call with only its declared arguments; returns (ok, compact JSON for the model, the full result)."""
     if name not in TOOLS:
-        return False, json.dumps({"error": f"Unknown tool {name}"})
+        return False, json.dumps({"error": f"Unknown tool {name}"}), None
     fn = TOOLS[name][0]
     allowed = set(TOOLS[name][2])
     clean = {k: v for k, v in (args or {}).items() if k in allowed and v not in (None, "")}
     try:
-        return True, _compact(fn(**clean))
+        raw = fn(**clean)
+        return True, _compact(raw), raw
     except Exception as e:
-        return False, json.dumps({"error": str(e)[:300]})
+        return False, json.dumps({"error": str(e)[:300]}), None
+
+
+def run_tool(name: str, args: Dict[str, Any]) -> Tuple[bool, str]:
+    """Run one tool call with only its declared arguments; returns (ok, compact JSON result or error)."""
+    ok, out, _ = run_tool_full(name, args)
+    return ok, out
 
 
 # ── Citations: each tool result → its source and the terminal screen that shows it ──
@@ -390,6 +438,9 @@ _CITE = {  # tool: (source, markets function code or None, research panel or Non
     "get_economist_consensus": ("Philadelphia Fed SPF", "ECFC", None),
     "get_earnings_season": ("Yahoo earnings calendar", "EA", None),
     "get_economic_forecasts": ("IMF World Economic Outlook / BIS", "ECFC", None),
+    "compare_filings": ("SEC EDGAR filing text, several companies", "DS", None),
+    "compare_calls": ("Earnings-call transcripts, several companies", "TRAN", None),
+    "search_central_banks": ("Central banks' speeches, decisions and minutes", "CBW", None),
 }
 
 
@@ -399,7 +450,9 @@ def citation(n: int, name: str, args: Dict[str, Any], ok: bool) -> Dict[str, Any
     """
     src, code, panel = _CITE.get(name, (name, None, None))
     sym = (args or {}).get("symbol")
-    label = f"{name.replace('get_', '').replace('_', ' ')}{f' {sym}' if sym else ''}{(' “' + str(args['query']) + '”') if (args or {}).get('query') else ''}"
+    many = (args or {}).get("symbols")
+    who = sym or (", ".join(map(str, many))[:60] if isinstance(many, list) else many if isinstance(many, str) else None)
+    label = f"{name.replace('get_', '').replace('_', ' ')}{f' {who}' if who else ''}{(' “' + str(args['query']) + '”') if (args or {}).get('query') else ''}"
     return {"n": n, "tool": name, "label": label, "source": src, "ok": ok, "symbol": sym,
             "target": ({"mode": "markets", "code": code, "symbol": sym} if code else
                        {"mode": "research", "panel": panel} if panel else None)}
@@ -464,15 +517,37 @@ def config() -> Dict[str, Any]:
             "note": "No AI model configured. Free options: install and open Ollama (local), or set GROQ_API_KEY."}
 
 
+RATE_LIMIT_TRIES = 3
+RATE_LIMIT_MAX_WAIT = 20.0
+
+
+def _post(cfg: Dict[str, Any], body: Dict[str, Any], sleep: Callable[[float], None] = time.sleep) -> Any:
+    """POST a chat completion. A free tier's per-minute token limit (HTTP 429) is waited out — for the time the
+    provider asks, capped — up to a few times; any other error is raised as is."""
+    import re as _re
+    for attempt in range(RATE_LIMIT_TRIES + 1):
+        r = requests.post(f"{cfg['base_url']}/chat/completions", json=body,
+                          headers={"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"}, timeout=240)
+        if r.status_code != 429 or attempt == RATE_LIMIT_TRIES:
+            break
+        m = _re.search(r"try again in ([\d.]+)\s*(ms|s)", r.text or "")
+        wait = (float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)) if m else 2.0 * (attempt + 1)
+        try:
+            wait = max(wait, float(r.headers.get("retry-after") or 0))
+        except ValueError:
+            pass
+        sleep(min(RATE_LIMIT_MAX_WAIT, wait + 0.5))
+    if r.status_code >= 400:
+        hint = " The free tier's per-minute token limit was hit — wait a minute or ask a narrower question." if r.status_code == 429 else ""
+        raise RuntimeError(f"{cfg['provider']} error {r.status_code}: {r.text[:300]}{hint}")
+    return r.json()
+
+
 def _complete(cfg: Dict[str, Any], messages: List[Dict[str, Any]], model: str) -> Dict[str, Any]:
     body: Dict[str, Any] = {"model": model, "messages": messages, "tools": tool_specs(), "temperature": 0.2, "stream": False}
     if cfg["provider"] == "ollama":
         body["reasoning_effort"] = "none"        # qwen3.x: skip slow 'thinking' (ignored by models without it)
-    r = requests.post(f"{cfg['base_url']}/chat/completions", json=body,
-                      headers={"Authorization": f"Bearer {cfg['key']}", "Content-Type": "application/json"}, timeout=240)
-    if r.status_code >= 400:
-        raise RuntimeError(f"{cfg['provider']} error {r.status_code}: {r.text[:300]}")
-    return r.json()["choices"][0]["message"]
+    return _post(cfg, body)["choices"][0]["message"]
 
 
 def chat(history: List[Dict[str, str]], context: Optional[str] = None, model: Optional[str] = None) -> Dict[str, Any]:
@@ -495,13 +570,20 @@ def chat(history: List[Dict[str, str]], context: Optional[str] = None, model: Op
     calls: List[Dict[str, Any]] = []
     cites: List[Dict[str, Any]] = []
     seen: Dict[Tuple[str, str], Tuple[bool, str]] = {}
+    outputs: Dict[int, str] = {}
+    oks: Dict[int, bool] = {}
+
+    def finish(reply: str) -> Dict[str, Any]:
+        from api.ai import grounding
+        reply = grounding.normalise(reply)
+        return {"reply": reply, "tool_calls": calls, "citations": cites,
+                "verification": grounding.check(reply, outputs, oks) if outputs else None,
+                "provider": cfg["provider"], "model": use_model, "seconds": round(time.time() - t0, 1)}
     for _ in range(MAX_ROUNDS):
         reply = _complete(cfg, msgs, use_model)
         tcs = reply.get("tool_calls") or []
         if not tcs:
-            return {"reply": (reply.get("content") or "").strip() or "I couldn't produce an answer — try rephrasing.",
-                    "tool_calls": calls, "citations": cites,
-                    "provider": cfg["provider"], "model": use_model, "seconds": round(time.time() - t0, 1)}
+            return finish((reply.get("content") or "").strip() or "I couldn't produce an answer — try rephrasing.")
         msgs.append({"role": "assistant", "content": reply.get("content") or "", "tool_calls": tcs})
         for tc in tcs[:4]:
             fn = tc.get("function") or {}
@@ -513,18 +595,21 @@ def chat(history: List[Dict[str, str]], context: Optional[str] = None, model: Op
             if key in seen:                                   # same call twice: reuse the result
                 ok, out = seen[key]
             else:
-                ok, out = run_tool(fn.get("name", ""), args)
+                from api.ai import grounding
+                ok, out, raw = run_tool_full(fn.get("name", ""), args)
                 n = len(calls) + 1
                 out = f"[{n}] source: {_CITE.get(fn.get('name', ''), (fn.get('name'),))[0]}\n{out}"
                 seen[key] = (ok, out)
+                outputs[n], oks[n] = out, ok
                 calls.append({"name": fn.get("name"), "args": args, "ok": ok})
-                cites.append(citation(n, fn.get("name", ""), args, ok))
+                cites.append(citation(n, fn.get("name", ""), args, ok) | {"links": grounding.links(raw) if ok else []})
             msgs.append({"role": "tool", "tool_call_id": tc.get("id") or fn.get("name"), "name": fn.get("name"), "content": out})
     # Out of rounds: ask for a final answer without tools.
     msgs.append({"role": "user", "content": "Answer now using the data gathered above."})
     body = {"model": use_model, "messages": msgs, "temperature": 0.2, "stream": False}
-    r = requests.post(f"{cfg['base_url']}/chat/completions", json=body, headers={"Authorization": f"Bearer {cfg['key']}"}, timeout=240)
-    content = r.json()["choices"][0]["message"].get("content", "") if r.ok else ""
-    return {"reply": content.strip() or "I gathered data but couldn't finish the answer.", "tool_calls": calls,
-            "citations": cites,
-            "provider": cfg["provider"], "model": use_model, "seconds": round(time.time() - t0, 1)}
+    try:
+        content = _post(cfg, body)["choices"][0]["message"].get("content", "")
+    except Exception as e:                                               # noqa: BLE001 — answer with what we have
+        logger.info("[assistant] final answer: %s", e)
+        content = ""
+    return finish(content.strip() or "I gathered data but couldn't finish the answer.")

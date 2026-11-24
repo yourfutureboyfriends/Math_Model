@@ -41,7 +41,10 @@ def test_tool_loop_feeds_results_and_dedupes(cfg, monkeypatch):
     # each tool result is numbered for citation, and the reply lists the sources with the screen to open
     assert tool_msgs[0]["content"].startswith("[1] source: Yahoo Finance quote")
     assert out["citations"] == [{"n": 1, "tool": "get_quote", "label": "quote AAPL", "source": "Yahoo Finance quote",
-                                 "ok": True, "symbol": "AAPL", "target": {"mode": "markets", "code": "DES", "symbol": "AAPL"}}]
+                                 "ok": True, "symbol": "AAPL", "target": {"mode": "markets", "code": "DES", "symbol": "AAPL"},
+                                 "links": []}]
+    # the figure in the answer is found in the cited result
+    assert out["verification"] is None or out["verification"]["unsupported"] == []
 
 
 def test_unknown_tool_and_errors_are_reported(cfg, monkeypatch):
