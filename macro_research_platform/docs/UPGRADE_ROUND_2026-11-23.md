@@ -137,11 +137,62 @@ runs code from before this round (no auto-reload). The front end is current; the
     phone screen.
 - The user's theme was put back to Dark afterwards.
 
+### Second look on this round's backend (2026-11-24)
+
+The user asked for :8000 to be restarted. It was restarted with the same command (venv Python, `uvicorn
+api.main:socket_app --host 127.0.0.1 --port 8000`, `RUNTIME_API_PORT=8000`). `/api/ready` returned 200 with all
+checks passing after about 30 s. `/api/v1/data/health` returned 200, and `/api/v1/risk/limits/history` returned 401
+to an anonymous caller.
+
+- **Warm-up.** For the first few minutes the dashboard served the old backend's 00:48 snapshot, flagged "Warming up".
+  The first live build's recession ensemble hit its 45 s timeout, so that build fell back to the probit. Both are
+  designed behaviour. A Cycle & Systemic Risk card that mounted during that window kept showing the probit (22.1%,
+  "out-of-sample record unavailable") until the page was reloaded. After the reload it showed the ensemble (4.4%).
+- **Regime evidence: renders.** "What moved since 2026-10-22": growth 0.69 → 0.10, which crossed 0.4, 0.5 and 0.6.
+  The call record is Reflation, growth up, 73.8% hit rate over 61 days in 1 episode. The window is only
+  2026-05-28 → 2026-11-20 because the price history that feeds the replay is that short. This is thin evidence, and
+  the card says episodes, not days, are what count.
+- **Recession horizons and attribution: render.**
+  - AUROC 0.83 / 0.855 / 0.833 at 6 / 12 / 18 months.
+  - Attribution: EBP −0.53, 10Y–3M +0.29, forward spread −0.10, payrolls +0.01 (z).
+  - *Fixed:* the attribution and calibration lines didn't wrap. They are runs of `whitespace-nowrap` spans with no
+    space between them, so the browser had nowhere to break, and the text ran past the card (1262 px of content in
+    a 635 px box). The items are now `inline-block`, and both lines wrap inside the card.
+- **Nowcast error band: renders.**
+  - ±1 RMSE (1.64 pp) gives 1.6–4.8% around GDPNow's 3.21%.
+  - The quarter is 45% of the way to the advance estimate (~2027-01-29).
+  - *Fixed:* the methodology still said "Band = the range of the two". It now names the model range (disagreement)
+    and the error band (±1 RMSE against current-vintage BEA GDP) separately, and mentions the error band only when
+    one is shown. This text comes from the backend, so it shows after the next restart.
+- **Data health: renders.** After "Resolve now", all five contracted series read OK:
+  - CPI 3.72 (2026-09, FRED, with BLS → BIS behind it);
+  - GDP 3.4;
+  - unemployment 4.1;
+  - fed funds 3.88;
+  - 10-year 4.92.
+
+  Telemetry is live: FRED HTTP had a 63% cache hit rate, and Yahoo a 1.5% error rate (PGAL delisted).
+
+  *Fixed:* in the narrow Quant column, timestamps and latencies wrapped onto two or three lines. They now stay on
+  one.
+- **Limits: render.** VaR 95% and days to liquidate read N/A, not OK. Limit history shows both transitions
+  (new → N/A), open and unacknowledged.
+  - *Fixed:* the headline still said "Limits OK" / "Overall: OK", because the overall status ignores N/A rows. The
+    backend rule is unchanged, since the desk and pre-trade paths use it. Both labels now add the count, "Limits OK ·
+    2 N/A", and the panel says the N/A limits are not covered by the overall status.
+- **Quant → OMS.** The card's button is on Fundamental Quant Trader (paper). The plan route answered on the live
+  backend for the one deployment (13): not available, "no recorded decision: enable scheduled decision capture …",
+  with no intents. That is the designed refusal. Nothing was staged.
+- **Checks after the fixes:** tsc 0 errors; ESLint clean on the changed files; Vitest risk and macro sections 32
+  passed / 2 skipped; nowcast and dashboard-section backend tests 109 passed.
+
 ## 5. Still open
 
-- **Browser walk-through on this round's backend.** The walk above ran against the pre-round backend on :8000. That
-  backend belongs to another session, and restarting it to load this round's changes is the user's call. Once it
-  restarts, the panels listed under "Not visible on the old backend" need one more look.
+- **Nowcast methodology wording.** The corrected text is in the backend and needs one more :8000 restart to show.
+- **Overall limit status.** It still treats N/A as not-a-breach. Whether pre-trade should block or warn when VaR
+  can't be computed is a policy decision for the fund, not a code fix.
+- **Regime call record depth.** The replay covers about 6 months of price history. A longer free S&P 500 history
+  would give more than one episode.
 - **Provenance on every payload.** Provenance is carried by the contracted headline series and shown on hover in
   Data health. Most other panels still show their own source line rather than the shared provenance record.
 - **Fallback chains.** Only CPI has three sources. GDP, unemployment, fed funds and the 10-year have a FRED source
