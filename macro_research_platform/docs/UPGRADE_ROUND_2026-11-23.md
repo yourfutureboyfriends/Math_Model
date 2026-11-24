@@ -188,7 +188,10 @@ to an anonymous caller.
 
 ## 5. Still open
 
-- **Nowcast methodology wording.** The corrected text is in the backend and needs one more :8000 restart to show.
+- **Nowcast methodology wording: done.** The user asked for :8000 to be restarted again on 2026-11-24. The second
+  build after the restart serves the new text with the band (1.57–4.85, RMSE 1.64 pp). The first build leaves the
+  band out: the GDPNow error fetch exceeds its 8 s limit on a cold cache, and the next build picks up the result once
+  it is cached.
 - **Overall limit status.** It still treats N/A as not-a-breach. Whether pre-trade should block or warn when VaR
   can't be computed is a policy decision for the fund, not a code fix.
 - **Regime call record depth.** The replay covers about 6 months of price history. A longer free S&P 500 history
