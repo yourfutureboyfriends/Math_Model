@@ -38,10 +38,12 @@ class Member(BaseModel):
 class Definition(BaseModel):
     """What the basket holds and how it is run."""
     members: List[Member] = Field(..., min_length=1, max_length=50)
-    weighting: str = Field("equal", pattern="^(equal|custom|inverse_vol)$")
+    weighting: str = Field("equal", pattern="^(equal|custom|inverse_vol|market_cap)$")
     rebalance: str = Field("quarterly", pattern="^(none|monthly|quarterly)$")
     currency: str = Field("usd", pattern="^(usd|local)$")
     benchmark: str = Field("SPY", max_length=20)
+    cost_bps: float = Field(0, ge=0, le=200, description="Trading cost charged on each rebalance's turnover, in bp")
+    withholding: float = Field(0, ge=0, le=0.5, description="Share of each dividend withheld, 0–0.5")
 
 
 class BasketIn(BaseModel):
@@ -49,6 +51,14 @@ class BasketIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=60)
     definition: Definition
     note: str = Field("", max_length=1000)
+
+
+class AlertIn(BaseModel):
+    """An alert on a saved basket: today's change, the 1-month return or the drawdown from the 1-year high, in %."""
+    metric: str = Field(..., pattern="^(day|1m|dd)$")
+    kind: str = Field(..., pattern="^(field_above|field_below)$")
+    value: float
+    note: str = Field("", max_length=200)
 
 
 class PreviewIn(BaseModel):
@@ -136,3 +146,34 @@ async def baskets_index(bid: int, request: Request, period: str = Query("3y", pa
     b = await _op(baskets.get, bid, u["username"])
     out = await _compute(b["definition"], period)
     return {**out, "basket": {k: b[k] for k in ("id", "name", "owner", "mine", "updated_at", "note")}}
+
+
+@router.post("/api/v1/baskets/{bid}/alert")
+async def baskets_alert(bid: int, body: AlertIn, request: Request):
+    """Alert me when a saved basket's day change, 1-month return or drawdown crosses a level. The alert keeps the
+    fund it was set in and reads the basket there."""
+    from api import funds
+    from api.marketdata import usertools
+    u = _user(request, False)
+    field = f"basket:{funds.current()}:{bid}:{body.metric}"
+    return await _op(usertools.create_alert, u["username"], field, body.kind, body.value, body.note or None)
+
+
+async def basket_history(symbol: str, period: str, request: Request):
+    """Price-history rows (the shape charts use) for "BSKT-<id>", a saved basket of the requester's current fund."""
+    import re as _re
+    from api import baskets
+    m = _re.fullmatch(r"BSKT-(\d{1,9})", symbol.strip().upper())
+    if not m:
+        raise HTTPException(404, "Not a basket symbol.")
+    u = _user(request, False)
+    b = await _op(baskets.get, int(m.group(1)), u["username"])
+    span = {"1mo": "1y", "3mo": "1y", "6mo": "1y", "1y": "1y", "2y": "2y", "5y": "5y", "10y": "10y", "max": "10y"}.get(period, "1y")
+    r = await _compute(b["definition"], span)
+    keep = {"1mo": 23, "3mo": 65, "6mo": 128}.get(period)
+    pts = r["series"][-keep:] if keep else r["series"]
+    rows = [{"date": p["date"], "open": p["level"], "high": p["level"], "low": p["level"], "close": p["level"], "volume": None} for p in pts]
+    for k in range(1, len(rows)):
+        rows[k]["change_pct"] = rows[k]["close"] / rows[k - 1]["close"] - 1
+    return {"symbol": symbol.strip().upper(), "name": b["name"], "period": period, "interval": "1d", "rows": rows[::-1], "currency": None,
+            "note": f"Custom basket {b['name']} (BSKT): {r['method']}", "source": "Yahoo Finance via this fund's basket"}

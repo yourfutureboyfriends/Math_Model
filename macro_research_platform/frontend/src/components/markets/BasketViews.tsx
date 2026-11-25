@@ -9,12 +9,13 @@ import { fixedDp } from '@/lib/format';
 import { EChart } from '@/components/charts/EChart';
 import { axisStyle, color, useChartTheme } from '../charts/EChart.lib';
 import { call } from './MyTools.lib';
+import { goMarkets } from '@/lib/marketsRoute';
 import { ErrorBox, Loading, Panel } from './shared';
 import { TeamThreads } from './TeamViews';
 import { useSort } from './useSort';
 import {
   type BasketDefinition, type BasketResult, EMPTY_DEF, type Rebalance, type SavedBasket, type Weighting,
-  corrBg, definitionProblem, formatMembers, parseMembers, seriesCsv, weightSum,
+  boundedNumber, corrBg, definitionProblem, formatMembers, parseMembers, seriesCsv, weightSum,
 } from './BasketViews.lib';
 
 const inp = 'bg-surface-2 border border-border px-2 py-1 text-xs text-text-primary outline-none focus:border-bloomberg';
@@ -25,10 +26,11 @@ const num = (v: number | null | undefined, dp = 2) => (v == null ? '—' : fixed
 const tone = (v: number | null | undefined) => (v == null ? '' : v > 0 ? 'text-up' : v < 0 ? 'text-down' : '');
 const PERIODS = ['1y', '2y', '3y', '5y', '10y'] as const;
 
-interface Form { name: string; text: string; weighting: Weighting; rebalance: Rebalance; currency: 'usd' | 'local'; benchmark: string; note: string }
-const blank: Form = { name: '', text: '', weighting: 'equal', rebalance: 'quarterly', currency: 'usd', benchmark: 'SPY', note: '' };
+interface Form { name: string; text: string; weighting: Weighting; rebalance: Rebalance; currency: 'usd' | 'local'; benchmark: string; note: string; cost: string; wht: string }
+const blank: Form = { name: '', text: '', weighting: 'equal', rebalance: 'quarterly', currency: 'usd', benchmark: 'SPY', note: '', cost: '', wht: '' };
 const fromSaved = (b: SavedBasket): Form => ({ name: b.name, text: formatMembers(b.definition.members), weighting: b.definition.weighting,
-  rebalance: b.definition.rebalance, currency: b.definition.currency, benchmark: b.definition.benchmark, note: b.note });
+  rebalance: b.definition.rebalance, currency: b.definition.currency, benchmark: b.definition.benchmark, note: b.note,
+  cost: b.definition.cost_bps ? String(b.definition.cost_bps) : '', wht: b.definition.withholding ? String(+(b.definition.withholding * 100).toPrecision(6)) : '' });
 
 function Stat({ label, value, sub, cls }: { label: string; value: React.ReactNode; sub?: React.ReactNode; cls?: string }) {
   return <div className="mkt-stat-card border border-border bg-surface-1 px-3 py-2"><div className="text-[10px] uppercase tracking-wide text-text-tertiary">{label}</div>
@@ -75,11 +77,12 @@ function Results({ r }: { r: BasketResult }) {
         <Stat label={`Against ${r.definition.benchmark || 'benchmark'}`} value={`β ${num(s.beta)}`} sub={`correlation ${num(s.correlation)} · tracking error ${wt(s.tracking_error)}`} />
       </div>
       <div className="flex flex-wrap gap-3 text-[11px] font-mono">
-        {(['1m', '3m', 'ytd', '1y'] as const).map((k) => <span key={k}><span className="text-text-tertiary uppercase mr-1">{k}</span><span className={tone(r.windows[k])}>{pc(r.windows[k])}</span></span>)}
+        {(['1d', '1m', '3m', 'ytd', '1y'] as const).map((k) => <span key={k}><span className="text-text-tertiary uppercase mr-1">{k}</span><span className={tone(r.windows[k])}>{pc(r.windows[k])}</span></span>)}
       </div>
       <Panel title="Index against the benchmark (both from 100)" right={<button type="button" className={btn} onClick={download} title="Download the index as CSV"><Download className="inline w-3 h-3 mr-1" />CSV</button>}>
         <IndexChart r={r} />
-        <div className="text-[10px] text-text-tertiary mt-1">{r.method} {r.rebalances.length > 1 ? `${r.rebalances.length - 1} rebalances.` : 'No rebalances.'}{r.fx.length ? ` FX: ${r.fx.join(', ')}.` : ''}</div>
+        <div className="text-[10px] text-text-tertiary mt-1">{r.method} {r.rebalances.length > 1 ? `${r.rebalances.length - 1} rebalances.` : 'No rebalances.'}{r.fx.length ? ` FX: ${r.fx.join(', ')}.` : ''}
+          {r.costs && r.costs.rebalances > 0 && ` Turnover ${wt(r.costs.turnover_per_year)} a year${r.costs.bps ? `; costs took ${pc(-r.costs.drag, 2)} of the start level` : ''}.`}</div>
       </Panel>
       {r.notes.length > 0 && <ul className="text-[11px] text-amber list-disc pl-4">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       <Panel title={`What drove it (${r.members.length} members)`}>
@@ -101,7 +104,7 @@ function Results({ r }: { r: BasketResult }) {
                 <td className={cn('text-right', tone(m.contribution_3m))}>{pc(m.contribution_3m, 2)}</td>
                 <td className="text-right">{wt(m.risk_contribution)}</td>
               </tr>))}
-            {Math.abs(r.cash.weight) > 1e-6 && <tr className="border-t border-border/50 text-text-tertiary"><td>Cash</td><td /><td /><td className="text-right">{wt(r.cash.weight)}</td><td />
+            {(Math.abs(r.cash.weight) > 1e-6 || !!r.costs?.points) && <tr className="border-t border-border/50 text-text-tertiary"><td>{r.costs?.points ? 'Cash and costs' : 'Cash'}</td><td /><td /><td className="text-right">{wt(r.cash.weight)}</td><td />
               <td className="text-right">{pc(r.cash.contribution, 2)}</td><td /><td /></tr>}
           </tbody>
         </table></div>
@@ -115,6 +118,40 @@ function Results({ r }: { r: BasketResult }) {
         </table></div>
       </Panel>}
     </div>
+  );
+}
+
+/** Chart a saved basket like any symbol (GP, HP) and set an alert on it. */
+function BasketTools({ b }: { b: SavedBasket }) {
+  const [metric, setMetric] = useState<'day' | '1m' | 'dd'>('dd');
+  const [kind, setKind] = useState<'field_below' | 'field_above'>('field_below');
+  const [level, setLevel] = useState('-10');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const sym = `BSKT-${b.id}`;
+  const add = async () => {
+    setMsg(null); setErr(null);
+    const v = Number(level);
+    if (!Number.isFinite(v)) { setErr('Enter a level in %.'); return; }
+    try { await call(`/api/v1/baskets/${b.id}/alert`, 'POST', { metric, kind, value: v }); setMsg('Alert set — see ALRT.'); }
+    catch (e) { setErr((e as Error).message); }
+  };
+  return (
+    <Panel title={`Use ${b.name} elsewhere`}>
+      <div className="flex flex-wrap items-center gap-1 text-[11px]">
+        <span className="text-text-tertiary">Symbol <span className="font-mono text-text-primary">{sym}</span> in this fund:</span>
+        <button type="button" className={btn} onClick={() => goMarkets('GP', sym)}>Chart</button>
+        <button type="button" className={btn} onClick={() => goMarkets('HP', sym)}>Price table</button>
+        <span className="text-text-tertiary ml-2">Alert when</span>
+        <select aria-label="Alert measure" value={metric} onChange={(e) => setMetric(e.target.value as typeof metric)} className={inp}>
+          <option value="dd">drawdown from 1-year high</option><option value="day">day change</option><option value="1m">1-month return</option></select>
+        <select aria-label="Alert direction" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={inp}>
+          <option value="field_below">falls to</option><option value="field_above">rises to</option></select>
+        <input aria-label="Alert level in percent" value={level} onChange={(e) => setLevel(e.target.value)} className={cn(inp, 'w-16 font-mono')} />%
+        <button type="button" className={btn} onClick={() => void add()}>Set alert</button>
+        {msg && <span className="text-up">{msg}</span>}{err && <span className="text-down">{err}</span>}
+      </div>
+    </Panel>
   );
 }
 
@@ -134,8 +171,11 @@ export function BasketView() {
   useEffect(() => { void load(); }, [load]);
 
   const parsed = useMemo(() => parseMembers(f.text), [f.text]);
-  const defn: BasketDefinition = { ...EMPTY_DEF, members: parsed.members, weighting: f.weighting, rebalance: f.rebalance, currency: f.currency, benchmark: f.benchmark.trim().toUpperCase() };
-  const problem = parsed.errors.length ? `Can't read: ${parsed.errors.join(', ')}` : definitionProblem(defn);
+  const cost = boundedNumber(f.cost, 0, 200), wht = boundedNumber(f.wht, 0, 50);
+  const defn: BasketDefinition = { ...EMPTY_DEF, members: parsed.members, weighting: f.weighting, rebalance: f.rebalance, currency: f.currency, benchmark: f.benchmark.trim().toUpperCase(),
+    ...(cost ? { cost_bps: cost } : {}), ...(wht ? { withholding: wht / 100 } : {}) };
+  const problem = parsed.errors.length ? `Can't read: ${parsed.errors.join(', ')}` : f.cost.trim() && cost == null ? 'Trading cost is 0–200 bp.'
+    : f.wht.trim() && wht == null ? 'Dividend withholding is 0–50%.' : definitionProblem(defn);
   const dirty = !sel || JSON.stringify(fromSaved(sel)) !== JSON.stringify(f);
   const total = weightSum(parsed.members);
 
@@ -186,12 +226,14 @@ export function BasketView() {
             <div className="text-[10px] text-text-tertiary">{parsed.members.length} members{total != null ? ` · weights sum to ${total}%` : ''}</div>
             <div className="grid grid-cols-2 gap-1">
               <label className="text-text-tertiary">Weights<select aria-label="Weighting" value={f.weighting} onChange={sel_('weighting')} className={cn(inp, 'w-full')}>
-                <option value="equal">Equal</option><option value="custom">As entered</option><option value="inverse_vol">Inverse volatility</option></select></label>
+                <option value="equal">Equal</option><option value="custom">As entered</option><option value="inverse_vol">Inverse volatility</option><option value="market_cap">Market value</option></select></label>
               <label className="text-text-tertiary">Rebalance<select aria-label="Rebalance" value={f.rebalance} onChange={sel_('rebalance')} className={cn(inp, 'w-full')}>
                 <option value="quarterly">Quarterly</option><option value="monthly">Monthly</option><option value="none">Never (drift)</option></select></label>
               <label className="text-text-tertiary">Currency<select aria-label="Currency" value={f.currency} onChange={sel_('currency')} className={cn(inp, 'w-full')}>
                 <option value="usd">US dollars</option><option value="local">Local (hedged)</option></select></label>
               <label className="text-text-tertiary">Benchmark<input aria-label="Benchmark" value={f.benchmark} onChange={sel_('benchmark')} className={cn(inp, 'w-full font-mono')} placeholder="SPY" /></label>
+              <label className="text-text-tertiary" title="Charged on what each rebalance buys and sells (not the first purchase)">Trading cost, bp<input aria-label="Trading cost in basis points" inputMode="decimal" value={f.cost} onChange={sel_('cost')} className={cn(inp, 'w-full font-mono')} placeholder="0" /></label>
+              <label className="text-text-tertiary" title="Share of every dividend lost to tax before it is reinvested">Dividend withholding, %<input aria-label="Dividend withholding in percent" inputMode="decimal" value={f.wht} onChange={sel_('wht')} className={cn(inp, 'w-full font-mono')} placeholder="0" /></label>
             </div>
             <input aria-label="Note" placeholder="Note (optional): what the basket is for" value={f.note} onChange={sel_('note')} className={cn(inp, 'w-full')} maxLength={1000} />
             {problem && parsed.members.length > 0 && <div className="text-amber">{problem}</div>}
@@ -217,6 +259,7 @@ export function BasketView() {
         {res && <Results r={res} />}
         {!res && !busy && !err && <div className="text-[11px] text-text-tertiary border border-border p-3">Pick a basket on the left, or type members and press Run. Any Yahoo symbol works:
           US stocks and ETFs, other listings with their suffix (0700.HK, 7203.T, ASML.AS), futures (CL=F), currencies (EURUSD=X), crypto (BTC-USD).</div>}
+        {sel && <BasketTools b={sel} />}
         {sel && <TeamThreads target={`basket:${sel.id}`} title={`Discussion of ${sel.name}`} />}
       </div>
     </div>

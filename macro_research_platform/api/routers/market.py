@@ -1,5 +1,5 @@
 """Market data endpoints (rates, FX, commodities, prices)."""
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from typing import Dict, Any
 import logging
 
@@ -54,13 +54,25 @@ async def get_market_overview() -> Dict[str, Any]:
 
 
 @router.get("/api/v1/market/bars")
-async def market_bars(symbol: str, interval: str = "1d", period: str = "1y",
+async def market_bars(symbol: str, request: Request, interval: str = "1d", period: str = "1y",
                       start: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), end: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
                       warmup: int = Query(0, ge=0, le=400)):
-    """OHLCV bars for the interactive chart — interval 5m/15m/1h/1d/1wk/1mo, period 1d…max."""
+    """OHLCV bars for the interactive chart — interval 5m/15m/1h/1d/1wk/1mo, period 1d…max. "BSKT-<id>" draws a saved
+    custom basket of the requester's fund (daily, signed in)."""
     import asyncio as _asyncio
     from fastapi import HTTPException as _HTTPException
     from api import market_bars as mb
+    if symbol.strip().upper().startswith("BSKT-"):
+        if interval != "1d" or start:
+            raise _HTTPException(400, {"message": "A basket is a daily index: use the 1d interval and a preset period.",
+                                       "allowed_periods": ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y"]})
+        from api.routers.baskets import basket_history
+        h = await basket_history(symbol, period if period in ("1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max") else "1y", request)
+        rows = h["rows"][::-1]
+        return {"symbol": h["symbol"], "interval": "1d", "period": period, "intraday": False, "currency": None, "first_visible": 0,
+                "timezone": None, "bars": [{"t": r["date"], "o": r["close"], "h": r["close"], "l": r["close"], "c": r["close"], "v": 0} for r in rows],
+                "allowed_periods": ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y"], "adjusted": True,
+                "price_basis": f"custom basket index ({h['name']}), base 100", "session": "regular", "source": h["source"]}
     try:
         return await _asyncio.to_thread(mb.bars, symbol, interval, period, start, end, warmup)
     except ValueError as e:

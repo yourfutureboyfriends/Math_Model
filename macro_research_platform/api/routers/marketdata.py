@@ -217,9 +217,13 @@ async def mkt_comps(symbol: str):
 
 
 @router.get("/api/v1/mkt/hp/{symbol}")
-async def mkt_history(symbol: str, period: str = "1y", interval: str = "1d"):
-    """Price history (HP) for a period and interval."""
+async def mkt_history(symbol: str, request: Request, period: str = "1y", interval: str = "1d"):
+    """Price history (HP) for a period and interval. "BSKT-<id>" is a saved custom basket of the requester's fund
+    (signed in; resolved inside that fund, never cached under the bare symbol)."""
     from api.marketdata import security
+    if symbol.strip().upper().startswith("BSKT-"):
+        from api.routers.baskets import basket_history
+        return await basket_history(symbol, period, request)
     return await _run(security.history, symbol, period, interval)
 
 

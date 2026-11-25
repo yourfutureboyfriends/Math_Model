@@ -65,9 +65,41 @@ def describe() -> Dict[str, Any]:
             "news": "a keyword or phrase — fires on a new headline containing it"}
 
 
+BASKET_RE = re.compile(r"^basket:([A-Za-z0-9_-]{1,40}):(\d{1,9}):(day|1m|dd)$")
+BASKET_METRICS = {"day": "day change %", "1m": "1-month return %", "dd": "drawdown from 1-year high %"}
+
+
+def _basket(field: str):
+    """(fund, basket id, metric) of a basket field, or None."""
+    m = BASKET_RE.match(field or "")
+    return (m.group(1), int(m.group(2)), m.group(3)) if m else None
+
+
+def _in_fund(fund: str, fn):
+    from api import funds
+    tok = funds.CURRENT.set(fund)
+    try:
+        return fn()
+    finally:
+        funds.CURRENT.reset(tok)
+
+
 def valid_field(field: str) -> bool:
-    """Whether an alert field is known or a fred:SERIES reference."""
-    return field in FIELDS or bool(FRED_RE.match(field))
+    """Whether an alert field is known, a fred:SERIES reference, or a basket of the fund this request works in (a
+    basket alert can only be set from inside its own fund, and the basket must exist)."""
+    if field in FIELDS or FRED_RE.match(field):
+        return True
+    b = _basket(field)
+    if not b:
+        return False
+    from api import baskets, funds
+    if b[0] != funds.current():
+        return False
+    try:
+        baskets.get(b[1])
+        return True
+    except LookupError:
+        return False
 
 
 def field_type(field: str) -> str:
@@ -77,6 +109,14 @@ def field_type(field: str) -> str:
 
 def field_label(field: str) -> str:
     """A field's display label."""
+    b = _basket(field)
+    if b:
+        from api import baskets
+        try:
+            name = _in_fund(b[0], lambda: baskets.get(b[1])["name"])
+        except Exception:                                                      # noqa: BLE001
+            name = f"#{b[1]}"
+        return f"Basket {name} {BASKET_METRICS[b[2]]}"
     return FIELDS[field][0] if field in FIELDS else (f"FRED {field[5:]}" if field.startswith("fred:") else field)
 
 
@@ -85,6 +125,12 @@ def value(field: str) -> Optional[Any]:
     try:
         if field in FIELDS:
             return FIELDS[field][2]()
+        b = _basket(field)
+        if b:                                       # read inside the basket's own fund; a deleted basket reads as None
+            from api import baskets
+            from api.marketdata.basket_index import latest_metrics
+            v = _in_fund(b[0], lambda: latest_metrics(baskets.get(b[1])["definition"])[b[2]])
+            return round(v, 4) if v is not None else None
         if FRED_RE.match(field):
             from api.handlers.macro_inputs import _fetch_fred_history_sync
             s = _fetch_fred_history_sync(field[5:], 400)

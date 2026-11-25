@@ -177,7 +177,9 @@ def http(fundset, monkeypatch):
         accounts.set_password(u, p)
     accounts.invalidate_cache()
     seen = []
-    monkeypatch.setattr(bi, "compute", lambda d, period="3y": seen.append((d, period)) or {"level": 101.0, "period": period})
+    monkeypatch.setattr(bi, "compute", lambda d, period="3y": seen.append((d, period)) or {
+        "level": 101.0, "period": period, "method": "m", "series": [{"date": "2026-11-24", "level": 101.0}]})
+    monkeypatch.setattr(bi, "latest_metrics", lambda d: {"day": 0.5, "1m": 2.0, "dd": -3.0})
     from api.main import app
     with TestClient(app) as c:
         yield c, pw, seen
@@ -211,3 +213,77 @@ def test_http_permissions_fund_isolation_and_index(http):
     assert c.post("/api/v1/baskets/preview", json={"definition": {"members": [{"symbol": "SPY"}]}, "period": "1y"}, headers=an).json()["period"] == "1y"
     assert c.get(f"/api/v1/baskets/{bid}/index?period=7y", headers=an).status_code == 422
     assert math.isfinite(c.get(f"/api/v1/baskets/{bid}/index", headers=pm).json()["level"])
+    hp = c.get(f"/api/v1/mkt/hp/BSKT-{bid}?period=1y", headers=an)
+    assert hp.status_code == 200 and hp.json()["name"] == "Japan autos" and hp.json()["rows"][0]["close"] == 101.0
+    assert c.get(f"/api/v1/mkt/hp/BSKT-{bid}").status_code == 401                 # never anonymous
+    assert c.get(f"/api/v1/mkt/hp/BSKT-{bid}", headers=_h(c, "pm", pw, "tbifs")).status_code == 404   # not in that fund
+    gb = c.get(f"/api/v1/market/bars?symbol=BSKT-{bid}&interval=1d&period=1y", headers=an)
+    assert gb.status_code == 200 and gb.json()["bars"][-1]["c"] == 101.0 and "Japan autos" in gb.json()["price_basis"]
+    assert c.get(f"/api/v1/market/bars?symbol=BSKT-{bid}&interval=1h&period=1mo", headers=an).status_code == 400
+    al = c.post(f"/api/v1/baskets/{bid}/alert", json={"metric": "dd", "kind": "field_below", "value": -15}, headers=an)
+    assert al.status_code == 200, al.text
+    assert al.json()["symbol"] == f"basket:main:{bid}:dd"
+
+
+# ── market-cap weights, trading costs, dividend withholding ────────────────
+def test_market_cap_weights_follow_price_times_shares_in_dollars_and_pence_are_scaled():
+    p = frame({"BIG": [100.0, 100, 100], "VOD.L": [1000.0, 1000, 1000]})            # 1000 pence = £10
+    fx = frame({"GBP=X": [0.8, 0.8, 0.8]})                                            # £0.80 per $ → $12.50 a share
+    shares = {"BIG": pd.Series([3e9], index=pd.to_datetime(["2020-01-01"])), "VOD.L": pd.Series([8e9], index=pd.to_datetime(["2020-01-01"]))}
+    o = bi.analyse(D([{"symbol": "BIG"}, {"symbol": "VOD.L"}], weighting="market_cap", benchmark=""), p, fx, raw=p, shares=shares)
+    w = {m["symbol"]: m["target_weight"] for m in o["members"]}
+    assert w["BIG"] == pytest.approx(300 / (300 + 100))                              # $300bn vs $100bn
+    with pytest.raises(bi.NotFound, match="share counts; none for SPY"):
+        bi.analyse(D([{"symbol": "SPY"}], weighting="market_cap", benchmark=""), frame({"SPY": [1.0, 2]}), None, shares={"SPY": None})
+
+
+def test_costs_are_charged_on_rebalance_turnover_only():
+    idx = pd.to_datetime(["2025-01-30", "2025-01-31", "2025-02-03", "2025-02-04"])
+    p = pd.DataFrame({"A": [100, 200, 200, 400], "B": [100, 100, 100, 100]}, index=idx)
+    o = bi.analyse(D([{"symbol": "A"}, {"symbol": "B"}], rebalance="monthly", benchmark="", cost_bps=50), p)
+    # Feb 3: weights drifted to 2/3, 1/3 → back to 1/2, 1/2: turnover 1/3; cost 1/3 × 0.5% × 150 = 0.25 points
+    assert o["costs"]["points"] == pytest.approx(0.25)
+    assert [s["level"] for s in o["series"]][2] == pytest.approx(149.75)
+    assert o["level"] == pytest.approx(149.75 / 2 * 3)
+    assert o["costs"]["rebalances"] == 1 and "50 bp charged" in o["method"]
+    free = bi.analyse(D([{"symbol": "A"}, {"symbol": "B"}], rebalance="monthly", benchmark=""), p)
+    assert free["costs"]["points"] == 0 and "cost_bps" not in free["definition"]                # old definitions unchanged
+
+
+def test_withholding_takes_a_share_of_the_dividend_from_the_adjusted_return():
+    raw = frame({"D": [100.0, 98.0, 98.0]})                                           # goes ex a $2 dividend on day 2
+    adj = frame({"D": [100.0, 100.0, 100.0]})                                         # total return flat
+    o = bi.analyse(D([{"symbol": "D"}], benchmark="", withholding=0.3), adj, raw=raw)
+    assert o["level"] == pytest.approx(100 * (1 - 0.3 * (0.0 - (98 / 100 - 1))))    # 30% of the 2% dividend lost
+    assert any("30% of every dividend withheld" in n for n in o["notes"])
+    with pytest.raises(ValueError, match="0–50%"):
+        D([{"symbol": "D"}], withholding=0.6)
+
+
+def test_basket_alert_fields_stay_in_their_fund(fundset, monkeypatch):
+    from api.marketdata import field_alerts as fa
+    b = baskets.create("pm", "Mega tech", DEF)
+    f = f"basket:main:{b['id']}:dd"
+    assert fa.valid_field(f) and not fa.valid_field(f"basket:main:{b['id'] + 1}:dd")
+    tok = _in("tbifs")
+    try:
+        assert not fa.valid_field(f)                                                  # set from another fund: refused
+    finally:
+        funds.CURRENT.reset(tok)
+    seen = []
+    monkeypatch.setattr(bi, "latest_metrics", lambda d: seen.append((funds.current(), d)) or {"day": 1.5, "1m": -4.0, "dd": -12.3456789})
+    tok = _in("tbifs")                                                                # the background check runs anywhere…
+    try:
+        assert fa.value(f) == pytest.approx(-12.3457)
+    finally:
+        funds.CURRENT.reset(tok)
+    assert seen[-1][0] == "main" and seen[-1][1]["members"][0]["symbol"] == "AAPL"   # …and reads the basket in its fund
+    assert fa.field_label(f) == "Basket Mega tech drawdown from 1-year high %"
+    baskets.delete("pm", b["id"])
+    assert fa.value(f) is None                                                        # deleted basket: nothing to read
+
+
+def test_share_counts_keep_their_values_by_date(monkeypatch):
+    monkeypatch.setattr(bi, "_cached", lambda key, ttl, fn: {"2020-01-01": 5e9, "2021-06-30": 6e9})
+    s = bi._shares("XYZ")
+    assert s.tolist() == [5e9, 6e9] and str(s.index[1].date()) == "2021-06-30"     # was all NaN (string keys reindexed)

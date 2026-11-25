@@ -1,9 +1,10 @@
 // Helpers for custom baskets (BasketViews.tsx): the member text box, the shapes /api/v1/baskets returns, CSV export.
 
-export type Weighting = 'equal' | 'custom' | 'inverse_vol';
+export type Weighting = 'equal' | 'custom' | 'inverse_vol' | 'market_cap';
 export type Rebalance = 'none' | 'monthly' | 'quarterly';
 export interface BasketMember { symbol: string; weight: number | null }
-export interface BasketDefinition { members: BasketMember[]; weighting: Weighting; rebalance: Rebalance; currency: 'usd' | 'local'; benchmark: string }
+export interface BasketDefinition { members: BasketMember[]; weighting: Weighting; rebalance: Rebalance; currency: 'usd' | 'local'; benchmark: string;
+  cost_bps?: number; withholding?: number }
 export interface SavedBasket { id: number; name: string; owner: string; note: string; created_at: string; updated_at: string; definition: BasketDefinition; mine: boolean }
 
 export interface BasketStats {
@@ -16,7 +17,8 @@ export interface BasketMemberResult {
 }
 export interface BasketResult {
   definition: BasketDefinition; start: string; as_of: string; level: number; period: string; stats: BasketStats;
-  windows: Record<'1m' | '3m' | 'ytd' | '1y' | 'period', number | null>; members: BasketMemberResult[];
+  windows: Record<'1d' | '1m' | '3m' | 'ytd' | '1y' | 'period', number | null>; members: BasketMemberResult[];
+  costs?: { bps: number; points: number; drag: number; turnover_per_year: number; rebalances: number };
   cash: { weight: number; contribution: number }; rebalances: { date: string }[];
   series: { date: string; level: number; benchmark: number | null }[];
   correlation: { symbols: string[]; matrix: number[][] } | null; fx: string[]; notes: string[]; method: string; source: string;
@@ -77,4 +79,11 @@ export function seriesCsv(r: BasketResult): string {
 export function corrBg(v: number): string {
   const a = Math.round(Math.min(1, Math.abs(v)) * 55) / 100;
   return v >= 0 ? `rgb(var(--c-amber) / ${a})` : `rgb(var(--c-blue) / ${a})`;
+}
+
+/** A number box's text as a value within [lo, hi], or null when it is empty or not a number. */
+export function boundedNumber(text: string, lo: number, hi: number): number | null {
+  if (!text.trim()) return null;
+  const v = Number(text);
+  return Number.isFinite(v) && v >= lo && v <= hi ? v : null;
 }

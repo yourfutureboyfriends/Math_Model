@@ -32,7 +32,8 @@ from api.marketdata.core import NotFound, _cached
 
 MAX_MEMBERS = 50
 PERIODS = {"1y": 1, "2y": 2, "3y": 3, "5y": 5, "10y": 10}
-WEIGHTINGS = ("equal", "custom", "inverse_vol")
+WEIGHTINGS = ("equal", "custom", "inverse_vol", "market_cap")
+HUNDREDTHS = ("L", "JO", "TA")                  # Yahoo quotes these in pence, cents and agorot
 REBALANCES = ("none", "monthly", "quarterly")
 VOL_WINDOW = 63
 
@@ -103,17 +104,34 @@ def clean_definition(d: Dict[str, Any]) -> Dict[str, Any]:
         if all(m["weight"] == 0 for m in members):
             raise ValueError("At least one weight must be non-zero.")
     bench = str(d.get("benchmark") or "SPY").strip().upper()[:20]
-    return {"members": members, "weighting": weighting, "rebalance": rebalance, "currency": currency, "benchmark": bench}
+    cost = float(d.get("cost_bps") or 0)
+    wht = float(d.get("withholding") or 0)
+    if not 0 <= cost <= 200:
+        raise ValueError("Trading cost is 0–200 bp of the amount traded.")
+    if not 0 <= wht <= 0.5:
+        raise ValueError("Dividend withholding is 0–50%.")
+    out = {"members": members, "weighting": weighting, "rebalance": rebalance, "currency": currency, "benchmark": bench}
+    if cost:
+        out["cost_bps"] = cost                           # only when set, so definitions saved before stay identical
+    if wht:
+        out["withholding"] = wht
+    return out
 
 
-def target_weights(defn: Dict[str, Any], vols: Optional[Dict[str, float]] = None) -> Dict[str, float]:
-    """Target weights for each member. Equal and inverse-vol keep each member's sign (a negative entered weight is a
-    short) and scale so the absolute weights sum to 1; custom is used as entered."""
+def target_weights(defn: Dict[str, Any], vols: Optional[Dict[str, float]] = None,
+                   caps: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+    """Target weights for each member. Equal, inverse-vol and market-cap keep each member's sign (a negative entered
+    weight is a short) and scale so the absolute weights sum to 1; custom is used as entered."""
     ms = defn["members"]
     sign = {m["symbol"]: (-1.0 if (m["weight"] or 0) < 0 else 1.0) for m in ms}
     if defn["weighting"] == "custom":
         return {m["symbol"]: float(m["weight"]) for m in ms}
-    if defn["weighting"] == "inverse_vol" and vols:
+    if defn["weighting"] == "market_cap" and caps:
+        raw = {s: (caps[s] if caps.get(s) and caps[s] > 0 else None) for s in sign}
+        known = [v for v in raw.values() if v is not None]
+        fill = sum(known) / len(known) if known else 1.0
+        raw = {s: (v if v is not None else fill) for s, v in raw.items()}
+    elif defn["weighting"] == "inverse_vol" and vols:
         raw = {s: (1 / vols[s] if vols.get(s) and vols[s] > 0 else None) for s in sign}
         known = [v for v in raw.values() if v is not None]
         fill = sum(known) / len(known) if known else 1.0                 # no history yet: the average
@@ -137,10 +155,12 @@ def _rebalance_days(dates, rule: str) -> set:
     return out
 
 
-def run_index(defn: Dict[str, Any], returns, base: float = 100.0, start_at: int = 0) -> Dict[str, Any]:
+def run_index(defn: Dict[str, Any], returns, base: float = 100.0, start_at: int = 0, caps=None) -> Dict[str, Any]:
     """Run the basket over a DataFrame of daily member returns (index = dates). The index starts on row `start_at`
-    (its return is not applied); earlier rows only feed the inverse-vol estimate. Returns levels, the weights at each
-    rebalance and per-member P&L in index points."""
+    (its return is not applied); earlier rows only feed the inverse-vol estimate. `caps` (same index, market values in
+    dollars) drives market-cap weights. A trading cost (defn cost_bps) is charged on each rebalance's turnover — the
+    sum of |target − current| weights — not on the first purchase. Returns levels, the weights at each rebalance,
+    per-member P&L in index points and the costs paid."""
     import pandas as pd
     syms = [m["symbol"] for m in defn["members"]]
     vol = returns[syms].rolling(VOL_WINDOW, min_periods=20).std() * math.sqrt(252) if defn["weighting"] == "inverse_vol" else None
@@ -149,12 +169,17 @@ def run_index(defn: Dict[str, Any], returns, base: float = 100.0, start_at: int 
     reb = _rebalance_days(dates, defn["rebalance"])
 
     def targets(i: int) -> Dict[str, float]:
+        if caps is not None:                                        # the latest close known at the rebalance
+            row = caps.iloc[start_at + max(i - 1, 0)]
+            return target_weights(defn, caps={s: float(row[s]) for s in syms if pd.notna(row[s])})
         if vol is None or start_at + i - 1 < 0:
             return target_weights(defn, None if vol is None else {})
         row = vol.iloc[start_at + i - 1]                            # data before the rebalance day only
         return target_weights(defn, {s: float(row[s]) for s in syms if pd.notna(row[s])})
 
     w0 = targets(0)
+    c_rate = float(defn.get("cost_bps") or 0) / 1e4
+    cost_points, turnover = 0.0, []
     L = base
     h = {s: w0[s] * L for s in syms}
     cash = L - sum(h.values())
@@ -171,12 +196,19 @@ def run_index(defn: Dict[str, Any], returns, base: float = 100.0, start_at: int 
         levels.append(L)
         if dates[i] in reb:
             w = targets(i)
+            t = sum(abs(w[s] - h[s] / L) for s in syms)
+            turnover.append(t)
+            if c_rate:
+                paid = t * c_rate * L
+                L -= paid
+                cost_points += paid
+                levels[-1] = L                                      # the day's close is after the trade
             h = {s: w[s] * L for s in syms}
             cash = L - sum(h.values())
             rebal_log.append({"date": dates[i].strftime("%Y-%m-%d"), "weights": w})
     cur = {s: h[s] / L for s in syms}
     return {"dates": dates, "levels": levels, "pnl": pnl, "current_weights": cur, "cash_weight": cash / L,
-            "rebalances": rebal_log}
+            "rebalances": rebal_log, "cost_points": cost_points, "turnover": turnover}
 
 
 def _stats(levels: List[float], bench: Optional[List[Optional[float]]]) -> Dict[str, Any]:
@@ -209,9 +241,11 @@ def _stats(levels: List[float], bench: Optional[List[Optional[float]]]) -> Dict[
     return out
 
 
-def analyse(defn: Dict[str, Any], prices, fx=None, bench_prices=None, base: float = 100.0) -> Dict[str, Any]:
+def analyse(defn: Dict[str, Any], prices, fx=None, bench_prices=None, base: float = 100.0, raw=None,
+            shares: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Everything the BSKT screen shows, from adjusted closes (DataFrame, a column per member), FX (DataFrame of
-    'XXX=X' closes, units per USD, may be None in local mode) and the benchmark's closes (Series or None)."""
+    'XXX=X' closes, units per USD, may be None in local mode), the benchmark's closes (Series or None), the closes as
+    traded (`raw`, for dividend withholding and market values) and share counts over time (for market-cap weights)."""
     import pandas as pd
     syms = [m["symbol"] for m in defn["members"]]
     missing = [s for s in syms if s not in prices.columns or prices[s].dropna().empty]
@@ -225,20 +259,53 @@ def analyse(defn: Dict[str, Any], prices, fx=None, bench_prices=None, base: floa
     px = px.loc[start:].dropna(how="all")
     rets = px.pct_change()
     ccy = {s: currency_of(s) for s in syms}
+    notes = []
+    wht = float(defn.get("withholding") or 0)
+    rawp = raw[[s for s in syms if s in raw.columns]].sort_index().ffill(limit=5).reindex(px.index) if raw is not None else None
+    if wht:
+        if rawp is None:
+            notes.append("Dividend withholding was not applied: prices as traded were unavailable.")
+        else:
+            for s in rawp.columns:
+                div = (rets[s] - rawp[s].pct_change()).clip(lower=0)          # the dividend part of the day's return
+                div = div.where(div < 0.2, 0)                                  # bigger than 20% is a data error, not a dividend
+                rets[s] = rets[s] - wht * div
+            notes.append(f"{wht:.0%} of every dividend withheld (from the gap between adjusted and as-traded prices).")
     fx_used = {}
-    if defn["currency"] == "usd" and fx is not None:
+    usd = {s: None for s in syms}                                   # dollars per unit of each member's currency
+    if fx is not None:
         fxf = fx.sort_index().reindex(px.index.union(fx.index)).ffill(limit=5).reindex(px.index)
         for s in syms:
             c = ccy[s][0]
             if c != "USD":
                 col = f"{c}=X"
                 if col not in fxf.columns or fxf[col].dropna().empty:
-                    raise NotFound(f"No {c} exchange rate to convert {s} to dollars — try local currency.")
-                usd_per = 1 / fxf[col]
-                rets[s] = (1 + rets[s]) * (usd_per / usd_per.shift(1)) - 1
-                fx_used[c] = col
+                    if defn["currency"] == "usd" or defn["weighting"] == "market_cap":
+                        raise NotFound(f"No {c} exchange rate to convert {s} to dollars — try local currency.")
+                    continue
+                usd[s] = 1 / fxf[col]
+                if defn["currency"] == "usd":
+                    rets[s] = (1 + rets[s]) * (usd[s] / usd[s].shift(1)) - 1
+                    fx_used[c] = col
+    caps = None
+    if defn["weighting"] == "market_cap":
+        no = [s for s in syms if not shares or s not in shares or shares[s] is None or len(shares[s]) == 0]
+        if no:
+            raise NotFound(f"Market-cap weighting needs share counts; none for {', '.join(no)} "
+                           "(funds, futures, currencies and indices have none).")
+        traded = rawp if rawp is not None else px
+        cols = {}
+        for s in syms:
+            sh = shares[s].sort_index()
+            sh.index = pd.to_datetime(sh.index).tz_localize(None).normalize() if getattr(sh.index, "tz", None) else pd.to_datetime(sh.index).normalize()
+            sh = sh[~sh.index.duplicated(keep="last")].reindex(px.index.union(sh.index)).ffill().bfill().reindex(px.index)
+            unit = 0.01 if s.rsplit(".", 1)[-1] in HUNDREDTHS and "." in s else 1.0
+            cols[s] = traded[s] * sh * unit * (usd[s] if usd[s] is not None else 1.0)
+        caps = pd.DataFrame(cols)
+        notes.append("Market-cap weights use Yahoo's share counts (carried forward between filings) times the price as "
+                     "traded, in dollars, at each rebalance.")
     warm = VOL_WINDOW if defn["weighting"] == "inverse_vol" and len(rets) > VOL_WINDOW + 60 else 0
-    run = run_index(defn, rets, base, warm)
+    run = run_index(defn, rets, base, warm, caps)
     rets = rets.iloc[warm:]
     dates, levels = run["dates"], run["levels"]
     bench = None
@@ -253,7 +320,7 @@ def analyse(defn: Dict[str, Any], prices, fx=None, bench_prices=None, base: floa
         idx = [i for i, d in enumerate(dates) if d <= d0]
         return levels[-1] / levels[idx[-1]] - 1 if idx else None
     last = dates[-1]
-    win = {"1m": ret_since(last - pd.DateOffset(months=1)), "3m": ret_since(last - pd.DateOffset(months=3)),
+    win = {"1d": levels[-1] / levels[-2] - 1 if len(levels) > 1 else None, "1m": ret_since(last - pd.DateOffset(months=1)), "3m": ret_since(last - pd.DateOffset(months=3)),
            "ytd": ret_since(pd.Timestamp(last.year - 1, 12, 31)), "1y": ret_since(last - pd.DateOffset(years=1)),
            "period": stats["total_return"]}
 
@@ -288,7 +355,6 @@ def analyse(defn: Dict[str, Any], prices, fx=None, bench_prices=None, base: floa
 
     series = [{"date": d.strftime("%Y-%m-%d"), "level": round(v, 4),
                "benchmark": round(bench[i] / bench[0] * base, 4) if bench else None} for i, (d, v) in enumerate(zip(dates, levels))]
-    notes = []
     if late:
         notes.append(f"The index starts {start:%Y-%m-%d}, the first day {', '.join(late)} {'has' if len(late) == 1 else 'have'} a price.")
     jumps = [f"{s} ({rets[s].abs().idxmax():%Y-%m-%d}, {float(rets[s].loc[rets[s].abs().idxmax()]):+.0%})"
@@ -309,33 +375,69 @@ def analyse(defn: Dict[str, Any], prices, fx=None, bench_prices=None, base: floa
                      "correlation against an American benchmark understate how closely they move together.")
     if bench is None and defn.get("benchmark"):
         notes.append(f"No benchmark history for {defn['benchmark']} over this period.")
+    yrs = max((len(dates) - 1) / 252, 1 / 252)
+    costs = {"bps": float(defn.get("cost_bps") or 0), "points": run["cost_points"], "drag": run["cost_points"] / levels[0],
+             "turnover_per_year": sum(run["turnover"]) / yrs, "rebalances": len(run["turnover"])}
     return {"definition": defn, "start": dates[0].strftime("%Y-%m-%d"), "as_of": last.strftime("%Y-%m-%d"),
             "level": levels[-1], "stats": stats, "windows": win, "members": members, "cash": {"weight": run["cash_weight"],
             "contribution": cash_contrib}, "rebalances": [{"date": x["date"]} for x in run["rebalances"]],
-            "series": series, "correlation": corr, "fx": sorted(fx_used.values()), "notes": notes,
-            "method": "Total-return index from Yahoo adjusted closes (dividends reinvested before withholding tax), "
-                      "base 100; no trading costs." + (" Dollar returns use Yahoo daily FX." if defn["currency"] == "usd" else
+            "series": series, "correlation": corr, "fx": sorted(fx_used.values()), "notes": notes, "costs": costs,
+            "method": "Total-return index from Yahoo adjusted closes (dividends reinvested"
+                      + (f", {wht:.0%} withheld" if wht else ", before withholding tax") + "), base 100; "
+                      + (f"{costs['bps']:g} bp charged on each rebalance's turnover." if costs["bps"] else "no trading costs.") + (" Dollar returns use Yahoo daily FX." if defn["currency"] == "usd" else
                                                       " Local-currency returns (FX-hedged view, hedging cost ignored).")}
 
 
 # ── fetching ───────────────────────────────────────────────────────────────
-def _closes(symbols: List[str], period: str):
+def _closes_both(symbols: List[str], period: str):
+    """(adjusted closes, closes as traded) for the symbols, one download."""
     import pandas as pd
     from api.marketdata.core import yahoo_download
-    df = yahoo_download(symbols, period=period, interval="1d", auto_adjust=True, group_by="ticker", threads=True)
-    cols = {}
+    df = yahoo_download(symbols, period=period, interval="1d", auto_adjust=False, group_by="ticker", threads=True)
+    adj, raw = {}, {}
     for s in symbols:
         try:
             sub = df[s] if isinstance(df.columns, pd.MultiIndex) else df
-            c = sub["Close"].dropna()
-            if not c.empty:
-                cols[s] = c
+            a = sub["Adj Close"].dropna() if "Adj Close" in sub.columns else sub["Close"].dropna()
+            if not a.empty:
+                adj[s], raw[s] = a, sub["Close"].dropna()
         except Exception:                                                          # noqa: BLE001
             continue
-    out = pd.DataFrame(cols)
-    if not out.empty:
-        out.index = pd.to_datetime(out.index).tz_localize(None).normalize()
-    return out
+    out = []
+    for d in (adj, raw):
+        f = pd.DataFrame(d)
+        if not f.empty:
+            f.index = pd.to_datetime(f.index).tz_localize(None).normalize()
+        out.append(f)
+    return out[0], out[1]
+
+
+def _closes(symbols: List[str], period: str):
+    return _closes_both(symbols, period)[0]
+
+
+def _shares(symbol: str):
+    """Shares outstanding over time (Yahoo, from filings); a constant from the quote when there is no history."""
+    import pandas as pd
+    import yfinance as yf
+    from api.marketdata.core import yahoo_call
+
+    def get():
+        t = yf.Ticker(symbol)
+        try:
+            sh = yahoo_call(lambda: t.get_shares_full(start="2010-01-01"))
+        except Exception:                                                          # noqa: BLE001
+            sh = None
+        if sh is not None and len(sh):
+            sh = sh[sh > 0]
+            return {str(k.date() if hasattr(k, "date") else k): float(v) for k, v in sh.items()}
+        try:
+            n = yahoo_call(lambda: t.fast_info.get("shares"))
+        except Exception:                                                          # noqa: BLE001
+            n = None
+        return {"2000-01-01": float(n)} if n else {}
+    d = _cached(f"shares:{symbol}", 86400, get)
+    return pd.Series(list(d.values()), index=pd.to_datetime(list(d)), dtype=float) if d else None
 
 
 def compute(defn: Dict[str, Any], period: str = "3y") -> Dict[str, Any]:
@@ -347,14 +449,30 @@ def compute(defn: Dict[str, Any], period: str = "3y") -> Dict[str, Any]:
     def run():
         syms = [m["symbol"] for m in defn["members"]]
         bench = defn.get("benchmark") or None
-        ccys = sorted({currency_of(s)[0] for s in syms} - {"USD"}) if defn["currency"] == "usd" else []
+        mcap = defn["weighting"] == "market_cap"
+        ccys = sorted({currency_of(s)[0] for s in syms} - {"USD"}) if defn["currency"] == "usd" or mcap else []
         fx_syms = [f"{c}=X" for c in ccys]
-        allp = _closes(list(dict.fromkeys(syms + ([bench] if bench else []) + fx_syms)), period)
+        allp, rawp = _closes_both(list(dict.fromkeys(syms + ([bench] if bench else []) + fx_syms)), period)
         fx = allp[[c for c in fx_syms if c in allp.columns]] if fx_syms else None
         bp = allp[bench] if bench and bench in allp.columns else None
-        out = analyse(defn, allp, fx, bp)
+        shares = None
+        if mcap:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                shares = dict(zip(syms, ex.map(_shares, syms)))
+        out = analyse(defn, allp, fx, bp, raw=rawp, shares=shares)
         out["period"] = period
         out["source"] = "Yahoo Finance"
         out["computed"] = date.today().isoformat()
         return out
-    return _cached(f"bskt:v1:{key}", 1800, run)
+    return _cached(f"bskt:v3:{key}", 1800, run)
+
+
+def latest_metrics(defn: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    """What a basket alert watches, in %: today's change, the 1-month return and the drawdown from the 1-year high.
+    None of these depend on where the index was based."""
+    r = compute(defn, "1y")
+    lv = [p["level"] for p in r["series"]]
+    return {"day": (r["windows"].get("1d") or 0) * 100 if r["windows"].get("1d") is not None else None,
+            "1m": r["windows"]["1m"] * 100 if r["windows"].get("1m") is not None else None,
+            "dd": (lv[-1] / max(lv) - 1) * 100 if lv else None}
