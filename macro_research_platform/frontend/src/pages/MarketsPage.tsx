@@ -98,6 +98,7 @@ const WetrView = lazy(() => import('@/components/markets/ExtrasViews').then(m =>
 const WirpView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.WirpView })));
 const CbwView = lazy(() => import('@/components/markets/CentralBankViews').then(m => ({ default: m.CbwView })));
 const BrvView = lazy(() => import('@/components/markets/BondRvViews').then(m => ({ default: m.BrvView })));
+const FundDocsPanel = lazy(() => import('@/components/markets/FundDocsViews').then(m => ({ default: m.FundDocsPanel })));
 const BasketView = lazy(() => import('@/components/markets/BasketViews').then(m => ({ default: m.BasketView })));
 const OvmlView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.OvmlView })));
 const SwptView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.SwptView })));
@@ -552,7 +553,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'FXH' && <FxCashPlanner />}
     {code === 'RDESK' && <ResearchDesk />}
     {code === 'JRNL' && <JournalView seed={seed} onOpen={open} />}
-    {code === 'AI' && <div className="bg-surface-1 border border-border rounded-md h-[calc(100vh-220px)] min-h-[480px]"><AiChat context={seed} /></div>}
+    {code === 'AI' && <><div className="bg-surface-1 border border-border rounded-md h-[calc(100vh-220px)] min-h-[480px]"><AiChat context={seed} /></div><div className="mt-3"><FundDocsPanel /></div></>}
     </div></SourceScope></Suspense>
   );
 }
