@@ -5,6 +5,7 @@ import { CheckCircle2, CornerDownRight, Pencil, RotateCcw, Trash2 } from 'lucide
 import { cn } from '@/lib/utils';
 import { errorMessage } from '@/lib/errors';
 import { call } from '@/components/markets/MyTools.lib';
+import { setTeamUnread } from '@/lib/teamUnread';
 import { ErrorBox, Loading, Panel } from './shared';
 import { type InboxItem, type TeamNoteRow, type TeamThread, insertMention, mentionQuery, splitMentions, targetHash, targetLabel } from './TeamViews.lib';
 
@@ -142,7 +143,7 @@ export function DeskView() {
   const load = useCallback(async () => {
     try {
       const [i, f] = await Promise.all([call('/api/v1/team/inbox'), call('/api/v1/team/feed?limit=60')]);
-      setInbox(i); setFeed(f.notes); setErr(null);
+      setInbox(i); setFeed(f.notes); setErr(null); setTeamUnread(i.unread ?? 0);
     } catch (e) { setErr(errorMessage(e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);

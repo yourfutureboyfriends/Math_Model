@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, Globe2, History, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FUNCTIONS, findFunction } from './functions';
+import { useTeamUnread } from '@/lib/teamUnread';
 import { goMarkets, useMarketsRoute } from '@/lib/marketsRoute';
 import { REGIONS, setRegion, useRegion } from '@/lib/region';
 
@@ -82,7 +83,7 @@ export function MarketsSidebar({ collapsed }: { collapsed?: boolean }) {
               aria-label={`${f.name} (${f.code})`} title={`${f.name} (${f.code}) — ${f.desc}`}
               className={cn(item(cur?.code === f.code), 'markets-nav-function')}>
               {!collapsed && <span className="markets-nav-label">{f.name}</span>}
-              <span className="markets-nav-code">{f.code}</span>
+              <span className="markets-nav-code">{f.code}{f.code === 'DESK' && <DeskBadge />}</span>
             </button>
           ))}
         </div>
@@ -98,4 +99,9 @@ export function MarketsSidebar({ collapsed }: { collapsed?: boolean }) {
       )}
     </nav>
   );
+}
+
+function DeskBadge() {
+  const n = useTeamUnread();
+  return n > 0 ? <span className="popup-badge" aria-label={`${n} unread`}>{n > 99 ? '99+' : n}</span> : null;
 }

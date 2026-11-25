@@ -20,6 +20,7 @@ import { type PulseRow, SHORT, fmtPulseChange, useMarketPulse } from '@/lib/mark
 import { KIND_LABEL, type Popup, type PopupKind, dismissPopup, pushPopup, seenBefore, setKindEnabled, setPopupsEnabled,
   togglePanel, usePopups } from '@/lib/popups';
 import { cn } from '@/lib/utils';
+import { isEditable, overlaps } from './popupLayout.lib';
 import { fixedDp } from '@/lib/format';
 import type { AuditFailure, OpsEvent } from '@/types/macro';
 
@@ -359,10 +360,37 @@ export function LivePopups() {
   useDataIncidents();
   useEffect(() => startUsageTracking(), []);
   const { toasts, panel } = usePopups();
+  const stack = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  // The page gets bottom space as tall as the open pop-ups, so anything under them can be scrolled clear.
+  useEffect(() => {
+    const el = stack.current;
+    const root = document.documentElement;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const set = () => root.style.setProperty('--popup-stack-h', el.offsetHeight ? `${el.offsetHeight + 12}px` : '0px');
+    const ro = new ResizeObserver(set);
+    ro.observe(el); set();
+    return () => { ro.disconnect(); root.style.setProperty('--popup-stack-h', '0px'); };
+  }, []);
+  // While you type in a box the pop-ups would cover, they shrink to one small button.
+  useEffect(() => {
+    const check = () => setTimeout(() => {
+      const el = stack.current, a = document.activeElement;
+      if (!el || !isEditable(a)) { setCompact(false); return; }
+      const r = el.getBoundingClientRect();
+      setCompact(r.height > 0 && overlaps(a!.getBoundingClientRect(), r));
+    }, 0);
+    document.addEventListener('focusin', check);
+    document.addEventListener('focusout', check);
+    return () => { document.removeEventListener('focusin', check); document.removeEventListener('focusout', check); };
+  }, []);
   return (
     <>
-      <div className="popup-stack" aria-live="polite">
-        {toasts.map((p) => <Toast key={p.id} p={p} />)}
+      <div ref={stack} className="popup-stack" aria-live="polite">
+        {compact && toasts.length > 0
+          ? <button type="button" className="popup-toast popup-compact" onMouseDown={(e) => e.preventDefault()} onClick={() => setCompact(false)}
+              title="Moved aside while you type here — click to show">{toasts.length} alert{toasts.length === 1 ? '' : 's'} · show</button>
+          : toasts.map((p) => <Toast key={p.id} p={p} />)}
       </div>
       {panel && <HistoryPanel />}
     </>

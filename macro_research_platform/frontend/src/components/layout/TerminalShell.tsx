@@ -410,7 +410,7 @@ export function TerminalShell({
           collapsed || narrow ? 'pl-[48px]' : 'pl-[224px]',
           detailPanelOpen ? 'lg:pr-72' : 'pr-0'
         )}
-        style={{ paddingBottom: dockH }}
+        style={{ paddingBottom: `calc(${dockH}px + var(--popup-stack-h, 0px))` }}
       >
         <a href="#terminal-content" onClick={e=>{e.preventDefault();document.getElementById('terminal-content')?.focus();document.getElementById('terminal-content')?.scrollIntoView();}} className="sr-only focus:not-sr-only focus:block focus:p-3">Skip to workspace content</a>
         <WorkspaceTools onCommand={() => setCommandPaletteOpen(true)} onHelp={() => setShortcutsHelpOpen(true)}

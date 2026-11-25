@@ -19,6 +19,8 @@ import { cn } from '@/lib/utils';
 import { selectMeta, useMacroStore } from '@/store/macroStore';
 import { TickerTape } from './TickerTape';
 import { AlertsButton } from './LivePopups';
+import { goMarkets } from '@/lib/marketsRoute';
+import { useTeamUnread } from '@/lib/teamUnread';
 import { fixedDp } from '@/lib/format';
 import { DOCK_HEIGHT, compactMoney, useTapeVisible } from '@/components/layout/StatusBar.lib';
 
@@ -114,6 +116,7 @@ export function BottomDock() {
           </span>
           {user && <span className="status-item hidden lg:inline-flex">{user.username.toUpperCase()}</span>}
           <span className="status-item hidden xl:inline-flex text-text-tertiary"><kbd>⌘K</kbd> COMMAND <kbd>?</kbd> KEYS</span>
+          <TeamInboxButton />
           <AlertsButton />
           <button type="button" className="status-btn" onClick={() => setTape(!tape)} aria-pressed={tape}
             title={tape ? 'Hide the ticker tape' : 'Show the ticker tape'}>TAPE {tape ? '▾' : '▴'}</button>
@@ -121,4 +124,12 @@ export function BottomDock() {
       </div>
     </div>
   );
+}
+
+/** Unread team mentions and replies in this fund; opens DESK. Hidden when there are none. */
+function TeamInboxButton() {
+  const n = useTeamUnread();
+  if (n <= 0) return null;
+  return <button type="button" className="status-btn" onClick={() => goMarkets('DESK')} title="Team inbox: mentions and replies to you in this fund">
+    INBOX<span className="popup-badge">{n > 99 ? '99+' : n}</span></button>;
 }

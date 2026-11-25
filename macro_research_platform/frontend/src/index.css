@@ -1567,6 +1567,7 @@ button.ticker-item { background: transparent; border-top: 0; border-bottom: 0; b
   border: 1px solid var(--border-strong); border-left: 3px solid rgb(var(--c-nav)); box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
   animation: popup-in 220ms cubic-bezier(.2,.8,.2,1); }
 @keyframes popup-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.popup-compact { align-self: flex-end; padding: 4px 10px; font-family: var(--font-data); font-size: 11px; color: var(--text-secondary); cursor: pointer; }
 .popup-news { border-left-color: rgb(var(--c-bloomberg)); }
 .popup-eco { border-left-color: rgb(var(--c-amber)); }
 .popup-regime { border-left-color: rgb(var(--c-nav)); }
