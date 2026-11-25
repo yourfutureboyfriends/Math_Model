@@ -11,6 +11,10 @@ def ops(tmp_path, monkeypatch):
     monkeypatch.setattr(app_db, "app_db_path", lambda: str(tmp_path / "ops.db"))
     monkeypatch.setattr(o, "_window_from", "2026-11-14T10:00:00+00:00")
     monkeypatch.setattr(o, "_last_counts", {})
+    # fresh process telemetry: a window keeps the 40 slowest routes, so routes left by earlier tests in the same
+    # process could push this test's route out of it (the cause of the old intermittent failure in full runs)
+    from api.workflows import telemetry
+    monkeypatch.setattr(telemetry, "_ROUTES", {})
     return o
 
 
