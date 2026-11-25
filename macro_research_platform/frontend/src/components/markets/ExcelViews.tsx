@@ -8,8 +8,8 @@ import { ErrorBox, Panel } from './shared';
 interface XlKey { id: number; fund: string; name: string; shown: string; created_at: string; last_used_at: string | null; revoked_at: string | null }
 const inp = 'bg-surface-2 border border-border px-2 py-1 text-xs text-text-primary outline-none focus:border-bloomberg';
 const STEPS = [
-  ['Trust a localhost certificate (once; asks for your Mac password)', 'cd frontend && npx --yes office-addin-dev-certs install'],
-  ['Start the add-in server (with the platform running)', 'python scripts/excel_addin_server.py'],
+  ['Trust a localhost certificate (once; asks for your Mac password)', 'cd frontend && npx --yes office-addin-dev-certs install && cd ..'],
+  ['Start the add-in server (with the platform running)', 'sh scripts/py.sh scripts/excel_addin_server.py'],
   ['Install the add-in in Excel for Mac (once)', 'mkdir -p ~/Library/Containers/com.microsoft.Excel/Data/Documents/wef && cp excel-addin/manifest.xml ~/Library/Containers/com.microsoft.Excel/Data/Documents/wef/'],
 ];
 

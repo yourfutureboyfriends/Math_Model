@@ -16,16 +16,18 @@ eps, revenue, gross_margin, op_margin, roe, debt_equity, rev_growth, target, rat
 
 ## Set up (once)
 
+Run these from the project folder (`macro_research_platform/`).
+
 1. **Create a key** in the app: Markets › My tools › **XL** (Excel connection) › Create key. It reads the fund you are
    in, is shown once, and can be revoked there.
 2. **Trust a localhost certificate** (Excel only loads add-ins over HTTPS). This installs Microsoft's development
    certificate into your keychain and asks for your Mac password:
    ```
-   cd frontend && npx --yes office-addin-dev-certs install
+   cd frontend && npx --yes office-addin-dev-certs install && cd ..
    ```
 3. **Start the add-in server** whenever you use the functions (the platform backend must be running):
    ```
-   python scripts/excel_addin_server.py
+   sh scripts/py.sh scripts/excel_addin_server.py
    ```
    It serves this folder at https://localhost:3443 and forwards only `/api/xl/...` to the backend (127.0.0.1:8000).
 4. **Install the add-in in Excel for Mac** (sideload):

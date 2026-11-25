@@ -2,7 +2,7 @@
 HTTPS server for the Excel add-in (excel-addin/): Excel loads add-ins only over HTTPS. It serves the add-in's own files
 and forwards /api/xl/... (and nothing else) to the platform's backend, so Excel talks to one origin.
 
-    python scripts/excel_addin_server.py            # https://localhost:3443 → backend http://127.0.0.1:8000
+    sh scripts/py.sh scripts/excel_addin_server.py            # https://localhost:3443 → backend http://127.0.0.1:8000
 
 Certificate: the localhost certificate Microsoft's office-addin-dev-certs creates and trusts
 (~/.office-addin-dev-certs/localhost.crt and .key); override with MT_XL_CERT / MT_XL_KEY. Port MT_XL_PORT (3443),
@@ -71,7 +71,7 @@ def main() -> None:
     key = os.environ.get("MT_XL_KEY", str(home / "localhost.key"))
     if not (Path(cert).exists() and Path(key).exists()):
         sys.exit("No trusted localhost certificate yet. Run once (it asks for your password to trust it):\n"
-                 "  cd frontend && npx --yes office-addin-dev-certs install\nthen start this server again.")
+                 "  cd frontend && npx --yes office-addin-dev-certs install && cd ..\nthen start this server again.")
     port = int(os.environ.get("MT_XL_PORT", "3443"))
     print(f"Excel add-in on https://localhost:{port} → {BACKEND}")
     make_server(port, cert, key).serve_forever()
