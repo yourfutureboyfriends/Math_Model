@@ -38,7 +38,8 @@ function SeriesRow({ s }: { s: Series }) {
 export function SectorPrimerView({ initial = 'tech' }: { initial?: string }) {
   const [sid, setSid] = useState(initial);
   const { data: d, error, loading } = useJSON<PrimerResponse>(`/api/v1/mkt/prmr/${encodeURIComponent(sid)}`, 3_600_000);
-  const list = d?.sectors;
+  const { data: all } = useJSON<{ sectors: PrimerResponse['sectors'] }>('/api/v1/mkt/prmr');
+  const list = all?.sectors ?? d?.sectors;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1 text-[11px]" role="tablist" aria-label="Sector">
@@ -61,7 +62,8 @@ function PrimerBody({ d }: { d: PrimerResponse }) {
         <Stat label={`${d.name} (${d.etf}) · 1 year`} value={pc(p?.sector['1y'])} cls={tone(p?.sector['1y'])}
           sub={`SPY ${pc(p?.spy['1y'])} · YTD ${pc(p?.sector.ytd)} vs ${pc(p?.spy.ytd)}`} />
         <Stat label="Last 1 and 3 months" value={`${pc(p?.sector['1m'])} / ${pc(p?.sector['3m'])}`} sub={`SPY ${pc(p?.spy['1m'])} / ${pc(p?.spy['3m'])}`} />
-        <Stat label="P/E (trailing)" value={n1(v?.sector_pe)} sub={`SPY ${n1(v?.spy_pe)} · top-10 forward P/E median ${n1(v?.top10_forward_pe_median)}`} />
+        <Stat label="P/E (trailing)" value={n1(v?.sector_pe)} sub={<>{`SPY ${n1(v?.spy_pe)} · top-10 forward P/E median ${n1(v?.top10_forward_pe_median)}`}
+          {d.notes.valuation_note && <span className="block text-amber">{d.notes.valuation_note}</span>}</>} />
         <Stat label="Macro regime" value={d.regime.available ? d.regime.stance ?? '—' : '—'}
           sub={d.regime.available ? `${d.regime.regime}: ${d.regime.rationale ?? ''}` : d.regime.reason} />
       </div>

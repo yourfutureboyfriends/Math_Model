@@ -77,6 +77,7 @@ def test_primer_assembles_offline_and_reports_failed_parts(monkeypatch):
     assert o["performance"]["sector"]["1m"] is not None and len(o["sensitivities"]["rows"]) == 4
     assert [n["title"] for n in o["news"]] == ["oil news", "natural gas news", "crude news", "OPEC news"]   # newest first
     assert o["regime"]["stance"] == "overweight" and o["notes"]["summary"].startswith("Oil and gas")
+    assert o["notes"]["valuation_note"] is None and "FFO" in sp.SECTORS["re"]["valuation_note"]
 
 
 def test_regime_stance_comes_from_the_models_playbook(monkeypatch):
@@ -85,5 +86,8 @@ def test_regime_stance_comes_from_the_models_playbook(monkeypatch):
     monkeypatch.setattr(field_alerts, "_dash", lambda: SimpleNamespace(regime=SimpleNamespace(current="Reflation")))
     assert sp._regime("XLE")["stance"] == "overweight" and sp._regime("XLK")["stance"] == "underweight"
     assert sp._regime("XLV")["stance"] == "neutral"
+    monkeypatch.setattr(field_alerts, "_dash", lambda: SimpleNamespace(regime=SimpleNamespace(current="stagflation")))
+    r = sp._regime("XLE")
+    assert r["regime"] == "Stagflation" and r["stance"] == "overweight" and r["rationale"].startswith("Real assets")
     monkeypatch.setattr(field_alerts, "_dash", lambda: None)
     assert sp._regime("XLE")["available"] is False

@@ -8,7 +8,7 @@ export interface Series { id: string; label: string; as_of?: string; value?: num
 export type Windows = Partial<Record<'1m' | '3m' | 'ytd' | '1y', number | null>>
 export interface PrimerResponse {
   id: string; etf: string; name: string; notes_date: string;
-  notes: { summary: string; drivers: string[]; watch: string[]; risks: string[]; industries: string[] };
+  notes: { summary: string; drivers: string[]; watch: string[]; risks: string[]; industries: string[]; valuation_note?: string | null };
   sectors: { id: string; etf: string; name: string }[];
   performance?: { sector: Windows; spy: Windows };
   sensitivities?: { rows: Sens[]; r2: number | null; weeks: number; market_beta: number; reading: string };

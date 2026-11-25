@@ -59,7 +59,8 @@ SECTORS: Dict[str, Dict[str, Any]] = {
             "industries": ["Banks", "Insurance", "Capital markets", "Payments and financial services"],
             "series": [("T10Y2Y", "10-year minus 2-year Treasury spread", "level"),
                        ("DRCCLACBS", "Credit-card delinquency rate, banks", "level"),
-                       ("TOTLL", "Loans and leases at commercial banks", "pct")]},
+                       ("TOTLL", "Loans and leases at commercial banks", "pct")],
+            "valuation_note": "Banks are usually valued on price to tangible book and return on equity rather than P/E."},
     "health": {"etf": "XLV", "name": "Health care", "news": ["pharma", "biotech", "health insurer"],
                "summary": "Drug makers, biotech, medical devices, insurers and service providers. Demand is steady, so the "
                           "sector is usually defensive; returns depend on product pipelines, patent expiries and policy on "
@@ -152,7 +153,9 @@ SECTORS: Dict[str, Dict[str, Any]] = {
                      "Refinancing at higher costs"],
            "industries": ["Specialised REITs (towers, data centres)", "Industrial", "Residential", "Retail", "Office",
                           "Health-care REITs"],
-           "series": [("MORTGAGE30US", "30-year mortgage rate", "level"), ("HOUST", "Housing starts", "pct")]},
+           "series": [("MORTGAGE30US", "30-year mortgage rate", "level"), ("HOUST", "Housing starts", "pct")],
+           "valuation_note": "P/E overstates REIT valuations: depreciation depresses their earnings, so they are judged on "
+                             "price to funds from operations (FFO), which this free data does not include."},
     "comm": {"etf": "XLC", "name": "Communication services", "news": ["advertising", "streaming", "telecom"],
              "summary": "Internet platforms, media, entertainment and telecoms. Dominated by two or three advertising-funded "
                         "platforms, so it trades on digital advertising and engagement rather than on telecom's "
@@ -273,8 +276,11 @@ def _regime(etf: str) -> Dict[str, Any]:
         d = _dash()
         if d is None:
             return {"available": False, "reason": "The macro dashboard hasn't been built yet."}
-        cur = d.regime.current
-        pb = RegimeContext.sector_playbook.fget(SimpleNamespace(regime=cur)) or {}
+        cur = str(d.regime.current)
+        names = ("Goldilocks", "Reflation", "Stagflation", "Slowdown")      # the playbook's keys; the dashboard may send lower case
+        key = next((n for n in names if n.lower() == cur.strip().lower()), cur)
+        pb = RegimeContext.sector_playbook.fget(SimpleNamespace(regime=key)) or {}
+        cur = key
         stance = "overweight" if etf in pb.get("overweight", []) else "underweight" if etf in pb.get("underweight", []) else "neutral"
         return {"available": True, "regime": cur, "stance": stance, "rationale": pb.get("rationale"), "note": REGIME_NOTES}
     except Exception as e:                                                      # noqa: BLE001
@@ -290,7 +296,8 @@ def primer(sid: str) -> Dict[str, Any]:
         from api.marketdata.funds import ssga_holdings
         etf = s["etf"]
         out: Dict[str, Any] = {"id": s["id"], "etf": etf, "name": s["name"], "notes_date": NOTES_DATE,
-                               "notes": {k: s[k] for k in ("summary", "drivers", "watch", "risks", "industries")},
+                               "notes": {k: s[k] for k in ("summary", "drivers", "watch", "risks", "industries")}
+                               | {"valuation_note": s.get("valuation_note")},
                                "sectors": sectors(), "errors": {}}
         with ThreadPoolExecutor(max_workers=4) as ex:
             f_hold = ex.submit(ssga_holdings, etf)
@@ -346,4 +353,4 @@ def primer(sid: str) -> Dict[str, Any]:
                          "daily file. Series: FRED. Headlines: the platform's news feed.")
         out["computed"] = date.today().isoformat()
         return out
-    return _cached(f"prmr:v2:{s['id']}", 3600, build)
+    return _cached(f"prmr:v3:{s['id']}", 3600, build)

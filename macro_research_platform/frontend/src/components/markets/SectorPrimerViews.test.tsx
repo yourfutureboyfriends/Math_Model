@@ -6,7 +6,7 @@ import { sensWords, sparkPath } from './SectorPrimerViews.lib';
 
 const base = (id: string, etf: string, name: string) => ({
   id, etf, name, notes_date: '2026-11-25', sectors: [{ id: 'tech', etf: 'XLK', name: 'Information technology' }, { id: 'energy', etf: 'XLE', name: 'Energy' }],
-  notes: { summary: `${name} summary.`, drivers: ['Crude oil and natural gas prices'], watch: ['Rig counts'], risks: ['Oversupply'], industries: ['Refining'] },
+  notes: { summary: `${name} summary.`, drivers: ['Crude oil and natural gas prices'], watch: ['Rig counts'], risks: ['Oversupply'], industries: ['Refining'], valuation_note: id === 'tech' ? 'Judge on FFO.' : null },
   performance: { sector: { '1m': -0.128, '3m': -0.036, ytd: 0.379, '1y': 0.394 }, spy: { '1m': -0.054, '3m': -0.056, ytd: 0.062, '1y': 0.086 } },
   sensitivities: { rows: [{ factor: 'oil', label: 'oil, +10%', effect: 0.033, t: 8.2, significant: true },
     { factor: 'dollar', label: 'dollar, +1%', effect: 0.0012, t: 0.4, significant: false }], r2: 0.38, weeks: 155, market_beta: 0.35, reading: 'r' },
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); urls.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     urls.push(url);
+    if (url === '/api/v1/mkt/prmr') return new Response(JSON.stringify({ sectors: base('tech', 'XLK', '').sectors }), { status: 200 });
     const body = url.endsWith('/energy') ? base('energy', 'XLE', 'Energy') : { ...base('tech', 'XLK', 'Information technology'), holdings: undefined, errors: { holdings: 'No full holdings file for XLK.' } };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
@@ -42,8 +43,10 @@ it('helpers', () => {
 it('switches sector, shows notes beside live data, and reports a missing part', async () => {
   await act(async () => root.render(<SectorPrimerView />));
   await flush(); await flush();
-  expect(urls[0]).toBe('/api/v1/mkt/prmr/tech');
+  expect(urls).toContain('/api/v1/mkt/prmr/tech');
+  expect(urls).toContain('/api/v1/mkt/prmr');
   expect(host.textContent).toContain('Unavailable now: holdings (No full holdings file for XLK.)');
+  expect(host.textContent).toContain('Judge on FFO.');
   await act(async () => { (Array.from(host.querySelectorAll('button[role="tab"]')).find((b) => b.textContent === 'Energy') as HTMLButtonElement).click(); });
   await flush(); await flush();
   const t = host.textContent ?? '';
