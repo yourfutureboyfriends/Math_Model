@@ -1875,6 +1875,15 @@ async def mkt_extended_hours(session: str = Query("PRE_MARKET", pattern="^(PRE_M
     return await _run(bbgfree.extended_hours, session, min_cap, timeout=60)
 
 
+@router.get("/api/v1/mkt/esg/{symbol}")
+async def mkt_esg(symbol: str, epa_parent: Optional[str] = Query(None, max_length=80)):
+    """ESG evidence for a company from free sources (ESG): ISS governance deciles, industry involvement flags, EPA
+    GHGRP US direct emissions by ownership share, annual-report disclosure depth and E/S/G headlines. `epa_parent`
+    names the company as the EPA spells it when the listing name differs."""
+    from api.marketdata import esg
+    return await _run(esg.company, symbol, epa_parent, timeout=180)
+
+
 @router.get("/api/v1/mkt/prmr")
 async def mkt_sector_list():
     """The sectors with a primer (PRMR)."""

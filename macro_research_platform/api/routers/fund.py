@@ -494,6 +494,19 @@ async def put_book_limits(book: str, body: Dict[str, LimitIn], request: Request)
     return {"book": name, "limits": after}
 
 
+@router.get("/api/v1/esg/portfolio")
+async def esg_portfolio(request: Request):
+    """ESG across this fund's positions: weighted ISS governance risk, value in flagged industries and financed EPA-
+    reported direct emissions (signed-in members of the fund)."""
+    from api import portfolio_store
+    from api.core.access import require_roles
+    from api.marketdata import esg
+    require_roles(request, {"pm", "quant", "analyst", "risk", "viewer", "trader"})
+    raw = await _thread(portfolio_store.list_positions, None)
+    enriched = await book._enrich_positions(raw) if raw else {"positions": []}
+    return await asyncio.wait_for(asyncio.to_thread(esg.portfolio, enriched.get("positions") or []), timeout=600)
+
+
 class PretradeIn(BaseModel):
     """A proposed trade for compliance: symbol, signed quantity, book."""
     symbol: str
