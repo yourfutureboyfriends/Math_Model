@@ -75,6 +75,11 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `notify.py` | Alert delivery beyond the in-app toast and browser notification. Opt-in, configured only in .env: |
 | `ops_monitor.py` | Operations monitor: know when a data feed fails or the numbers stop matching independent sources, without having to look. |
 | `pitches.py` | Analyst pitch review for the Portfolio Management Committee. |
+| `pnl_explain.py` | Today's P&L explained: price P&L since the previous close (entry price when opened today) at today's FX, FX P&L from the live pair quote, split by one-year betas into market (SPY), sector (SPDR ETF over SPY) and specific; by book, asset class and sector; in currency and bp of NAV. |
+| `factor_risk_model.py` | Factor risk model assembly: the nine platform factors plus own-sector factors, two years of daily returns, per-position fits; forecast vol and VaR, factor and position shares of risk, stress, correlations, bias check (math in calculations/factor_risk.py). |
+| `xl_keys.py` | Personal read-only API keys for the Excel add-in: per person and fund, fingerprint stored, five per person, revocable, membership re-checked, 120 requests a minute. |
+| `holdings_calendar.py` | Catalyst calendar for the book: earnings with the event-only implied move and money at stake, ex-dividend cash, pitch catalysts, this week's US releases and FOMC decision days. |
+| `pitch_scorecard.py` | Analyst and committee scorecard: each decided pitch's return since the decision against the fund's benchmark (base currency, signed by direction), fair-value targets reached, scenario calibration (Brier), per-analyst summaries with small-sample flags, approved vs rejected. |
 | `portfolio_optimizer.py` | Portfolio optimisation service (engine: api/calculations/optimizer.py). |
 | `portfolio_review.py` | Model review of the holdings you choose ("My Portfolio"). |
 | `portfolio_store.py` | Portfolio positions store — SQLite persistence for held positions. |
@@ -220,6 +225,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `extras.py` | More terminal functions on free official data: |
 | `fcig.py` | Official Federal Reserve FCI-G observations and published contribution reconciliation. |
 | `esg.py` | ESG evidence (ESG), no single score: ISS governance deciles via Yahoo; industry involvement flags; EPA GHGRP US direct emissions by ownership share (exact parent match, supplied fuels apart, biogenic out); 10-K disclosure depth; E/S/G headline triggers; portfolio() for the fund's holdings (weighted governance, flagged value, financed emissions). |
+| `price_fallback.py` | Backup prices when Yahoo is rate-limiting or down (US listings): quotes Finnhub → FMP → the Massive store's last close; daily history the Massive store → FMP; each answer labelled with source and reason; never for a symbol that doesn't exist. |
 | `sector_primer.py` | Sector primers (PRMR): dated notes per US sector (drivers, what to watch, risks, industries, valuation caveats) and live performance vs SPY, weekly sensitivity to the 10-year, oil, the dollar and rate-hedged credit, valuation, SPDR holdings, FRED series, the regime playbook tilt and headlines. |
 | `call_sentiment.py` | Earnings-call sentiment (CSNT): own business word list with negation and safe-harbour removal; prepared remarks / answers / analyst questions (analysts from the operator's introductions); change against the company's own calls; guidance direction; driver sentences; rising words; share price after each call; peers. |
 | `basket_index.py` | Custom basket index (BSKT): equal, custom or inverse-vol weights, shorts and cash, monthly/quarterly/no rebalance, USD or local-currency total-return index from Yahoo adjusted closes; benchmark beta, correlation and tracking error; contribution and risk contribution by member; correlation matrix; data-jump and time-zone caveats. |
@@ -511,6 +517,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `funds.py` | Funds: list the ones you can open, create one (each gets its own database), manage its name and members. |
 | `governance.py` | Fund governance API (api/governance.py): stage and policy, approved instruments, model gates G0–G5, halts and incidents, reconciliation, the monthly reporting pack, scorecard, budget, milestones and break-even AUM. |
 | `macro_extras.py` | Macro extras: Fed watch (FOMC statement redline, dissents, tone), world central-bank watch, FINRA margin debt, the ops monitor and screen usage. |
+| `xl.py` | The Excel connection: /api/v1/xl-keys (manage keys, signed in) and /api/xl/v1/* (field, history, series, positions, pnl, risk, basket — by key, tables for Excel). |
 | `fund_docs.py` | /api/v1/fund-docs: list, upload (multipart), search, delete — inside the current fund. |
 | `baskets.py` | /api/v1/baskets: list, save, change, delete, versions, run a saved basket (index) or an unsaved one (preview). Reads need a signed-in member of the fund. |
 | `team.py` | /api/v1/team: threads, replies, edit and history, delete, resolve, inbox and read, the fund feed, mentionable members. Reads need a signed-in member of the fund. |
@@ -731,6 +738,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `MyTools.tsx` | Your tools: W (watchlists), ALRT (alerts), JRNL (trading journal) + the alert toast. |
 | `EsgViews.tsx` | ESG: company evidence (governance bars, flags with reasons, EPA history and facilities, EPA-name override, disclosure table, headlines) and the fund-holdings view. |
 | `SectorPrimerViews.tsx` | PRMR: sector tabs, notes beside live stats, sensitivities with t, data to watch with sparklines, largest holdings, headlines, unavailable parts listed. |
+| `ExcelViews.tsx` | XL: create (shown once), list and revoke Excel keys; the one-time setup steps. |
 | `CallSentimentViews.tsx` | CSNT: tone stats against history, tone by call chart, driver sentences, rising words, guidance language, every call with the share-price reaction, peer table. |
 | `FundDocsViews.tsx` | The fund's documents panel under the AI screen: upload, list, search, delete. |
 | `BasketViews.tsx` | BSKT: the fund's baskets, the member editor (weights in %, shorts), index against the benchmark, attribution and risk table, correlation matrix, CSV export, and team discussion of a saved basket. |
@@ -861,6 +869,10 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `LivePerformance.tsx` | Live performance of deployed algos: today's provisional intraday P&L (5-minute prices, refreshed every minute) and |
 | `MacroTrader.tsx` | Macro Trader — paper book that follows the macro model's asset-class allocation |
 | `PerformanceAttributionSection.tsx` | PerformanceAttributionSection — Phase 5 multi-level attribution on real positions. |
+| `FactorRiskSection.tsx` | Factor Risk Model (Trading › Risk): forecast vol, VaR, factor vs specific, factor table with 2σ stress, positions' shares of risk, factor correlations, forecast check. |
+| `CatalystCalendarSection.tsx` | Catalyst Calendar (Trading › Risk): earnings at stake, biggest events, every event by week with implied move, dividends and macro. |
+| `PnlExplainSection.tsx` | Today's P&L Explained (Trading › Risk, after the cockpit): total and bp of NAV, where it came from, by book / asset class / sector, every position's legs and betas; refreshes every 2 minutes. |
+| `PitchScorecardSection.tsx` | Pitch Scorecard (Trading › Decide): firm tiles, the committee's approved-vs-passed-on line, analyst table (click to filter), every decided pitch with targets and outcome. |
 | `PitchReviewSection.tsx` | Pitch Review — analysts' investment pitches for the Portfolio Management Committee: thesis, horizon, bear / base / |
 | `PortfolioAnalyserSection.tsx` | Phase 10 — Model Portfolio Section (Macro Terminal Signal) |
 | `PortfolioAnalyticsSection.tsx` | Book analytics on the actual holdings: Brinson attribution and tracking error vs the fund's benchmark, liquidity |

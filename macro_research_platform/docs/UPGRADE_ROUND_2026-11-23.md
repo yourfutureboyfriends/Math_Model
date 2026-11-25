@@ -600,3 +600,233 @@ covers, and deliberately no single score.
   frontend 983 passed.
 - **Not available free:** ESG ratings, Scope 2 and 3, non-US emissions and revenue-based product involvement.
 
+## 15. After the round — analyst and committee scorecard (2026-11-25)
+
+The first pick from the follow-up research. Research-management write-ups note that most tools stop at the decision
+and do little to track ideas afterwards. Pitches here were already detailed (fair values, probabilities, kill
+criteria, a four-eyes decision), but nothing measured afterwards whether they were right.
+
+- **Per pitch** (`api/pitch_scorecard.py`, `/api/v1/pitches/scorecard`, the Pitch Scorecard section next to Pitch
+  Review):
+  - **Direction.** Read from the pitch's own expected value against the price at the decision: long if above,
+    short if below.
+  - **Returns.** Total return in the fund's base currency from the decision day to the close (or today), against
+    the fund's benchmark, signed so positive means the call worked.
+  - **Targets.** The first day the traded price reached the base fair value, reached the best case or broke the
+    worst case (bull or bear depending on direction).
+  - **Calibration.** Once the horizon has passed or the pitch is closed: the scenario the last price is nearest
+    to, and a Brier score of the probabilities.
+- **Per analyst:** pitches, approval rate, hit rate, average and median signed excess, base-reached and
+  worst-broken rates, and Brier score. A "small sample" flag shows under 5 measured pitches.
+- **Committee:** rejected pitches are followed in the analyst's direction from the decision day. If they beat the
+  approved ones, the committee passed on its better ideas.
+- **Record fix:** closing a pitch recorded no price or day. It now keeps the closing price, day and who closed it
+  (new columns added in place).
+- **Found in the live check:** pitches decided on the latest trading day counted as a measured 0% miss. They now
+  read "nothing to measure yet".
+- **End to end** in the isolated environment with generated test accounts, deleted afterwards. An analyst created
+  NVDA (long) and INTC (short) pitches. A PM approved NVDA at $144.36 and rejected INTC. The scorecard read the
+  directions correctly and rendered in the Trading dashboard.
+- **Tests.** Backend `test_pitch_scorecard` (5):
+  - a long and a short with targets;
+  - calibration and the close-day bound;
+  - the analyst and committee tables;
+  - closing records the price.
+  Frontend `PitchScorecardSection.test.tsx` (2).
+
+## 16. After the round — backup price feed (2026-11-25)
+
+The second pick from the follow-up research. Yahoo supplies nearly every price and rate-limited this machine during
+the round, so many screens degraded at once.
+
+- **What falls back** (`api/marketdata/price_fallback.py`). This only happens when Yahoo is rate-limiting or
+  failing. A symbol Yahoo says doesn't exist stays "not found". Only US listings are covered; others keep Yahoo's
+  answer or its last good copy.
+  - **Quotes** (`core.quote`, so DES, quote headers, alerts and anything else that reads a quote): Finnhub
+    real-time → FMP within its daily budget → the Massive store's last two daily closes.
+  - **Daily history:**
+    - The HP table and the GP chart's daily bars read the Massive store (every US stock and ETF, two years of
+      split-adjusted OHLCV on disk, current to the last close), then FMP.
+    - The bulk close reader shared by baskets, primers and call sentiment reads the store when Yahoo's download
+      fails.
+  - **Labelling.** Every answer carries `fallback: {source, reason}` and the source's own label, for example
+    "dividends not added back". Backup chart bars aren't cached, so Yahoo takes over as soon as it recovers. Each
+    use is recorded in data-health telemetry as `price_fallback:<source>`.
+- **On screen.** Both quote headers say "Backup price: … — Yahoo is unavailable". The chart shows "Backup bars", and
+  its price basis reads "as traded".
+- **Live check.** AAPL from each source alone: Finnhub $347.39, FMP $346.93, the store's close $354.07 for 24 Nov.
+  MSFT history from the store (65 bars) and from FMP (28 bars). FMP used 21 of its 230 daily requests.
+- **Fixed while testing.** The US-listing rule first let "SHEL.L" through; suffixes are now limited to US share
+  classes (A, B).
+- **Tests.** Backend `test_price_fallback` (6):
+  - source order and labels;
+  - non-US and unknown symbols;
+  - not-found never falls back;
+  - HP daily and weekly;
+  - chart bars not cached;
+  - the bulk reader.
+  Frontend `QuoteHeaderFallback.test.tsx` (1).
+- **Not covered:** intraday bars, non-US listings and option chains still depend on Yahoo alone.
+
+## 17. After the round — today's P&L explained (2026-11-25)
+
+The third pick from the follow-up research: "why did we make or lose money today", during the day rather than in
+the next morning's report.
+
+- **What it shows** (`api/pnl_explain.py`, `/api/v1/fund/pnl-explain`, the "Today's P&L Explained" section after
+  the fund cockpit, refreshed every 2 minutes):
+  - **Per position:** price P&L since the previous close, or since the entry price for a position opened today,
+    at today's FX rate, plus FX P&L on foreign listings.
+  - **The split:** one-year daily betas to SPY and to the stock's SPDR sector ETF over SPY divide the price P&L into
+    market, sector and specific (the rest). Funds, bonds and other non-equities get market and specific only.
+  - **Roll-ups:** by book, asset class and sector, in currency and basis points of NAV (the last recorded NAV,
+    else capital), with contributors, detractors and backup-price flags.
+- **Fixed in the live check.** FX P&L read zero all day because the daily FX history only holds yesterday's close
+  until the day ends. Today's currency move now comes from the live pair quote (e.g. GBPUSD=X).
+- **End to end** in the isolated environment, with four seeded test positions on a day SPY fell 2.9%:
+  - NVDA −$23,860: market −$13,675, sector −$6,409, specific −$3,776.
+  - INTC short +$22,150.
+  - TLT +$3,090, specific, since rates are not equities.
+  - SHEL.L, with its currency leg −$735 as sterling fell.
+  - Fund: +$1,428, +1.4 bp. The browser rendering was checked.
+- **Limits stated on the page:**
+  - Positions are as held now, so a position sold today isn't counted.
+  - Non-US listings closed hours before SPY's move.
+- **Tests.** Backend `test_pnl_explain` (6):
+  - betas recovered;
+  - the legs add back up;
+  - FX and opened-today;
+  - roll-ups and bp;
+  - an offline run;
+  - the live FX pair.
+  Frontend `PnlExplainSection.test.tsx` (2).
+
+## 18. After the round — factor risk model (2026-11-25)
+
+The last pick from the first research list. The platform already had factor exposures and a trailing attribution;
+what was missing was a risk model.
+
+- **What it does** (`api/calculations/factor_risk.py` for the math, `api/factor_risk_model.py`,
+  `/api/v1/risk/factor-model`, the Factor Risk Model section after Factor Exposure):
+  - **Factors.** The platform's nine (orthogonalised on market and rates, as before) plus a sector factor for each
+    sector held: the SPDR ETF over SPY. A stock loads on its own sector only.
+  - **Estimation.** Two years of daily returns. The factor covariance and each position's stock-specific variance
+    are exponentially weighted (half-life 63 days).
+  - **Output:**
+    - forecast annual volatility and one-day 95% VaR, in currency and % of NAV;
+    - the factor versus stock-specific split;
+    - each factor's and each position's share of risk (Euler; they sum to one);
+    - 2σ factor stress tests, alone and with the usual co-movement;
+    - factor correlations;
+    - a forecast check: realised daily P&L of today's holdings over 60 days ÷ the forecast σ, about 1 when right.
+- **Live run** on a sample book (NVDA, an INTC short, TLT, XOM):
+  - NVDA carries nearly all the risk (market beta 2.1).
+  - XOM loads 1.0 on its energy sector factor.
+  - The INTC short offsets about 4% of the risk.
+  - Factor 48%, specific 52%.
+  - The forecast check read 1.20, slightly under-forecast.
+- **Tests.** Backend `test_factor_risk` (5):
+  - EWMA covariance;
+  - fits recover betas and specific variance;
+  - the decomposition adds up;
+  - Euler shares sum to one;
+  - stress and the bias statistic;
+  - the assembly on synthetic prices.
+  Frontend `FactorRiskSection.test.tsx` (2).
+- **Not modelled:** currency risk (returns are in the listing currency), and positions with under 120 days of
+  history, which are listed instead.
+
+## 19. After the round — catalyst calendar for the book (2026-11-25)
+
+The first pick from the second research round. Commercial trackers sell a calendar filtered to a portfolio; this
+one adds how much money is at stake.
+
+- **What it shows** (`api/holdings_calendar.py`, `/api/v1/fund/catalysts`, the Catalyst Calendar section after
+  Today's P&L, 14 / 45 / 90 days):
+  - **Earnings.** Each holding's next report (Yahoo's company calendar, with the EPS estimate). Money at stake is
+    the position's value × the move options price for the report itself: the variance between the last expiry
+    before and the first after, or to the first expiry after, labelled as such.
+  - **Ex-dividend dates.** With the dividend in cash; a short pays it.
+  - **Pitch catalysts.** The dated catalysts in approved and submitted pitches.
+  - **Macro.** This week's medium- and high-impact US releases and the FOMC decision days from the Fed's own
+    schedule.
+- **Live run** on a sample book, 45 days, $61,940 at stake in total:
+  - Costco ±5.1% on 10 December, $9,654.
+  - Oracle ±17.3% on 14 December, $31,223.
+  - Micron ±14.0% on 17 December, $21,063.
+  - Also this week's US PCE and GDP releases and the 9 December FOMC decision.
+  The economic calendar feed was rate-limited during the run; its saved copy filled in.
+- **Tests.** Backend `test_holdings_calendar` (3):
+  - the event-only move from two expiries;
+  - expiry selection around the report;
+  - a whole book with ordering, the dividend a short pays and pitch catalysts.
+  Frontend `CatalystCalendarSection.test.tsx` (2).
+
+## 20. After the round — automated browser tests (2026-11-25)
+
+The fourth pick from the first research list. Until now every browser check was done by hand.
+
+- **What runs** (`frontend/playwright.config.ts`, `frontend/e2e/`; Playwright 1.64.1 pinned as a dev dependency,
+  driving the installed Google Chrome, so no browser download):
+  - **Environment.** Each run starts a fresh isolated copy: its own temporary database and ports (8031 / 5191) and
+    a test account with a password generated for that run. It never touches the live app.
+  - **Sign-in.** Signs in once and restores the session in every test. The app keeps its sign-in in
+    sessionStorage, which Playwright's saved state doesn't cover, so this is handled explicitly.
+  - **Warm-up.** Waits until the Markets page has really rendered before testing: the development server builds
+    each page on its first request.
+  - **The smoke test opens 32 screens:**
+    - 20 Markets functions;
+    - 7 security functions on AAPL;
+    - 4 Trading dashboard sections;
+    - the command line opening a security function.
+  - **What fails a screen:** an uncaught page error, a "failed to load" error panel, or a heading that never
+    renders. Missing live data is not a failure.
+- **Run:** `cd frontend && npx playwright test` (about 5 minutes once warm).
+- **Found while setting it up:**
+  - The first run tested only the sign-in page, because sessionStorage wasn't restored.
+  - Cold-start timeouts on the first screens; fixed by the warm-up.
+  - No application errors were found.
+- **Result (2026-11-25):** 32 of 32 passed in 4.6 minutes, with no retries.
+
+## 21. After the round — Excel connection (2026-11-25)
+
+The second pick from the second research round. The repository's own Excel models (MSFT DCF, Tencent, JPM) show
+the work happens in Excel. `WEBSERVICE()` doesn't exist in Excel for Mac, so this is an Office add-in.
+
+- **Keys** (`api/xl_keys.py`, the XL screen):
+  - Personal, read-only, one fund each; only a SHA-256 fingerprint is stored.
+  - Five active keys per person, revocable at any time.
+  - Each use re-checks that the person is enabled and still a member of the fund.
+  - 120 requests a minute per key.
+- **Data** (`api/routers/xl.py`, `/api/xl/v1/*`): tables Excel spills.
+  - Fields for symbols (BDP-like) and OHLCV history between dates (BDH-like).
+  - FRED series.
+  - The key's fund: positions, today's P&L explained, the factor risk model and saved baskets.
+- **Add-in** (`excel-addin/`):
+  - A manifest with custom functions under the `MT` namespace: `MT.FIELD`, `MT.PRICE`, `MT.HISTORY`, `MT.SERIES`,
+    `MT.POSITIONS`, `MT.PNL`, `MT.RISK` and `MT.BASKET`.
+  - A task pane to paste and test the key.
+  - `scripts/excel_addin_server.py` serves it over HTTPS on 127.0.0.1:3443. It forwards only `/api/xl/` with only
+    the key header, and logs paths only.
+- **The user's one-time steps** (`excel-addin/README.md`; not done here, because they change the user's system):
+  - trust Microsoft's localhost development certificate (`npx office-addin-dev-certs install`, which asks for the
+    Mac password);
+  - copy the manifest into Excel's sideload folder;
+  - paste a key.
+- **Live check** through the HTTPS server, using a throwaway certificate trusted only by the test:
+  - the manifest was served;
+  - FIELD returned AAPL, MSFT and XOM price, P/E and market cap;
+  - HISTORY returned NVDA closes and volume;
+  - POSITIONS returned the isolated fund's book;
+  - no key gave 401, and another API path through the add-in server gave 404.
+  Excel itself was not driven here.
+- **Tests.**
+  - Backend `test_xl` (4):
+    - the fingerprint only is stored;
+    - the five-key limit, revoke and rate limit;
+    - the routes answer in the key's own fund, not the session's;
+    - the HTTPS server, with TLS verified against its own test certificate: only its files, only `/api/xl`, only
+      the key header.
+  - Frontend: the add-in's helpers (Excel date serials, symbol ranges, blank cells, the keyed call) and the XL
+    screen.
+
