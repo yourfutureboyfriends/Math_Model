@@ -30,6 +30,59 @@ DEFAULT_LIMITS: Dict[str, Dict] = {
 
 _ORDER = {"OK": 0, "WARN": 1, "BREACH": 2}
 
+# Limits a single book can carry (each as a fraction of the FUND's NAV, so books add up to the firm).
+BOOK_METRICS = ("gross_exposure", "net_exposure_abs", "single_name", "top5")
+
+
+def book_metrics(positions: List[Dict], nav: Optional[float]) -> Dict[str, Dict[str, Optional[float]]]:
+    """Per book: gross and |net| exposure, largest name and top-5 names, as fractions of the fund's NAV. A name held
+    in several rows of one book is netted inside that book (as the firm limit nets it across the fund)."""
+    books: Dict[str, Dict[str, float]] = {}
+    for p in positions:
+        mv = p.get("market_value")
+        if not isinstance(mv, (int, float)):
+            continue
+        b = p.get("book") or "Macro"
+        s = str(p.get("symbol") or "").upper()
+        books.setdefault(b, {})
+        books[b][s] = books[b].get(s, 0.0) + float(mv)
+    out: Dict[str, Dict[str, Optional[float]]] = {}
+    for b, names in books.items():
+        if not nav:
+            out[b] = {k: None for k in BOOK_METRICS}
+            continue
+        mvs = sorted((abs(v) for v in names.values()), reverse=True)
+        out[b] = {"gross_exposure": sum(mvs) / nav, "net_exposure_abs": abs(sum(names.values())) / nav,
+                  "single_name": (mvs[0] / nav) if mvs else 0.0, "top5": sum(mvs[:5]) / nav}
+    return out
+
+
+def book_limit_sets(overrides: Dict[str, Dict[str, Dict]]) -> Dict[str, Dict[str, Dict]]:
+    """{book: {metric: {label, soft, hard, unit}}} for the books that have limits set (soft capped at hard)."""
+    out: Dict[str, Dict[str, Dict]] = {}
+    for book, lims in (overrides or {}).items():
+        for m, v in lims.items():
+            if m not in BOOK_METRICS:
+                continue
+            soft, hard = float(v["soft"]), float(v["hard"])
+            out.setdefault(book, {})[m] = {"label": f"{book} · {DEFAULT_LIMITS[m]['label']}", "soft": min(soft, hard),
+                                           "hard": hard, "unit": DEFAULT_LIMITS[m]["unit"]}
+    return out
+
+
+def flatten_book_limits(metrics_by_book: Dict[str, Dict[str, Optional[float]]], sets: Dict[str, Dict[str, Dict]]):
+    """(metrics, limits) keyed "book:<book>:<metric>", ready for evaluate_limits / pretrade_check. A book with limits
+    but no positions measures 0."""
+    metrics: Dict[str, Optional[float]] = {}
+    limits: Dict[str, Dict] = {}
+    for book, lims in sets.items():
+        vals = metrics_by_book.get(book) or {k: 0.0 for k in BOOK_METRICS}
+        for m, lim in lims.items():
+            key = f"book:{book}:{m}"
+            limits[key] = lim
+            metrics[key] = vals.get(m)
+    return metrics, limits
+
 
 def merge_limits(overrides: Optional[Dict[str, Dict]]) -> Dict[str, Dict]:
     """Defaults updated with user overrides (only soft/hard per known metric)."""

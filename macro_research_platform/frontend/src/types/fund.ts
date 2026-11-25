@@ -54,9 +54,12 @@ export interface RiskLimit {
   utilization: number | null;
   status: string;
   available: boolean;
+  /** Set on a book's own limit (metric "book:<book>:<metric>"). */
+  book?: string;
 }
 /** GET /api/v1/risk/limits. */
-export interface RiskLimitsResponse { overall: string; limits: RiskLimit[]; unavailable?: string[]; data_window?: string }
+export interface RiskLimitsResponse { overall: string; limits: RiskLimit[]; unavailable?: string[]; data_window?: string;
+  books?: Record<string, Record<string, number | null>> }
 /** GET /api/v1/risk/limits/history: one limit status transition. */
 export interface LimitEvent {
   id: number; metric: string; label: string | null; from_status: string | null; to_status: string;

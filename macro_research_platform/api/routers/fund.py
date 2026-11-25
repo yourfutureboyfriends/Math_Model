@@ -390,7 +390,14 @@ async def risk_limits():
     raw = await _thread(portfolio_store.list_positions, None)
     state = await _book_state(raw, settings)
     limits = merge_limits(await _thread(fund_store.get_limit_overrides))
-    ev = evaluate_limits(state["metrics"], limits)
+    from api.calculations.limits import book_limit_sets, book_metrics, flatten_book_limits
+    by_book = book_metrics(state.get("positions") or [], state["nav"])
+    bm, bl = flatten_book_limits(by_book, book_limit_sets(await _thread(fund_store.get_book_limits)))
+    ev = evaluate_limits({**state["metrics"], **bm}, {**limits, **bl})
+    for r in ev["limits"]:                                       # which rows are a book's, for the UI
+        if r["metric"].startswith("book:"):
+            r["book"] = r["metric"].split(":", 2)[1]
+    ev["books"] = {b: {k: (round(v, 4) if v is not None else None) for k, v in m.items()} for b, m in by_book.items()}
     from api import limit_monitor
     try:
         await _thread(limit_monitor.observe, ev, state["nav"], "risk_limits_read")
@@ -452,6 +459,41 @@ async def update_risk_limits(body: Dict[str, LimitIn], request: Request):
     return after
 
 
+@router.get("/api/v1/risk/book-limits")
+async def get_book_limits():
+    """Per-book limits as set, the books that hold positions, and the metrics a book can be limited on."""
+    from api import fund_store, portfolio_store
+    from api.calculations.limits import BOOK_METRICS, DEFAULT_LIMITS
+    return {"limits": await _thread(fund_store.get_book_limits), "books": await _thread(portfolio_store.list_books),
+            "metrics": {m: {"label": DEFAULT_LIMITS[m]["label"], "unit": DEFAULT_LIMITS[m]["unit"]} for m in BOOK_METRICS},
+            "basis": "Each book's exposure as a fraction of the fund's NAV."}
+
+
+@router.put("/api/v1/risk/book-limits/{book:path}")
+async def put_book_limits(book: str, body: Dict[str, LimitIn], request: Request):
+    """Replace one book's limits (risk role; audit-logged). An empty body removes them."""
+    from api import audit_store, fund_store
+    from api.calculations.limits import BOOK_METRICS
+    from api.core.access import require_roles
+    require_roles(request, {"risk"})
+    name = book.strip()
+    if not name or len(name) > 60:
+        raise HTTPException(400, "A book name is 1–60 characters.")
+    unknown = [k for k in body if k not in BOOK_METRICS]
+    if unknown:
+        raise HTTPException(400, f"A book can be limited on {', '.join(BOOK_METRICS)}; not {unknown}")
+    for k, v in body.items():
+        if v.soft < 0 or v.hard < 0 or v.soft > v.hard:
+            raise HTTPException(400, f"{k}: need 0 <= soft <= hard")
+    before = (await _thread(fund_store.get_book_limits)).get(name, {})
+    await _thread(fund_store.set_book_limits, name, {k: v.model_dump() for k, v in body.items()})
+    after = (await _thread(fund_store.get_book_limits)).get(name, {})
+    await _thread(lambda: audit_store.add_decision(
+        "book_limits_update", f"Limits for book {name} {'changed' if after else 'removed'}",
+        user=web.username(request), target=f"book_limits:{name}", before_state=before, after_state=after))
+    return {"book": name, "limits": after}
+
+
 class PretradeIn(BaseModel):
     """A proposed trade for compliance: symbol, signed quantity, book."""
     symbol: str
@@ -474,8 +516,14 @@ async def _run_pretrade(symbol: str, quantity: float, book: str) -> Dict[str, An
                 "book": book or "Macro", "asset_class": "Equity"}
     before, after = await asyncio.gather(_book_state(raw, settings, include_liquidity=False),
                                          _book_state(raw + [proposed], settings, include_liquidity=False))
+    from api.calculations.limits import book_limit_sets, book_metrics, flatten_book_limits
+    sets = book_limit_sets(await _thread(fund_store.get_book_limits))
+    bb, bl = flatten_book_limits(book_metrics(before.get("positions") or [], before["nav"]), sets)
+    ab, _ = flatten_book_limits(book_metrics(after.get("positions") or [], after["nav"]), sets)
+    before = {**before, "metrics": {**before["metrics"], **bb}}
+    after = {**after, "metrics": {**after["metrics"], **ab}}
     result = _pretrade_result(sym, quantity, closes[-1], before, after,
-                              merge_limits(await _thread(fund_store.get_limit_overrides)))
+                              {**merge_limits(await _thread(fund_store.get_limit_overrides)), **bl})
     if settings.get("governance"):                   # the fund's written policy (api/governance.py)
         rules = await _governance_rules(sym, quantity, closes[-1], before, after)
         result["governance"] = rules

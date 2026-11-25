@@ -41,6 +41,8 @@ def init_db() -> None:
     with _conn() as conn:
         conn.execute("CREATE TABLE IF NOT EXISTS fund_settings (key TEXT PRIMARY KEY, value TEXT)")
         conn.execute("CREATE TABLE IF NOT EXISTS risk_limits (metric TEXT PRIMARY KEY, soft REAL, hard REAL)")
+        conn.execute("CREATE TABLE IF NOT EXISTS book_limits (book TEXT NOT NULL, metric TEXT NOT NULL, soft REAL, hard REAL, "
+                     "PRIMARY KEY (book, metric))")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS nav_history (
@@ -116,6 +118,27 @@ def set_limit_overrides(limits: Dict[str, Dict[str, float]]) -> None:
             conn.execute("INSERT INTO risk_limits(metric, soft, hard) VALUES(?, ?, ?) "
                          "ON CONFLICT(metric) DO UPDATE SET soft = excluded.soft, hard = excluded.hard",
                          (metric, float(v["soft"]), float(v["hard"])))
+        conn.commit()
+
+
+def get_book_limits() -> Dict[str, Dict[str, Dict[str, float]]]:
+    """Per-book risk limits: {book: {metric: {soft, hard}}}."""
+    init_db()
+    out: Dict[str, Dict[str, Dict[str, float]]] = {}
+    with _conn() as conn:
+        for r in conn.execute("SELECT book, metric, soft, hard FROM book_limits ORDER BY book, metric"):
+            out.setdefault(r["book"], {})[r["metric"]] = {"soft": r["soft"], "hard": r["hard"]}
+    return out
+
+
+def set_book_limits(book: str, limits: Dict[str, Dict[str, float]]) -> None:
+    """Replace one book's limits (an empty dict removes them)."""
+    init_db()
+    with _conn() as conn:
+        conn.execute("DELETE FROM book_limits WHERE book = ?", (book,))
+        for metric, v in limits.items():
+            conn.execute("INSERT INTO book_limits(book, metric, soft, hard) VALUES(?, ?, ?, ?)",
+                         (book, metric, float(v["soft"]), float(v["hard"])))
         conn.commit()
 
 

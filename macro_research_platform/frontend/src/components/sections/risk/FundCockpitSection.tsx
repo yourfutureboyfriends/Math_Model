@@ -11,6 +11,8 @@ import { LineChart } from '@/components/ui/LineChart';
 import { BarList } from '@/components/ui/BarList';
 import { Briefcase, RefreshCw } from 'lucide-react';
 import { actorHeaders } from '@/lib/actor';
+import { BookLimits } from './BookLimits';
+import { splitByBook } from './BookLimits.lib';
 import { LimitHistory } from './LimitHistory';
 import { useAuth } from '@/context/AuthContext.lib';
 import { fmtPct, fmtPrice, fmtSignal } from '@/utils/format';
@@ -141,6 +143,7 @@ function NavTab({ ov }: { ov: FundOverview | null }) {
 function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; onChanged: () => void }) {
   const [symbol, setSymbol] = useState('');
   const [qty, setQty] = useState('');
+  const [book, setBook] = useState('');
   const [check, setCheck] = useState<PretradeCheck | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -151,7 +154,7 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
     try {
       const r = await fetch('/api/v1/risk/pretrade', {
         method: 'POST', headers: actorHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ symbol: symbol.trim().toUpperCase(), quantity: q }),
+        body: JSON.stringify({ symbol: symbol.trim().toUpperCase(), quantity: q, ...(book.trim() ? { book: book.trim() } : {}) }),
       });
       setCheck(await r.json());
     } finally { setBusy(false); }
@@ -171,13 +174,15 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
         <button onClick={onChanged} className="ml-auto text-2xs text-text-tertiary hover:text-bloomberg">refresh</button>
       </div>
       <div className="bg-surface-1 border border-border">
-        {(limits?.limits ?? []).map((l) => {
+        {(() => { const { firm, books } = splitByBook(limits?.limits ?? []); return [...firm.map((l) => ({ l, head: null as string | null })),
+          ...books.flatMap(([b, rows]) => rows.map((l, i) => ({ l, head: i === 0 ? b : null })))]; })().map(({ l, head }) => {
           const util = Math.min(1.2, l.utilization ?? 0);
           const isPct = l.unit !== 'days';
           const fmt = (v: number | null) => v == null ? '—' : isPct ? pct(v) : `${fmtSignal(v).replace('+', '')}d`;
-          return (
-            <div key={l.metric} className="flex items-center gap-3 px-3 py-1.5 text-xs border-b border-border-subtle last:border-0">
-              <span className="w-44 shrink-0 text-text-secondary">{l.label}</span>
+          return (<div key={l.metric}>
+            {head && <div className="px-3 pt-2 pb-0.5 text-2xs uppercase tracking-wider text-text-tertiary border-b border-border-subtle">Book: {head}</div>}
+            <div className="flex items-center gap-3 px-3 py-1.5 text-xs border-b border-border-subtle last:border-0">
+              <span className="w-44 shrink-0 text-text-secondary">{l.book ? l.label.slice(l.book.length + 3) : l.label}</span>
               <div className="flex-1 relative h-2 bg-surface-3">
                 <div className="absolute top-0 bottom-0 bg-amber/40" style={{ left: `${(l.soft / l.hard) * 100 / 1.2}%`, width: '1px' }} />
                 <div className={`h-full ${l.status === 'BREACH' ? 'bg-red' : l.status === 'WARN' ? 'bg-amber' : l.status === 'N/A' ? 'bg-transparent' : 'bg-green'}`}
@@ -187,12 +192,13 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
               <span className="w-28 text-right font-mono text-text-tertiary">{fmt(l.soft)} / {fmt(l.hard)}</span>
               <span className={`w-16 text-center border text-2xs font-mono ${STATUS_STYLE[l.status]}`}>{l.status}</span>
             </div>
-          );
+          </div>);
         })}
       </div>
 
       {limits?.data_window && <div className="text-2xs text-text-tertiary">Data window: {limits.data_window}</div>}
       <LimitHistory refreshKey={limits} />
+      <BookLimits onSaved={onChanged} />
       <div className="p-3 bg-surface-1 border border-border">
         <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Pre-trade compliance check</div>
         <div className="workspace-controls flex flex-wrap items-end gap-2">
@@ -200,6 +206,9 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
                  className="w-28 bg-surface-2 border border-border px-2 py-1 text-xs font-mono" />
           <input value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Qty (− to sell)"
                  className="w-32 bg-surface-2 border border-border px-2 py-1 text-xs font-mono" />
+          <input value={book} onChange={(e) => setBook(e.target.value)} placeholder="Book (Macro)" aria-label="Book for the pre-trade check"
+                 list="pretrade-books" className="w-32 bg-surface-2 border border-border px-2 py-1 text-xs" />
+          <datalist id="pretrade-books">{Object.keys(limits?.books ?? {}).map((b) => <option key={b} value={b} />)}</datalist>
           <button onClick={runCheck} disabled={busy}
                   className="px-3 py-1 text-xs border border-bloomberg text-bloomberg hover:bg-bloomberg/10 disabled:opacity-50">
             {busy ? 'Checking…' : 'Check'}
