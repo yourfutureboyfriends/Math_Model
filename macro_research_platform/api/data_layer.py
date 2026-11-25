@@ -247,19 +247,93 @@ def _fred_latest(series_id: str) -> Callable[[], Optional[Obs]]:
     return f
 
 
+def bls_unemployment() -> Optional[Obs]:
+    """BLS public API v1 (no key): unemployment rate, seasonally adjusted (LNS14000000 — the series FRED's UNRATE copies)."""
+    y = date.today().year
+    r = requests.post("https://api.bls.gov/publicAPI/v1/timeseries/data/",
+                      json={"seriesid": ["LNS14000000"], "startyear": str(y - 1), "endyear": str(y)}, headers=UA, timeout=20)
+    r.raise_for_status()
+    body = r.json()
+    if body.get("status") != "REQUEST_SUCCEEDED":
+        raise ValueError(f"BLS: {body.get('status')} {'; '.join(body.get('message') or [])[:150]}")
+    rows = [o for o in body["Results"]["series"][0]["data"]
+            if str(o.get("period", "")).startswith("M") and o.get("period") != "M13" and o.get("value") not in (None, "", "-")]
+    if not rows:
+        return None
+    o = max(rows, key=lambda o: (o["year"], o["period"]))
+    return f"{o['year']}-{o['period'][1:]}", float(o["value"])
+
+
+def nyfed_effr() -> Optional[Obs]:
+    """New York Fed Markets API (no key): the effective fed funds rate it publishes each morning for the prior day."""
+    r = requests.get("https://markets.newyorkfed.org/api/rates/unsecured/effr/last/1.json", headers=UA, timeout=20)
+    r.raise_for_status()
+    rows = r.json().get("refRates") or []
+    return (rows[0]["effectiveDate"], float(rows[0]["percentRate"])) if rows else None
+
+
+def treasury_10y() -> Optional[Obs]:
+    """Treasury's daily par yield curve (home.treasury.gov CSV, no key): the 10-year constant-maturity yield."""
+    import csv
+    import io
+    y = date.today().year
+    out: Optional[Obs] = None
+    for year in (y, y - 1):                                          # early January: this year's file may be empty
+        r = requests.get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+                         f"{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv",
+                         headers=UA, timeout=30)
+        r.raise_for_status()
+        rows = [x for x in csv.DictReader(io.StringIO(r.text)) if (x.get("10 Yr") or "").strip()]
+        if rows:
+            last = max(rows, key=lambda x: datetime.strptime(x["Date"], "%m/%d/%Y"))
+            out = datetime.strptime(last["Date"], "%m/%d/%Y").date().isoformat(), float(last["10 Yr"])
+            break
+    return out
+
+
+def yahoo_tnx() -> Optional[Obs]:
+    """Yahoo ^TNX (CBOE 10-year yield index, quoted in percent)."""
+    from api.marketdata.basket_index import _closes
+    s = _closes(["^TNX"], "1mo")
+    if s.empty or "^TNX" not in s.columns:
+        return None
+    c = s["^TNX"].dropna()
+    return (c.index[-1].strftime("%Y-%m-%d"), round(float(c.iloc[-1]), 3)) if len(c) else None
+
+
+def dbnomics_gdp() -> Optional[Obs]:
+    """DBnomics' copy of BEA NIPA table 1.1.1, line 1 (real GDP, % change at an annual rate) — no key needed."""
+    r = requests.get("https://api.db.nomics.world/v22/series/BEA/NIPA-T10101/A191RL-Q?observations=1", headers=UA, timeout=30)
+    r.raise_for_status()
+    doc = (r.json().get("series") or {}).get("docs") or []
+    if not doc:
+        return None
+    pairs = [(p, v) for p, v in zip(doc[0]["period"], doc[0]["value"]) if isinstance(v, (int, float))]
+    if not pairs:
+        return None
+    p, v = pairs[-1]
+    q = int(p[-1])
+    return f"{p[:4]}-{q * 3:02d}", float(v)                          # the quarter's last month
+
+
 CONTRACTS: Dict[str, SeriesContract] = {c.id: c for c in [
     SeriesContract("cpi_yoy", "US CPI, year on year", "percent", "monthly", 14, (-5.0, 25.0), 75, [
         Source("fred", "CPIAUCSL (index → YoY)", fred_cpi_yoy),
         Source("bls", "CUUR0000SA0 (NSA index → YoY)", bls_cpi_yoy),
         Source("bis", "WS_LONG_CPI M.US.771", bis_cpi_yoy)]),
     SeriesContract("gdp_growth", "US real GDP, q/q annualised", "percent", "quarterly", 30, (-35.0, 35.0), 200, [
-        Source("fred", "A191RL1Q225SBEA", _fred_latest("A191RL1Q225SBEA"))]),
+        Source("fred", "A191RL1Q225SBEA", _fred_latest("A191RL1Q225SBEA")),
+        Source("dbnomics", "BEA/NIPA-T10101/A191RL-Q", dbnomics_gdp)]),
     SeriesContract("unemployment", "US unemployment rate", "percent", "monthly", 7, (0.0, 30.0), 70, [
-        Source("fred", "UNRATE", _fred_latest("UNRATE"))]),
+        Source("fred", "UNRATE", _fred_latest("UNRATE")),
+        Source("bls", "LNS14000000", bls_unemployment)]),
     SeriesContract("fed_funds", "Effective fed funds rate", "percent", "daily", 1, (-1.0, 25.0), 7, [
-        Source("fred", "DFF", _fred_latest("DFF"))]),
+        Source("fred", "DFF", _fred_latest("DFF")),
+        Source("nyfed", "EFFR (markets.newyorkfed.org)", nyfed_effr)]),
     SeriesContract("ust_10y", "10-year Treasury yield", "percent", "daily", 1, (-2.0, 20.0), 7, [
-        Source("fred", "DGS10", _fred_latest("DGS10"))]),
+        Source("fred", "DGS10", _fred_latest("DGS10")),
+        Source("treasury", "Daily par yield curve, 10 Yr", treasury_10y),
+        Source("yahoo", "^TNX", yahoo_tnx)]),
 ]}
 
 _RESOLVED: Dict[str, Tuple[float, Dict[str, Any]]] = {}

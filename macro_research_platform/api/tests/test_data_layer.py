@@ -119,3 +119,46 @@ def test_log_lines_carry_the_request_id(caplog):
         assert json.loads(JsonFormatter().format(rec))["request_id"] == "abc12345"
     finally:
         request_id_var.reset(tok)
+
+
+# ── the fallbacks added for GDP, unemployment, fed funds and the 10-year (parsers on recorded payloads) ──
+class _R:
+    def __init__(self, j=None, text=""):
+        self._j, self.text = j, text
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._j
+
+
+def test_every_headline_series_has_a_second_free_source():
+    for cid in ("cpi_yoy", "gdp_growth", "unemployment", "fed_funds", "ust_10y"):
+        names = [s.name for s in dl.CONTRACTS[cid].sources]
+        assert names[0] == "fred" and len(names) >= 2, cid
+
+
+def test_fallback_parsers(monkeypatch):
+    bls = {"status": "REQUEST_SUCCEEDED", "Results": {"series": [{"data": [
+        {"year": "2026", "period": "M09", "value": "4.0"}, {"year": "2026", "period": "M10", "value": "4.1"},
+        {"year": "2025", "period": "M13", "value": "9.9"}]}]}}
+    monkeypatch.setattr(dl.requests, "post", lambda *a, **k: _R(bls))
+    assert dl.bls_unemployment() == ("2026-10", 4.1)
+
+    pages = {"newyorkfed": _R({"refRates": [{"effectiveDate": "2026-11-23", "percentRate": 3.88}]}),
+             "db.nomics": _R({"series": {"docs": [{"period": ["2026-Q2", "2026-Q3"], "value": [2.2, 3.4]}]}}),
+             "treasury.gov": _R(text='Date,"3 Mo","10 Yr"\n11/24/2026,4.36,4.91\n11/21/2026,4.35,4.88\n')}
+    monkeypatch.setattr(dl.requests, "get", lambda url, **k: next(v for key, v in pages.items() if key in url))
+    assert dl.nyfed_effr() == ("2026-11-23", 3.88)
+    assert dl.dbnomics_gdp() == ("2026-09", 3.4)                 # Q3 → its last month
+    assert dl.treasury_10y() == ("2026-11-24", 4.91)
+
+
+def test_ten_year_falls_through_fred_and_treasury_to_yahoo(monkeypatch):
+    c = dl.CONTRACTS["ust_10y"]
+    srcs = [dl.Source(s.name, s.ref, _boom if s.name != "yahoo" else (lambda: ("2026-11-24", 4.904))) for s in c.sources]
+    r = dl.resolve(dl.SeriesContract(c.id, c.label, c.units, c.frequency, c.release_lag_days, c.expected_range,
+                                     c.freshness_days, srcs), date(2026, 11, 25))
+    assert r["status"] == "degraded" and r["value"] == 4.904 and r["provenance"]["source"] == "yahoo"
+    assert "fred — HTTP 503" in r["reasons"][0] and "treasury — HTTP 503" in r["reasons"][0]
