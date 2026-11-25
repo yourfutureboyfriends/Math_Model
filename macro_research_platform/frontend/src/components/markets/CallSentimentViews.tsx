@@ -36,7 +36,7 @@ function ToneChart({ d }: { d: CsntResponse }) {
       yAxis: { type: 'value', min: -1, max: 1, ...ax, axisLabel: { ...ax.axisLabel, fontFamily: t.mono } },
       series: [
         line('Management', calls.map((c) => c.management.tone), accent),
-        line('Prepared remarks', calls.map((c) => c.prepared.tone), t.series[1] ?? t.mutedText, true),
+        line('Prepared remarks', calls.map((c) => c.prepared.tone), color('rgb(var(--c-blue))', '#3987e5'), true),
         line('Answers', calls.map((c) => c.answers.tone), t.series[2] ?? t.mutedText, true),
         line('Analyst questions', calls.map((c) => c.questions.tone), t.mutedText, true),
       ],

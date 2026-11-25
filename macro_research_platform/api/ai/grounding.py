@@ -17,7 +17,7 @@ import re
 from typing import Any, Dict, List, Set
 
 _CITE = re.compile(r"\[(\d{1,2})\]")
-_ALT_CITE = re.compile(r"【(\d{1,2})†[^】]*】")          # some models' own citation style, e.g. 【1†L1-L4】
+_ALT_CITE = re.compile(r"【(\d{1,2})(?:†[^】]*)?】")      # some models' own citation style, e.g. 【1†L1-L4】 or 【1】
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
 
 

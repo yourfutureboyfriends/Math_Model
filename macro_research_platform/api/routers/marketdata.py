@@ -82,11 +82,14 @@ async def mkt_search(q: str = Query(..., min_length=1, max_length=60), limit: in
 
 
 @router.get("/api/v1/mkt/quote/{symbol}")
-async def mkt_quote(symbol: str):
+async def mkt_quote(symbol: str, request: Request):
     """Latest quote for a symbol: price, change, bid / ask when available, market state and the quote time (delayed for
-    some venues).
+    some venues). "BSKT-<id>" is a saved custom basket of the requester's fund: its index level and day change.
     """
     from api.marketdata import core
+    if symbol.strip().upper().startswith("BSKT-"):
+        from api.routers.baskets import basket_quote
+        return await basket_quote(symbol, request)
     return await _run(core.quote, symbol)
 
 

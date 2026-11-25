@@ -217,6 +217,9 @@ def test_http_permissions_fund_isolation_and_index(http):
     assert hp.status_code == 200 and hp.json()["name"] == "Japan autos" and hp.json()["rows"][0]["close"] == 101.0
     assert c.get(f"/api/v1/mkt/hp/BSKT-{bid}").status_code == 401                 # never anonymous
     assert c.get(f"/api/v1/mkt/hp/BSKT-{bid}", headers=_h(c, "pm", pw, "tbifs")).status_code == 404   # not in that fund
+    q = c.get(f"/api/v1/mkt/quote/BSKT-{bid}", headers=an)
+    assert q.status_code == 200 and q.json()["price"] == 101.0 and q.json()["type"] == "Custom basket"
+    assert c.get(f"/api/v1/mkt/quote/BSKT-{bid}").status_code == 401
     gb = c.get(f"/api/v1/market/bars?symbol=BSKT-{bid}&interval=1d&period=1y", headers=an)
     assert gb.status_code == 200 and gb.json()["bars"][-1]["c"] == 101.0 and "Japan autos" in gb.json()["price_basis"]
     assert c.get(f"/api/v1/market/bars?symbol=BSKT-{bid}&interval=1h&period=1mo", headers=an).status_code == 400

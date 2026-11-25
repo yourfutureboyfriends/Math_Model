@@ -115,6 +115,7 @@ def test_rate_limit_is_waited_out_then_reported(monkeypatch):
 
 def test_other_citation_styles_dates_and_form_names():
     assert grounding.normalise("wages are muted【1†L5-L7】.") == "wages are muted[1]."
+    assert grounding.normalise("margins around **10%**【1】.") == "margins around **10%**[1]."      # the short form too
     r = grounding.check("On Nov 26, 2026 the 10-K and 10‑Q (filed 13 Nov) showed revenue of 391,035 million【1†L2】.", SRC, OK)
     assert r["figures_checked"] == 1 and r["figures_supported"] == 1 and r["figures_uncited"] == 0
 

@@ -177,3 +177,19 @@ async def basket_history(symbol: str, period: str, request: Request):
         rows[k]["change_pct"] = rows[k]["close"] / rows[k - 1]["close"] - 1
     return {"symbol": symbol.strip().upper(), "name": b["name"], "period": period, "interval": "1d", "rows": rows[::-1], "currency": None,
             "note": f"Custom basket {b['name']} (BSKT): {r['method']}", "source": "Yahoo Finance via this fund's basket"}
+
+
+async def basket_quote(symbol: str, request: Request):
+    """The quote shape for "BSKT-<id>": the index level, the day's change and the 1-year range."""
+    h = await basket_history(symbol, "1y", request)
+    rows = h["rows"]                                   # newest first
+    if not rows:
+        raise HTTPException(404, "No history for this basket.")
+    last, prev = rows[0]["close"], rows[1]["close"] if len(rows) > 1 else None
+    closes = [r["close"] for r in rows]
+    return {"symbol": h["symbol"], "name": h["name"], "type": "Custom basket", "exchange": "This fund", "currency": None,
+            "price": last, "previous_close": prev, "change": (last - prev) if prev else None,
+            "change_pct": (last / prev - 1) if prev else None, "open": None, "day_high": None, "day_low": None, "volume": None,
+            "avg_volume": None, "week52_high": max(closes), "week52_low": min(closes), "market_cap": None,
+            "market_state": "CLOSED", "exchange_timezone": None, "quote_time": None, "delay_minutes": None,
+            "as_of": rows[0]["date"], "source": h["source"], "note": h["note"]}

@@ -69,6 +69,7 @@ evening everyone really well know going see said say get got one two three first
 percent million billion basis point points versus compared fiscal q1 q2 q3 q4 let make made new now time look
 january february march april june july august september october november december entirely longer much many lots
 expect expected things thing able continue continued kind sort maybe actually obviously certainly great
+under within across around another every still even already yet
 """.split())
 
 _WORD = re.compile(r"[a-z][a-z'\-]*")
