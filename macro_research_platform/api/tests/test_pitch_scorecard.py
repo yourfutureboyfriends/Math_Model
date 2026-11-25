@@ -52,6 +52,8 @@ def test_calibration_once_closed_and_the_close_day_bounds_the_return():
     assert r["end"] == "2026-01-06" and r["return"] == pytest.approx(0.45) and r["matured"]
     assert r["outcome"] == "bull" and r["brier"] == pytest.approx(0.2 ** 2 + 0.5 ** 2 + 0.7 ** 2)
     assert sc.score_pitch(pitch(4), S([]), S([]), None, date(2026, 1, 7))["measurable"] is False
+    same_day = sc.score_pitch(pitch(5, decided="2026-01-07"), px, px, S([1, 1, 1, 1]), date(2026, 1, 7))
+    assert same_day["measurable"] is False and "nothing to measure yet" in same_day["reason"]
 
 
 def test_analyst_and_committee_tables():

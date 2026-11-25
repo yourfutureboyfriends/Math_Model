@@ -75,6 +75,8 @@ def score_pitch(p: Dict[str, Any], px_base, raw, bench_idx, today: date) -> Dict
     ev = expected_value(cur)
     if p0 is None or p1 is None:
         return {**out, "measurable": False, "reason": "no price on the decision day"}
+    if d1 <= d0:
+        return {**out, "measurable": False, "reason": "decided on the latest trading day — nothing to measure yet"}
     direction = -1 if (ev is not None and price_then and ev < price_then) else 1
     ret = p1 / p0 - 1
     bret = None
