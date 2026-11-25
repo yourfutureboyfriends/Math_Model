@@ -36,6 +36,7 @@ import {
   BusinessLayerSection,
   COTPositioningSection,
   CTATrendSection,
+  CatalystCalendarSection,
   CommoditiesDashboardSection,
   CorrelationMatrixSection,
   CorrelationRegimeSection,
@@ -525,6 +526,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Today's P&L Explained"><WhenNear label="Today's P&L Explained" ids={["pnl-explain"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PnlExplainSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Catalyst Calendar"><WhenNear label="Catalyst Calendar" ids={["catalysts"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <CatalystCalendarSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

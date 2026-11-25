@@ -535,6 +535,24 @@ async def risk_factor_model(request: Request, book: Optional[str] = Query(None, 
     return out
 
 
+@router.get("/api/v1/fund/catalysts")
+async def fund_catalysts(request: Request, days: int = Query(45, ge=7, le=120)):
+    """Catalyst calendar for this fund's book: each holding's next earnings (with the options-implied move and the money
+    at stake), ex-dividend dates, the dated catalysts in its pitches, and this week's US releases and FOMC decisions."""
+    from api import fund_store, holdings_calendar, pitches, portfolio_store
+    from api.core.access import require_roles
+    require_roles(request, {"pm", "quant", "analyst", "risk", "viewer", "trader"})
+    raw = await _thread(portfolio_store.list_positions, None)
+    enriched = await book_router._enrich_positions(raw) if raw else {"positions": []}
+    hist = await _thread(fund_store.nav_history)
+    settings = await _thread(fund_store.get_settings)
+    nav = (hist[-1]["nav"] if hist else None) or settings.get("capital")
+    rows = [p for p in await _thread(pitches.list_pitches) if p["status"] in ("approved", "submitted")]
+    out = await asyncio.wait_for(asyncio.to_thread(holdings_calendar.build, enriched.get("positions") or [], nav, days, None, rows), timeout=300)
+    out["base_currency"] = (settings.get("base_currency") or "USD").upper()
+    return out
+
+
 @router.get("/api/v1/esg/portfolio")
 async def esg_portfolio(request: Request):
     """ESG across this fund's positions: weighted ISS governance risk, value in flagged industries and financed EPA-
