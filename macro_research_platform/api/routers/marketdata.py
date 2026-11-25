@@ -1868,6 +1868,22 @@ async def mkt_extended_hours(session: str = Query("PRE_MARKET", pattern="^(PRE_M
     return await _run(bbgfree.extended_hours, session, min_cap, timeout=60)
 
 
+@router.get("/api/v1/mkt/csnt/peers")
+async def mkt_call_sentiment_peers(symbols: str = Query(..., min_length=1, max_length=200)):
+    """Latest-call management tone, its change and the analysts' tone for up to 12 companies side by side (CSNT)."""
+    from api.marketdata import call_sentiment
+    return await _run(call_sentiment.peers, symbols.split(","), timeout=180)
+
+
+@router.get("/api/v1/mkt/csnt/{symbol}")
+async def mkt_call_sentiment(symbol: str):
+    """Earnings-call sentiment (CSNT): tone of prepared remarks, management answers and analyst questions on each call,
+    change against the company's own history, guidance language, the sentences behind the score, rising words, and
+    the share price's move after each call."""
+    from api.marketdata import call_sentiment
+    return await _run(call_sentiment.company, symbol, timeout=150)
+
+
 @router.get("/api/v1/mkt/tran/{symbol}")
 async def mkt_transcripts(symbol: str):
     """Earnings-call transcripts (TRAN): the list of calls and the latest call."""

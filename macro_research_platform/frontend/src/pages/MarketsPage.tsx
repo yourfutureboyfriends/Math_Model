@@ -149,6 +149,7 @@ const CdsxView = lazy(() => import('@/components/markets/FreeDataViews').then(m 
 const ExthView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.ExthView })));
 const SwapView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.SwapView })));
 const TranView = lazy(() => import('@/components/markets/FreeDataViews').then(m => ({ default: m.TranView })));
+const CallSentimentView = lazy(() => import('@/components/markets/CallSentimentViews').then(m => ({ default: m.CallSentimentView })));
 import { ViewTools } from '@/components/markets/ViewTools';
 import { useMarketDisplay } from '@/components/markets/ViewTools.lib';
 import { exportMainTable, tableCSV } from '@/lib/tableData';
@@ -265,6 +266,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
         {code === 'PROB' && <ProbView symbol={symbol} />}
         {code === 'DARK' && <DarkView symbol={symbol} />}
         {code === 'TRAN' && <TranView symbol={symbol} />}
+        {code === 'CSNT' && <CallSentimentView symbol={symbol} />}
         {code === 'DS' && <DsView symbol={symbol} onGo={onGo} />}
         {code === 'DCF' && <DcfView key={symbol} symbol={symbol} />}
         {code === 'VAL' && <ValuationHub symbol={symbol} onGo={onGo} />}
@@ -409,7 +411,7 @@ export function SecurityView({ fn, symbol, onGo, compact = false }: { fn: string
 /** Security functions grouped for the two-level function bar (codes not listed fall into the first group). */
 const SECURITY_GROUPS: { name: string; codes: string[] }[] = [
   { name: 'Price & trading', codes: ['DES', 'GP', 'HP', 'TECH', 'SEAS', 'BETA', 'VAP', 'FUTU', 'SI', 'DARK'] },
-  { name: 'Fundamentals', codes: ['FA', 'ERN', 'EM', 'TRAN', 'DVD', 'PGEO', 'DDIS', 'CF', 'DS', 'CACS'] },
+  { name: 'Fundamentals', codes: ['FA', 'ERN', 'EM', 'TRAN', 'CSNT', 'DVD', 'PGEO', 'DDIS', 'CF', 'DS', 'CACS'] },
   { name: 'Valuation', codes: ['VAL', 'DCF', 'GE', 'RV', 'FAC', 'CRPR'] },
   { name: 'Analysts & ownership', codes: ['ANR', 'HDS', 'INSD', 'MGMT', 'SPLC', 'CN'] },
   { name: 'Options', codes: ['OMON', 'OVDV', 'OSA', 'OVME', 'PROB'] },
