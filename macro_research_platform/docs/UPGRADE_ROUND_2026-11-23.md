@@ -520,7 +520,7 @@ The seventh gap from the Bloomberg review, then every open item listed in §5 an
   - Frontend:
     - new CSNT (2), BookLimits (2), FundDocs (2) and pop-up layout and unread (2) tests;
     - BSKT up to 4.
-  - Full frontend suite: 975 passed.
+  - Full suites: backend 2,518 passed, 0 failed (`make test-backend`); frontend 975 passed.
 - **Still open.**
   - CSNT uses this platform's own word list, not the licensed Loughran–McDonald dictionary.
   - Document upload has no OCR.
