@@ -1875,6 +1875,21 @@ async def mkt_extended_hours(session: str = Query("PRE_MARKET", pattern="^(PRE_M
     return await _run(bbgfree.extended_hours, session, min_cap, timeout=60)
 
 
+@router.get("/api/v1/mkt/prmr")
+async def mkt_sector_list():
+    """The sectors with a primer (PRMR)."""
+    from api.marketdata import sector_primer
+    return {"sectors": sector_primer.sectors()}
+
+
+@router.get("/api/v1/mkt/prmr/{sector}")
+async def mkt_sector_primer(sector: str):
+    """Sector primer (PRMR): written notes on how the sector works, and live performance, measured sensitivities to
+    rates, oil, the dollar and credit, valuation, largest holdings, the data to watch, the macro regime tilt and news."""
+    from api.marketdata import sector_primer
+    return await _run(sector_primer.primer, sector, timeout=120)
+
+
 @router.get("/api/v1/mkt/csnt/peers")
 async def mkt_call_sentiment_peers(symbols: str = Query(..., min_length=1, max_length=200)):
     """Latest-call management tone, its change and the analysts' tone for up to 12 companies side by side (CSNT)."""
