@@ -57,6 +57,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'var-stress': 'VaR & Stress Testing',
   'what-if': 'What-if Scenarios',
   'factor-exposure': 'Factor Exposure',
+  'factor-risk': 'Factor Risk Model',
   'horizon-tension': 'Horizon Divergence',
   correlation: 'Stock–Bond Correlation',
   'correlation-matrix': 'Cross-Asset Correlation',

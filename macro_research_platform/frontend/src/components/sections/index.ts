@@ -264,6 +264,9 @@ export const CorrelationMatrixSection = lazy(() =>
 export const FactorExposureSection = lazy(() =>
   import('./risk/FactorExposureSection').then(m => ({ default: m.FactorExposureSection }))
 );
+export const FactorRiskSection = lazy(() =>
+  import('./risk/FactorRiskSection').then(m => ({ default: m.FactorRiskSection }))
+);
 
 export const VaRStressSection = lazy(() =>
   import('./risk/VaRStressSection').then(m => ({ default: m.VaRStressSection }))

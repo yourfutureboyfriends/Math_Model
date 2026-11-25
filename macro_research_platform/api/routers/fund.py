@@ -12,11 +12,12 @@ import logging
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 from api import execution, fund_store, governance
 from api import regime_data
 from api.routers import book
+from api.routers import book as book_router
 from api.core import web
 
 logger = logging.getLogger(__name__)
@@ -512,6 +513,25 @@ async def fund_pnl_explain(request: Request):
         nav = settings.get("capital") or (sum(mv) if mv else None)
     out = await asyncio.wait_for(asyncio.to_thread(pnl_explain.explain, enriched.get("positions") or [], base, nav), timeout=240)
     out["nav_basis"] = "last recorded NAV" if hist else "fund capital (no NAV recorded yet)"
+    return out
+
+
+@router.get("/api/v1/risk/factor-model")
+async def risk_factor_model(request: Request, book: Optional[str] = Query(None, max_length=60)):
+    """Factor risk model of this fund's book (or one book): forecast volatility and VaR split into factor and stock-
+    specific risk, each factor's and each position's share of risk, factor stress tests, factor correlations and a
+    check of the forecast against realised P&L (signed-in members of the fund)."""
+    from api import factor_risk_model, fund_store, portfolio_store
+    from api.core.access import require_roles
+    require_roles(request, {"pm", "quant", "analyst", "risk", "viewer", "trader"})
+    raw = await _thread(portfolio_store.list_positions, book)
+    enriched = await book_router._enrich_positions(raw) if raw else {"positions": []}
+    hist = await _thread(fund_store.nav_history)
+    settings = await _thread(fund_store.get_settings)
+    nav = (hist[-1]["nav"] if hist else None) or settings.get("capital")
+    out = await asyncio.wait_for(asyncio.to_thread(factor_risk_model.run, enriched.get("positions") or [], nav), timeout=300)
+    out["book"] = book or "Firm"
+    out["base_currency"] = (settings.get("base_currency") or "USD").upper()
     return out
 
 

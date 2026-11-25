@@ -52,6 +52,7 @@ import {
   FXMonitorSection,
   FactorDecompositionSection,
   FactorExposureSection,
+  FactorRiskSection,
   FactorRotationSection,
   FactorValidationSection,
   FixedIncomeDashboardSection,
@@ -561,6 +562,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Factor Exposure"><WhenNear label="Factor Exposure" ids={["factor-exposure"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <FactorExposureSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Factor Risk Model"><WhenNear label="Factor Risk Model" ids={["factor-risk"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <FactorRiskSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>
