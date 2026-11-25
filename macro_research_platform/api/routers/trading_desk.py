@@ -72,6 +72,15 @@ async def pitches_list(request: Request, status: Optional[str] = Query(None, pat
     return {"pitches": rows, "states": pitches.STATES, "kill_types": pitches.KILL_TYPES, "metrics": pitches.METRICS}
 
 
+@router.get("/api/v1/pitches/scorecard")
+async def pitches_scorecard(request: Request):
+    """Analyst and committee scorecard for this fund: each decided pitch's return against the benchmark since the
+    decision (signed by direction), fair-value targets reached, scenario calibration, and per-analyst summaries."""
+    from api import pitch_scorecard
+    _user(request)
+    return await asyncio.wait_for(asyncio.to_thread(pitch_scorecard.scorecard), timeout=300)
+
+
 @router.get("/api/v1/pitches/{pid}")
 async def pitch_get(pid: int, request: Request):
     """A pitch with every version, its valuation against the current price and its kill-criteria status."""
@@ -190,11 +199,18 @@ async def pitch_decision(pid: int, body: DecisionIn, request: Request):
 
 @router.post("/api/v1/pitches/{pid}/close")
 async def pitch_close(pid: int, request: Request):
-    """Close an approved pitch."""
+    """Close an approved pitch; the price at closing is kept for the scorecard."""
     from api import pitches
+    from api.marketdata import core
     u = _user(request, ("pm",))
+    price = None
     try:
-        p = await asyncio.to_thread(pitches.transition, pid, u["username"], "closed")
+        p0 = await asyncio.to_thread(pitches.get, pid)
+        price = (await asyncio.to_thread(core.quote, p0["symbol"])).get("price")
+    except Exception:                                                          # noqa: BLE001 — closed without a price
+        pass
+    try:
+        p = await asyncio.to_thread(pitches.transition, pid, u["username"], "closed", "", price)
     except Exception as e:                                                     # noqa: BLE001
         _err(e)
     await asyncio.to_thread(_audit, u["username"], "pitch_closed", f"Pitch #{pid} closed", f"pitch:{pid}")

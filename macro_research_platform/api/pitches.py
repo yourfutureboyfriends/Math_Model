@@ -42,6 +42,10 @@ def init_db() -> None:
         c.execute("""CREATE TABLE IF NOT EXISTS pitch_versions (
             id INTEGER PRIMARY KEY AUTOINCREMENT, pitch_id INTEGER NOT NULL, version INTEGER NOT NULL,
             created_at TEXT, author TEXT, payload TEXT NOT NULL, note TEXT, UNIQUE (pitch_id, version))""")
+        have = {r[1] for r in c.execute("PRAGMA table_info(pitches)")}
+        for col in ("closed_at TEXT", "closed_price REAL", "closed_by TEXT"):     # for the scorecard (added 2026-11)
+            if col.split()[0] not in have:
+                c.execute(f"ALTER TABLE pitches ADD COLUMN {col}")
         c.commit()
 
 
@@ -214,6 +218,9 @@ def transition(pid: int, user: str, to: str, notes: str = "", price: Optional[fl
                       "approved_price = ?, approved_benchmark_level = ?, updated_at = ? WHERE id = ?",
                       (to, _now(), user, (notes or "")[:2000], price if to == "approved" else None,
                        bench_level if to == "approved" else None, _now(), pid))
+        elif to == "closed":                             # the price and day the call ended, for the scorecard
+            c.execute("UPDATE pitches SET status = ?, updated_at = ?, closed_at = ?, closed_price = ?, closed_by = ? WHERE id = ?",
+                      (to, _now(), _now(), price, user, pid))
         else:
             c.execute("UPDATE pitches SET status = ?, updated_at = ? WHERE id = ?", (to, _now(), pid))
         c.commit()

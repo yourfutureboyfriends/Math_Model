@@ -204,6 +204,9 @@ export const PreTradeDeskSection = lazy(() =>
 export const PitchReviewSection = lazy(() =>
   import('./equity/PitchReviewSection').then(m => ({ default: m.PitchReviewSection }))
 );
+export const PitchScorecardSection = lazy(() =>
+  import('./equity/PitchScorecardSection').then(m => ({ default: m.PitchScorecardSection }))
+);
 export const EventDatasetSection = lazy(() =>
   import('./macro/EventDatasetSection').then(m => ({ default: m.EventDatasetSection }))
 );
