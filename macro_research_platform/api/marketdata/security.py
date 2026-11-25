@@ -863,8 +863,24 @@ def history(symbol: str, period: str = "1y", interval: str = "1d") -> Dict[str, 
         from api.marketdata.core import yahoo_call
         try:
             df = yahoo_call(lambda: yf.Ticker(s).history(period=period, interval=interval, auto_adjust=False))
-        except Upstream:
-            raise
+        except Upstream as e:                         # Yahoo throttled: a backup source's daily bars, labelled
+            from api.marketdata import price_fallback
+            try:
+                fb = price_fallback.history(s, period, str(e))
+            except LookupError:
+                raise e
+            f = fb["frame"]
+            if interval != "1d":
+                f = f.resample("W-FRI" if interval == "1wk" else "ME").agg({"Open": "first", "High": "max", "Low": "min",
+                                                                           "Close": "last", "Volume": "sum"}).dropna(subset=["Close"])
+            rows = [{"date": d.strftime("%Y-%m-%d"), "open": _f(r["Open"]), "high": _f(r["High"]), "low": _f(r["Low"]),
+                     "close": _f(r["Close"]), "volume": _f(r["Volume"])} for d, r in f.iterrows()]
+            for k in range(1, len(rows)):
+                if rows[k]["close"] and rows[k - 1]["close"]:
+                    rows[k]["change_pct"] = rows[k]["close"] / rows[k - 1]["close"] - 1
+            return {"symbol": s, "period": period, "interval": interval, "rows": rows[::-1], "currency": "USD",
+                    "note": f"Yahoo is unavailable: {fb['label']}." + (" Shorter than the period asked (two years stored)." if fb["short"] else ""),
+                    "source": fb["label"], "fallback": {"source": fb["source"], "reason": fb["reason"]}}
         except Exception as e:
             raise Upstream(f"History unavailable: {e}")
         if df is None or df.empty:

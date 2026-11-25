@@ -4,6 +4,9 @@
 
 /** GET /mkt/quote/{symbol} — one instrument's quote and key stats (fields a venue doesn't publish are null). */
 export interface MarketQuote {
+  /** Set when Yahoo was unavailable and a backup source answered (api/marketdata/price_fallback.py). */
+  fallback?: { source: string; reason: string; note?: string };
+  as_of?: string;
   symbol: string;
   name: string;
   type: string;

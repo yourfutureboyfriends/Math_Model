@@ -108,7 +108,8 @@ interface Props {
   onBars?: (bars: Bar[], meta: BarsMeta) => void;
   drawings?: boolean;
 }
-export interface BarsMeta { currency?: string; timezone?: string; adjusted?: boolean; price_basis?: string; session?: string; source?: string; intraday?: boolean }
+export interface BarsMeta { currency?: string; timezone?: string; adjusted?: boolean; price_basis?: string; session?: string; source?: string; intraday?: boolean;
+  fallback?: { source: string; reason: string } }
 
 export function PriceChart({ symbol, refs = [], markers, height = 340, defaultInterval = '1d', defaultPeriod = '1y', settingsKey,
   group, link, orderLevels = [], onLevelMove, onPricePick, onBars, drawings: drawingsOn = true }: Props) {
@@ -164,7 +165,7 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
       .then((j) => {
         if (cancelled) return;
         const m: BarsMeta = { currency: j.currency, timezone: j.timezone, adjusted: j.adjusted, price_basis: j.price_basis, session: j.session,
-          source: j.source, intraday: j.intraday };
+          source: j.source, intraday: j.intraday, fallback: j.fallback };
         setData(j.bars); setBase(j.first_visible ?? 0); setMeta(m); setWin(null); setHover(null);
         onBarsRef.current?.(j.bars, m);
       })
@@ -463,6 +464,7 @@ export function PriceChart({ symbol, refs = [], markers, height = 340, defaultIn
             {hb.v > 0 && <span><span className="text-text-tertiary">Vol</span> {fmtVol(hb.v)}</span>}
             {paneVal != null && <span><span className="text-text-tertiary">{pane.toUpperCase()}</span> {fmtPx(paneVal)}</span>}
             {rangeChg != null && hover == null && <span className="text-text-tertiary">· view {rangeChg >= 0 ? '+' : ''}{fixedDp((rangeChg * 100), 1)}%</span>}
+            {meta?.fallback && <span className="text-amber" title={meta.fallback.reason}>Backup bars — Yahoo is unavailable</span>}
             {meta && <span className="text-text-tertiary ml-auto" title={`Source: ${meta.source ?? 'bars API'} · session: ${meta.session ?? 'regular'}`}>
               {[meta.currency, meta.timezone, meta.price_basis ?? (meta.adjusted ? 'adjusted' : undefined), meta.session ? `${meta.session} hours` : undefined].filter(Boolean).join(' · ')}</span>}
           </>

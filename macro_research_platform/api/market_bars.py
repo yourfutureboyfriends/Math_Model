@@ -74,6 +74,27 @@ def bars(symbol: str, interval: str = "1d", period: str = "1y", start: str | Non
         hit = _CACHE.get(key)
         if hit and time.time() - hit[0] < ttl:
             return hit[1]
+    try:
+        df = _yahoo_frame(sym, interval, period, start, warmup, vis_start)
+        fallback = None
+    except Exception as e:                            # Yahoo throttled or failing: daily bars from a backup source
+        if interval != "1d" or start:
+            raise
+        from api.marketdata import price_fallback
+        try:
+            fb = price_fallback.history(sym, period, str(e)[:160])
+        except LookupError:
+            raise e
+        df, fallback = fb["frame"], fb
+        if warmup:
+            vis_start = None                          # the stored window is what there is; no warm-up split
+    if df is None or df.empty:
+        raise LookupError(f"no {interval} data for {sym}")
+    return _finish(sym, interval, period, df, vis_start, key, fallback)
+
+
+def _yahoo_frame(sym, interval, period, start, warmup, vis_start):
+    from datetime import date, timedelta
     import yfinance as yf
     t = yf.Ticker(sym)
     if vis_start is not None:
@@ -85,8 +106,10 @@ def bars(symbol: str, interval: str = "1d", period: str = "1y", start: str | Non
                        auto_adjust=interval not in _MAX_DAYS, prepost=False)
     else:
         df = t.history(period=period, interval=interval, auto_adjust=interval not in _MAX_DAYS, prepost=False)
-    if df is None or df.empty:
-        raise LookupError(f"no {interval} data for {sym}")
+    return df
+
+
+def _finish(sym, interval, period, df, vis_start, key, fallback=None):
     intraday = interval in _MAX_DAYS
     out_bars = []
     for ts, row in df.iterrows():
@@ -97,11 +120,15 @@ def bars(symbol: str, interval: str = "1d", period: str = "1y", start: str | Non
         out_bars.append({"t": ts.isoformat() if intraday else ts.strftime("%Y-%m-%d"),
                          "o": o if o is not None else c, "h": h if h is not None else c,
                          "l": l if l is not None else c, "c": c, "v": _num(row.get("Volume")) or 0})
-    try:
-        fi = t.fast_info
-        ccy, tz = fi.get("currency"), fi.get("timezone")
-    except Exception:
-        ccy, tz = None, None
+    if fallback:
+        ccy, tz = "USD", "America/New_York"
+    else:
+        try:
+            import yfinance as yf
+            fi = yf.Ticker(sym).fast_info
+            ccy, tz = fi.get("currency"), fi.get("timezone")
+        except Exception:
+            ccy, tz = None, None
     first_visible = 0
     if vis_start is not None:
         vs = vis_start.isoformat()
@@ -114,6 +141,9 @@ def bars(symbol: str, interval: str = "1d", period: str = "1y", start: str | Non
            "adjusted": not intraday, "price_basis": "adjusted (splits + dividends)" if not intraday else "as traded",
            # Yahoo's bars carry no session flag: regular-hours only (prepost=False); timestamps are exchange-local
            "session": "regular", "source": "Yahoo Finance"}
+    if fallback:                                      # a backup source: labelled, and not cached so Yahoo takes over again
+        return out | {"adjusted": False, "price_basis": f"as traded ({fallback['label']})", "source": fallback["label"],
+                      "fallback": {"source": fallback["source"], "reason": fallback["reason"]}}
     with _lock:
         _CACHE[key] = (time.time(), out)
         if len(_CACHE) > 300:

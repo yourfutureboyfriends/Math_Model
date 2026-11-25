@@ -149,6 +149,7 @@ function QuoteHeaderDense({ q, vwap }: { q: MarketQuote; vwap?: number | null })
           <span className={cn('text-sm font-mono', upDown(q.change))}>{q.change_pct != null ? `${q.change_pct >= 0 ? '+' : ''}${fixedDp((q.change_pct * 100), 2)}%` : ''}</span>
         </div>
         <div className="text-[11px] text-text-tertiary mt-0.5">{q.currency} · {q.exchange}{q.delay_minutes ? ` · delayed ${q.delay_minutes}m` : ''}</div>
+        {q.fallback && <div className="text-[11px] text-amber mt-0.5" title={q.fallback.reason}>Backup price: {q.source ?? q.fallback.source}{q.as_of ? ` (close ${q.as_of})` : ''} — Yahoo is unavailable.</div>}
         {ext?.p != null && <div className="text-[11px] mt-0.5"><span className="text-text-tertiary">{ext.label} </span>
           <span className={cn('font-mono', upDown(ext.c))}>{fmtPrice(ext.p, q.type)} {ext.c != null ? `${ext.c >= 0 ? '+' : ''}${fixedDp((ext.c * 100), 2)}%` : ''}</span></div>}
         <div className="flex gap-4 mt-1.5">

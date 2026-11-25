@@ -392,8 +392,17 @@ def analyse(defn: Dict[str, Any], prices, fx=None, bench_prices=None, base: floa
 def _closes_both(symbols: List[str], period: str):
     """(adjusted closes, closes as traded) for the symbols, one download."""
     import pandas as pd
-    from api.marketdata.core import yahoo_download
-    df = yahoo_download(symbols, period=period, interval="1d", auto_adjust=False, group_by="ticker", threads=True)
+    from api.marketdata.core import Upstream, yahoo_download
+    try:
+        df = yahoo_download(symbols, period=period, interval="1d", auto_adjust=False, group_by="ticker", threads=True)
+    except Upstream:                                  # Yahoo throttled: US closes from the Massive store (as traded)
+        from api.marketdata import price_fallback
+        px = price_fallback.closes(symbols, period)
+        if px.empty:
+            raise
+        px.index = pd.to_datetime(px.index).normalize()
+        px.attrs["fallback"] = "massive"
+        return px, px.copy()
     adj, raw = {}, {}
     for s in symbols:
         try:

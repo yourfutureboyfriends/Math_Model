@@ -655,7 +655,14 @@ def _finnhub_quote(sym: str) -> Optional[Dict[str, Any]]:
 def quote(symbol: str) -> Dict[str, Any]:
     """A security's latest quote and key statistics."""
     s = symbol.strip().upper()
-    i = _info(s)
+    try:
+        i = _info(s)
+    except Upstream as e:                            # Yahoo throttled or down: a backup source, labelled as such
+        from api.marketdata import price_fallback
+        try:
+            return price_fallback.quote(s, str(e))
+        except LookupError:
+            raise e
     price = _f(i.get("regularMarketPrice")) or _f(i.get("currentPrice")) or _f(i.get("navPrice"))
     prev = _f(i.get("regularMarketPreviousClose")) or _f(i.get("previousClose"))
     chg = price - prev if price is not None and prev else None

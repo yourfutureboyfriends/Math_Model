@@ -30,6 +30,7 @@ export function QuoteHeader({ d: polled }: { d: MarketQuote }) {
         <div className="text-2xs text-text-tertiary font-mono mt-0.5">{d.symbol} · {d.exchange}{d.currency ? ` · ${d.currency}` : ''}
           {d.market_state && <> · {d.market_state === 'REGULAR' ? <span className="text-green">market open</span> : d.market_state.toLowerCase()}</>}
           {d.delay_minutes ? ` · ${d.delay_minutes}-min delayed` : ''}</div>
+        {polled.fallback && <FallbackNote f={polled.fallback} source={polled.source} asOf={polled.as_of} />}
       </div>
       <div>
         <LiveNumber value={d.price} format={(v) => fmtPrice(v, d.type)} className="block text-3xl font-mono text-text-primary tabular-nums leading-none" />
@@ -247,4 +248,9 @@ export function News({ symbol }: { symbol: string }) {
       </Panel>
     </div>
   );
+}
+
+/** Yahoo was unavailable: say which backup source the price comes from and what may be missing. */
+function FallbackNote({ f, source, asOf }: { f: NonNullable<MarketQuote['fallback']>; source?: string; asOf?: string }) {
+  return <div className="text-2xs text-amber mt-1" title={f.reason}>Backup price: {source ?? f.source}{asOf ? ` (close ${asOf})` : ''} — Yahoo is unavailable; some statistics may be missing.</div>;
 }
