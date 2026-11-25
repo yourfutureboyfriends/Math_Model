@@ -80,3 +80,13 @@ def test_explain_offline(monkeypatch):
     tlt = next(r for r in o["rows"] if r["symbol"] == "TLT")
     assert tlt["sector"] is None and tlt["backup_price"] and any("backup source" in n for n in o["notes"])
     assert px.explain([], "USD", None)["positions"] == 0
+
+
+def test_fx_move_from_the_live_pair_quote(monkeypatch):
+    from api.marketdata import core
+    seen = []
+    monkeypatch.setattr(core, "quote", lambda s: seen.append(s) or {"price": 1.3111, "previous_close": 1.3000})
+    cache = {}
+    assert px.fx_move("GBp", "USD", cache) == pytest.approx(1.3111 / 1.3 - 1)
+    assert px.fx_move("GBP", "USD", cache) == pytest.approx(1.3111 / 1.3 - 1) and seen == ["GBPUSD=X"]      # cached per pair
+    assert px.fx_move("USD", "USD", cache) is None

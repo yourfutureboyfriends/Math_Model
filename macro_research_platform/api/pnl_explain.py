@@ -101,10 +101,27 @@ def summarise(rows: List[Dict[str, Any]], nav: Optional[float]) -> Dict[str, Any
             "priced": len(priced), "unpriced": [r["symbol"] for r in rows if not r.get("priced")]}
 
 
+def fx_move(ccy: str, base: str, cache: Dict[str, Optional[float]]) -> Optional[float]:
+    """Today's move of the listing currency against the base currency, from the live pair quote (e.g. GBPUSD=X): the
+    daily FX history only has yesterday's close until the day ends. None for the base currency itself."""
+    from api.markets import minor_unit_factor
+    from api.marketdata import core
+    major, _ = minor_unit_factor(ccy or "USD")
+    if major.upper() == base.upper():
+        return None
+    pair = f"{major.upper()}{base.upper()}=X"
+    if pair not in cache:
+        try:
+            q = core.quote(pair)
+            cache[pair] = q["price"] / q["previous_close"] - 1 if q.get("price") and q.get("previous_close") else None
+        except Exception:                                                      # noqa: BLE001
+            cache[pair] = None
+    return cache[pair]
+
+
 def explain(positions: List[Dict[str, Any]], base: str, nav: Optional[float], today: Optional[date] = None) -> Dict[str, Any]:
     """The day's P&L for enriched positions (book._enrich_positions output)."""
     import pandas as pd
-    from api.calculations import fx_accounting as fa
     from api.marketdata import core
     from api.marketdata.basket_index import _closes
     today = today or date.today()
@@ -141,6 +158,7 @@ def explain(positions: List[Dict[str, Any]], base: str, nav: Optional[float], to
                                  for k, s in _closes(list(dict.fromkeys(syms + etfs + ["SPY"])), "1y").items()})
     rets = {k: pd.Series({pd.Timestamp(d): v for d, v in pts}).pct_change() for k, pts in hist.items()}
     rows = []
+    fx_cache: Dict[str, Optional[float]] = {}
     for p in held:
         s = str(p["symbol"]).upper()
         q, sec = got[s]
@@ -148,13 +166,9 @@ def explain(positions: List[Dict[str, Any]], base: str, nav: Optional[float], to
         b = betas(rets[s], rets["SPY"], rets.get(etf)) if s in rets and "SPY" in rets else {"market": None, "sector": None}
         fx_prev = None
         ccy = p.get("currency") or "USD"
-        if p.get("fx_rate_to_base") and ccy.upper() not in (base.upper(),):
-            try:
-                y = (pd.Timestamp(today) - pd.tseries.offsets.BDay(1)).date().isoformat()
-                u, bb = fa.usd_per_unit(ccy, y), fa.base_per_usd(base, y)
-                fx_prev = u * bb if u and bb else None
-            except Exception:                                                  # noqa: BLE001
-                fx_prev = None
+        r_fx = fx_move(ccy, base, fx_cache)
+        if p.get("fx_rate_to_base") and r_fx is not None:
+            fx_prev = p["fx_rate_to_base"] / (1 + r_fx)           # yesterday's rate, from the pair's move today
         r = explain_position(p, q, b, r_spy, etf_r.get(etf) if etf else None, fx_prev, today)
         rows.append(r | {"sector_name": sec or ("Fund / other" if (q.get("type") or "") in ("ETF", "Fund") else (sec or "Other")),
                          "sector_etf": etf, "quote_error": q.get("error")})

@@ -46,7 +46,7 @@ export function PnlExplainSection() {
   return (
     <section id="pnl-explain" className="terminal-section">
       <div className="section-header"><h2 className="section-title">Today&apos;s P&amp;L Explained</h2>
-        <span className="text-2xs text-text-tertiary">{d?.as_of ? `as of ${new Date(d.as_of).toLocaleTimeString()} · refreshes every 2 minutes` : ''}</span>
+        <span className="text-2xs text-text-tertiary ml-2">{d?.as_of ? `as of ${new Date(d.as_of).toLocaleTimeString()} · refreshes every 2 minutes` : ''}</span>
         <button type="button" onClick={() => void load()} disabled={busy} className="ml-auto text-2xs text-text-tertiary hover:text-bloomberg">{busy ? 'refreshing…' : 'refresh'}</button></div>
       {err && <div className="text-xs text-red">{err}</div>}
       {!d && !err && <div className="text-xs text-text-tertiary">Pricing every position against its previous close…</div>}
