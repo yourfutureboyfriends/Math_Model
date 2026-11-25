@@ -219,6 +219,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `etfarb.py` | ETF premium / discount to NAV — the gap ETF market makers and authorized participants arbitrage. |
 | `extras.py` | More terminal functions on free official data: |
 | `fcig.py` | Official Federal Reserve FCI-G observations and published contribution reconciliation. |
+| `sector_primer.py` | Sector primers (PRMR): dated notes per US sector (drivers, what to watch, risks, industries, valuation caveats) and live performance vs SPY, weekly sensitivity to the 10-year, oil, the dollar and rate-hedged credit, valuation, SPDR holdings, FRED series, the regime playbook tilt and headlines. |
 | `call_sentiment.py` | Earnings-call sentiment (CSNT): own business word list with negation and safe-harbour removal; prepared remarks / answers / analyst questions (analysts from the operator's introductions); change against the company's own calls; guidance direction; driver sentences; rising words; share price after each call; peers. |
 | `basket_index.py` | Custom basket index (BSKT): equal, custom or inverse-vol weights, shorts and cash, monthly/quarterly/no rebalance, USD or local-currency total-return index from Yahoo adjusted closes; benchmark beta, correlation and tracking error; contribution and risk contribution by member; correlation matrix; data-jump and time-zone caveats. |
 | `derivs.py` | Rates and FX options: OVML (Garman–Kohlhagen FX options; realised, sanity-checked currency-ETF implied or user vol; delta strikes) and SWPT (Bachelier swaptions on a curve bootstrapped from DTCC par swap rates; MOVE default vol with TLT/IEF cross-checks; ATM straddle grid). |
@@ -727,6 +728,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Monitor.tsx` | Terminal launchpad: a dense multi-panel monitor — world indices, rates, FX, commodities, |
 | `MyTools.lib.ts` | — |
 | `MyTools.tsx` | Your tools: W (watchlists), ALRT (alerts), JRNL (trading journal) + the alert toast. |
+| `SectorPrimerViews.tsx` | PRMR: sector tabs, notes beside live stats, sensitivities with t, data to watch with sparklines, largest holdings, headlines, unavailable parts listed. |
 | `CallSentimentViews.tsx` | CSNT: tone stats against history, tone by call chart, driver sentences, rising words, guidance language, every call with the share-price reaction, peer table. |
 | `FundDocsViews.tsx` | The fund's documents panel under the AI screen: upload, list, search, delete. |
 | `BasketViews.tsx` | BSKT: the fund's baskets, the member editor (weights in %, shorts), index against the benchmark, attribution and risk table, correlation matrix, CSV export, and team discussion of a saved basket. |

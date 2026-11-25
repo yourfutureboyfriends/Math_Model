@@ -526,3 +526,40 @@ The seventh gap from the Bloomberg review, then every open item listed in §5 an
   - Document upload has no OCR.
   - The cockpit's book editor was tested in unit tests and over HTTP, not clicked through in the browser.
 
+## 13. After the round — sector primers (PRMR, 2026-11-25)
+
+Eighth gap from the Bloomberg review, against Bloomberg Intelligence's industry primers.
+
+- **What it shows** (`api/marketdata/sector_primer.py`, `/api/v1/mkt/prmr`, the PRMR screen), for each of the 11 US
+  sectors through its SPDR ETF:
+  - **Notes written for this platform**, dated 2026-11-25: how the sector makes money, what drives it, what to
+    watch, the main risks and its industries. They are labelled as notes, not data, so they can be reviewed.
+  - **Live data:**
+    - performance against SPY;
+    - valuation, with a caveat where P/E misleads (REITs, banks);
+    - the ETF's largest holdings, with their forward P/E, margins and growth;
+    - FRED series to watch, with their change over a year;
+    - the macro model's regime tilt;
+    - headlines.
+  - **Sensitivities.** Three years of weekly returns over SPY, regressed on the 10-year yield (per +10 bp), oil
+    (+10%), the dollar (+1%) and credit (+1%), with t-statistics. Weak results are greyed out.
+- **Credit factor.** The first version used HYG minus IEF, which carries the 10-year move a second time. Utilities
+  and staples then appeared to beat the market when yields rose. IEF is now scaled by the duration ratio (0.45), so
+  credit measures spreads only. The live signs now read as expected:
+  - real estate lags 0.82% per +10 bp, t = −5.8;
+  - defensives lag in credit rallies;
+  - energy follows oil, +3.3% per +10% oil.
+- **Fixed in the browser check:**
+  - The dashboard sends the regime in lower case, which missed the playbook, so the regime card showed "neutral"
+    with no rationale. The lookup now ignores case.
+  - The sector tabs waited for the slow primer to load; they now load from their own quick endpoint.
+- **Tests.** Backend `test_sector_primer` (5):
+  - the regression recovers known loadings, scaled to the stated moves;
+  - series changes are read correctly;
+  - the page assembles offline, reporting each failed part;
+  - the regime stance works, including lower case.
+  Frontend `SectorPrimerViews.test.tsx` (2). All 11 sectors ran live with no failed parts. Full suites: backend 2,523
+  passed, 0 failed; frontend 979 passed.
+- **Not done:** industry-level primers below the sector, REIT FFO, bank price to tangible book, and consensus
+  estimates. None of these is in the free data.
+
