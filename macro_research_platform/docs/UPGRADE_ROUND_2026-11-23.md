@@ -830,3 +830,52 @@ the work happens in Excel. `WEBSERVICE()` doesn't exist in Excel for Mac, so thi
   - Frontend: the add-in's helpers (Excel date serials, symbol ranges, blank cells, the keyed call) and the XL
     screen.
 
+
+## 22. Wiring check and the next candidates (2026-11-25)
+
+**Wiring check (frontend ↔ backend), all passed:**
+- **API calls:** every `/api/…` path the frontend calls was matched against the backend's 919 registered routes, including
+  paths built from a base (`BASE}/…`, `WS_API}/…`, `workflowRequest('/…')`). None is missing.
+- **Markets functions:** all 141 codes in `components/markets/functions.ts` have a view in `MarketsPage.tsx`, and every view
+  has a catalogue entry.
+- **Dashboard sections:** every navigation item renders a section. The only exceptions are `macro`, `trading` and
+  `quant`, which are workspace modes, not sections. The new sections (`pnl-explain`, `catalysts`, `factor-risk`,
+  `pitch-scorecard`) are in the navigation, the panel labels and the dashboard.
+- **Excel add-in:** its 7 calls (field, history, series, positions, pnl, risk, basket) match the 7 `/api/xl/v1` routes.
+  The add-in server forwards to :8000 and the dev proxy sends `/api`, `/ws` and `/socket.io` to the same backend.
+- **Browser smoke suite:** 32 of 32 passed (§20).
+
+**Not connected right now:** nothing is serving the frontend on :5173. Port 8000 was restarted with the latest code.
+
+**Candidates for the next round, in order of value:**
+1. **Restricted list and watch list:**
+   - The code has neither.
+   - Practice:
+     - a restricted name is a hard block at pre-trade;
+     - a watch-list name is allowed, but the trade is flagged for review;
+     - each check records which version of the list it used.
+   - Fits the existing pre-trade checks and governance.
+2. **Earnings previews for holdings.** Before each report:
+   - consensus estimates;
+   - the options-implied move (already computed for the catalyst calendar);
+   - past reactions to earnings and management's tone trend (from call sentiment).
+3. **A post-mortem when a pitch closes:**
+   - The scorecard measures the outcome, but nothing records why.
+   - On close, a short review would prefill:
+     - the thesis and kill criteria as they stood at decision time (the pitch versions);
+     - what happened.
+   - The analyst would add what the thesis missed.
+4. **Scripted end-to-end checks of fund separation and the order lifecycle:**
+   - Moriah and BIFS separation, and order approve → stage → paper fill.
+   - These are still the open checks; the browser suite now makes them cheap to script.
+5. **An LP factsheet (low priority):**
+   - The internal monthly pack exists (`governance_reports.py`).
+   - An outside one-pager would show paper results. Under the SEC Marketing Rule that is hypothetical performance, so it
+     should wait until there is a real track record or compliance advice.
+
+**Smaller items:**
+- `api/strategy_lab.py` is still the only main module that no test imports.
+- `test_quant_jobs.py::test_restart_interrupts_only_expired_leases` failed once in the hour-long full run. It passes on
+  its own, so it looks timing-dependent. That test belongs to the quant-jobs work.
+- Provenance on every panel is still open.
+- The limit policy is still your call: when a limit can't be computed, should pre-trade block or warn?
