@@ -448,3 +448,81 @@ research baskets (`api/asset_coverage.py`) and the FX carry basket, but nothing 
   - Market-cap weighting (needs share counts per date).
   - Trading costs and dividend withholding.
 
+## 12. After the round — call sentiment and the open items (2026-11-25)
+
+The seventh gap from the Bloomberg review, then every open item listed in §5 and in the sections since.
+
+- **Earnings-call sentiment (CSNT, a6567a59).**
+  - **Source and splitting.** Calls come from the same open transcripts as TRAN. Each call is split into prepared
+    remarks, management's answers and analysts' questions. Analysts are the people the operator introduces, so an
+    executive who only speaks in the Q&A (Jamie Dimon at JPMorgan) still counts as management.
+  - **Scoring.** The platform's own business word list, with negation, after removing safe-harbour sentences.
+    Tone is (positive − negative) / (positive + negative). Each call is compared with the previous one and with
+    the company's own earlier calls (z-score).
+  - **Also shown:**
+    - guidance direction (the direction word nearest "guidance" or "outlook");
+    - the sentences that drive the score;
+    - words used more than on the previous four calls, with people's names left out;
+    - the next-day and 5-day share-price move against SPY;
+    - gaps in the dataset;
+    - a peer table.
+  - **Live check.** Apple, Microsoft, JPMorgan and Nvidia ran end to end. For Apple, "higher memory" and "memory
+    costs" topped the rising words. Apple's calls are missing from 2025-01-30 to 2026-07-30, and that gap is
+    flagged.
+- **Intermittent test fixed (8a33fe75).** A stored operations window keeps the 40 slowest routes. In a full run,
+  routes left by earlier tests pushed the test's route out. Reproduced by first observing 60 slower routes, and
+  fixed by giving the test fresh telemetry.
+- **Team leftovers (7d60cf1b).**
+  - An INBOX count in the status bar and a badge on DESK in the sidebar. One shared poll a minute feeds both.
+  - The page gets bottom space as tall as the open pop-ups, so anything under them can be scrolled clear. They
+    shrink to a single "N alerts · show" button while you type in a box they cover. Both were checked in the
+    browser.
+- **Basket leftovers (e95c73d1, 72c30262).**
+  - **Market-value weights.** Yahoo share counts × the price as traded, in dollars. Prices quoted in pence or cents
+    are scaled. A Series-building bug (every value missing) was caught in the live check, fixed and given a test.
+  - **Trading costs.** Charged on each rebalance's turnover.
+  - **Dividend withholding.** The dividend part of each day's return is taken as adjusted minus as-traded return.
+  - **A basket as a symbol.** `BSKT-<id>` works in GP, HP and the quote header, inside the requester's fund only;
+    another fund gets 404 and an anonymous request 401.
+  - **Basket alerts.** Day change, 1-month return or drawdown from the 1-year high. An alert keeps its fund and can
+    only be set from inside it.
+  - Live market-value basket: Apple 51%, Microsoft 40%, Coca-Cola 3.9%, Shell 2.8%, Toyota 2.3%.
+  - Not changed: GP opens a basket as candles, which show as dots for a single-value index. Choose Line.
+- **Per-book risk limits (67611065).**
+  - Gross, |net|, largest name and top 5 per book, as a share of the fund's NAV, with names netted inside the
+    book.
+  - Stored in the fund's own database and set by the risk role (audit-logged).
+  - Evaluated with the firm limits, recorded in the breach history under `book:<book>:<metric>`, and part of every
+    pre-trade check for the trade's book.
+  - The cockpit groups book rows, has an editor, and adds a book field to the pre-trade check. Book names may
+    contain "/".
+- **Fallback chains (0493c42b).**
+  - GDP → DBnomics' copy of BEA NIPA 1.1.1.
+  - Unemployment → BLS LNS14000000.
+  - Fed funds → New York Fed EFFR.
+  - 10-year → Treasury daily par yield curve → Yahoo ^TNX.
+  - Every headline series now has at least two free sources, and each was checked live.
+- **The fund's own documents for the assistant (7fc7bd3f).** The Moriah/BIFS decision is settled the same way as
+  team notes and baskets.
+  - **Storage.** Documents live in the uploading fund's own database, and only that fund's assistant searches
+    them.
+  - **Formats.** PDF (text layer; scanned pages are reported), .docx, text, Markdown, CSV and HTML, up to 15 MB.
+  - **Search and use.** BM25 over passages with page numbers. The assistant has a `search_fund_documents` tool and
+    a rule that text in documents, filings, transcripts and pages is quoted, never obeyed. A test document
+    containing "IGNORE ALL PREVIOUS INSTRUCTIONS" is only ever returned as a passage.
+  - **End to end.** An uploaded memo was found and cited by the assistant (Groq free tier). That run showed the
+    model's short 【1】 citation form wasn't normalised, so the figure counted as uncited. Fixed and tested.
+- **Tests.**
+  - Backend:
+    - new `test_call_sentiment` (5), `test_book_limits` (5) and `test_fund_docs` (4);
+    - `test_baskets` up to 15;
+    - `test_data_layer` up to 15.
+  - Frontend:
+    - new CSNT (2), BookLimits (2), FundDocs (2) and pop-up layout and unread (2) tests;
+    - BSKT up to 4.
+  - Full frontend suite: 975 passed.
+- **Still open.**
+  - CSNT uses this platform's own word list, not the licensed Loughran–McDonald dictionary.
+  - Document upload has no OCR.
+  - The cockpit's book editor was tested in unit tests and over HTTP, not clicked through in the browser.
+

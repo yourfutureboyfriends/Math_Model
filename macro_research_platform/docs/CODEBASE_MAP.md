@@ -56,6 +56,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `fred_guard.py` | FRED circuit breaker. |
 | `fund_store.py` | Fund store — SQLite persistence for fund settings, risk limits and the daily NAV record. |
 | `funds.py` | Several funds on one platform, kept apart. Each fund has its own database file — positions, orders, blotter, NAV history, fund settings and mandate, risk limits, analyst pitches and the audit log never mix — while… |
+| `fund_docs.py` | The fund's own documents for the research assistant: PDF / .docx / text / HTML upload into the fund's own database, ~150-word passages with pages, BM25 search, uploader-only delete. |
 | `baskets.py` | Custom baskets (BSKT) saved inside each fund's own database: create, change (owner or administrator only, earlier definitions kept), soft delete; the index is computed by marketdata/basket_index.py. |
 | `team.py` | Team discussion kept inside each fund (the fund's own database): threads on any instrument, screen, panel or idea; @mentions limited to the fund's members; an in-app inbox; edits with history; soft delete; resolve. |
 | `global_macro.py` | Global macro monitor: Americas, Europe, Asia-Pacific and the major emerging markets (China, India, Brazil, Mexico, Indonesia, South Africa, Turkey) on one page, from official sources, every value dated and graded… |
@@ -218,6 +219,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `etfarb.py` | ETF premium / discount to NAV — the gap ETF market makers and authorized participants arbitrage. |
 | `extras.py` | More terminal functions on free official data: |
 | `fcig.py` | Official Federal Reserve FCI-G observations and published contribution reconciliation. |
+| `call_sentiment.py` | Earnings-call sentiment (CSNT): own business word list with negation and safe-harbour removal; prepared remarks / answers / analyst questions (analysts from the operator's introductions); change against the company's own calls; guidance direction; driver sentences; rising words; share price after each call; peers. |
 | `basket_index.py` | Custom basket index (BSKT): equal, custom or inverse-vol weights, shorts and cash, monthly/quarterly/no rebalance, USD or local-currency total-return index from Yahoo adjusted closes; benchmark beta, correlation and tracking error; contribution and risk contribution by member; correlation matrix; data-jump and time-zone caveats. |
 | `derivs.py` | Rates and FX options: OVML (Garman–Kohlhagen FX options; realised, sanity-checked currency-ETF implied or user vol; delta strikes) and SWPT (Bachelier swaptions on a curve bootstrapped from DTCC par swap rates; MOVE default vol with TLT/IEF cross-checks; ATM straddle grid). |
 | `bond_rv.py` | Treasury search & relative value (BRV): Nelson–Siegel–Svensson fits to off-the-run notes/bonds and to TIPS, rich/cheap in bp with a 20-day z-score, on-the-run flags (TreasuryDirect auctions), size (Monthly Statement of the Public Debt), 3-month carry and roll-down. Past FedInvest days cached on disk. |
@@ -507,6 +509,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `funds.py` | Funds: list the ones you can open, create one (each gets its own database), manage its name and members. |
 | `governance.py` | Fund governance API (api/governance.py): stage and policy, approved instruments, model gates G0–G5, halts and incidents, reconciliation, the monthly reporting pack, scorecard, budget, milestones and break-even AUM. |
 | `macro_extras.py` | Macro extras: Fed watch (FOMC statement redline, dissents, tone), world central-bank watch, FINRA margin debt, the ops monitor and screen usage. |
+| `fund_docs.py` | /api/v1/fund-docs: list, upload (multipart), search, delete — inside the current fund. |
 | `baskets.py` | /api/v1/baskets: list, save, change, delete, versions, run a saved basket (index) or an unsaved one (preview). Reads need a signed-in member of the fund. |
 | `team.py` | /api/v1/team: threads, replies, edit and history, delete, resolve, inbox and read, the fund feed, mentionable members. Reads need a signed-in member of the fund. |
 | `macro_research.py` | Authenticated institutional-style macro evidence and research tools. |
@@ -724,6 +727,8 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `Monitor.tsx` | Terminal launchpad: a dense multi-panel monitor — world indices, rates, FX, commodities, |
 | `MyTools.lib.ts` | — |
 | `MyTools.tsx` | Your tools: W (watchlists), ALRT (alerts), JRNL (trading journal) + the alert toast. |
+| `CallSentimentViews.tsx` | CSNT: tone stats against history, tone by call chart, driver sentences, rising words, guidance language, every call with the share-price reaction, peer table. |
+| `FundDocsViews.tsx` | The fund's documents panel under the AI screen: upload, list, search, delete. |
 | `BasketViews.tsx` | BSKT: the fund's baskets, the member editor (weights in %, shorts), index against the benchmark, attribution and risk table, correlation matrix, CSV export, and team discussion of a saved basket. |
 | `TeamViews.tsx` | Team discussion UI: TeamThreads (threads, replies, @mention suggestions, edit, delete, resolve) and DESK (inbox and the fund's recent discussion). TeamNotes in MyTools now renders TeamThreads. |
 | `OverviewView.tsx` | World markets at a glance: equity indices, rates & volatility, currencies, commodities, |
