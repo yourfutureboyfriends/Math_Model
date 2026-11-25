@@ -494,6 +494,27 @@ async def put_book_limits(book: str, body: Dict[str, LimitIn], request: Request)
     return {"book": name, "limits": after}
 
 
+@router.get("/api/v1/fund/pnl-explain")
+async def fund_pnl_explain(request: Request):
+    """Today's P&L explained: by position, book, asset class and sector, split into market, sector, specific and FX
+    (signed-in members of the fund). Refresh through the day; prices are the platform's live quotes."""
+    from api import fund_store, pnl_explain, portfolio_store
+    from api.core.access import require_roles
+    require_roles(request, {"pm", "quant", "analyst", "risk", "viewer", "trader"})
+    raw = await _thread(portfolio_store.list_positions, None)
+    enriched = await book._enrich_positions(raw) if raw else {"positions": []}
+    settings = await _thread(fund_store.get_settings)
+    base = (settings.get("base_currency") or "USD").upper()
+    hist = await _thread(fund_store.nav_history)
+    nav = hist[-1]["nav"] if hist else None
+    if not nav:
+        mv = [abs(p["market_value"]) for p in enriched.get("positions") or [] if isinstance(p.get("market_value"), (int, float))]
+        nav = settings.get("capital") or (sum(mv) if mv else None)
+    out = await asyncio.wait_for(asyncio.to_thread(pnl_explain.explain, enriched.get("positions") or [], base, nav), timeout=240)
+    out["nav_basis"] = "last recorded NAV" if hist else "fund capital (no NAV recorded yet)"
+    return out
+
+
 @router.get("/api/v1/esg/portfolio")
 async def esg_portfolio(request: Request):
     """ESG across this fund's positions: weighted ISS governance risk, value in flagged industries and financed EPA-

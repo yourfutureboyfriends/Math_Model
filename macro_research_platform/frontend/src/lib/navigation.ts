@@ -69,6 +69,7 @@ export const navigation: NavSection[] = [
     title: 'RISK',
     items: [
       { id: 'fund-cockpit', label: 'Fund Cockpit', icon: '▣', permission: 'var_drawdown', highlight: true },
+      { id: 'pnl-explain', label: "Today's P&L", icon: '±', permission: 'var_drawdown' },
       { id: 'cycle-risk', label: 'Cycle & Systemic Risk', icon: '◆', permission: 'var_drawdown', highlight: true },
       { id: 'risk-indicators', label: 'Risk Indicators', icon: '◆', permission: 'risk_indicators', highlight: true },
       { id: 'risk-analytics', label: 'Risk Analytics', icon: '◆', permission: 'var_drawdown', highlight: true },
@@ -182,7 +183,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
       'trade-workflow', 'trade-lifecycle', 'scenario-analysis', 'momentum-veto'] },
     { title: 'PORTFOLIO', ids: ['portfolio-positions', 'portfolios', 'portfolio', 'position-manager', 'performance-attribution',
       'equity-research', 'business-layer'] },
-    { title: 'RISK', ids: ['fund-cockpit', 'risk-analytics', 'var-stress', 'what-if', 'factor-exposure', 'horizon-tension', 'risk-parity',
+    { title: 'RISK', ids: ['fund-cockpit', 'pnl-explain', 'risk-analytics', 'var-stress', 'what-if', 'factor-exposure', 'horizon-tension', 'risk-parity',
       'risk-parity-compare'] },
     { title: 'GOVERNANCE', ids: ['fund-governance', 'system-audit', 'investment-memo'] },
   ] },

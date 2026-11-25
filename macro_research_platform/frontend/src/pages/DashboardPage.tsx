@@ -79,6 +79,7 @@ import {
   PerformanceAttributionSection,
   PitchReviewSection,
   PitchScorecardSection,
+  PnlExplainSection,
   PortfolioAnalyticsSection,
   PortfoliosSection,
   PositionsSection,
@@ -516,6 +517,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Fund Overview"><WhenNear label="Fund Overview" ids={["fund-cockpit"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <FundCockpitSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Today's P&L Explained"><WhenNear label="Today's P&L Explained" ids={["pnl-explain"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <PnlExplainSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

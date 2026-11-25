@@ -272,6 +272,9 @@ export const VaRStressSection = lazy(() =>
 export const FundCockpitSection = lazy(() =>
   import('./risk/FundCockpitSection').then(m => ({ default: m.FundCockpitSection }))
 );
+export const PnlExplainSection = lazy(() =>
+  import('./risk/PnlExplainSection').then(m => ({ default: m.PnlExplainSection }))
+);
 
 export const COTPositioningSection = lazy(() =>
   import('./risk/COTPositioningSection').then(m => ({ default: m.COTPositioningSection }))

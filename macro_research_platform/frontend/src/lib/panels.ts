@@ -50,6 +50,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'pure-alpha': 'Relative Momentum',
   // Risk
   'fund-cockpit': 'Fund Overview',
+  'pnl-explain': "Today's P&L Explained",
   'cycle-risk': 'Cycle & Systemic Risk',
   'risk-indicators': 'Risk Indicators',
   'risk-analytics': 'Risk Analytics',
