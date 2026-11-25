@@ -563,3 +563,40 @@ Eighth gap from the Bloomberg review, against Bloomberg Intelligence's industry 
 - **Not done:** industry-level primers below the sector, REIT FFO, bank price to tangible book, and consensus
   estimates. None of these is in the free data.
 
+## 14. After the round — ESG evidence (ESG, 2026-11-25)
+
+Ninth and last gap from the Bloomberg review. The usual free ESG feed is gone: Yahoo's Sustainalytics scores now
+return 404 for every symbol. So the screen shows evidence from free, checkable sources, each labelled with what it
+covers, and deliberately no single score.
+
+- **Company view** (`api/marketdata/esg.py`, `/api/v1/mkt/esg/{symbol}`, the ESG security function):
+  - **Governance.** ISS QualityScore deciles via Yahoo (audit, board, compensation, shareholder rights, overall;
+    1 = lower risk), with the score date.
+  - **Involvement flags.** From the industry: tobacco, alcohol, gambling, aerospace and defence, oil/gas/coal,
+    thermal coal and power generation, each with its reason. The screen says what an industry rule misses.
+  - **Emissions.** EPA GHGRP direct emissions at US facilities, five years, allocated by the ownership share each
+    facility reports.
+    - The company must match an EPA parent name exactly once spaces and suffixes are removed. Prefixes don't
+      count: Apple first matched "Appleton Property Ventures" and that was fixed. An override box takes the EPA's
+      spelling.
+    - Emissions of fuels a company supplies are shown separately and never added. Biogenic CO2 is excluded.
+    - Also shown: tonnes per $m of revenue, the largest facilities and the trend.
+  - **Disclosure.** Mentions per 10,000 words of climate, workforce and cybersecurity in the last three annual
+    reports.
+  - **Headlines.** The company's news, filtered by E, S and G trigger words that must start a word.
+- **Fund view** (`/api/v1/esg/portfolio`, signed-in fund members): weighted governance risk, value in flagged
+  industries and financed direct emissions (share of market value × EPA emissions). Names without EPA data count as
+  zero, so the total is a floor, and coverage is shown.
+- **Live check:**
+  - ExxonMobil: 37.9 Mt direct in 2023 (−11% since 2019), 341.8 Mt of fuels supplied, ISS overall 7/10, flagged
+    for oil and gas.
+  - Duke: 72.8 Mt.
+  - Nucor: 5.5 Mt.
+  - Altria: flagged for tobacco.
+  - Apple: not covered, with the reason given.
+  - Exxon's recent EDGAR filings contain no annual report, so its disclosure part says so.
+  - The browser check covered the company and fund views.
+- **Tests.** Backend `test_esg` (5) and frontend `EsgViews.test.tsx` (2). Full suites: backend 2,528 passed, 0 failed;
+  frontend 983 passed.
+- **Not available free:** ESG ratings, Scope 2 and 3, non-US emissions and revenue-based product involvement.
+
