@@ -101,6 +101,7 @@ const BrvView = lazy(() => import('@/components/markets/BondRvViews').then(m => 
 const FundDocsPanel = lazy(() => import('@/components/markets/FundDocsViews').then(m => ({ default: m.FundDocsPanel })));
 const SectorPrimerView = lazy(() => import('@/components/markets/SectorPrimerViews').then(m => ({ default: m.SectorPrimerView })));
 const EsgView = lazy(() => import('@/components/markets/EsgViews').then(m => ({ default: m.EsgView })));
+const ExcelView = lazy(() => import('@/components/markets/ExcelViews').then(m => ({ default: m.ExcelView })));
 const BasketView = lazy(() => import('@/components/markets/BasketViews').then(m => ({ default: m.BasketView })));
 const OvmlView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.OvmlView })));
 const SwptView = lazy(() => import('@/components/markets/DerivViews').then(m => ({ default: m.SwptView })));
@@ -504,6 +505,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'CBW' && <CbwView />}
     {code === 'BRV' && <BrvView />}
     {code === 'BSKT' && <BasketView />}
+    {code === 'XL' && <ExcelView />}
     {code === 'PRMR' && <SectorPrimerView />}
     {code === 'OVML' && <OvmlView />}
     {code === 'SWPT' && <SwptView />}

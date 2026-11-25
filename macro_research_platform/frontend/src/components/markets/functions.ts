@@ -154,6 +154,7 @@ export const FUNCTIONS: MktFunction[] = [
   { code: 'W', name: 'Watchlists', desc: 'Your lists of instruments with live prices.', group: 'My tools', aliases: ['WATCH', 'MON'] },
   { code: 'ALRT', name: 'Alerts', desc: 'Price and move alerts that notify you in the terminal.', group: 'My tools', aliases: ['ALERT'] },
   { code: 'AI', name: 'AI research assistant', desc: 'Ask anything — answers from the terminal’s data, with the lookups shown. Runs locally.', group: 'My tools', aliases: ['ASK', 'GPT'] },
+  { code: 'XL', name: 'Excel connection', desc: 'Read-only API keys for the Excel add-in: prices, history, macro series and your fund\u2019s positions, P&L and risk as Excel functions (=MT.FIELD, =MT.HISTORY …).', group: 'My tools', aliases: ['EXCEL', 'BDPX'] },
   { code: 'BSKT', name: 'Custom baskets', desc: 'Build a basket of any listed instruments (equal, custom or inverse-volatility weights, shorts, monthly/quarterly rebalance), run it as a total-return index against a benchmark, and see contribution, share of risk and correlations. Saved inside the fund.', group: 'My tools', aliases: ['BASKET', 'CIXS', 'CUSTOMINDEX', 'CIX'] },
   { code: 'DESK', name: 'Team desk', desc: 'Your inbox (mentions and replies) and this fund\u2019s recent discussion across every instrument and screen; threads stay inside the fund.', group: 'My tools', aliases: ['INBOX', 'TEAM', 'CHAT', 'IB'] },
   { code: 'JRNL', name: 'Trading journal', desc: 'Record trades and ideas with your reasoning; review what worked.', group: 'My tools', aliases: ['NOTES'] },
