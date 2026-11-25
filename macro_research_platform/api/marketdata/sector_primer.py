@@ -335,7 +335,6 @@ def primer(sid: str) -> Dict[str, Any]:
                 out.setdefault("valuation", {})["top10_forward_pe_median"] = fpe[len(fpe) // 2] if fpe else None
             except Exception as e:                                              # noqa: BLE001
                 out["errors"]["holdings_detail"] = str(e)[:160]
-        out["regime"] = _regime(etf)
         try:
             from api.marketdata.monitors import news_hub
             seen, items = set(), []
@@ -353,4 +352,6 @@ def primer(sid: str) -> Dict[str, Any]:
                          "daily file. Series: FRED. Headlines: the platform's news feed.")
         out["computed"] = date.today().isoformat()
         return out
-    return _cached(f"prmr:v3:{s['id']}", 3600, build)
+    # the regime is read fresh each time: right after a restart the dashboard isn't built yet, and an hour-long cache
+    # would keep saying so
+    return {**_cached(f"prmr:v4:{s['id']}", 3600, build), "regime": _regime(s["etf"])}
