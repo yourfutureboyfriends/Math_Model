@@ -879,3 +879,52 @@ the work happens in Excel. `WEBSERVICE()` doesn't exist in Excel for Mac, so thi
   its own, so it looks timing-dependent. That test belongs to the quant-jobs work.
 - Provenance on every panel is still open.
 - The limit policy is still your call: when a limit can't be computed, should pre-trade block or warn?
+
+## 23. After the round — restricted list and watch list (2026-11-26)
+
+- **What it is:** each fund keeps its own compliance lists in its own database (`api/restricted_list.py`).
+  - **Restricted:** no trading at all. Every order in the name is BLOCKed at the pre-trade check (`_run_pretrade` in
+    `api/routers/fund.py`).
+    - This applies whoever trades and to buys and sells alike.
+    - The check runs when an order is created, approved and submitted, and for quant hand-offs.
+    - A restricted name with no price history is still blocked.
+  - **Watch:** heightened surveillance, not a ban. Trades go ahead.
+    - Each order in a watched name is recorded for review when it is created and again when it is submitted.
+    - Compliance signs off each one with a note. The person who placed the order cannot sign it off.
+- **Who sees what:**
+  - Every member sees the restricted names, never the reasons, and can check a symbol.
+  - The watch list is confidential to compliance (the risk role) and administrators. Nothing in the pre-trade result
+    tells the trader about it.
+- **Matching:**
+  - the listed symbol;
+  - aliases for the same issuer (other share classes, ADRs, other listings);
+  - dot/dash share classes (BRK.B = BRK-B, and BRK-A matches);
+  - options on the name, from the OCC symbol's root.
+  - Another exchange listing (SHEL.L vs SHEL) matches only through an alias.
+- **Expiry and log:**
+  - Entries can expire on a date.
+  - Every change records who, when, what and why. Adding needs a reason; removing needs a note.
+  - The list has a version, the number of the latest change. Each pre-trade result and each order's audit entry
+    records the version it was checked against.
+- **Frozen positions:** when a name the fund holds goes on the restricted list, compliance sees the holding as frozen.
+- **Routes** (`api/routers/compliance_lists.py`, under `/api/v1/compliance`, members only):
+  - `GET lists`, `GET check?symbol=`;
+  - compliance only: `POST lists`, `POST lists/{id}/remove`, `GET lists/history`, `GET watch-reviews`,
+    `POST watch-reviews/{id}`.
+  - The desk's pre-trade assessment also shows the restricted check among its mandate rules.
+- **Frontend:** Trading → Governance → **Restricted List** (`RestrictedListSection.tsx`).
+- **Tests:**
+  - `api/tests/test_restricted_list.py`: 5 tests, covering matching, expiry, version and log, reasons hidden, the BLOCK
+    with and without prices, the silent watch flags through real order create, approve and execute, the reviewer rule,
+    and route access.
+  - The related order, governance and pre-trade suites: 111 passed.
+  - Frontend: 1,000 passed. Browser smoke suite: 33 of 33 passed, now including this section.
+- **Browser check:** done in the isolated environment as a compliance user. Adding XOM showed it as restricted, and
+  the live pre-trade check then returned BLOCK for a sale of XOM. The isolated database keeps that test entry; it is a
+  temporary database.
+- **Smoke-test fix:** on a cold start the app's own scroll-to-panel gives up after 10 s, before a lazy panel has
+  mounted. The smoke test now scrolls to the panel's placeholder in that case, as a reader would.
+- **Not done:**
+  - personal-trading pre-clearance against the lists;
+  - sanctions screening (OFAC);
+  - your policy call on whether a watch-list order should also need the approver's note.

@@ -79,6 +79,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `factor_risk_model.py` | Factor risk model assembly: the nine platform factors plus own-sector factors, two years of daily returns, per-position fits; forecast vol and VaR, factor and position shares of risk, stress, correlations, bias check (math in calculations/factor_risk.py). |
 | `xl_keys.py` | Personal read-only API keys for the Excel add-in: per person and fund, fingerprint stored, five per person, revocable, membership re-checked, 120 requests a minute. |
 | `holdings_calendar.py` | Catalyst calendar for the book: earnings with the event-only implied move and money at stake, ex-dividend cash, pitch catalysts, this week's US releases and FOMC decision days. |
+| `restricted_list.py` | The fund's restricted list (BLOCK on every order) and confidential watch list (orders recorded for compliance review): issuer matching, expiry, versioned change log. |
 | `pitch_scorecard.py` | Analyst and committee scorecard: each decided pitch's return since the decision against the fund's benchmark (base currency, signed by direction), fair-value targets reached, scenario calibration (Brier), per-analyst summaries with small-sample flags, approved vs rejected. |
 | `portfolio_optimizer.py` | Portfolio optimisation service (engine: api/calculations/optimizer.py). |
 | `portfolio_review.py` | Model review of the holdings you choose ("My Portfolio"). |
@@ -514,6 +515,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `desk.py` | GET /api/v1/desk — the signed-in user's role desk: their action queue plus the handful of numbers their job turns on (see api/calculations/desk.py for the routing rules). |
 | `events.py` | Macro event dataset API (api/event_dataset.py): point-in-time releases, surprise proxies and market reactions. |
 | `fund.py` | Hedge-fund layer endpoints: fund NAV & track record, risk limits with pre-trade compliance, and the regime rebalance engine (target portfolio -> staged orders). |
+| `compliance_lists.py` | Restricted list and watch list: public restricted names and symbol check for members; entries, reasons, history and watch-list reviews for compliance. |
 | `funds.py` | Funds: list the ones you can open, create one (each gets its own database), manage its name and members. |
 | `governance.py` | Fund governance API (api/governance.py): stage and policy, approved instruments, model gates G0–G5, halts and incidents, reconciliation, the monthly reporting pack, scorecard, budget, milestones and break-even AUM. |
 | `macro_extras.py` | Macro extras: Fed watch (FOMC statement redline, dissents, tone), world central-bank watch, FINRA margin debt, the ops monitor and screen usage. |

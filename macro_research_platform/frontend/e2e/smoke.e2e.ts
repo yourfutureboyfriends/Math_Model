@@ -23,7 +23,7 @@ const SECURITY: [string, string][] = [
 ];
 const SECTIONS: [string, string, string][] = [
   ['trading', 'fund-cockpit', 'Fund Overview'], ['trading', 'pnl-explain', "Today's P&L Explained"],
-  ['trading', 'pitch-review', 'Pitch Review'], ['trading', 'pitch-scorecard', 'Pitch Scorecard'],
+  ['trading', 'pitch-review', 'Pitch Review'], ['trading', 'pitch-scorecard', 'Pitch Scorecard'], ['trading', 'restricted-list', 'Restricted List'],
 ];
 
 function watch(page: Page) {
@@ -65,6 +65,12 @@ for (const [mode, id, title] of SECTIONS) {
     const nav = page.getByRole('button', { name: title, exact: true }).first();
     if (await nav.count()) await nav.click();
     const section = page.locator(`#${id}`);
+    // On a cold start the app's own scroll can give up (10 s) before the panel mounts: bring its placeholder into
+    // view so it loads, as a reader scrolling would.
+    for (let i = 0; i < 20 && !(await section.count()); i++) {
+      await page.locator(`[data-near-ids~="${id}"]`).first().scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => undefined);
+      await page.waitForTimeout(1000);
+    }
     await section.scrollIntoViewIfNeeded().catch(() => undefined);
     await expect(section.getByRole('heading', { name: title }).first()).toBeVisible();
     await noErrorPanel(page);

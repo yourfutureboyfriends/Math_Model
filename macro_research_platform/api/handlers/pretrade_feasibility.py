@@ -321,6 +321,13 @@ def assess(symbol: str, side: str, quantity: Optional[float] = None, amount_base
         man.append({"rule": name, "passed": bool(ok), "detail": detail})
         if not ok:
             _flag(flags, level, "mandate", f"{name}: {detail}")
+    try:
+        from api import restricted_list as rl
+        lc = rl.check(sym)
+        rule("Restricted list", not lc["restricted"], f"{sym} is on the fund's restricted list — no trading (list version {lc['version']})"
+             if lc["restricted"] else f"not restricted (list version {lc['version']})")
+    except Exception as e:                                                      # noqa: BLE001 — the order checks still apply
+        man.append({"rule": "Restricted list", "passed": False, "detail": f"could not be checked here: {str(e)[:80]}"})
     if mandate["long_only"]:
         rule("Long-only", not (side == "SELL" and quantity > held + 1e-9),
              f"selling {quantity:g} with {held:g} held would go short" if side == "SELL" and quantity > held else "no short position")

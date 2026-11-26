@@ -578,9 +578,18 @@ async def _run_pretrade(symbol: str, quantity: float, book: str) -> Dict[str, An
     from api import fund_store, portfolio_store
     from api.calculations.limits import merge_limits
     from api.handlers.market_handler import _fetch_closes_literal
+    from api import restricted_list as rl
     sym = symbol.strip().upper()
+    lc = await _thread(rl.check, sym)                # the fund's restricted list: no trading at all, whoever trades
+    rl_block = (f"restricted list: {sym} is on the fund's restricted list — no trading "
+                f"(list version {lc['version']}; ask compliance)") if lc["restricted"] else None
+    rl_info = {"version": lc["version"], "restricted": bool(lc["restricted"])}
     closes = await _fetch_closes_literal(sym)
     if not closes:
+        if rl_block:
+            return {"trade": {"symbol": sym, "quantity": quantity, "price": None, "notional": None, "pct_nav": None},
+                    "decision": "BLOCK", "reasons": [rl_block], "checks": [], "restricted_list": rl_info, "nav": None,
+                    "as_of": datetime.now().isoformat()}
         raise HTTPException(404, f"No price history for {sym}")
     settings = await _thread(fund_store.get_settings)
     raw = await _thread(portfolio_store.list_positions, None)
@@ -606,6 +615,10 @@ async def _run_pretrade(symbol: str, quantity: float, book: str) -> Dict[str, An
         elif warns and result["decision"] == "PASS":
             result["decision"] = "WARN"
         result["reasons"] = list(result.get("reasons") or []) + [f"{r['rule']}: {r['message']}" for r in blocks + warns]
+    result["restricted_list"] = rl_info              # which list version this check used
+    if rl_block:
+        result["decision"] = "BLOCK"
+        result["reasons"] = [rl_block] + list(result.get("reasons") or [])
     return result
 
 
@@ -889,7 +902,10 @@ async def create_order(body: OrderIn, request: Request):
     await _thread(lambda: audit_store.add_decision(
         "order_created", f"{body.side.upper()} {abs(body.quantity):g} {body.symbol.upper()} "
                          f"({body.book}) — pre-trade {check['decision']}",
-        user=user, target=f"order:{idea['id']}", after_state={"pretrade": check["decision"]}))
+        user=user, target=f"order:{idea['id']}", after_state={"pretrade": check["decision"],
+                                                              "restricted_list_version": (check.get("restricted_list") or {}).get("version")}))
+    from api import restricted_list as rl
+    await _thread(rl.flag_watch, body.symbol, idea["id"], "created", user, signed)   # silent: compliance reviews it
     return {"order": _order_view(await _thread(blotter_store.get_idea, idea["id"])), "pretrade": check}
 
 
@@ -1128,7 +1144,10 @@ async def execute_order(order_id: int, request: Request, body: Optional[ExecuteI
                            + (f", filled {result['filled_qty']:g} @ {result['avg_fill_price']:.4f}" if result["filled_qty"] else "")
                            + (f" — {result['reason']}" if result.get("reason") else ""),
         user=user, target=f"order:{order_id}", after_state={"oms_id": result["id"], "state": result["state"],
-                                                            "client_order_id": result["client_order_id"]}))
+                                                            "client_order_id": result["client_order_id"],
+                                                            "restricted_list_version": (check.get("restricted_list") or {}).get("version")}))
+    from api import restricted_list as rl
+    await _thread(rl.flag_watch, o["symbol"], order_id, "submitted", user, signed)   # silent: compliance reviews it
     payload = {"trade": trade, "order": _order_view(await _thread(blotter_store.get_idea, order_id)),
                "oms": result, "execution_mode": mode, "verification": verification, "arrival_quote": arrival}
     if result["state"] == "rejected":

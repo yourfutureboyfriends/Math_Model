@@ -94,6 +94,7 @@ import {
   RegimeSection,
   RegimeTransitionSection,
   RegionalMacroSection,
+  RestrictedListSection,
   RiskAnalyticsSection,
   RiskIndicatorsSection,
   RiskParityCompareSection,
@@ -806,6 +807,14 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Allocation Recommendations"><WhenNear label="Allocation Recommendations">
           <Suspense fallback={<SectionSkeleton />}>
             <TradeRecommendationsSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Restricted List"><WhenNear label="Restricted List" ids={["restricted-list"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <RestrictedListSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>
