@@ -1508,7 +1508,8 @@ The prices behind each day's NAV are now checked (`api/pricing_checks.py`, kept 
 - **Frontend:** Trading → Risk → **Pricing Exceptions** (open or all, "Check now", accept, propose and approve). It is
   in the browser smoke suite.
 - **Tests:**
-  - `api/tests/test_pricing_checks.py`: 4 tests (the three checks and the merging of books; accept, propose, four-eyes,
+  - `api/tests/test_pricing_checks.py`: 5 tests (the three checks and the merging of books; accept, propose, four-eyes,
     the NAV and snapshot correction with its record; the factsheet held, then issued once resolved; routes and roles).
   - `PricingExceptionsSection.test.tsx`: 2 tests.
-  - Related suites: 30 passed, plus the snapshot tests. Frontend risk sections: 33 passed.
+  - A fifth test runs the NAV snapshot's price-check step (no earlier test took a snapshot).
+  - Related suites: 30 passed. Frontend risk sections: 33 passed.

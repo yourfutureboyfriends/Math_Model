@@ -94,3 +94,20 @@ def test_routes(env):                                                          #
     assert c["pm"].post(f"/api/v1/fund/pricing/{eid}/approve").status_code == 403                       # risk approves
     r = c["risk"].post(f"/api/v1/fund/pricing/{eid}/approve")
     assert r.status_code == 200 and r.json()["status"] == "overridden"
+
+
+def test_snapshot_step_records_what_it_finds(fund_db, monkeypatch):
+    """The NAV snapshot's price-check step (fund._pricing_check): looks up closes and last dates, stores the day's
+    exceptions and returns the open ones."""
+    import asyncio
+    from api.handlers import market_handler
+    from api.routers import fund as fr
+
+    async def closes(sym):
+        return CALM[:-1] + [CALM[-2] * 1.5] if sym == "JMP" else CALM
+    monkeypatch.setattr(market_handler, "_fetch_closes_literal", closes)
+    monkeypatch.setattr(fr, "_last_bar_date", lambda s: date.today().isoformat())
+    pos = [{"symbol": "JMP", "quantity": 1, "current_price": 150.0, "market_value": 150.0},
+           {"symbol": "OK", "quantity": 1, "current_price": 100.0, "market_value": 100.0}]
+    found = asyncio.run(fr._pricing_check(pos, date.today().isoformat()))
+    assert [(e["symbol"], e["kind"]) for e in found] == [("JMP", "jump")]
