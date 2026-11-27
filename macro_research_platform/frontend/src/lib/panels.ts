@@ -90,6 +90,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'code-of-ethics': 'Code of Ethics',
   'expert-calls': 'Expert Calls',
   'factsheet': 'LP Factsheet',
+  'capital-accounts': 'Investor Capital Accounts',
   'pitch-review': 'Pitch Review',
   'pitch-scorecard': 'Pitch Scorecard',
   'post-mortems': 'Post-Mortems',

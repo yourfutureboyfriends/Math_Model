@@ -36,6 +36,7 @@ import {
   BusinessLayerSection,
   COTPositioningSection,
   CTATrendSection,
+  CapitalAccountsSection,
   CatalystCalendarSection,
   CodeOfEthicsSection,
   CommoditiesDashboardSection,
@@ -864,6 +865,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="LP Factsheet"><WhenNear label="LP Factsheet" ids={["factsheet"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <FactsheetSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Investor Capital Accounts"><WhenNear label="Investor Capital Accounts" ids={["capital-accounts"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <CapitalAccountsSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>
