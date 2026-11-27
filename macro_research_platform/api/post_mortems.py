@@ -31,6 +31,7 @@ THESIS = ("held", "partly", "failed")
 CATALYST = ("happened", "late", "did_not", "pending")
 ERRORS = ("thesis", "valuation", "timing", "catalyst", "sizing", "risk_control", "process", "external_shock", "none")
 STATES = ("draft", "submitted", "signed_off")
+OVERDUE_DAYS = 30            # a post-mortem not signed off this long after the close is overdue
 MAX_TEXT = 4000
 _ready: set = set()
 
@@ -48,6 +49,8 @@ def _conn() -> Iterator[sqlite3.Connection]:
     try:
         if path not in _ready:
             c.executescript("""
+            CREATE TABLE IF NOT EXISTS post_mortem_reminders (
+                pitch_id INTEGER NOT NULL, kind TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (pitch_id, kind));
             CREATE TABLE IF NOT EXISTS post_mortems (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, pitch_id INTEGER NOT NULL UNIQUE, symbol TEXT NOT NULL,
                 author TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, status TEXT NOT NULL,
@@ -233,8 +236,9 @@ def due(closed: List[Dict[str, Any]], today: Optional[date] = None) -> List[Dict
         if m and m["status"] == "signed_off":
             continue
         ca = str(p.get("closed_at") or "")[:10]
+        days = (today - date.fromisoformat(ca)).days if ca else None
         out.append({"pitch_id": p["id"], "symbol": p["symbol"], "title": p.get("title"), "analyst": p["analyst"], "closed_at": ca or None,
-                    "days_since_close": (today - date.fromisoformat(ca)).days if ca else None,
+                    "days_since_close": days, "overdue": days is not None and days > OVERDUE_DAYS,
                     "post_mortem": {"id": m["id"], "status": m["status"]} if m else None})
     return sorted(out, key=lambda r: r["closed_at"] or "")
 
@@ -260,3 +264,49 @@ def library(rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
             "luck_share": round(luck / right, 3) if right else None,
             "reading": "Luck share: of the calls that worked, the part that worked for reasons other than the thesis. A high "
                        "share means the record flatters the process."}
+
+
+def _remind_once(pitch_id: int, kind: str) -> bool:
+    """Record a reminder; False when it was already sent (one of each kind per pitch)."""
+    with _conn() as c:
+        try:
+            c.execute("INSERT INTO post_mortem_reminders (pitch_id, kind, sent_at) VALUES (?,?,?)", (pitch_id, kind, _now()))
+            return True
+        except sqlite3.IntegrityError:
+            return False
+
+
+def notify_closed(pitch: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Tell the pitch's analyst their post-mortem is now due (once)."""
+    from api import team
+    if not _remind_once(pitch["id"], "closed"):
+        return None
+    return team.notice(pitch["analyst"], f"pitch:{pitch['id']}",
+                       f"Pitch #{pitch['id']} ({pitch['symbol']}) is closed. Its post-mortem is due within {OVERDUE_DAYS} days "
+                       "(Trading → Decide → Post-Mortems).")
+
+
+def remind_overdue(closed: List[Dict[str, Any]], today: Optional[date] = None) -> List[Dict[str, Any]]:
+    """For each closed pitch whose post-mortem is overdue, remind its analyst once (a draft still owed counts)."""
+    from api import team
+    sent = []
+    for d in due(closed, today):
+        if d["overdue"] and _remind_once(d["pitch_id"], "overdue"):
+            state = d["post_mortem"]["status"].replace("_", " ") if d["post_mortem"] else "not started"
+            sent.append(team.notice(d["analyst"], f"pitch:{d['pitch_id']}",
+                                    f"The post-mortem of pitch #{d['pitch_id']} ({d['symbol']}) is overdue: closed "
+                                    f"{d['days_since_close']} days ago, {state}."))
+    return sent
+
+
+def lessons_for(symbol: str) -> Dict[str, Any]:
+    """Signed-off lessons on the same issuer (its other share classes and listings count), newest first, with each
+    post-mortem's verdict — shown to an analyst pitching the name again."""
+    from api import restricted_list as rl
+    want = rl.keys(symbol)
+    rows = [r for r in listing("signed_off") if rl.keys(r["symbol"]) & want]
+    rows.sort(key=lambda r: r.get("reviewed_at") or "", reverse=True)
+    return {"symbol": symbol.strip().upper(), "post_mortems": [
+        {"pitch_id": r["pitch_id"], "symbol": r["symbol"], "verdict": r["verdict"], "verdict_label": r["verdict_label"],
+         "errors": r["errors"], "lessons": r["lessons"], "author": r["author"], "signed_off": (r["reviewed_at"] or "")[:10],
+         "signed_excess": (r["facts"] or {}).get("signed_excess")} for r in rows]}

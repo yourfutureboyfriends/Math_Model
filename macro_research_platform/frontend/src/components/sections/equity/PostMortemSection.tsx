@@ -80,6 +80,7 @@ export function PostMortemSection() {
             <span className="w-24 text-text-tertiary">{d.analyst}</span>
             <span className="w-40 text-text-tertiary">closed {d.closed_at ?? '—'}{d.days_since_close != null ? ` · ${d.days_since_close} d ago` : ''}</span>
             <span className={d.post_mortem ? STATUS_TONE[d.post_mortem.status] : 'text-amber'}>{d.post_mortem ? d.post_mortem.status.replace('_', ' ') : 'not started'}</span>
+            {d.overdue && <span className="text-red font-semibold">overdue</span>}
           </button>)}
         </div>
 

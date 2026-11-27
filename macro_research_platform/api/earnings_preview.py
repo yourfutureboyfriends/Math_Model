@@ -30,7 +30,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 VIEWS = ("above", "inline", "below")
 PLANS = ("hold", "add", "trim", "exit", "hedge", "no_position")
@@ -342,3 +342,39 @@ def record(rows: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
 def upcoming_window(days: int, today: Optional[date] = None) -> tuple:
     t = today or date.today()
     return t.isoformat(), (t + timedelta(days=days)).isoformat()
+
+
+def auto_score(earn_fn: Optional[Callable[[str], Dict[str, Any]]] = None,
+               prices_fn: Optional[Callable[[str], List[Dict[str, Any]]]] = None) -> Dict[str, Any]:
+    """Score every locked, unscored call whose company has reported (the daily job; the Score button does the same for
+    one). A company that hasn't reported yet is left for the next run. Each scored call's author gets a notice."""
+    from api import team
+    if earn_fn is None or prices_fn is None:
+        from api.marketdata import security
+
+        def earn_fn(sym):                                                      # noqa: F811
+            security._expire_soon(f"ern:{sym}")                                # the report may be newer than the cache
+            return security.earnings(sym)
+
+        def prices_fn(sym):                                                    # noqa: F811
+            return (security.history(sym, "1y", "1d") or {}).get("rows") or []
+    scored, waiting, failed = [], [], []
+    for p in listing(due_only=True):
+        try:
+            earn = earn_fn(p["symbol"])
+            row = score(p["id"], earn.get("history") or [], prices_fn(p["symbol"]), "scored automatically")
+        except LookupError:
+            waiting.append(p["symbol"])
+            continue
+        except Exception as e:                                                 # noqa: BLE001 — one name's gap only
+            failed.append({"symbol": p["symbol"], "error": str(e)[:120]})
+            continue
+        scored.append(row)
+        try:
+            verdict = "right" if row["call_right"] else "wrong"
+            team.notice(row["author"], row["symbol"],
+                        f"Your earnings call on {row['symbol']} ({row['report_date']}) is scored: you said {row['view']}, it "
+                        f"reported {row['outcome']} consensus ({row['surprise_pct']:+.1f}%) — {verdict}.")
+        except Exception:                                                      # noqa: BLE001
+            pass
+    return {"scored": len(scored), "waiting": waiting, "failed": failed}

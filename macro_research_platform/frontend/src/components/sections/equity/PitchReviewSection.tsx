@@ -11,6 +11,7 @@ import { apiCall } from '@/lib/http';
 import { fixedDp, num } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import type { PitchDetail, PitchListResponse } from '@/types/stocks';
+import { PastLessons } from './PastLessons';
 
 const inputCls = 'w-full bg-surface-1 border border-border px-2 py-1 text-xs font-mono text-text-primary focus:border-bloomberg outline-none';
 const spct = (v?: number | null) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 1)}%`);
@@ -104,6 +105,7 @@ export function PitchReviewSection() {
             {!form._revise && F('symbol', 'Security', 'w-24', 'AZN.L')}
             {F('title', 'Title', 'w-56')}{F('horizon_years', 'Horizon (years, 1–5)', 'w-20')}{F('valuation_method', 'Valuation method', 'w-56', 'DCF, EV/EBITDA…')}
           </div>
+          <PastLessons symbol={form.symbol} />
           <label className="text-2xs text-text-tertiary block">Thesis<textarea className={cn(inputCls, 'h-20 font-sans')} value={form.thesis} onChange={(e) => setForm({ ...form, thesis: e.target.value })} /></label>
           <div className="text-2xs text-text-tertiary">Fair values per share in the listing's quote currency (pence for London). Probabilities add up to 1.</div>
           <div className="flex flex-wrap gap-2">
@@ -164,6 +166,7 @@ export function PitchReviewSection() {
               <span className={cn('uppercase text-2xs', STATUS_TONE[sel.status])}>{sel.status} · v{sel.current_version}</span>
               <span className="text-2xs text-text-tertiary ml-auto">by {sel.analyst}{sel.decided_by ? ` · PMC ${sel.status} by ${sel.decided_by} ${String(sel.decided_at).slice(0, 10)}` : ''}</span>
             </div>
+            <PastLessons symbol={sel.symbol} />
             <div className="text-text-secondary whitespace-pre-wrap">{sel.current?.thesis}</div>
             {sel.valuation && (
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-2xs">

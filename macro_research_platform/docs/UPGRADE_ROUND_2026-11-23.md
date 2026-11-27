@@ -1280,3 +1280,27 @@ copy them in.
   - **`strategy_lab`:** the plain-language findings.
 - **Related suites:** 558 passed.
 - **Still open:** the flaky quant-jobs lease test (it passes alone).
+
+## 35. After the round — research follow-ups (2026-11-27)
+
+- **Platform notices** (`team.notice`): a message from "platform" straight to one person's inbox, kept in the fund's own
+  discussion like any note.
+- **Pitch closes:** closing a pitch tells its analyst that the post-mortem is due within 30 days (once per pitch).
+- **Overdue post-mortems:** a closed pitch more than 30 days past its close without a signed-off post-mortem is flagged
+  "overdue" in the owed list (in red on the screen), and its analyst is reminded once (`post_mortem_reminders`).
+- **Earnings calls scored automatically:** `earnings_preview.auto_score` scores every locked, unscored call whose
+  company has reported. One that hasn't reported yet waits for the next run, and one data failure doesn't stop the
+  others. The author gets a notice ("you said above, it reported above consensus (+15.0%) — right"). The Score button
+  still works for an immediate result.
+- **Daily job:** `research_follow_ups` runs weekdays at 22:45 UTC, after the US close, fund by fund. It does the
+  scoring and the overdue reminders.
+- **Lessons on a new pitch:** `GET /api/v1/post-mortems/lessons?symbol=` returns signed-off lessons on the same issuer
+  (other share classes and listings count). The pitch form and an opened pitch show them in a "Lessons from earlier
+  pitches on …" box, with each post-mortem's verdict, result against the benchmark and kinds of error. Nothing shows
+  when there are none.
+- **Tests:**
+  - `api/tests/test_research_follow_ups.py`: 4 tests (close notice once, one overdue reminder, signed-off no longer
+    owed, auto-scoring with waiting and failed names, lessons by issuer, routes);
+  - `PastLessons.test.tsx`: 2 tests;
+  - the related suites pass (32), and so do the frontend equity sections (11).
+- **Not checked in the browser:** the routes are tested over HTTP and the screens in unit tests.

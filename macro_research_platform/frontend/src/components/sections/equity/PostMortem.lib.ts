@@ -20,7 +20,7 @@ export type PitchView = {
   template: { catalysts: CatalystRow[]; kills: KillRow[]; thesis_text: string };
   post_mortem: PostMortem | null; facts: Facts; verdicts: Record<Verdict, string>; errors: string[];
 };
-export type DueRow = { pitch_id: number; symbol: string; title?: string; analyst: string; closed_at: string | null; days_since_close: number | null;
+export type DueRow = { pitch_id: number; symbol: string; title?: string; analyst: string; closed_at: string | null; days_since_close: number | null; overdue?: boolean;
   post_mortem: { id: number; status: string } | null };
 export type Lesson = { lesson: string; symbol: string; pitch_id: number; verdict: Verdict; errors: string[]; author: string; signed_off: string };
 export type Overview = { due: DueRow[]; items: PostMortem[];

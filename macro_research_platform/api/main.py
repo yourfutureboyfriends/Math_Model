@@ -612,6 +612,28 @@ async def lifespan(app: FastAPI):
         _scheduler.add_job(func=_reconcile_funds, trigger=CronTrigger(day_of_week="mon-fri", hour=6, minute=30),
                            id="governance_reconcile", replace_existing=True)
 
+        # After the US close: score the earnings calls whose companies have reported, and remind analysts of
+        # post-mortems overdue (api/earnings_preview.auto_score, api/post_mortems.remind_overdue), fund by fund.
+        async def _research_follow_ups():
+            from api import earnings_preview as _ep, funds as _funds, pitches as _pitches, post_mortems as _pm
+            for f in _funds.list_funds():
+                tok = _funds.CURRENT.set(f["id"])
+                try:
+                    r = await asyncio.to_thread(_ep.auto_score)
+                    if r["scored"] or r["failed"]:
+                        logger.info("[research] fund %s: %d earnings calls scored, %d waiting, %d failed", f["id"],
+                                    r["scored"], len(r["waiting"]), len(r["failed"]))
+                    closed = await asyncio.to_thread(_pitches.list_pitches, "closed")
+                    sent = await asyncio.to_thread(_pm.remind_overdue, closed)
+                    if sent:
+                        logger.info("[research] fund %s: %d overdue post-mortem reminders", f["id"], len(sent))
+                except Exception as e:                                    # noqa: BLE001
+                    logger.warning("[research] follow-ups for fund %s failed: %s", f["id"], e)
+                finally:
+                    _funds.CURRENT.reset(tok)
+        _scheduler.add_job(func=_research_follow_ups, trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=45),
+                           id="research_follow_ups", replace_existing=True, max_instances=1, coalesce=True)
+
         # On the 1st, freeze last month's internal pack for every fund with governance on (the track record's audit trail).
         async def _archive_packs():
             from api import fund_store as _fs, funds as _funds, governance_reports as _gr

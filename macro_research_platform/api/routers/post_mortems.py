@@ -97,6 +97,19 @@ async def overview(request: Request):
     return {"due": await asyncio.to_thread(pm.due, closed), "items": items, "library": pm.library(items)}
 
 
+@router.get("/api/v1/post-mortems/lessons")
+async def lessons(request: Request, symbol: str):
+    """Signed-off lessons on a name (any share class), for an analyst pitching it again."""
+    from api import post_mortems as pm
+    from api import restricted_list as rl
+    _user(request)
+    try:
+        s = rl.clean_symbol(symbol)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return await asyncio.to_thread(pm.lessons_for, s)
+
+
 @router.get("/api/v1/post-mortems/pitch/{pid}")
 async def for_pitch(pid: int, request: Request):
     """A closed pitch's post-mortem, or the template to write it from and the facts that would be frozen."""

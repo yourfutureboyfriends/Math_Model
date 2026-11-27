@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -9,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from api.core import web
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["trading-desk"])
 
 
@@ -214,6 +216,11 @@ async def pitch_close(pid: int, request: Request):
     except Exception as e:                                                     # noqa: BLE001
         _err(e)
     await asyncio.to_thread(_audit, u["username"], "pitch_closed", f"Pitch #{pid} closed", f"pitch:{pid}")
+    try:                                                     # the analyst's inbox: the post-mortem is now due
+        from api import post_mortems
+        await asyncio.to_thread(post_mortems.notify_closed, p)
+    except Exception as e:                                   # noqa: BLE001 — closing stands even if the notice fails
+        logger.info("pitch %s: close notice not sent: %s", pid, e)
     return p
 
 

@@ -209,6 +209,22 @@ def resolve(user: str, nid: int, resolved: bool = True) -> Dict[str, Any]:
     return {"id": nid, "resolved": resolved}
 
 
+SYSTEM_AUTHOR = "platform"
+
+
+def notice(username: str, target: str, text: str) -> Dict[str, Any]:
+    """A platform notice straight to one person's inbox (a pitch closed, a post-mortem overdue, an earnings call
+    scored), kept in the fund's own discussion like any note, from the author "platform"."""
+    t, body, now = _clean_target(target), (text or "").strip()[:MAX_TEXT], _now()
+    if not body:
+        raise ValueError("A notice needs text.")
+    with _conn() as c:
+        nid = c.execute("INSERT INTO team_discussion (target, parent_id, author, text, created_at) VALUES (?,?,?,?,?)",
+                        (t, None, SYSTEM_AUTHOR, body, now)).lastrowid
+        c.execute("INSERT INTO team_inbox (username, note_id, kind, created_at) VALUES (?,?,?,?)", (username, nid, "notice", now))
+    return {"id": nid, "target": t, "to": username, "text": body, "created_at": now}
+
+
 def inbox(user: str, limit: int = 50) -> Dict[str, Any]:
     with _conn() as c:
         rows = c.execute("""SELECT i.id, i.kind, i.created_at, i.read_at, d.id AS note_id, d.target, d.parent_id, d.author, d.text
