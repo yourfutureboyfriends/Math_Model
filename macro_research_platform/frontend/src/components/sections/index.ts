@@ -204,6 +204,9 @@ export const PreTradeDeskSection = lazy(() =>
 export const PitchReviewSection = lazy(() =>
   import('./equity/PitchReviewSection').then(m => ({ default: m.PitchReviewSection }))
 );
+export const PostMortemSection = lazy(() =>
+  import('./equity/PostMortemSection').then(m => ({ default: m.PostMortemSection }))
+);
 export const PitchScorecardSection = lazy(() =>
   import('./equity/PitchScorecardSection').then(m => ({ default: m.PitchScorecardSection }))
 );
@@ -280,6 +283,9 @@ export const PnlExplainSection = lazy(() =>
 );
 export const CatalystCalendarSection = lazy(() =>
   import('./risk/CatalystCalendarSection').then(m => ({ default: m.CatalystCalendarSection }))
+);
+export const EarningsPreviewSection = lazy(() =>
+  import('./risk/EarningsPreviewSection').then(m => ({ default: m.EarningsPreviewSection }))
 );
 export const RestrictedListSection = lazy(() =>
   import('./risk/RestrictedListSection').then(m => ({ default: m.RestrictedListSection }))

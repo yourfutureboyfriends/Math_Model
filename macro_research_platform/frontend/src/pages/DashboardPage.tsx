@@ -44,6 +44,7 @@ import {
   DataExplorerSection,
   DataProvidersSection,
   DebtCycleSection,
+  EarningsPreviewSection,
   EnsembleSection,
   EquityResearchSection,
   EventCalendarSection,
@@ -85,6 +86,7 @@ import {
   PortfolioAnalyticsSection,
   PortfoliosSection,
   PositionsSection,
+  PostMortemSection,
   PreTradeDeskSection,
   QuadrantsSection,
   QuantLabSection,
@@ -538,6 +540,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         </WhenNear></ErrorBoundary>
       </div>
       <div className="terminal-section">
+        <ErrorBoundary sectionName="Earnings Preview"><WhenNear label="Earnings Preview" ids={["earnings-preview"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <EarningsPreviewSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
         <ErrorBoundary sectionName="Cycle & Systemic Risk"><WhenNear label="Cycle & Systemic Risk" ids={["cycle-risk"]}>
           <CycleRiskSection />
         </WhenNear></ErrorBoundary>
@@ -839,6 +848,14 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Pitch Scorecard"><WhenNear label="Pitch Scorecard" ids={["pitch-scorecard"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PitchScorecardSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Post-Mortems"><WhenNear label="Post-Mortems" ids={["post-mortems"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <PostMortemSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

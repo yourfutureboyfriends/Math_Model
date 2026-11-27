@@ -928,3 +928,103 @@ the work happens in Excel. `WEBSERVICE()` doesn't exist in Excel for Mac, so thi
   - personal-trading pre-clearance against the lists;
   - sanctions screening (OFAC);
   - your policy call on whether a watch-list order should also need the approver's note.
+
+## 24. After the round — earnings preview (2026-11-27)
+
+What the market expects from a company's next report, and the fund's own call on it, kept and scored.
+
+- **The bar** (`api/earnings_preview.py`), for the quarter being reported:
+  - consensus EPS and revenue: mean, range, number of analysts, year-on-year growth;
+  - how the EPS consensus moved over 7, 30 and 90 days, and analysts revising up versus down in 30 days;
+  - a label of high, normal or low bar, with the facts behind it: revisions into the print, a long beat streak, a low
+    beat rate, and "the stock fell after N of its last M beats".
+- **Track record:** the last 12 reported quarters with surprise and the share-price reaction to each. The reaction is
+  measured from the last close before the report date to the first close after it, so it covers reports both before
+  the open and after the close.
+- **Options against history:** the move the options market prices for the report (the event's variance between the
+  expiries either side, the same method as the catalyst calendar) against the stock's typical reaction, as a ratio.
+  When the expiries either side are more than 14 days apart, the estimate is marked rough. For example, MSFT today has
+  expiries 35 days apart, giving ±11.3% against a usual ±5.3%.
+- **The fund:** the position (quantity, value, weight, money at stake = value × implied move), the latest pitch on the
+  name, and whether the name is restricted.
+- **The fund's call**, kept in the fund's own database:
+  - beat, in line or miss, with your own EPS (required for a beat or a miss) and revenue, up to 10 things to watch,
+    and the plan for the position (hold, add, trim, exit, hedge, no position) with a note;
+  - one call per report; it can be changed until the report date and is locked from then on;
+  - saving freezes the consensus as it stood, because the provider's consensus is a live snapshot, not a
+    point-in-time archive;
+  - after the report, **Score** compares the reported EPS with the frozen consensus (within ±2% counts as in line),
+    records whether the call was right and the two-day reaction, and keeps a hit rate overall and by author.
+  - Saves and scores go to the audit log.
+- **Routes** (`api/routers/earnings_preview.py`; sign-in needed; viewers read only):
+  - `GET /api/v1/earnings-preview/book?days=`: holdings reporting in the window, money at stake, and whether a call is written;
+  - `GET /api/v1/earnings-preview/calls`: the fund's calls and record;
+  - `GET /api/v1/earnings-preview/{symbol}`;
+  - `POST /api/v1/earnings-preview`;
+  - `POST /api/v1/earnings-preview/{id}/score`.
+- **Frontend:** Trading → Decide → **Earnings Preview** (`EarningsPreviewSection.tsx`). It shows the holdings
+  reporting in 14, 45 or 90 days (flagging those without a call), the preview, the call form, and the call record.
+- **Tests:**
+  - `api/tests/test_earnings_preview.py`: 4 tests;
+  - `EarningsPreviewSection.test.tsx`: 3 tests;
+  - the browser smoke suite gains the section.
+- **Browser check:** done in the isolated copy with a 200-share MSFT position. The preview loaded on live data,
+  showing a high bar and $11,076 at stake. A beat call saved with the consensus frozen at 4.85, and the reporting list
+  and the call record both showed it.
+- **Not done:**
+  - revenue isn't scored (the provider's history has reported EPS only);
+  - no automatic scoring the day after a report (it's a button);
+  - the preview isn't yet linked into the post-mortem for a closed pitch.
+
+## 25. After the round — post-mortems of closed pitches (2026-11-27)
+
+When a pitch closes, the analyst records what happened against the thesis, and someone else signs it off.
+
+- **The result** (`api/post_mortems.py`): frozen on the first save from the scorecard's measure of the pitch, through
+  the new `pitch_scorecard.score_one`. The scorecard's price loading is split into `_inputs` so it can be shared. The
+  result covers:
+  - direction, and return against the fund's benchmark from the decision to the close;
+  - signed excess, and the days held;
+  - when the base or best case was reached, or the worst case broken;
+  - the scenario the closing price is nearest to, and the Brier score;
+  - the fund's earnings calls on the name while the pitch was open.
+- **The review:**
+  - **Verdict:** right or wrong, and whether the call worked for the reasons given. The four options are: right for the
+    right reasons, right for the wrong reasons (luck), wrong for the right reasons (sound process, bad outcome), and
+    wrong. The right-or-wrong half must agree with the measured result: a call that beat the benchmark can't be marked
+    wrong.
+  - **Catalysts and kill criteria:** each catalyst in the pitch's final version (happened, late, didn't, still pending),
+    and each kill criterion (did it trigger, did we act on it). A trigger that wasn't acted on is flagged.
+  - **Kinds of error:** at least one is required unless the call was right for the right reasons.
+  - **What went right and wrong, and lessons:** at least one lesson is required.
+- **Workflow:** draft → submitted → signed off.
+  - The pitch's analyst, a PM or an admin writes it.
+  - A PM or admin who is not the author signs it off, or sends it back with a note.
+  - Once submitted it is locked. Every step is audited.
+- **Lessons library:** every lesson from signed-off post-mortems with its context, counts by verdict and by kind of
+  error, and the **luck share**: of the calls that worked, the part that worked for reasons other than the thesis.
+- **Routes** (`api/routers/post_mortems.py`; sign-in needed):
+  - `GET /api/v1/post-mortems`: what is owed, all post-mortems, and the library;
+  - `GET` and `POST /api/v1/post-mortems/pitch/{pid}`;
+  - `POST /api/v1/post-mortems/{id}/submit`;
+  - `POST /api/v1/post-mortems/{id}/review`.
+- **Frontend:** Trading → Decide → **Post-Mortems** (`PostMortemSection.tsx`). The verdict list only offers the
+  verdicts the result allows.
+- **Tests:**
+  - `api/tests/test_post_mortems.py`: 4 tests;
+  - `PostMortemSection.test.tsx`: 3 tests;
+  - the scorecard tests still pass after the refactor;
+  - the browser smoke suite gains the section.
+  - Full suites before this feature (with the earnings preview): backend 2,566 passed, frontend 1,006 passed.
+- **Browser check:** done in the isolated copy with an MSFT long, decided on 2026-03-02 at 390 and closed on
+  2026-10-15 at 480.
+  - The facts showed +35.9% against SPY's +13.3%, a signed excess of +19.9%, and the bull case reached on 2026-10-12.
+  - The analyst saved a draft. The analyst's own sign-off was refused (it needs a PM), and the PM signed it off.
+  - The library then showed both lessons, with nothing owed.
+- **Seen during the check (not new):** on the Trading page the many panels' requests fill the browser's connections
+  and share the Yahoo lock. So opening a post-mortem took about 40 s while the dashboard loaded, against seconds when
+  called directly. A post-mortem that has been written reads its frozen facts and doesn't recompute.
+- **Not done:**
+  - an alert to the analyst when a pitch closes;
+  - an overdue flag (for example, more than 30 days after the close);
+  - linking a post-mortem's lessons into new pitches on the same name.

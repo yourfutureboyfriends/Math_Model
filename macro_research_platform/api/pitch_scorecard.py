@@ -159,25 +159,20 @@ def aggregate(scored: List[Dict[str, Any]], all_pitches: List[Dict[str, Any]]) -
                                      "If they did better than the approved ones, the committee passed on its better ideas."}}
 
 
-def scorecard(today: Optional[date] = None) -> Dict[str, Any]:
-    """The current fund's scorecard."""
+def _inputs(decided: List[Dict[str, Any]], today: date) -> Dict[str, Any]:
+    """Prices for scoring `decided` pitches: the benchmark index, base-currency closes and closes as traded."""
     from concurrent.futures import ThreadPoolExecutor
-    import pandas as pd
-    from api import fund_store, pitches
+    from api import fund_store
     from api.calculations import benchmark as bm
     from api.marketdata.basket_index import _closes_both
-    today = today or date.today()
-    allp = pitches.list_pitches()
-    decided = [p for p in allp if p["status"] in ("approved", "closed", "rejected") and p.get("decided_at")]
     st = fund_store.get_settings()
     base = (st.get("base_currency") or "USD").upper()
     code = (st.get("benchmark") or "SPY").upper()
-    out: Dict[str, Any] = {"fund_benchmark": code, "base_currency": base, "pitches": len(allp), "errors": {}}
-    bench = None
+    out: Dict[str, Any] = {"fund_benchmark": code, "base_currency": base, "errors": {}, "bench": None, "px": {}, "raw": {}}
     if code in bm.BENCHMARKS:
         try:
             r = bm.series(code, base)["returns"]
-            bench = (1 + r).cumprod()
+            out["bench"] = (1 + r).cumprod()
             out["benchmark_label"] = bm.BENCHMARKS[code]["label"]
         except Exception as e:                                                 # noqa: BLE001
             out["errors"]["benchmark"] = str(e)[:160]
@@ -193,14 +188,40 @@ def scorecard(today: Optional[date] = None) -> Dict[str, Any]:
         except Exception:                                                      # noqa: BLE001
             return s, None
     with ThreadPoolExecutor(max_workers=4) as ex:
-        px = dict(ex.map(base_px, syms))
-    raw = {}
+        out["px"] = dict(ex.map(base_px, syms))
     if syms:
         try:
             _, raw_df = _closes_both(syms, period)
-            raw = {s: raw_df[s].dropna() for s in raw_df.columns}
+            out["raw"] = {s: raw_df[s].dropna() for s in raw_df.columns}
         except Exception as e:                                                 # noqa: BLE001
             out["errors"]["prices_as_traded"] = str(e)[:160]
+    return out
+
+
+def score_one(p: Dict[str, Any], today: Optional[date] = None) -> Dict[str, Any]:
+    """One pitch's record (as in the scorecard), for its post-mortem."""
+    import pandas as pd
+    today = today or date.today()
+    if not p.get("decided_at"):
+        return {"id": p["id"], "measurable": False, "reason": "the pitch was never decided"}
+    i = _inputs([p], today)
+    r = score_pitch(p, i["px"].get(p["symbol"]), i["raw"].get(p["symbol"], pd.Series(dtype=float)), i["bench"], today)
+    return r | {"fund_benchmark": i["fund_benchmark"], "base_currency": i["base_currency"], "errors": i["errors"]}
+
+
+def scorecard(today: Optional[date] = None) -> Dict[str, Any]:
+    """The current fund's scorecard."""
+    import pandas as pd
+    from api import pitches
+    today = today or date.today()
+    allp = pitches.list_pitches()
+    decided = [p for p in allp if p["status"] in ("approved", "closed", "rejected") and p.get("decided_at")]
+    i = _inputs(decided, today)
+    out: Dict[str, Any] = {"fund_benchmark": i["fund_benchmark"], "base_currency": i["base_currency"], "pitches": len(allp),
+                           "errors": i["errors"]}
+    if "benchmark_label" in i:
+        out["benchmark_label"] = i["benchmark_label"]
+    px, raw, bench = i["px"], i["raw"], i["bench"]
     scored = [score_pitch(p, px.get(p["symbol"]), raw.get(p["symbol"], pd.Series(dtype=float)), bench, today) for p in decided]
     out.update(aggregate(scored, allp))
     out["rows"] = sorted(scored, key=lambda r: r.get("decided_at") or "", reverse=True)
