@@ -1258,3 +1258,25 @@ copy them in.
   - the AAII feed test now runs on a temporary database;
   - `AaiiEntry.test.tsx`: 1 test.
 - **Other route:** an AAII membership ($198 a year as listed) would give the full history back, and that's your call.
+
+## 34. After the round — closing the test gaps (2026-11-27)
+
+- **Macro and ML routes** (`api/tests/test_macro_extras_contract.py`): 28 reads and 11 writes that no test reached,
+  checked offline on a temporary database.
+  - **Reads:** each must answer with data or a clean error (4xx / 502 / 503 / 504), never a 500 crash.
+  - **Writes:** each must refuse a signed-out caller (401) and every role not allowed to start it (403). That includes
+    retraining, autonomous runs, promotions and knowledge approvals. The jobs themselves are never started.
+- **Two crashes found and fixed:**
+  - `GET /api/v1/mkt/margin-debt` returned 500 when FINRA was unreachable. The free-data download helper
+    (`freedata._get`) now turns any connection or HTTP failure into "source unavailable" (503), which fixes every free
+    feed using it.
+  - `GET /api/v1/workflows/macro/revisions/{series}` returned 500 with no FRED key. The workflow routes' `call` helper
+    now answers ALFRED errors and "source unavailable" with 503, and "not found" with 404.
+- **Untested modules** (`api/tests/test_untested_modules.py`, 10 tests):
+  - **`macro_calendar`:** FOMC page parsing (cross-month meetings, starred dates, notation votes skipped), the Fed's
+    blackout start (the second Saturday before), and the TTL cache retrying empty answers.
+  - **`regime_context`:** the four regimes and their thresholds, frozen against changes.
+  - **`exit_evidence`:** signals become non-overlapping trades after the warm-up.
+  - **`strategy_lab`:** the plain-language findings.
+- **Related suites:** 558 passed.
+- **Still open:** the flaky quant-jobs lease test (it passes alone).

@@ -18,8 +18,13 @@ def scope(request):
 
 
 async def call(fn,*args,**kw):
+    from api.marketdata.core import NotFound, Upstream
+    from api.providers.alfred import AlfredError
     try:return await asyncio.to_thread(fn,*args,**kw)
     except store.Conflict as e:raise HTTPException(409,str(e))
+    except NotFound as e:raise HTTPException(404,str(e))
+    # a source that is down, refuses us or isn't configured (no FRED key): said plainly, never a 500
+    except (Upstream,AlfredError) as e:raise HTTPException(503,str(e))
     except (ValueError,TypeError,KeyError) as e:raise HTTPException(422,str(e))
 
 

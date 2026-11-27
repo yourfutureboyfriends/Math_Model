@@ -28,9 +28,15 @@ BROWSER_UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) App
 
 
 def _get(url: str, timeout: float = 30, **kw):
+    """GET a public file. A connection failure or an HTTP error becomes Upstream ("source unavailable"), which the
+    routes answer with 503 — not a raw requests error that surfaced as a 500 (margin debt when FINRA was down)."""
     import requests
-    r = requests.get(url, headers=BROWSER_UA, timeout=timeout, **kw)
-    r.raise_for_status()
+    try:
+        r = requests.get(url, headers=BROWSER_UA, timeout=timeout, **kw)
+        r.raise_for_status()
+    except requests.RequestException as e:
+        host = url.split("/")[2] if "//" in url else url
+        raise Upstream(f"{host} unavailable: {str(e)[:160]}")
     return r
 
 
