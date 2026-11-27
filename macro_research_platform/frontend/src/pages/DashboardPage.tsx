@@ -92,6 +92,7 @@ import {
   PositionsSection,
   PostMortemSection,
   PreTradeDeskSection,
+  PricingExceptionsSection,
   QuadrantsSection,
   QuantLabSection,
   ReflexivitySection,
@@ -540,6 +541,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Catalyst Calendar"><WhenNear label="Catalyst Calendar" ids={["catalysts"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <CatalystCalendarSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Pricing Exceptions"><WhenNear label="Pricing Exceptions" ids={["pricing-exceptions"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <PricingExceptionsSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

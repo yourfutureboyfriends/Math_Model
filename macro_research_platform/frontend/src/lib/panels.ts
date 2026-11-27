@@ -52,6 +52,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'fund-cockpit': 'Fund Overview',
   'pnl-explain': "Today's P&L Explained",
   'catalysts': 'Catalyst Calendar',
+  'pricing-exceptions': 'Pricing Exceptions',
   'earnings-preview': 'Earnings Preview',
   'cycle-risk': 'Cycle & Systemic Risk',
   'risk-indicators': 'Risk Indicators',

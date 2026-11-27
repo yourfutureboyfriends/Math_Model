@@ -1480,3 +1480,35 @@ and the calls list with review). Both are in the browser smoke suite.
   expert calls with automatic restriction, routes).
 - `CodeOfEthicsSection.test.tsx`: 3 tests.
 - Related compliance, access and separation suites: 31 passed. Frontend risk sections: 31 passed.
+
+## 41. Next round — pricing exceptions before the NAV (2026-11-27)
+
+The prices behind each day's NAV are now checked (`api/pricing_checks.py`, kept in the fund's own database).
+
+- **Checks,** at every NAV snapshot (after the NAV is recorded, so a failing check never loses it) and on demand:
+  - **missing:** no usable price;
+  - **stale:** no close for more than 2 business days;
+  - **jump:** a one-day move larger than both 10% and four times the name's usual daily move (its 20-day standard
+    deviation).
+
+  Positions in several books are checked once per symbol. A re-run keeps the decisions already made.
+- **Outcomes:**
+  - **Accepted:** compliance confirms the price with a reason.
+  - **Overridden:** a PM or compliance proposes a price with its source and reason, and a different person with the
+    risk role approves it. In one transaction, that day's NAV is then corrected by market value × (override ÷ price
+    used − 1), each book's snapshot row is scaled in proportion, and the NAV as first recorded is kept in
+    `nav_adjustments`.
+- **The factsheet** can't be issued while the NAV it rests on (the last one on or before month end) has open
+  exceptions; the message names the symbols.
+- **Routes:**
+  - `GET /api/v1/fund/pricing` (all days, one day, or open only, with the NAV corrections);
+  - `POST …/pricing/run` (PM or risk);
+  - `…/{id}/accept` (risk), `…/{id}/propose` (PM or risk) and `…/{id}/approve` (risk; never the proposer).
+  - Every action is audited.
+- **Frontend:** Trading → Risk → **Pricing Exceptions** (open or all, "Check now", accept, propose and approve). It is
+  in the browser smoke suite.
+- **Tests:**
+  - `api/tests/test_pricing_checks.py`: 4 tests (the three checks and the merging of books; accept, propose, four-eyes,
+    the NAV and snapshot correction with its record; the factsheet held, then issued once resolved; routes and roles).
+  - `PricingExceptionsSection.test.tsx`: 2 tests.
+  - Related suites: 30 passed, plus the snapshot tests. Frontend risk sections: 33 passed.

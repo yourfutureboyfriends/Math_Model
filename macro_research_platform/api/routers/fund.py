@@ -13,7 +13,7 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from api import execution, fund_store, governance
 from api import regime_data
 from api.routers import book
@@ -352,13 +352,99 @@ async def take_nav_snapshot() -> Dict[str, Any]:
             await _thread(gov.record_model_pnl)
         except Exception as e:                                                 # noqa: BLE001 — never lose the NAV
             logger.warning(f"[fund] model P&L record failed: {e}")
-    return await _thread(fund_store.record_nav, {
+    row = await _thread(fund_store.record_nav, {
         "date": date.today().isoformat(), "nav": state["nav"],
         "gross": state["exposures"]["gross"], "net": state["exposures"]["net"],
         "unrealized_pnl": state["summary"].get("total_unrealized_pnl"),
         "realized_pnl": state["realized_pnl"],
         "var95_1d": state["var95_1d_usd"], "regime": regime, "positions": len(raw),
     })
+    try:                                             # the prices behind it: missing, stale, implausible jumps
+        row["pricing_exceptions"] = len(await _pricing_check(state.get("positions") or [], date.today().isoformat()))
+    except Exception as e:                                                     # noqa: BLE001 — never lose the NAV
+        logger.warning(f"[fund] pricing checks failed: {e}")
+    return row
+
+
+async def _pricing_check(positions: List[Dict[str, Any]], day: str) -> List[Dict[str, Any]]:
+    """Run the price checks (api/pricing_checks.py) on the day's positions and store what they find."""
+    from api import pricing_checks as pc
+    from api.handlers.market_handler import _fetch_closes_literal
+    syms = sorted({str(p.get("symbol") or "").upper() for p in positions if p.get("symbol")})
+    closes = dict(zip(syms, await asyncio.gather(*[_fetch_closes_literal(s) for s in syms]))) if syms else {}
+    last = {s: await _thread(_last_bar_date, s) for s in syms}
+    found = await _thread(lambda: pc.check(positions, lambda s: closes.get(s) or [], lambda s: last.get(s)))
+    await _thread(pc.record, day, found)
+    return [e for e in await _thread(pc.listing, day, True)]
+
+
+class PriceProposalIn(BaseModel):
+    price: float = Field(..., gt=0)
+    source: str = Field(..., max_length=300)
+    reason: str = Field(..., max_length=1000)
+
+
+class PriceNoteIn(BaseModel):
+    note: str = Field(..., max_length=1000)
+
+
+@router.get("/api/v1/fund/pricing")
+async def pricing_exceptions(request: Request, day: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"), open_only: bool = False):
+    """The NAV's pricing exceptions (all days, one day, or only the open ones) and the NAV corrections made."""
+    from api import pricing_checks as pc
+    from api.core.access import require_roles
+    require_roles(request, {"pm", "quant", "analyst", "risk", "viewer", "trader"})
+    return {"exceptions": await _thread(pc.listing, day, open_only), "adjustments": await _thread(pc.adjustments, day),
+            "rules": {"jump_floor": pc.JUMP_FLOOR, "jump_sigmas": pc.JUMP_SIGMAS, "stale_business_days": pc.STALE_BDAYS}}
+
+
+@router.post("/api/v1/fund/pricing/run")
+async def pricing_run(request: Request):
+    """Check today's prices now (the daily NAV snapshot does this too)."""
+    from api import portfolio_store
+    from api.core.access import require_roles
+    require_roles(request, {"pm", "risk"})
+    raw = await _thread(portfolio_store.list_positions, None)
+    enriched = await book_router._enrich_positions(raw) if raw else {"positions": []}
+    found = await _pricing_check(enriched.get("positions") or [], date.today().isoformat())
+    return {"open": found}
+
+
+async def _pricing_act(request: Request, roles, fn, *a):
+    from api import audit_store, pricing_checks as pc
+    from api.core.access import require_roles
+    u = require_roles(request, roles)
+    try:
+        r = await _thread(fn, *a, u["username"])
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    await _thread(lambda: audit_store.add_decision(f"pricing_{r['status']}", f"{r['symbol']} {r['date']} ({r['kind']}): {r['status']}"
+                                                   + (f" at {r['proposed_price']}" if r.get("proposed_price") else "")
+                                                   + (f"; NAV corrected by {r['nav_adjustment']:+,.2f}" if r.get("nav_adjustment") else ""),
+                                                   user=u["username"], target=f"pricing:{r['id']}", after_state=r))
+    return r
+
+
+@router.post("/api/v1/fund/pricing/{eid}/accept")
+async def pricing_accept(request: Request, eid: int, body: PriceNoteIn):
+    from api import pricing_checks as pc
+    return await _pricing_act(request, {"risk"}, lambda i, n, by: pc.accept(i, by, n), eid, body.note)
+
+
+@router.post("/api/v1/fund/pricing/{eid}/propose")
+async def pricing_propose(request: Request, eid: int, body: PriceProposalIn):
+    from api import pricing_checks as pc
+    return await _pricing_act(request, {"pm", "risk"}, lambda i, p, s, r, by: pc.propose(i, p, s, r, by), eid, body.price, body.source, body.reason)
+
+
+@router.post("/api/v1/fund/pricing/{eid}/approve")
+async def pricing_approve(request: Request, eid: int):
+    from api import pricing_checks as pc
+    return await _pricing_act(request, {"risk"}, lambda i, by: pc.approve(i, by), eid)
 
 
 @router.post("/api/v1/fund/snapshot")

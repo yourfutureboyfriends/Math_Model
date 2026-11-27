@@ -156,6 +156,11 @@ def approve_and_issue(month: str, approver: str, data: Dict[str, Any]) -> Dict[s
         raise PermissionError("four-eyes: the commentary's author can't approve it")
     if not data.get("month_complete"):
         raise ValueError(f"{month} hasn't ended: a factsheet is issued after the month closes")
+    from api import pricing_checks
+    pending = pricing_checks.open_on_or_before(data.get("month_end") or _month_end(month).isoformat())
+    if pending:                                       # the month-end NAV rests on prices nobody has confirmed yet
+        raise ValueError(f"the month-end NAV has {len(pending)} open pricing exception(s) ("
+                         + ", ".join(sorted({e['symbol'] for e in pending})) + ") — resolve them first (Risk → Pricing Exceptions)")
     now = _now()
     with _conn() as c:
         c.execute("UPDATE factsheet_commentary SET approved_by = ?, approved_at = ? WHERE month = ?", (approver, now, month))

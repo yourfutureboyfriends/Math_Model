@@ -281,6 +281,9 @@ export const FundCockpitSection = lazy(() =>
 export const PnlExplainSection = lazy(() =>
   import('./risk/PnlExplainSection').then(m => ({ default: m.PnlExplainSection }))
 );
+export const PricingExceptionsSection = lazy(() =>
+  import('./risk/PricingExceptionsSection').then(m => ({ default: m.PricingExceptionsSection }))
+);
 export const CatalystCalendarSection = lazy(() =>
   import('./risk/CatalystCalendarSection').then(m => ({ default: m.CatalystCalendarSection }))
 );
