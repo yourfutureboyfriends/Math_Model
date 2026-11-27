@@ -332,7 +332,9 @@ def test_orders_need_an_approved_model_and_pass_the_policy_over_http(tmp_path, m
     assert r.json()["order"]["book"] == "Macro transmission"
     assert c["risk"].post("/api/v1/governance/instruments/ISF.L/decision", json={"approve": True}).status_code == 200
     r2 = c["quant"].post("/api/v1/orders", json={"symbol": "ISF.L", "side": "BUY", "quantity": 100, "model_id": m["id"]})
-    assert r2.json()["pretrade"]["decision"] in ("PASS", "WARN"), r2.json()["pretrade"]
+    p2 = r2.json()["pretrade"]                    # governance no longer blocks; offline, the limits can't be priced
+    assert not p2["governance"] and not any("approved-instruments" in x for x in p2["reasons"]), p2
+    assert all("can't be calculated" in x for x in p2["reasons"]), p2   # fail closed on unpriced limits (§38), nothing else
     assert c["risk"].post("/api/v1/governance/controls/halt", json={"reason": "drill", "test": True}).status_code == 200
     r3 = c["quant"].post("/api/v1/orders", json={"symbol": "ISF.L", "side": "BUY", "quantity": 10, "model_id": m["id"]})
     assert r3.json()["pretrade"]["decision"] == "BLOCK"

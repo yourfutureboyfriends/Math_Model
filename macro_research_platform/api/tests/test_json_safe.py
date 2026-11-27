@@ -57,6 +57,7 @@ def test_router_routes_return_null_instead_of_500():
 def test_every_app_route_uses_the_safe_response_class():
     from fastapi.routing import APIRoute
     from api.main import app
+    from fastapi.responses import HTMLResponse
     bad = [r.path for r in app.routes if isinstance(r, APIRoute)
-           and not issubclass(getattr(r.response_class, "value", r.response_class), SafeJSONResponse)]
+           and not issubclass(getattr(r.response_class, "value", r.response_class), (SafeJSONResponse, HTMLResponse))]  # printable pages
     assert not bad, bad
