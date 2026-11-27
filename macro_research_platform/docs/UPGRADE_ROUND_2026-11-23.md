@@ -1539,3 +1539,37 @@ The prices behind each day's NAV are now checked (`api/pricing_checks.py`, kept 
 **EU consolidated list: not added.** The EU's Financial Sanctions Files refuse requests without a token (HTTP 403 on
 the public file paths). A token comes with a free FSF account, which you would have to create; it's yours to set up.
 With a token in `.env`, the EU list can be added the same way.
+
+## 43. The EU, UN and other sanctions lists through CompliAPI (2026-11-27)
+
+**Done, with your go-ahead to use the CompliAPI key (free plan, 100 requests a month).** The key is in `.env` as
+`COMPLIAPI_KEY` (gitignored, mode 600). It is never logged or returned by the API. It's worth rotating, since it was
+pasted into the chat.
+
+- **What is added.** `api/compliapi.py` checks a company's name against the lists the platform doesn't hold itself:
+  - sanctions lists: EU consolidated (`eu_fsf`), UN Security Council, Switzerland (SECO), Canada, Australia (DFAT),
+    New Zealand (Russia), the French Trésor asset-freeze register, Japan (MOF);
+  - risk lists: the US Consolidated Screening List and FinCEN special measures.
+  OFAC and the UK list are still screened locally and aren't asked for again.
+- **When it runs.** At the pre-trade check, pre-clearance and the Screen button, only when the company name is known and
+  the local lists found nothing to block. Only the company name is sent.
+- **Decisions.**
+  - A sanctions-list match scoring 95 or more blocks until compliance clears it as a different company (90 days, the
+    same clearance as before).
+  - A lower-scoring sanctions-list match, or any risk-list match, is a warning.
+- **Quota.**
+  - Each answer is cached for 30 days, platform-wide, by normalised name.
+  - The platform counts its own lookups against a monthly budget (`COMPLIAPI_MONTHLY_BUDGET`, default 90 of the 100).
+  - When the budget or CompliAPI's quota is used up (HTTP 429), or the service is down, the order shows a warning that
+    the extra lists weren't checked. It never passes silently.
+  - Without a key, nothing changes.
+- **Shown in the app.** The Sanctions box shows the month's usage and, for each screen, whether the extra lists were
+  checked or served from the cache.
+- **Live check** (3 of this month's 100 lookups):
+  - Bank Rossiya: blocked (EU, Swiss, French, Australian lists).
+  - Gazprom Neft: blocked (Swiss, Australian, New Zealand, Canadian lists).
+  - Apple Inc.: no match.
+  - The repeat lookup was served from the cache.
+- **Tests.** `api/tests/test_compliapi.py`: decisions, cache, budget, 429/401/5xx/network failures, clearance, and
+  no warning without a key. 19 passed together with the sanctions and order-lifecycle suites; frontend risk suite
+  33 passed.

@@ -16,6 +16,9 @@ they are matched by name (a possible match, cleared by compliance).
              ticker on another non-SDN list   WARN (e.g. Russian sectoral sanctions restrict new debt / equity)
              name match                       BLOCK until compliance clears it as a false positive (per fund, 90 days)
 
+When the company's name is known and these lists found nothing to block, the EU, UN and other lists are checked
+through CompliAPI (api/compliapi.py; cached 30 days, monthly budget) — its matches follow the same rules.
+
 Files are kept in data/processed/ofac/ with the list's publication date; a refresh replaces them only when every file
 downloaded and parsed. Matching never invents a match from a partial word; it can miss a company listed under a name
 OFAC hasn't recorded — the screen says what it checked.
@@ -308,5 +311,22 @@ def screen(symbol: str, side: str, name: Optional[str] = None, today: Optional[d
                                    "decision": "BLOCK", "reason": why})
             out["reasons"].append(why)
     order = {"PASS": 0, "WARN": 1, "BLOCK": 2}
-    out["decision"] = max((m["decision"] for m in out["matches"]), key=order.get, default="PASS")
+    floor = "PASS"
+    if name and not any(m["decision"] == "BLOCK" for m in out["matches"]):
+        from api import compliapi                                               # the EU, UN … lists (api/compliapi.py)
+        x = compliapi.lookup(name)
+        out["extra"] = {k: x.get(k) for k in ("checked", "note", "cached", "fetched_at")}
+        if x["checked"]:
+            out["checked"].append("extra lists")
+            cleared = {(c["symbol"], c["entity"]) for c in clearances(today=today)}
+            for m in x["matches"]:
+                if m["decision"] == "BLOCK" and (out["symbol"], m["entity"]) in cleared:
+                    out["matches"].append({**m, "decision": "PASS", "cleared": True, "reason": None})
+                    continue
+                out["matches"].append(m)
+                out["reasons"].append(m["reason"])
+        elif compliapi.enabled():
+            floor = "WARN"
+            out["reasons"].append(f"sanctions: {x['note']}")
+    out["decision"] = max([floor, *(m["decision"] for m in out["matches"])], key=order.get)
     return out

@@ -145,7 +145,9 @@ async def sanctions_status(request: Request):
     """Which OFAC list is loaded (publication date, entities); compliance also sees the active clearances."""
     from api import sanctions
     u = _member(request)
+    from api import compliapi
     out = await asyncio.to_thread(sanctions.status)
+    out["extra"] = await asyncio.to_thread(compliapi.usage)
     if _is_compliance(u):
         out["clearances"] = await asyncio.to_thread(sanctions.clearances)
     return out
