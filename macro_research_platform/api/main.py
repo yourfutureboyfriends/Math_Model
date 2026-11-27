@@ -651,7 +651,7 @@ async def lifespan(app: FastAPI):
         try:
             from api import sanctions as _sx0
             _st = _sx0.status()
-            if not _st.get("loaded") or _st.get("stale"):
+            if not _st.get("loaded") or _st.get("stale") or set(_sx0.SOURCE_LISTS) - set(_st.get("sources") or {}):
                 _scheduler.add_job(func=_sanctions_refresh, trigger="date", id="sanctions_refresh_startup", replace_existing=True)
         except Exception:                                             # noqa: BLE001
             pass
