@@ -127,6 +127,65 @@ def cot() -> Dict[str, Any]:
 POLY_TAGS = ["economy", "fed", "finance", "inflation", "business", "geopolitics", "crypto"]
 
 
+KALSHI_SERIES = ("KXFED", "KXCPIYOY", "KXGDP", "KXRECSSNBER", "KXPAYROLLS")
+KALSHI_MIN_BACKOFF_S = 900
+_kalshi: Dict[str, Any] = {"until": 0.0, "events": [], "at": None}     # back-off and the last good events
+
+
+def _retry_after(r) -> float:
+    try:
+        return max(KALSHI_MIN_BACKOFF_S, float(r.headers.get("Retry-After") or 0))
+    except (TypeError, ValueError):
+        return KALSHI_MIN_BACKOFF_S
+
+
+def kalshi_events(pause: float = 0.6) -> tuple:
+    """Kalshi's open economy events, spaced out between series. On "too many requests" it stops for this round,
+    waits at least 15 minutes (or Kalshi's Retry-After), and meanwhile serves the last good events with their age.
+    Returns (events, note) — the note says when the events are not fresh."""
+    import time as _t
+    import requests
+    now = _t.time()
+    if now < _kalshi["until"]:
+        age = f", from {_kalshi['at']}" if _kalshi["at"] else ""
+        return list(_kalshi["events"]), f"Kalshi asked us to slow down; showing the last events we had{age}"
+    out: List[Dict[str, Any]] = []
+    for k, series in enumerate(KALSHI_SERIES):
+        if k:
+            _t.sleep(pause)
+        try:
+            r = requests.get("https://api.elections.kalshi.com/trade-api/v2/events", headers=UA, timeout=40,
+                             params={"status": "open", "limit": 3, "series_ticker": series, "with_nested_markets": "true"})
+            if r.status_code == 429:
+                _kalshi["until"] = _t.time() + _retry_after(r)
+                logger.info("[pred] kalshi rate-limited; backing off %.0f s", _kalshi["until"] - _t.time())
+                if not out:
+                    age = f", from {_kalshi['at']}" if _kalshi["at"] else ""
+                    return list(_kalshi["events"]), f"Kalshi asked us to slow down; showing the last events we had{age}"
+                break
+            r.raise_for_status()
+            j = r.json()
+        except Exception as e:                                                 # noqa: BLE001 — one series' gap only
+            logger.info("[pred] kalshi %s: %s", series, e)
+            continue
+        for e in j.get("events") or []:
+            mkts = []
+            for m in e.get("markets") or []:
+                p = _f(m.get("last_price_dollars"))
+                prev = _f(m.get("previous_price_dollars"))
+                if p is None:
+                    continue
+                mkts.append({"question": m.get("yes_sub_title") or m.get("subtitle") or m.get("ticker"), "yes": p, "chg_1d": (p - prev) if prev is not None else None,
+                             "volume_24h": _f(m.get("volume_24h")), "end": (m.get("close_time") or "")[:10]})
+            if mkts:
+                mkts.sort(key=lambda m: -m["yes"])
+                out.append({"source": "Kalshi", "title": e.get("title"), "category": "economy", "volume_24h": sum(m["volume_24h"] or 0 for m in mkts),
+                            "end": mkts[0]["end"], "markets": mkts[:8]})
+    if out:
+        _kalshi["events"], _kalshi["at"] = out, datetime.now(timezone.utc).isoformat(timespec="minutes")
+    return out, None
+
+
 def predictions() -> Dict[str, Any]:
     """Active Polymarket markets on macro, policy and geopolitics."""
     def build():
@@ -160,27 +219,10 @@ def predictions() -> Dict[str, Any]:
                 out.append({"source": "Polymarket", "title": e.get("title"), "category": tag, "volume_24h": _f(e.get("volume24hr")) or 0,
                             "liquidity": _f(e.get("liquidity")), "end": (e.get("endDate") or "")[:10], "markets": mkts[:8]})
         # Kalshi (CFTC-regulated): Fed, CPI, GDP, recession series
-        for series in ("KXFED", "KXCPIYOY", "KXGDP", "KXRECSSNBER", "KXPAYROLLS"):
-            try:
-                j = _get("https://api.elections.kalshi.com/trade-api/v2/events", params={"status": "open", "limit": 3, "series_ticker": series, "with_nested_markets": "true"}).json()
-            except Exception as e:
-                logger.info("[pred] kalshi %s: %s", series, e)
-                continue
-            for e in j.get("events") or []:
-                mkts = []
-                for m in e.get("markets") or []:
-                    p = _f(m.get("last_price_dollars"))
-                    prev = _f(m.get("previous_price_dollars"))
-                    if p is None:
-                        continue
-                    mkts.append({"question": m.get("yes_sub_title") or m.get("subtitle") or m.get("ticker"), "yes": p, "chg_1d": (p - prev) if prev is not None else None,
-                                 "volume_24h": _f(m.get("volume_24h")), "end": (m.get("close_time") or "")[:10]})
-                if mkts:
-                    mkts.sort(key=lambda m: -m["yes"])
-                    out.append({"source": "Kalshi", "title": e.get("title"), "category": "economy", "volume_24h": sum(m["volume_24h"] or 0 for m in mkts),
-                                "end": mkts[0]["end"], "markets": mkts[:8]})
+        kal, kal_note = kalshi_events()
+        out.extend(kal)
         out.sort(key=lambda e: -(e["volume_24h"] or 0))
-        return {"events": out, "source": "Polymarket (gamma API), Kalshi (public market data)",
+        return {"events": out, "source": "Polymarket (gamma API), Kalshi (public market data)", "kalshi_note": kal_note,
                 "note": "Prices are the market's probability (0–1) that the outcome happens. Moves of 10+ points in a day mean new information."}
     return _cached("edge:pred", 600, build)
 

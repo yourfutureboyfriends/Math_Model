@@ -597,8 +597,18 @@ def _home_first(hits: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 # ── Quotes ───────────────────────────────────────────────────────────────────
+NOT_FOUND_TTL = 6 * 3600
+_not_found: Dict[str, float] = {}         # symbol → when Yahoo said it doesn't exist
+
+
 def _info(symbol: str) -> Dict[str, Any]:
+    """Yahoo's instrument record (cached a minute). A symbol Yahoo says doesn't exist is remembered for 6 hours, so a
+    delisted name in a list isn't asked for again on every refresh (PGAL and others failed every few minutes); a
+    temporary failure (Yahoo busy or down) is not remembered."""
     import yfinance as yf
+    seen = _not_found.get(symbol)
+    if seen and time.time() - seen < NOT_FOUND_TTL:
+        raise NotFound(f"No instrument found for '{symbol}'.")
 
     def fetch():
         try:
@@ -611,7 +621,13 @@ def _info(symbol: str) -> Dict[str, Any]:
                         and info.get("navPrice") is None and not info.get("longName") and not info.get("shortName")):
             raise NotFound(f"No instrument found for '{symbol}'.")
         return info
-    return _cached(f"info:{symbol}", 60, fetch)
+    try:
+        return _cached(f"info:{symbol}", 60, fetch)
+    except NotFound:
+        if len(_not_found) > 5000:
+            _not_found.clear()
+        _not_found[symbol] = time.time()
+        raise
 
 
 def _sane_yield(fwd: Optional[float], trailing: Optional[float]) -> Optional[float]:

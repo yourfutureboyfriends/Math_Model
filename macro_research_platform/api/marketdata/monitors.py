@@ -569,32 +569,45 @@ COUNTRY_ETFS = {
     "CN": ("MCHI", "MSCI China"), "HK": ("EWH", "MSCI Hong Kong"), "TW": ("EWT", "MSCI Taiwan"), "KR": ("EWY", "MSCI Korea"),
     "JP": ("EWJ", "MSCI Japan"), "SG": ("EWS", "MSCI Singapore"), "MY": ("EWM", "MSCI Malaysia"), "TH": ("THD", "MSCI Thailand"),
     "ID": ("EIDO", "MSCI Indonesia"), "PH": ("EPHE", "MSCI Philippines"), "VN": ("VNM", "Vietnam"), "AU": ("EWA", "MSCI Australia"),
-    "NZ": ("ENZL", "MSCI New Zealand"), "GR": ("GREK", "MSCI Greece"), "PT": ("PGAL", "Portugal"),
+    "NZ": ("ENZL", "MSCI New Zealand"), "GR": ("GREK", "MSCI Greece"),
 }
+# Countries with no live USD-listed ETF: the local index converted to USD with the FX rate, labelled as such.
+# Portugal: PGAL (Global X MSCI Portugal) no longer exists on Yahoo (404 on every refresh, Nov 2026).
+INDEX_IN_USD = {"PT": ("PSI20.LS", "PSI index (Portugal), in USD", "EURUSD=X")}
 
 
 def world_map_markets() -> Dict[str, Any]:
     """Country ETF performance over several horizons for the world map."""
     def fetch():
         import yfinance as yf
-        syms = sorted({v[0] for v in COUNTRY_ETFS.values()})
+        syms = sorted({v[0] for v in COUNTRY_ETFS.values()} | {x for v in INDEX_IN_USD.values() for x in (v[0], v[2])})
         try:
             df = yf.download(syms, period="13mo", interval="1d", auto_adjust=True, group_by="ticker", progress=False, threads=True)
         except Exception as ex:
             raise Upstream(f"Country ETF prices unavailable: {ex}")
         out = {}
+        series = {}
         for iso, (sym, label) in COUNTRY_ETFS.items():
             try:
-                c = df[sym]["Close"].dropna()
+                series[iso] = (sym, label, df[sym]["Close"].dropna(), None)
             except Exception:
                 continue
+        for iso, (sym, label, fx) in INDEX_IN_USD.items():
+            try:
+                idx, rate = df[sym]["Close"].dropna(), df[fx]["Close"].dropna()
+                usd = (idx * rate.reindex(idx.index).ffill()).dropna()      # local index × USD per unit
+                series[iso] = (sym, label, usd, f"{sym} × {fx}")
+            except Exception:
+                continue
+        for iso, (sym, label, c, proxy) in series.items():
             if len(c) < 30:
                 continue
             last = float(c.iloc[-1])
             prior_year = c[c.index.year < c.index[-1].year]
-            out[iso] = {"etf": sym, "label": label, "price": last, "date": c.index[-1].strftime("%Y-%m-%d"),
+            out[iso] = {"etf": sym, "label": label, "price": last, "date": c.index[-1].strftime("%Y-%m-%d"), "proxy": proxy,
                         "change_1d": last / float(c.iloc[-2]) - 1, "change_1m": last / float(c.iloc[-22]) - 1 if len(c) > 22 else None,
                         "change_ytd": last / float(prior_year.iloc[-1]) - 1 if len(prior_year) else None,
                         "change_1y": last / float(c.iloc[-253]) - 1 if len(c) > 253 else None}
-        return {"countries": out, "source": "Yahoo Finance — USD-listed MSCI country ETFs (total return, in USD)"}
+        return {"countries": out, "source": "Yahoo Finance — USD-listed MSCI country ETFs (total return, in USD); where no ETF "
+                                             "is listed, the local index converted to USD (price only), marked with its proxy"}
     return _cached("worldmap", 600, fetch)

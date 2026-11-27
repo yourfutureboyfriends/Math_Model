@@ -431,11 +431,20 @@ def time_now() -> float:
 _collector: Optional[_AisCollector] = None
 
 
+def _collector_allowed() -> bool:
+    """The free aisstream key allows ONE connection. A test run or an isolated copy (MACRO_NO_BACKGROUND=1) loads the
+    same key, and opening a second connection knocked the main backend's off (handshake timeouts and reconnects while
+    an isolated copy was up). Those processes don't connect unless AIS_COLLECTOR=1 says so."""
+    if os.getenv("AIS_COLLECTOR") == "1":
+        return True
+    return not (os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1")
+
+
 def ais_collector() -> Optional[_AisCollector]:
-    """Start the live collector once (only when a key is configured)."""
+    """Start the live collector once (only when a key is configured, and only in the main backend)."""
     global _collector
     key = os.getenv("AISSTREAM_API_KEY") or ""
-    if key and _collector is None:
+    if key and _collector is None and _collector_allowed():
         _collector = _AisCollector(key)
     return _collector
 

@@ -1200,3 +1200,27 @@ panels). The frontend `ui` and `lib` suites pass (101).
   body. A frontend test checks `withTheme`, and that the embedded page carries the app's theme.
 - **Browser check:** in the isolated copy, the issued October factsheet read correctly in dark mode (tables, chart and
   the paper label), and switching the app to light updated it at once.
+
+## 32. After the round — the broken feeds (2026-11-27)
+
+Each one was seen failing again and again in the live backend log.
+
+- **Portugal on the world map:** PGAL (Global X MSCI Portugal) no longer exists on Yahoo and failed on every refresh.
+  Portugal now uses the PSI index converted to USD with EUR/USD (`INDEX_IN_USD` in `monitors.py`), marked with its
+  proxy ("PSI20.LS × EURUSD=X"), because the map is in USD. It is a price index (no dividends), and the map's source
+  note says so. Country flows simply drop Portugal, since an index has no fund flows.
+- **AAII sentiment survey:** aaii.com now answers automated downloads with a bot-check page (HTTP 403, or HTML in
+  place of the spreadsheet), which was being parsed as a file ("Excel file format cannot be determined"). The page is
+  now recognised, reported plainly ("AAII refuses automated downloads (bot check)") and not retried for 12 hours.
+  The last good copy, kept on disk by the cache, is served marked stale. Getting past the bot check isn't attempted.
+- **Kalshi prediction markets:** the five series were requested back to back every 10 minutes and hit "too many
+  requests". They are now spaced 0.6 s apart. On a 429 the round stops, Kalshi is left alone for at least 15 minutes
+  (or its Retry-After), and the last good events are shown with a note saying when they're from.
+- **Ship tracking (aisstream):** the free key allows one connection, but test runs and the isolated copy load the
+  same key and opened a second one. That knocked the main backend's connection off; the timeouts at 11:05–11:08 match
+  an isolated copy started at 11:05. Those processes no longer connect unless `AIS_COLLECTOR=1`. The existing reconnect
+  back-off (5 s doubling to 5 min) is unchanged.
+- **Dead symbols:** a symbol Yahoo says doesn't exist (PGAL, "2602335D") was asked for again on every refresh. Now it
+  is remembered for 6 hours. A temporary failure (Yahoo busy or down) is not remembered.
+- **Tests:** the related suites pass (338). `api/tests/test_feed_fixes.py` (5 tests: the Portugal conversion, the AAII block and back-off, the Kalshi
+  back-off with last good events, AIS staying off in test copies, and the dead-symbol memory).

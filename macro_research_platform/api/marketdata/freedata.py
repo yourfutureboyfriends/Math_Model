@@ -18,7 +18,7 @@ import re
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 
-from api.marketdata.core import _cached, NotFound
+from api.marketdata.core import NotFound, Upstream, _cached
 
 logger = logging.getLogger(__name__)
 
@@ -78,12 +78,41 @@ def shiller_cape() -> Dict[str, Any]:
 
 
 # ── AAII sentiment ────────────────────────────────────────────────────────────
+AAII_URL = "https://www.aaii.com/files/surveys/sentiment.xls"
+AAII_BACKOFF_S = 12 * 3600
+_aaii_blocked_at: List[float] = []          # when aaii.com last refused an automated download
+
+
+def is_spreadsheet(data: bytes) -> bool:
+    """An .xls (OLE2) or .xlsx (zip) file, not a web page standing in for one."""
+    return data[:4] == b"\xd0\xcf\x11\xe0" or data[:2] == b"PK"
+
+
 def aaii_sentiment(weeks: int = 104) -> Dict[str, Any]:
     """Weekly AAII investor sentiment survey: bullish / neutral / bearish shares and the bull−bear spread, with
-    the spread's percentile since 1987 (a contrarian gauge)."""
+    the spread's percentile since 1987 (a contrarian gauge).
+
+    Since Nov 2026 aaii.com answers automated downloads with a bot-check page (HTTP 403 or an HTML page in place of
+    the spreadsheet). That is reported as such — never parsed as data — and not retried for 12 hours; the last good
+    copy (kept on disk by the cache) is served, marked stale, until then."""
+    import time as _t
+
     def fetch():
         import pandas as pd
-        a = pd.read_excel(io.BytesIO(_get("https://www.aaii.com/files/surveys/sentiment.xls", timeout=60).content), skiprows=3)
+        import requests
+        if _aaii_blocked_at and _t.time() - _aaii_blocked_at[-1] < AAII_BACKOFF_S:
+            raise Upstream("AAII refuses automated downloads (bot check); next try "
+                           f"{int((AAII_BACKOFF_S - (_t.time() - _aaii_blocked_at[-1])) / 3600) + 1} h from now")
+        try:
+            r = requests.get(AAII_URL, headers=BROWSER_UA, timeout=60)
+        except requests.RequestException as e:
+            raise Upstream(f"AAII unreachable: {str(e)[:120]}")
+        if r.status_code in (401, 403, 429) or not is_spreadsheet(r.content):
+            _aaii_blocked_at[:] = [_t.time()]
+            raise Upstream(f"AAII refuses automated downloads (bot check, HTTP {r.status_code}); the survey is "
+                           "unavailable until it allows them again")
+        r.raise_for_status()
+        a = pd.read_excel(io.BytesIO(r.content), skiprows=3)
         a["d"] = pd.to_datetime(a["Date"], errors="coerce")
         a = a.dropna(subset=["d", "Bullish", "Bearish"])
         a = a[a["Bullish"].apply(lambda v: isinstance(v, (int, float)))]
