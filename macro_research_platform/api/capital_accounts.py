@@ -18,11 +18,16 @@ returns are the paper book's, and nothing here moves money.
              (a side letter).
   approval   anyone keeping the register (PM or compliance) records a flow; compliance approves it, never the person
              who recorded it. Only approved flows count.
+  issue      compliance issues a month's statements once it has closed: every investor's statement for that month
+             is frozen as issued (later NAV corrections don't change it), months are issued in order, and no flow
+             can be recorded or approved in an issued month. Not while flows for the month wait for a decision, nor
+             while the month-end NAV has open pricing exceptions.
   check      the accounts' total against the fund's NAV at each month-end. In the paper phase the two are unrelated
              (the paper book has no investors), so the gap is shown, not enforced.
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -54,6 +59,8 @@ def _conn() -> Iterator[sqlite3.Connection]:
                     month TEXT NOT NULL, amount REAL, note TEXT, status TEXT NOT NULL DEFAULT 'pending',
                     recorded_by TEXT NOT NULL, recorded_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT,
                     decision_note TEXT);
+                CREATE TABLE IF NOT EXISTS capital_issues (
+                    month TEXT PRIMARY KEY, data TEXT NOT NULL, issued_by TEXT NOT NULL, issued_at TEXT NOT NULL);
             """)
             _ready.add(path)
         with c:
@@ -76,6 +83,23 @@ def _terms_ok(v: Optional[float], hi: float, what: str) -> Optional[float]:
     if not 0 <= v <= hi:
         raise ValueError(f"{what} must be between 0 and {hi:.0%} (as a fraction, e.g. 0.015 for 1.5%)")
     return v
+
+
+def issued_months() -> List[Dict[str, Any]]:
+    with _conn() as c:
+        return [dict(r) for r in c.execute("SELECT month, issued_by, issued_at FROM capital_issues ORDER BY month")]
+
+
+def last_issued() -> Optional[str]:
+    with _conn() as c:
+        r = c.execute("SELECT MAX(month) FROM capital_issues").fetchone()
+        return r[0] if r else None
+
+
+def _open_month(month: str) -> None:
+    last = last_issued()
+    if last and month <= last:
+        raise ValueError(f"statements are issued to {last}; deal this in {_next(last)} or later")
 
 
 # ── register ─────────────────────────────────────────────────────────────
@@ -109,6 +133,7 @@ def record_flow(investor_id: int, kind: str, month: str, amount: Optional[float]
             raise ValueError("the amount must be positive")
     elif kind == "subscription":
         raise ValueError("a subscription needs an amount")
+    _open_month(month)
     with _conn() as c:
         if not c.execute("SELECT 1 FROM capital_investors WHERE id = ?", (investor_id,)).fetchone():
             raise ValueError("no such investor")
@@ -126,6 +151,8 @@ def decide_flow(flow_id: int, by: str, approve: bool, note: str = "") -> Dict[st
             raise ValueError(f"this flow is already {r['status']}")
         if r["recorded_by"] == by:
             raise PermissionError("a flow is approved by someone other than the person who recorded it")
+        if approve:
+            _open_month(r["month"])
         c.execute("UPDATE capital_flows SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?",
                   ("approved" if approve else "rejected", by, _now(), (note or "").strip()[:500] or None, flow_id))
         return dict(c.execute("SELECT * FROM capital_flows WHERE id = ?", (flow_id,)).fetchone())
@@ -272,7 +299,12 @@ def overview(today: Optional[date] = None) -> Dict[str, Any]:
                       "itd_net_return": _compound([r["net_return"] for r in rows]) if rows else None,
                       "share": (a["closing"] / total) if total > 0 else None,
                       "pending": [f for f in flows("pending") if f["investor_id"] == i["id"]]})
-    return {"investors": accts, "pending": flows("pending"), "recent": flows()[-30:], "through": res["through"],
+    done = issued_months()
+    last = done[-1]["month"] if done else None
+    firsts = [a["rows"][0]["month"] for a in res["accounts"].values() if a["rows"]]
+    nxt = _next(last) if last else (min(firsts) if firsts else None)
+    return {"issued": done, "next_to_issue": nxt if nxt and res["through"] and nxt <= res["through"] else None,
+            "investors": accts, "pending": flows("pending"), "recent": flows()[-30:], "through": res["through"],
             "stopped": res["stopped"], "problems": res["problems"], "fund_terms": terms, "total": total,
             "fund_nav": nav_at, "gap": (round(total - nav_at, 2) if nav_at is not None and invs else None), "paper": paper}
 
@@ -284,6 +316,14 @@ def statement(investor_id: int, month: Optional[str] = None, today: Optional[dat
     inv = next((i for i in investors() if i["id"] == investor_id), None)
     if not inv:
         raise ValueError("no such investor")
+    if month:
+        with _conn() as c:
+            r = c.execute("SELECT * FROM capital_issues WHERE month = ?", (_month_ok(month),)).fetchone()
+        if r:
+            frozen = json.loads(r["data"]).get(str(investor_id))
+            if not frozen:
+                raise ValueError(f"{inv['name']} had no account in {month}")
+            return {**frozen, "status": "issued", "issued_by": r["issued_by"], "issued_at": r["issued_at"]}
     res = roll(investors(), flows("approved"), monthly_gross(today), fsx.fee_terms(fsx.profile()))
     a = res["accounts"][investor_id]
     rows = a["rows"]
@@ -308,7 +348,42 @@ def statement(investor_id: int, month: Optional[str] = None, today: Optional[dat
             "terms": a["terms"], "fund": fs.get("fund_name") or st.get("fund_name") or "The Fund",
             "currency": (fs.get("base_currency") or st.get("base_currency") or "USD").upper(),
             "month_figures": period(cur) if cur else None, "ytd": period(ytd) if ytd else None, "itd": period(upto),
-            "rows": upto, "label": gov.results_label(st.get("stage")), "generated_at": _now()}
+            "rows": upto, "label": gov.results_label(st.get("stage")), "generated_at": _now(), "status": "draft"}
+
+
+def issue(month: str, by: str, today: Optional[date] = None) -> Dict[str, Any]:
+    """Compliance issues `month`'s statements: each investor's statement for the month is frozen as issued."""
+    from api import factsheet as fsx, pricing_checks
+    _month_ok(month)
+    last = last_issued()
+    if last and month <= last:
+        raise ValueError(f"{month} is already issued (statements are issued to {last})")
+    waiting = [f for f in flows("pending") if f["month"] <= month]
+    if waiting:
+        raise ValueError(f"{len(waiting)} flow(s) dealt in or before {month} wait for compliance — decide them first")
+    res = roll(investors(), flows("approved"), monthly_gross(today), fsx.fee_terms(fsx.profile()))
+    if not res["through"] or month > res["through"]:
+        raise ValueError(f"accounts are rolled to {res['through'] or 'no month yet'}; {month} can't be issued yet")
+    active = [iid for iid, a in res["accounts"].items() if any(r["month"] == month for r in a["rows"])]
+    if not active:
+        raise ValueError(f"no account was open in {month}")
+    if last and month != _next(last):
+        raise ValueError(f"issue months in order: {_next(last)} comes first")
+    if not last:
+        first = min(r["month"] for a in res["accounts"].values() for r in a["rows"])
+        if month != first:
+            raise ValueError(f"issue months in order: {first} comes first")
+    end = (date(int(month[:4]), int(month[5:7]), 1) + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    pending = pricing_checks.open_on_or_before(end.isoformat())
+    if pending:
+        raise ValueError(f"the month-end NAV has {len(pending)} open pricing exception(s) ("
+                         + ", ".join(sorted({e['symbol'] for e in pending})) + ") — resolve them first (Risk → Pricing Exceptions)")
+    data = {str(iid): statement(iid, month, today) for iid in active}
+    now = _now()
+    with _conn() as c:
+        c.execute("INSERT INTO capital_issues (month, data, issued_by, issued_at) VALUES (?,?,?,?)",
+                  (month, json.dumps(data, default=str), by, now))
+    return {"month": month, "issued_by": by, "issued_at": now, "statements": len(data)}
 
 
 def _money(v: Optional[float]) -> str:
@@ -348,6 +423,8 @@ def render_statement(s: Dict[str, Any]) -> str:
              f"{t['hurdle'] * 100:.1f}% hurdle, above this account's high-water mark, paid each December and on redemption.")
     ref = f" · ref. {e(s['investor']['reference'])}" if s["investor"].get("reference") else ""
     label = f"<p class=w>{e(s['label'])}</p>" if s.get("label") else ""
+    label += (f"<p class=s>Issued {e(str(s.get('issued_at'))[:10])} (approved by compliance).</p>" if s.get("status") == "issued"
+              else "<p class=w>Draft — not issued; figures can still change.</p>")
     return f"""<!doctype html><html><head><meta charset=utf-8><title>Capital statement — {e(s['investor']['name'])} — {s['month']}</title>
 <style>body{{font:12px/1.45 -apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111;background:#fff;max-width:760px;margin:24px auto;padding:0 16px}}
 h1{{font-size:18px;margin:0}}h2{{font-size:13px;margin:18px 0 6px;text-transform:uppercase;letter-spacing:.05em;color:#555}}

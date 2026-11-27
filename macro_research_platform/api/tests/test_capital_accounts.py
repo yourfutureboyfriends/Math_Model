@@ -103,3 +103,58 @@ def test_routes_and_statement(env, monkeypatch):                               #
     assert page.status_code == 200 and "capital statement" in page.text and "Seed LP" in page.text
     assert c["pm"].get(f"/api/v1/capital/investors/{i['id']}/statement?month=2026-12").status_code == 400
     assert c["pm"].get("/api/v1/capital/investors/999/statement").status_code == 404
+
+
+def test_issue_freezes_and_closes_the_month(fund_db, monkeypatch):
+    from api import pricing_checks
+    gross = {"2026-08": 0.01, "2026-09": 0.02, "2026-10": -0.01}
+    monkeypatch.setattr(ca, "monthly_gross", lambda today=None: dict(gross))
+    held = []
+    monkeypatch.setattr(pricing_checks, "open_on_or_before", lambda day: list(held))
+    i = ca.add_investor("Seed LP", "pm1")
+    f = ca.record_flow(i["id"], "subscription", "2026-08", 100_000, "pm1")
+    with pytest.raises(ValueError, match="wait for compliance"):
+        ca.issue("2026-08", "cco")
+    ca.decide_flow(f["id"], "cco", True)
+    with pytest.raises(ValueError, match="2026-08 comes first"):
+        ca.issue("2026-09", "cco")
+    held.append({"symbol": "DDD"})
+    with pytest.raises(ValueError, match="pricing exception"):
+        ca.issue("2026-08", "cco")
+    held.clear()
+    assert ca.issue("2026-08", "cco")["statements"] == 1
+    before = ca.statement(i["id"], "2026-08")
+    assert before["status"] == "issued" and before["issued_by"] == "cco"
+    gross["2026-08"] = 0.05                                                   # a later NAV correction
+    assert ca.statement(i["id"], "2026-08")["itd"]["closing"] == before["itd"]["closing"]   # the issued one stands
+    assert ca.statement(i["id"], "2026-09")["status"] == "draft"
+    with pytest.raises(ValueError, match="issued to 2026-08"):
+        ca.record_flow(i["id"], "subscription", "2026-08", 5, "pm1")
+    late = ca.record_flow(i["id"], "subscription", "2026-09", 5, "pm1")
+    with pytest.raises(ValueError, match="already issued"):
+        ca.issue("2026-08", "cco")
+    ca.decide_flow(late["id"], "cco", True)
+    with pytest.raises(ValueError, match="can't be issued yet"):
+        ca.issue("2026-11", "cco")
+    assert ca.issue("2026-09", "cco")["month"] == "2026-09"
+    with pytest.raises(ValueError, match="issued to 2026-09"):            # a flow recorded earlier can't be approved into it
+        p = ca.record_flow(i["id"], "redemption", "2026-10", None, "pm1")
+        with ca._conn() as c:
+            c.execute("UPDATE capital_flows SET month = '2026-09' WHERE id = ?", (p["id"],))
+        ca.decide_flow(p["id"], "cco", True)
+    o = ca.overview()
+    assert [m["month"] for m in o["issued"]] == ["2026-08", "2026-09"] and o["next_to_issue"] == "2026-10"
+    assert "Draft" in ca.render_statement(ca.statement(i["id"], "2026-10")) and "Issued" in ca.render_statement(ca.statement(i["id"], "2026-09"))
+
+
+def test_issue_route_is_compliance_only(env, monkeypatch):                     # noqa: F811
+    c, _ = env
+    ca._ready.clear()
+    monkeypatch.setattr(ca, "monthly_gross", lambda today=None: {"2026-09": 0.01})
+    i = c["pm"].post("/api/v1/capital/investors", json={"name": "Route LP"}).json()
+    f = c["pm"].post("/api/v1/capital/flows", json={"investor_id": i["id"], "kind": "subscription", "month": "2026-09", "amount": 10}).json()
+    c["risk"].post(f"/api/v1/capital/flows/{f['id']}/approve")
+    assert c["pm"].post("/api/v1/capital/issue", json={"month": "2026-09"}).status_code == 403
+    r = c["risk"].post("/api/v1/capital/issue", json={"month": "2026-09"})
+    assert r.status_code == 200 and r.json()["statements"] == 1
+    assert c["pm"].get(f"/api/v1/capital/investors/{i['id']}/statement?month=2026-09").json()["status"] == "issued"

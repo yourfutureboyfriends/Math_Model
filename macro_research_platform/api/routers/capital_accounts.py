@@ -5,6 +5,7 @@ administrators only.
   POST /api/v1/capital/investors                    add an investor (PM or compliance)
   POST /api/v1/capital/flows                        record a subscription or redemption (PM or compliance)
   POST /api/v1/capital/flows/{id}/approve|reject    compliance decides a flow (not the person who recorded it)
+  POST /api/v1/capital/issue                        compliance issues a month's statements (frozen; months in order)
   GET  /api/v1/capital/investors/{id}/statement     an investor's capital statement (?month=YYYY-MM)
   GET  /api/v1/capital/investors/{id}/statement/page  the same as a printable page
 """
@@ -130,3 +131,20 @@ async def capital_statement_page(request: Request, investor_id: int, month: Opti
     from api import capital_accounts as ca
     _user(request)
     return HTMLResponse(ca.render_statement(await _statement(investor_id, month)))
+
+
+class IssueIn(BaseModel):
+    month: str = Field(..., pattern=MONTH)
+
+
+@router.post("/api/v1/capital/issue")
+async def capital_issue(request: Request, body: IssueIn):
+    from api import capital_accounts as ca
+    u = _user(request, {"risk"})
+    try:
+        r = await asyncio.wait_for(asyncio.to_thread(ca.issue, body.month, u["username"]), timeout=120)
+    except (ValueError, PermissionError) as e:
+        _err(e)
+    await _audit(u["username"], "capital_statements_issued", f"Capital statements for {r['month']} issued "
+                 f"({r['statements']} investor(s)); frozen", r)
+    return r

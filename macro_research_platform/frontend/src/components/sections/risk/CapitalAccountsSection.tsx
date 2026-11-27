@@ -16,7 +16,7 @@ type Flow = { id: number; investor_id: number; investor: string; kind: 'subscrip
   note: string | null; status: 'pending' | 'approved' | 'rejected'; recorded_by: string; decided_by: string | null };
 type Investor = { id: number; name: string; reference: string | null; terms: Terms; balance: number; since: string | null;
   itd_net_return: number | null; share: number | null };
-type Overview = { investors: Investor[]; pending: Flow[]; recent: Flow[]; through: string | null; stopped: string | null; problems: string[];
+type Overview = { issued: { month: string; issued_by: string; issued_at: string }[]; next_to_issue: string | null; investors: Investor[]; pending: Flow[]; recent: Flow[]; through: string | null; stopped: string | null; problems: string[];
   fund_terms: Terms | null; total: number; fund_nav: number | null; gap: number | null; paper: boolean };
 
 const input = 'bg-surface-1 border border-border px-2 py-1 text-xs';
@@ -57,8 +57,13 @@ export function CapitalAccountsSection() {
     await apiCall(`/api/v1/capital/flows/${f.id}/${ok ? 'approve' : 'reject'}`, 'POST', { note: '' });
     return `${f.investor}: ${f.kind} ${ok ? 'approved' : 'rejected'}.`;
   });
+  const [stMonth, setStMonth] = useState('');
+  const issue = (m: string) => run(async () => {
+    const r = await apiCall<{ statements: number }>('/api/v1/capital/issue', 'POST', { month: m });
+    return `${m} issued: ${r.statements} statement(s) frozen.`;
+  });
   const statement = (i: Investor) => run(async () => {
-    const r = await fetch(`/api/v1/capital/investors/${i.id}/statement/page`);          // the app's fetch adds the token and fund
+    const r = await fetch(`/api/v1/capital/investors/${i.id}/statement/page${stMonth ? `?month=${stMonth}` : ''}`);          // the app's fetch adds the token and fund
     if (!r.ok) throw new Error(`The statement couldn't be built (${r.status}).`);
     window.open(URL.createObjectURL(new Blob([await r.text()], { type: 'text/html' })), '_blank', 'noopener');
     return `${i.name}: statement opened — print or save it as PDF.`;
@@ -75,6 +80,15 @@ export function CapitalAccountsSection() {
         <div className="text-2xs text-text-tertiary mb-2">Fund terms: {termsText(d.fund_terms)} · rolled to {d.through ?? '—'}
           {d.stopped ? ` · ${d.stopped}` : ''}</div>
         {d.problems.map((p) => <div key={p} className="text-2xs text-red">{p}</div>)}
+        <div className="flex flex-wrap gap-2 items-center text-2xs mb-2">
+          <span className="text-text-tertiary">Statements issued to {d.issued.length ? d.issued[d.issued.length - 1].month : '—'}
+            {d.issued.length ? ` (by ${d.issued[d.issued.length - 1].issued_by})` : ''}</span>
+          {d.next_to_issue && (compliance
+            ? <button type="button" className={button} disabled={busy} onClick={() => void issue(d.next_to_issue as string)}>Issue {d.next_to_issue} statements</button>
+            : <span className="text-amber">{d.next_to_issue} is ready for compliance to issue</span>)}
+          <label className="ml-auto flex items-center gap-1 text-text-tertiary">Statement month
+            <input aria-label="Statement month" type="month" className={input} value={stMonth} onChange={(e) => setStMonth(e.target.value)} /></label>
+        </div>
         {!d.investors.length ? <div className="text-xs text-text-tertiary">No investors yet.</div> :
           <table className="w-full text-xs"><thead><tr className="text-text-tertiary text-2xs text-left">
             <th>Investor</th><th>Since</th><th className="text-right">Balance</th><th className="text-right">Share</th>
@@ -118,7 +132,7 @@ export function CapitalAccountsSection() {
         </div>}
       </>}
       <p className="text-2xs text-text-tertiary mt-2">Monthly dealing: a subscription earns its month&apos;s return; a redemption is paid at the month&apos;s
-        end. Each account pays the management fee on its balance and a performance fee above its own high-water mark (paid each December
+        end. Once compliance issues a month its statements are frozen and no flow can be dealt in it. Each account pays the management fee on its balance and a performance fee above its own high-water mark (paid each December
         and on redemption). Flows count once compliance approves them — never the person who recorded them.</p>
     </section>
   );

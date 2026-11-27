@@ -1629,3 +1629,30 @@ now so it's ready. In the paper phase the accounts are a rehearsal on the paper 
   - The governance order test expected an order in an unpriced symbol to pass. Since the fail-closed policy (§38) it is
     blocked for unpriced limits; the test now checks that governance no longer blocks it and that only the unpriced
     limits do.
+
+## 45. Next stage — issued capital statements are frozen (2026-11-27)
+
+This closes the main gap left in §44: an approved flow back-dated into an old month changed statements already sent.
+
+- **Issuing a month.** Compliance issues a month's statements (`POST /api/v1/capital/issue`, the risk role only).
+  Every investor's statement for that month is frozen as issued, with who issued it and when. Later NAV corrections
+  or fee-terms changes don't alter it.
+- **Rules:**
+  - Months are issued in order, starting with the first month any account was open.
+  - Not while flows dealt in or before the month wait for compliance.
+  - Not before the month has a fund return.
+  - Not while the month-end NAV has open pricing exceptions (the same rule as the factsheet, §41).
+- **Issued months are closed.** A flow can't be recorded or approved in an issued month; the refusal names the first
+  open month.
+- **Statements.** For an issued month you get the frozen copy, marked as issued. A later month is a draft, and the
+  printable page says "Draft — not issued; figures can still change".
+- **Panel.** It shows the months issued so far and who issued the last one. Compliance gets an "Issue YYYY-MM
+  statements" button for the next month; others see that it's ready for compliance. A month picker chooses which
+  statement to open.
+- **Checked on the isolated copy:**
+  - The PM's issue was refused (403), and skipping August was refused.
+  - August and September were issued (1 and 2 statements); September's statement came back frozen.
+  - A back-dated September subscription was refused ("deal this in 2026-10 or later").
+- **Tests.** `test_capital_accounts.py` is now 7 tests: the issue rules, the frozen copy outliving a later NAV
+  correction, and the route for compliance only. The frontend panel tests (2) cover the issue button and the PM's
+  view.
