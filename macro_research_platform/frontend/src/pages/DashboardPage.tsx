@@ -37,6 +37,7 @@ import {
   COTPositioningSection,
   CTATrendSection,
   CatalystCalendarSection,
+  CodeOfEthicsSection,
   CommoditiesDashboardSection,
   CorrelationMatrixSection,
   CorrelationRegimeSection,
@@ -51,6 +52,7 @@ import {
   EventDatasetSection,
   EventVolSection,
   ExpectedReturnsSection,
+  ExpertCallsSection,
   FXMonitorSection,
   FactorDecompositionSection,
   FactorExposureSection,
@@ -833,6 +835,20 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Personal Trading"><WhenNear label="Personal Trading" ids={["personal-trading"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PersonalTradingSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Code of Ethics"><WhenNear label="Code of Ethics" ids={["code-of-ethics"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <CodeOfEthicsSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Expert Calls"><WhenNear label="Expert Calls" ids={["expert-calls"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <ExpertCallsSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

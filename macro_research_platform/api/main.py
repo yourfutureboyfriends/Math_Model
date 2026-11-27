@@ -627,6 +627,10 @@ async def lifespan(app: FastAPI):
                     sent = await asyncio.to_thread(_pm.remind_overdue, closed)
                     if sent:
                         logger.info("[research] fund %s: %d overdue post-mortem reminders", f["id"], len(sent))
+                    from api import ethics as _eth                    # code-of-ethics reports due within a week / overdue
+                    due = await asyncio.to_thread(_eth.remind)
+                    if due:
+                        logger.info("[compliance] fund %s: %d code-of-ethics reminders", f["id"], len(due))
                 except Exception as e:                                    # noqa: BLE001
                     logger.warning("[research] follow-ups for fund %s failed: %s", f["id"], e)
                 finally:
@@ -1250,6 +1254,7 @@ from api.routers.earnings_preview import router as earnings_preview_router  # ea
 from api.routers.post_mortems import router as post_mortems_router  # post-mortems of closed pitches
 from api.routers.factsheet import router as factsheet_router  # the LP factsheet
 from api.routers.aaii import router as aaii_router  # AAII sentiment weeks entered by hand
+from api.routers.compliance_ethics import router as compliance_ethics_router  # code of ethics, expert calls
 app.include_router(workflows_router)
 from api.routers.research_workbench import router as research_workbench_router
 app.include_router(research_workbench_router)
@@ -1267,6 +1272,7 @@ app.include_router(earnings_preview_router)
 app.include_router(post_mortems_router)
 app.include_router(factsheet_router)
 app.include_router(aaii_router)
+app.include_router(compliance_ethics_router)
 from api.routers.ml_platform import router as ml_platform_router   # durable ML jobs, data contracts, experiments, serving
 app.include_router(ml_platform_router)
 from api.routers.ops_diagnostics import router as ops_diagnostics_router   # persisted operational summaries

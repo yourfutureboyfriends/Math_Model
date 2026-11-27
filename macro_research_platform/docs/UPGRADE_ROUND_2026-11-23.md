@@ -1432,3 +1432,51 @@ Found from the live logs and the source monitor.
   failed build keeps the good copy; old copies are ignored; Bulgaria; months capped).
 - `AuthFetchShare.test.tsx`: 2 tests.
 - Related backend suites: 212 passed. Whole frontend suite: 1,020 passed.
+
+## 40. Next round — code of ethics and the expert-call log (2026-11-27)
+
+Both are kept in the fund's own database.
+
+**Code of ethics** (`api/ethics.py`): the access-person reports an adviser's code of ethics requires, per member of the
+fund.
+- **The four reports:**
+  - **Initial holdings:** due 10 days after the person is first asked (the platform doesn't know start dates).
+  - **Annual holdings:** as of 31 December, due 14 February.
+  - **Quarterly transactions:** due 30 days after the quarter ends, and only for quarters the person was here for.
+  - **Annual attestation:** a fixed statement, ticked and signed with a typed name; exceptions are allowed and
+    flagged. Due 31 January.
+- **What gets flagged:** the quarterly report starts from the person's trades reported under pre-clearance, and a
+  transaction with no matching pre-clearance (by id, symbol and side) is flagged. A holding of a restricted name is
+  flagged too.
+- **Review:** a report can be refiled until compliance reviews it. Compliance reviews each one; it can't review its
+  own, and a flagged report needs a note on how the flags were resolved.
+- **Reminders:** the daily job reminds people once a week before a due date and once when overdue.
+
+**Expert-call log** (`api/expert_calls.py`):
+- **What's recorded:** date, network, the expert's role and employer, whether they work there now, used to, or
+  neither, the companies discussed or a topic, attendees, an optional compliance chaperone, the confirmed pre-call
+  reminder, notes, and the inside-information answer (yes, no or unsure).
+- **Inside information:** "yes" or "unsure" puts every company discussed on the restricted list at once (reason:
+  "Possible MNPI from expert call #N", added by `expert-call:N`). Compliance takes names off with the restricted list's
+  own removal and a note.
+- **High-risk calls:** an expert currently employed at a company being discussed is flagged, as is such a call without
+  a chaperone.
+- **Compliance's view:** members of the risk role get an inbox notice for every flagged call. The analyst sees how many
+  names were restricted, but not the flags. Compliance reviews every call, though not its own, and a flagged call needs
+  a note.
+
+**Routes** (`api/routers/compliance_ethics.py`):
+- `/api/v1/compliance/ethics/mine`, `…/prefill`, `POST …/ethics`, `…/overview` (compliance) and `…/{id}/review`;
+- `/api/v1/compliance/expert-calls` (log or list) and `…/{id}/review`.
+
+Everything is audited.
+
+**Frontend:** Trading → Governance → **Code of Ethics** (what you owe, a filing form for each kind, and compliance's
+overview and review list) and **Expert Calls** (the log form with the reminder and the inside-information question,
+and the calls list with review). Both are in the browser smoke suite.
+
+**Tests:**
+- `api/tests/test_ethics_and_expert_calls.py`: 5 tests (due dates, filing, flags and review, one-time reminders,
+  expert calls with automatic restriction, routes).
+- `CodeOfEthicsSection.test.tsx`: 3 tests.
+- Related compliance, access and separation suites: 31 passed. Frontend risk sections: 31 passed.

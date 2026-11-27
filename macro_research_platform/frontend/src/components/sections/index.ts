@@ -293,6 +293,12 @@ export const FactsheetSection = lazy(() =>
 export const PersonalTradingSection = lazy(() =>
   import('./risk/PersonalTradingSection').then(m => ({ default: m.PersonalTradingSection }))
 );
+export const CodeOfEthicsSection = lazy(() =>
+  import('./risk/CodeOfEthicsSection').then(m => ({ default: m.CodeOfEthicsSection }))
+);
+export const ExpertCallsSection = lazy(() =>
+  import('./risk/ExpertCallsSection').then(m => ({ default: m.ExpertCallsSection }))
+);
 export const RestrictedListSection = lazy(() =>
   import('./risk/RestrictedListSection').then(m => ({ default: m.RestrictedListSection }))
 );
