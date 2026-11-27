@@ -30,10 +30,11 @@ def _d(x: Any) -> Optional[str]:
     if x is None:
         return None
     s = str(x)
-    if len(s) == 7 and s[4] == "-":                      # a month: its last day is when it is "as of"
-        import calendar
+    if len(s) == 7 and s[4] == "-":                      # a month: its last day is when it is "as of" —
+        import calendar                                  # but never later than today (a month still in progress)
+        from datetime import date as _date
         y, m = int(s[:4]), int(s[5:7])
-        return f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]:02d}"
+        return min(f"{y}-{m:02d}-{calendar.monthrange(y, m)[1]:02d}", _date.today().isoformat())
     return s[:10]
 
 

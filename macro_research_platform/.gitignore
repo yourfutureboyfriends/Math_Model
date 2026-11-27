@@ -202,3 +202,4 @@ data/processed/
 
 # OFAC sanctions lists, downloaded daily (api/sanctions.py)
 data/processed/ofac/
+data/processed/recession_ensemble.json

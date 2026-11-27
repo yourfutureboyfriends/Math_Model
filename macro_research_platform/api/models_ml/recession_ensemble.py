@@ -63,6 +63,47 @@ TTL = 12 * 3600
 EVAL_START = 1985
 _lock = threading.Lock()
 _mem: Dict[str, Any] = {"ts": 0.0, "data": None}
+# The last good result on disk: after a restart it is served at once (the first build downloads the Fed curve file and
+# missed the dashboard's 45 s budget on 5 of 14 restarts, Nov 2026) while a fresh one builds in the background.
+SAVED = __import__("pathlib").Path(__file__).resolve().parents[2] / "data" / "processed" / "recession_ensemble.json"
+SAVED_MAX_AGE = 2 * 86400
+_refreshing = threading.Event()
+
+
+def _save(data: Dict[str, Any]) -> None:
+    import json
+    try:
+        SAVED.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SAVED.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, default=str))
+        tmp.replace(SAVED)
+    except Exception as e:                                         # noqa: BLE001 — memory still holds it
+        logger.info("[recession-ensemble] not saved: %s", e)
+
+
+def _load_saved() -> Optional[Dict[str, Any]]:
+    import json
+    try:
+        age = time.time() - SAVED.stat().st_mtime
+        if age > SAVED_MAX_AGE:
+            return None
+        d = json.loads(SAVED.read_text())
+        return {**d, "saved_copy": True, "saved_age_hours": round(age / 3600, 1)} if d.get("available") else None
+    except Exception:                                              # noqa: BLE001
+        return None
+
+
+def _refresh_in_background() -> None:
+    if _refreshing.is_set():
+        return
+    _refreshing.set()
+
+    def run():
+        try:
+            get_recession_ensemble(force=True)
+        finally:
+            _refreshing.clear()
+    threading.Thread(target=run, name="recession-ensemble-refresh", daemon=True).start()
 
 
 # ── data ──────────────────────────────────────────────────────────────────────
@@ -459,6 +500,14 @@ def get_recession_ensemble(force: bool = False) -> Dict[str, Any]:
     """Cached twice a day (the inputs are monthly / daily files); never raises."""
     if not force and _mem["data"] is not None and time.time() - _mem["ts"] < TTL:
         return _mem["data"]
+    if not force and _mem["data"] is None:                         # first call since a restart: the saved copy, if any
+        saved = _load_saved()
+        if saved:
+            with _lock:
+                if _mem["data"] is None:
+                    _mem.update(ts=time.time() - TTL + 900, data=saved)   # good for 15 min while a fresh one builds
+            _refresh_in_background()
+            return _mem["data"]
     with _lock:
         if not force and _mem["data"] is not None and time.time() - _mem["ts"] < TTL:
             return _mem["data"]
@@ -469,4 +518,6 @@ def get_recession_ensemble(force: bool = False) -> Dict[str, Any]:
             data = {"available": False, "reason": f"{type(e).__name__}: {e}"}
         if data.get("available") or _mem["data"] is None:
             _mem.update(ts=time.time(), data=data)
+        if data.get("available"):
+            _save(data)
         return _mem["data"]

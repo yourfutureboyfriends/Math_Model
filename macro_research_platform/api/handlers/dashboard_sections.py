@@ -693,7 +693,7 @@ def build_valuation(inp: SectionInputs, now, cape: Optional[Dict[str, Any]] = No
     metrics = []
     if cape and cape.get("latest"):
         z = cape.get("z_since_1990")
-        metrics.append({"name": f"Shiller CAPE ({cape['latest_month']})", "value": cape["latest"],
+        metrics.append({"name": f"Shiller CAPE ({cape['latest_month']}{', month to date' if cape.get('latest_partial') else ''})", "value": cape["latest"],
                         "historicalMean": cape.get("mean_since_1990"), "zScore": z,
                         "percentile": cape.get("percentile_since_1990"),
                         "signal": ("n/a" if z is None else "expensive" if z > 1 else "cheap" if z < -1 else "fair"),

@@ -1405,3 +1405,30 @@ column, added to existing databases on first use). Compliance sees it in the rev
 **Tests:** `test_restricted_list.py` (6: the confidential refusal, the note recorded, and unknown limits blocking with
 the two exemptions and book limits). The related order, compliance, limits and separation suites pass (66), and so do
 the frontend risk sections (28).
+
+## 39. Next round — quick fixes (2026-11-27)
+
+Found from the live logs and the source monitor.
+
+1. **The recession ensemble survived no restarts.** It was cached in memory only, so after each restart the first
+   dashboard build recomputed it, downloading the Fed curve file. On 5 of 14 restarts that missed the 45 s budget,
+   and the dashboard fell back to the simpler probit. Now each good result is saved
+   (`data/processed/recession_ensemble.json`, not in git). After a restart a copy up to 2 days old is served at once,
+   marked `saved_copy`, while a fresh one builds in the background. A failed build still never replaces a good copy.
+2. **Bulgaria joined the euro on 1 January 2026.** Its currency was still BGN, whose Yahoo quote (BGN=X) no longer
+   exists. It is now EUR. The other retired euro-area currencies were checked: Croatia was already EUR, and none of
+   the earlier ones appear.
+3. **The CAPE was dated in the future.** Shiller's file carries the month in progress, and the source monitor dated a
+   month as its last day (2026-11-30, three days ahead). Months are now capped at today, and the CAPE marks its latest
+   month as partial. The dashboard reads "Shiller CAPE (2026-11, month to date)".
+4. **Codes like "2602335D" looked up as tickers.** These now fail only once or twice per restart, against every refresh
+   before; the dead-symbol memory (§32) catches them after the first lookup. The rest wasn't worth more work.
+5. **Duplicate requests on load.** The fetch wrapper (`AuthContext`) now shares a read when the same URL for the same
+   fund is already in flight; each caller gets its own copy of the answer. Writes and cancellable requests are never
+   shared, so one caller's cancel can't cancel another's.
+
+**Tests:**
+- `api/tests/test_quick_fixes_round2.py`: 5 tests (the saved copy served after a restart and refreshed behind it; a
+  failed build keeps the good copy; old copies are ignored; Bulgaria; months capped).
+- `AuthFetchShare.test.tsx`: 2 tests.
+- Related backend suites: 212 passed. Whole frontend suite: 1,020 passed.

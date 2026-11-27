@@ -73,6 +73,8 @@ def shiller_cape() -> Dict[str, Any]:
         return {
             "series": [{"month": d, "cape": v} for d, v in zip(dates, vals)],
             "latest": latest, "latest_month": dates[-1],
+            # Shiller's file carries the month in progress, priced on its prices so far: say so rather than date it ahead
+            "latest_partial": dates[-1] >= date.today().strftime("%Y-%m"),
             "percentile_all": _pct_rank(vals, latest), "percentile_since_1990": _pct_rank(recent, latest),
             "mean_all": round(float(np.mean(vals)), 1), "mean_since_1990": round(float(np.mean(recent)), 1),
             "z_since_1990": round(float((latest - np.mean(recent)) / np.std(recent, ddof=1)), 2) if len(recent) > 2 else None,

@@ -18,7 +18,7 @@ _ROWS = """AF AFG 004 AFN Afghanistan|AL ALB 008 ALL Albania|DZ DZA 012 DZD Alge
 AM ARM 051 AMD Armenia|AU AUS 036 AUD Australia|AT AUT 040 EUR Austria|AZ AZE 031 AZN Azerbaijan|BS BHS 044 BSD Bahamas
 BH BHR 048 BHD Bahrain|BD BGD 050 BDT Bangladesh|BY BLR 112 BYN Belarus|BE BEL 056 EUR Belgium|BZ BLZ 084 BZD Belize
 BJ BEN 204 XOF Benin|BT BTN 064 BTN Bhutan|BO BOL 068 BOB Bolivia|BA BIH 070 BAM Bosnia and Herzegovina|BW BWA 072 BWP Botswana
-BR BRA 076 BRL Brazil|BN BRN 096 BND Brunei|BG BGR 100 BGN Bulgaria|BF BFA 854 XOF Burkina Faso|BI BDI 108 BIF Burundi
+BR BRA 076 BRL Brazil|BN BRN 096 BND Brunei|BG BGR 100 EUR Bulgaria|BF BFA 854 XOF Burkina Faso|BI BDI 108 BIF Burundi
 KH KHM 116 KHR Cambodia|CM CMR 120 XAF Cameroon|CA CAN 124 CAD Canada|CF CAF 140 XAF Central African Republic|TD TCD 148 XAF Chad
 CL CHL 152 CLP Chile|CN CHN 156 CNY China|CO COL 170 COP Colombia|CG COG 178 XAF Congo|CD COD 180 CDF DR Congo
 CR CRI 188 CRC Costa Rica|CI CIV 384 XOF Côte d'Ivoire|HR HRV 191 EUR Croatia|CU CUB 192 CUP Cuba|CY CYP 196 EUR Cyprus

@@ -60,6 +60,7 @@ function isApiUrl(url: string): boolean {
 }
 
 let wrapped = false;
+const inFlight = new Map<string, Promise<Response>>();   // identical GETs in flight right now
 function installFetchWrapper() {
   if (wrapped || typeof window === 'undefined') return;
   wrapped = true;
@@ -74,25 +75,38 @@ function installFetchWrapper() {
     // Reads ride out a blip (backend restarting, a dropped connection, a gateway 502–504): a GET is retried after
     // 1 s, 3 s and 7 s before the caller sees the failure. Writes are never retried; a cancelled request isn't either.
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
-    let res: Response | null = null;
-    for (let k = 0; ; k++) {
-      try {
-        res = await original(input, { ...init, headers });
-        if (method !== 'GET' || k >= 3 || ![502, 503, 504].includes(res.status)) break;
-      } catch (e) {
-        if (method !== 'GET' || k >= 3 || init?.signal?.aborted || (e instanceof DOMException && e.name === 'AbortError')) throw e;
+    const send = async (): Promise<Response> => {
+      let res: Response | null = null;
+      for (let k = 0; ; k++) {
+        try {
+          res = await original(input, { ...init, headers });
+          if (method !== 'GET' || k >= 3 || ![502, 503, 504].includes(res.status)) break;
+        } catch (e) {
+          if (method !== 'GET' || k >= 3 || init?.signal?.aborted || (e instanceof DOMException && e.name === 'AbortError')) throw e;
+        }
+        await new Promise((r) => setTimeout(r, [1000, 3000, 7000][k]));
+        if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       }
-      await new Promise((r) => setTimeout(r, [1000, 3000, 7000][k]));
-      if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (res.status === 401 && !url.includes('/api/auth/login') && onUnauthorized) onUnauthorized();
+      if (res.status === 403 && (onPasswordChangeRequired ?? onMfaEnrollmentRequired)) {
+        res.clone().json().then((b) => {
+          if (b?.code === 'password_change_required') onPasswordChangeRequired?.();
+          if (b?.code === 'mfa_enrollment_required') onMfaEnrollmentRequired?.();
+        }).catch(() => { /* not JSON */ });
+      }
+      return res;
+    };
+    // Two panels asking for the same thing at the same moment (seen on load: /desk/account, /governance/scorecard)
+    // share one request; each gets its own copy of the answer. Not for writes, nor for a request that can be cancelled
+    // (one caller's cancel must not cancel the other's).
+    if (method !== 'GET' || init?.signal || input instanceof Request) return send();
+    const key = `${fund}|${url}`;
+    let pending = inFlight.get(key);
+    if (!pending) {
+      pending = send().finally(() => inFlight.delete(key));
+      inFlight.set(key, pending);
     }
-    if (res.status === 401 && !url.includes('/api/auth/login') && onUnauthorized) onUnauthorized();
-    if (res.status === 403 && (onPasswordChangeRequired ?? onMfaEnrollmentRequired)) {
-      res.clone().json().then((b) => {
-        if (b?.code === 'password_change_required') onPasswordChangeRequired?.();
-        if (b?.code === 'mfa_enrollment_required') onMfaEnrollmentRequired?.();
-      }).catch(() => { /* not JSON */ });
-    }
-    return res;
+    return (await pending).clone();
   };
 }
 
