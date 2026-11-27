@@ -1060,3 +1060,33 @@ Two funds, the same people, over HTTP with the `X-Fund` header the app sends
     prices only, and the one plain `/api` link (events CSV) is public research.
 - **Browser check:** done in the isolated copy. Signed in to BIFS, the app showed "BIFS · GBP", 1 position (AZN.L),
   NAV £256k. In My Fund it showed MSFT and NVDA in USD.
+
+## 27. After the round — end-to-end check of the order lifecycle (2026-11-27)
+
+One order followed from the ticket to every place it lands (`api/tests/test_order_lifecycle_e2e.py`, 3 tests, over
+HTTP with the analyst, risk and PM roles). No defects were found. The order engine's own 60+ tests (claims, lost
+responses, partial fills, busts, cancellation races) were already in place; this adds the whole path in one place.
+
+- **Buy, then close out:**
+  - The analyst writes the ticket (Proposed).
+  - The analyst can't approve their own ticket (403). Risk approves it.
+  - Only the PM may execute (the analyst gets 403). Local simulation fills 100 at 100.02 (the modelled half-spread).
+  - The ticket becomes Executed, with the approver recorded.
+  - The broker-side order shows events created → validated → claimed … filled, and one execution tied to the
+    blotter trade.
+  - The blotter holds that one trade, tied to the ticket, and the position is 100 at the trade's average cost.
+  - Once executed there is no second send, edit, rejection or approval (409).
+  - The audit trail reads order_created → order_approved → order_submitted.
+  - Selling 100 at 110 (fill 109.978) leaves the position flat, with realised P&L = (sell − buy) × 100 on the closing
+    trade.
+- **Rejected:** a reason is required. Rejection closes the ticket ("Closed", with "Rejected: reason" in its history).
+  After that it can't be approved or executed, and nothing reaches the blotter or the positions.
+- **Working limit cancelled:** a limit below the market is acknowledged and reserves its quantity. Cancelling it
+  releases the reservation and closes the ticket, and the ticket can't be sent again.
+- **Live check:** done in the isolated copy with real prices and the real pre-trade check.
+  - KO BUY 20: pre-trade PASS, approved by risk, filled 20 @ 97.596 against a close of 97.590, commission 0.98. The
+    position was 20 @ 97.5961, and the audit trail was in order.
+  - SELL 20: filled at 97.584, leaving the position flat. Realised −0.24, which is the spread cost; commissions are
+    shown separately.
+- **Observed, not changed:** a rejected ticket and a cancelled, unfilled one both show "Closed". The difference is in
+  the ticket's history. A separate "Rejected" label would make the order list easier to read.
