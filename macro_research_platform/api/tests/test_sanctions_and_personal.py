@@ -163,3 +163,46 @@ def test_routes(env, lists):                                               # noq
                                                                               "executed_on": date.today().isoformat()})
     assert rep.status_code == 200 and rep.json()["late"] is False
     assert c["analyst"].get("/api/v1/compliance/personal/mine").json()["requests"][0]["executed_qty"] == 10
+
+
+UK_CSV = ("Report Date: 26-Nov-2026\n"
+          "Last Updated,Unique ID,OFSI Group ID,UN Reference Number,Name 6,Name 1,Name 2,Name 3,Name 4,Name 5,Name type,Alias strength,"
+          "Title,Name non-latin script,Non-latin script type,Non-latin script language,Regime Name,Designation Type,Designation source,"
+          "Sanctions Imposed\n"
+          + "".join(f'01/01/2026,RUS{i:04d},,,FILLER UK ENTITY {i} LLC,,,,,,Primary Name,,,,,,The Russia (Sanctions) (EU Exit) Regulations 2019,'
+                    f'Entity,UK,Asset freeze\n' for i in range(110))
+          + '01/01/2026,RUS9999,,,NORTHERN STAR METALS JSC,,,,,,Primary Name,,,,,,The Russia (Sanctions) (EU Exit) Regulations 2019,Entity,UK,Asset freeze\n'
+          + '01/01/2026,RUS9999,,,NORDSTAR METAL HOLDINGS,,,,,,Alias,Good,,,,,The Russia (Sanctions) (EU Exit) Regulations 2019,Entity,UK,Asset freeze\n'
+          + '01/01/2026,RUS8888,,,,IVAN,,,,PETROV,Primary Name,,,,,,The Russia (Sanctions) (EU Exit) Regulations 2019,Individual,UK,Asset freeze\n').encode()
+
+
+def test_uk_list_parse_screen_and_independent_refresh(tmp_path, monkeypatch, fund_db):
+    uk = sx.parse_uk(UK_CSV)
+    assert uk["published"] == "2026-11-26" and len(uk["entities"]) == 111                 # entities only, aliases folded in
+    nsm = next(e for e in uk["entities"] if e["id"] == "UK:RUS9999")
+    assert nsm["name"] == "NORTHERN STAR METALS JSC" and nsm["aliases"] == ["NORDSTAR METAL HOLDINGS"]
+    monkeypatch.setattr(sx, "DIR", tmp_path / "ofac2")
+    sx._mem.update(mtime=None, data=None)
+
+    class R:
+        def __init__(self, c, url):
+            self.content, self.url = c, url
+    ofac = {"SDN.CSV": SDN, "ALT.CSV": ALT, "CONS_PRIM.CSV": CONS, "CONS_ALT.CSV": CONS_ALT}
+
+    def get_all(url):
+        return R(UK_CSV if url == sx.UK_URL else ofac[url.rsplit("/", 1)[1]], f"https://x/2026-11-20/{url.rsplit('/', 1)[1]}")
+    meta = sx.refresh(get=get_all)
+    assert meta["sources"]["UK"]["entities"] == 111 and meta["sources"]["OFAC"]["entities"] == 123 and meta["entities"] == 234
+    hit = sx.screen("NSM.L", "BUY", "Northern Star Metals")
+    assert hit["decision"] == "BLOCK" and hit["matches"][0]["list"] == "UK" and "UK Sanctions List" in hit["reasons"][0]
+    assert sx.screen("NMH.L", "SELL", "Nordstar Metal Holdings plc")["decision"] == "BLOCK"     # by alias, selling too
+    assert sx.screen("NSMX.L", "BUY", "NSM Holdings")["decision"] == "PASS"                     # too short a name to match safely
+
+    def uk_down(url):
+        if url == sx.UK_URL:
+            raise RuntimeError("FCDO site down")
+        return get_all(url)
+    meta2 = sx.refresh(get=uk_down)                                                        # the UK list is kept
+    assert "not refreshed" in meta2["sources"]["UK"]["error"] and meta2["sources"]["UK"]["published"] == "2026-11-26"
+    assert sx.screen("NSM.L", "BUY", "Northern Star Metals")["decision"] == "BLOCK"
+    sx._mem.update(mtime=None, data=None)

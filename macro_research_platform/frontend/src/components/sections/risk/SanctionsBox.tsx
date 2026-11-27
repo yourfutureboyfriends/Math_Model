@@ -11,6 +11,7 @@ import { errorMessage } from '@/lib/errors';
 type Match = { kind: 'ticker' | 'name'; entity: string; name: string; program: string; list: string; decision: string; cleared?: boolean; ticker?: string };
 type Screen = { symbol: string; decision: 'PASS' | 'WARN' | 'BLOCK'; reasons: string[]; matches: Match[]; loaded: boolean; name_checked: string | null; published?: string };
 type Status = { loaded: boolean; published?: string; entities?: number; fetched_at?: string; stale?: boolean;
+  sources?: Record<string, { published?: string; entities?: number; error?: string }>;
   clearances?: { id: number; symbol: string; entity: string; note: string; cleared_by: string; expires_on: string }[] };
 
 const input = 'bg-surface-1 border border-border px-2 py-1 text-xs';
@@ -42,12 +43,13 @@ export function SanctionsBox({ compliance }: { compliance: boolean }) {
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-2xs uppercase tracking-wider text-text-tertiary">Sanctions screening (OFAC)</span>
         {st && (st.loaded ? <span className={cn('text-2xs', st.stale ? 'text-amber' : 'text-text-secondary')}>
-          list published {st.published ?? '—'} · {st.entities?.toLocaleString('en-US')} companies and other entities{st.stale ? ' · over a week old' : ''}</span>
+          {st.sources ? Object.entries(st.sources).map(([k, v]) => `${k} ${v.published ?? '—'}${v.error ? ' (not refreshed)' : ''}`).join(' · ') : `list published ${st.published ?? '—'}`}
+          {' · '}{st.entities?.toLocaleString('en-US')} companies and other entities{st.stale ? ' · over a week old' : ''}</span>
           : <span className="text-2xs text-amber">lists not loaded yet — orders aren&apos;t screened</span>)}
         {compliance && <button type="button" className={cn(button, 'ml-auto')} disabled={busy}
           onClick={() => void run(() => apiCall('/api/v1/compliance/sanctions/refresh', 'POST'), 'Lists refreshed from OFAC.')}>Refresh from OFAC</button>}
       </div>
-      <p className="text-2xs text-text-tertiary">Every order is screened at the pre-trade check: a ticker on the SDN list blocks any trade; on the
+      <p className="text-2xs text-text-tertiary">Every order is screened against OFAC&apos;s lists and the UK Sanctions List at the pre-trade check: a ticker on the SDN list blocks any trade; on the
         Chinese Military-Industrial Complex list it blocks a buy (selling is permitted); a company whose name matches a listed entity is blocked
         until compliance clears it.</p>
       <div className="flex flex-wrap gap-2 items-center">

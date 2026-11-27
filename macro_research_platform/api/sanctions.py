@@ -1,5 +1,7 @@
 """
-Sanctions screening against OFAC's public lists (free; downloaded from OFAC's Sanctions List Service).
+Sanctions screening against OFAC's public lists (free; OFAC's Sanctions List Service) and the UK Sanctions List
+(free; the FCDO's single UK list since 28 January 2026). UK entities are all asset freezes and carry no tickers, so
+they are matched by name (a possible match, cleared by compliance).
 
   lists      SDN (Specially Designated Nationals: property blocked, no dealings at all) and the consolidated non-SDN
              lists, of which the Chinese Military-Industrial Complex list (NS-CMIC, EO 13959) matters most to a fund:
@@ -105,27 +107,85 @@ def parse(files: Dict[str, bytes]) -> Dict[str, Any]:
     return {"entities": list(ents.values())}
 
 
+UK_URL = "https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv"
+SOURCE_LISTS = {"OFAC": ("SDN", "NON-SDN"), "UK": ("UK",)}
+LIST_LABEL = {"SDN": "OFAC SDN list", "NON-SDN": "OFAC non-SDN list", "UK": "UK Sanctions List — asset freeze"}
+
+
+def parse_uk(content: bytes) -> Dict[str, Any]:
+    """Entities from the UK Sanctions List CSV (the FCDO's single UK list since 28 January 2026; the OFSI list closed).
+    One row per name: rows of one designation (Unique ID) are its primary name, variations and aliases. Every UK
+    entity designation is an asset freeze; there are no tickers, so UK screening is by name."""
+    text = content.decode("utf-8-sig", "replace")
+    first, _, body = text.partition("\n")
+    m = re.search(r"Report Date:\s*(\d{1,2}-[A-Za-z]{3}-\d{4})", first)
+    published = datetime.strptime(m.group(1), "%d-%b-%Y").date().isoformat() if m else None
+    ents: Dict[str, Dict[str, Any]] = {}
+    for r in csv.DictReader(io.StringIO(body if m else text)):
+        if (r.get("Designation Type") or "").strip() != "Entity":
+            continue
+        uid = (r.get("Unique ID") or "").strip()
+        name = (r.get("Name 6") or "").strip() or " ".join((r.get(f"Name {i}") or "").strip() for i in range(1, 6)).strip()
+        if not uid or not name:
+            continue
+        e = ents.setdefault(uid, {"id": f"UK:{uid}", "list": "UK", "name": None, "program": (r.get("Regime Name") or "").strip()[:120],
+                                  "tickers": [], "aliases": []})
+        if (r.get("Name type") or "").strip().lower() == "primary name" and not e["name"]:
+            e["name"] = name
+        else:
+            e["aliases"].append(name)
+    for e in ents.values():                             # a designation listed only by variations: the first is its name
+        if not e["name"] and e["aliases"]:
+            e["name"] = e["aliases"].pop(0)
+    if len(ents) < 100:
+        raise ValueError(f"only {len(ents)} UK entities parsed — not replacing the UK list")
+    return {"entities": list(ents.values()), "published": published}
+
+
 def refresh(get=None) -> Dict[str, Any]:
-    """Download OFAC's files and replace the stored lists (only when every file downloaded and parsed)."""
+    """Download OFAC's files and the UK Sanctions List, and replace the stored lists. Each source stands alone: one that
+    fails to download or parse keeps its previous entities (and says so) while the other is updated."""
     if get is None:
         import requests
 
         def get(url):
-            r = requests.get(url, timeout=120, headers={"User-Agent": "macro-research-platform sanctions screening"})
+            r = requests.get(url, timeout=180, headers={"User-Agent": "macro-research-platform sanctions screening"})
             r.raise_for_status()
             return r
-    files, published = {}, None
-    for f in FILES:
-        r = get(BASE + f)
-        files[f] = r.content
-        m = re.search(r"/(\d{4}-\d{2}-\d{2})/", getattr(r, "url", "") or "")
-        published = published or (m.group(1) if m else None)
-    data = parse(files)
+    prev = lists() or {}
+    prev_meta = (prev.get("meta") or {}).get("sources") or {}
+    entities: List[Dict[str, Any]] = []
+    sources: Dict[str, Any] = {}
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:                                                # OFAC: SDN + consolidated non-SDN
+        files, published = {}, None
+        for f in FILES:
+            r = get(BASE + f)
+            files[f] = r.content
+            m = re.search(r"/(\d{4}-\d{2}-\d{2})/", getattr(r, "url", "") or "")
+            published = published or (m.group(1) if m else None)
+        ofac = parse(files)["entities"]
+        sources["OFAC"] = {"published": published, "fetched_at": now, "entities": len(ofac),
+                           "source": "OFAC Sanctions List Service (SDN and consolidated non-SDN lists)"}
+    except Exception as e:                                                     # noqa: BLE001 — keep what we had
+        ofac = [x for x in prev.get("entities") or [] if x["list"] in SOURCE_LISTS["OFAC"]]
+        sources["OFAC"] = {**prev_meta.get("OFAC", {}), "error": f"not refreshed: {str(e)[:160]}"}
+    try:                                                # UK Sanctions List (FCDO)
+        uk = parse_uk(get(UK_URL).content)
+        sources["UK"] = {"published": uk["published"], "fetched_at": now, "entities": len(uk["entities"]),
+                         "source": "UK Sanctions List (FCDO)"}
+        uk_ents = uk["entities"]
+    except Exception as e:                                                     # noqa: BLE001
+        uk_ents = [x for x in prev.get("entities") or [] if x["list"] in SOURCE_LISTS["UK"]]
+        sources["UK"] = {**prev_meta.get("UK", {}), "error": f"not refreshed: {str(e)[:160]}"}
+    entities = ofac + uk_ents
+    if not entities:
+        raise ValueError("no sanctions list could be loaded: " + "; ".join(v.get("error", "") for v in sources.values()))
     DIR.mkdir(parents=True, exist_ok=True)
-    meta = {"published": published, "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "entities": len(data["entities"]), "source": "OFAC Sanctions List Service (SDN and consolidated non-SDN lists)"}
+    meta = {"published": (sources.get("OFAC") or {}).get("published"), "fetched_at": now, "entities": len(entities),
+            "sources": sources, "source": " + ".join(v["source"] for v in sources.values() if v.get("source"))}
     tmp = DIR / "entities.json.tmp"
-    tmp.write_text(json.dumps({"meta": meta, **data}))
+    tmp.write_text(json.dumps({"meta": meta, "entities": entities}))
     tmp.replace(DIR / "entities.json")
     _mem.update(mtime=None, data=None)
     return meta
@@ -242,7 +302,7 @@ def screen(symbol: str, side: str, name: Optional[str] = None, today: Optional[d
                 out["matches"].append({"kind": "name", "entity": e["id"], "name": e["name"], "program": e["program"],
                                        "list": e["list"], "decision": "PASS", "cleared": True})
                 continue
-            why = (f"sanctions: possible match — '{name}' has the same name as {e['name']} ({e['list']}, {e['program']}); "
+            why = (f"sanctions: possible match — '{name}' has the same name as {e['name']} ({LIST_LABEL.get(e['list'], e['list'])}, {e['program']}); "
                    "compliance must clear it before trading")
             out["matches"].append({"kind": "name", "entity": e["id"], "name": e["name"], "program": e["program"], "list": e["list"],
                                    "decision": "BLOCK", "reason": why})

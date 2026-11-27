@@ -1513,3 +1513,29 @@ The prices behind each day's NAV are now checked (`api/pricing_checks.py`, kept 
   - `PricingExceptionsSection.test.tsx`: 2 tests.
   - A fifth test runs the NAV snapshot's price-check step (no earlier test took a snapshot).
   - Related suites: 30 passed. Frontend risk sections: 33 passed.
+
+## 42. Next round — the UK Sanctions List; the EU list waits on an account (2026-11-27)
+
+**UK Sanctions List** (`api/sanctions.py`: `parse_uk`, `refresh`).
+- **Source:** the FCDO's [UK Sanctions List](https://www.gov.uk/government/publications/the-uk-sanctions-list), which
+  has been the only UK source since 28 January 2026, when the OFSI Consolidated List closed. It is a free CSV
+  (`sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv`, about 50 MB).
+- **Parsing:** one row per name. A designation's primary name, its variations and its aliases are folded into one
+  entity; individuals and ships are left out. As of 2026-11-26 that's 1,685 entities, all under an asset freeze. None
+  carries a ticker or ISIN, so UK matches are by company name: blocked until compliance clears them, with the reason
+  naming the "UK Sanctions List — asset freeze".
+- **Coverage:** 1,178 of the UK entities aren't on OFAC's lists under the same name.
+- **Refresh:** each source refreshes on its own. A source that fails to download or parse keeps its previous entities
+  and is marked "not refreshed" while the other updates. The Sanctions box shows each source's publication date.
+- **Live check:** OFAC (2026-11-20, 10,512) and UK (2026-11-26, 1,685) loaded together, 12,197 entities in all.
+  - Sberbank and Gazprom are blocked by name.
+  - China Telecom is still matched by ticker.
+  - Apple and BP pass.
+  - A UK-only designation is blocked with the UK reason.
+- **Tests:** `test_sanctions_and_personal.py` (7: UK parsing with aliases folded and individuals left out, screening by
+  name and alias, a name too short to match safely, and independent refresh keeping the UK list when its site is
+  down). Order and restricted-list suites: 26 passed in all.
+
+**EU consolidated list: not added.** The EU's Financial Sanctions Files refuse requests without a token (HTTP 403 on
+the public file paths). A token comes with a free FSF account, which you would have to create; it's yours to set up.
+With a token in `.env`, the EU list can be added the same way.
