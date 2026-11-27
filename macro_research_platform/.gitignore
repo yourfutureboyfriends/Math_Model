@@ -199,3 +199,6 @@ data/processed/
 
 # Exported by scripts/export_openapi.py during the frontend pre-build; regenerated from the code every build
 /openapi.json
+
+# OFAC sanctions lists, downloaded daily (api/sanctions.py)
+data/processed/ofac/
