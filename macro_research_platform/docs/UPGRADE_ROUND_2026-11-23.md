@@ -1111,3 +1111,52 @@ A rejected ticket used to show "Closed", the same as a cancelled one that never 
   - The workflow board never offers to advance a ticket into or out of Rejected.
 - **Tests:** the lifecycle test now expects Rejected and checks both guards. A new test covers the relabelling.
   The order, separation, access and workspace suites pass (71 + 40), and so do the frontend sections (63).
+
+## 29. After the round — LP factsheet (2026-11-27)
+
+The monthly one-pager for investors, built from the fund's own records and issued only after compliance approves it.
+
+- **The figures** (`api/factsheet.py`), from the flow-adjusted daily NAV (as the track record and the monthly pack
+  use), the fund's benchmark over the same days (ETF proxies in the base currency) and the month-end position
+  snapshot:
+  - **Performance:** the month, year to date, 12 months and since inception, each beside the benchmark with the
+    difference. Annualised only from 12 months of record; otherwise the page says nothing is annualised.
+  - **Monthly grid:** each month's return, with year totals for the fund and the benchmark.
+  - **Risk:** volatility, Sharpe against zero, maximum drawdown, best and worst month, share of positive months, and
+    beta and correlation to the benchmark (from 20 common days).
+  - **Exposure:** gross, net, long and short as % of NAV, and the number of positions, by book and by sector. The
+    largest holdings are named only if the profile opts in (default: hidden).
+  - **Chart:** cumulative return against the benchmark.
+- **What people write:**
+  - The fund profile (PM): objective, strategy, manager, team, structure, domicile, fees, hurdle, liquidity, lock-up,
+    minimum, administrator, auditor, prime broker, contact, and whether to name holdings.
+  - The month's commentary (PM or analyst). Revising it clears any approval.
+- **Issuing:** compliance (the risk role) approves the commentary; it can't be the commentary's author, and the month
+  must have ended. Approval issues the factsheet. Its figures are frozen as they stood, so an issued factsheet never
+  changes when data are restated, and its commentary can't be edited afterwards. Before that, the page says
+  "DRAFT — not approved, not for distribution".
+- **Always printed:** the governance results label ("Simulated / paper results — not a fund track record" for a paper
+  fund) and the standing disclosures (professional investors only, past performance, how returns and the benchmark are
+  measured).
+- **Routes** (`api/routers/factsheet.py`; sign-in needed): `GET /api/v1/factsheet?month=`,
+  `GET /api/v1/factsheet/page` (a printable A4 HTML page), `GET` / `PUT /api/v1/factsheet/profile`,
+  `POST /api/v1/factsheet/commentary`, `POST /api/v1/factsheet/issue`. Every change is audited.
+- **Frontend:** Trading → Governance → **LP Factsheet** (`FactsheetSection.tsx`).
+  - A month picker covering the last 12 months, with issued months marked.
+  - The four headline figures beside the benchmark.
+  - The printable page itself, embedded, and "Open to print / save PDF".
+  - The commentary editor, compliance's "Approve and issue", and the profile editor.
+- **Tests:**
+  - `api/tests/test_factsheet.py`: 5 tests (windows, no annualising under 12 months, beta and correlation, exposure
+    with hidden holdings, the four-eyes issue and freezing, the label on the page, routes and access);
+  - `FactsheetSection.test.tsx`: 3 tests;
+  - the browser smoke suite gains the section.
+- **Browser check:** done in the isolated copy with a seeded NAV record from August (built as 0.6 × SPY) and a
+  month-end snapshot.
+  - October showed −0.41% against SPY's −0.91%, beta 0.61, gross 55% and net 37%, with exposure by sector.
+  - Signed in as compliance, "Approve and issue" issued it. The page then read "Issued … approved by risk", and the
+    draft banner was gone.
+- **Not done:**
+  - no server-side PDF (the browser's print to PDF is the route);
+  - no distribution list or sending; that stays with you;
+  - no share-class or fee-adjusted NAV (the NAV is the fund's own, net of booked trading costs only).

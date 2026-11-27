@@ -85,6 +85,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'trade-recommendations': 'Allocation Recommendations',
   'fund-governance': 'Fund Governance',
   'restricted-list': 'Restricted List',
+  'factsheet': 'LP Factsheet',
   'pitch-review': 'Pitch Review',
   'pitch-scorecard': 'Pitch Scorecard',
   'post-mortems': 'Post-Mortems',

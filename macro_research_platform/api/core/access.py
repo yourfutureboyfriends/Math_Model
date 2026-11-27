@@ -36,7 +36,7 @@ SENSITIVE_READ_PREFIXES = (
     "/api/v1/macro-studio/",
     "/api/v1/portfolio", "/api/v1/fund", "/api/v1/orders", "/api/v1/blotter",
     "/api/v1/risk/", "/api/v1/audit", "/api/portfolio", "/api/admin", "/api/v1/desk",
-    "/api/v1/auto", "/api/v1/corporate-actions", "/api/v1/governance", "/api/v1/positions", "/api/v1/broker", "/api/v1/team", "/api/v1/baskets", "/api/v1/fund-docs", "/api/v1/esg", "/api/v1/xl-keys", "/api/v1/compliance", "/api/v1/earnings-preview", "/api/v1/post-mortems",
+    "/api/v1/auto", "/api/v1/corporate-actions", "/api/v1/governance", "/api/v1/positions", "/api/v1/broker", "/api/v1/team", "/api/v1/baskets", "/api/v1/fund-docs", "/api/v1/esg", "/api/v1/xl-keys", "/api/v1/compliance", "/api/v1/earnings-preview", "/api/v1/post-mortems", "/api/v1/factsheet",
     # the firm's own information: the brief lists the fund's holdings, the sleeve compares targets with the book,
     # the decision log and IC pack are internal records (found open in the Oct-2026 backend audit)
     "/api/morning-brief", "/api/v1/model/sleeve", "/api/business/decision-log", "/api/business/ic-pack",

@@ -57,6 +57,7 @@ import {
   FactorRiskSection,
   FactorRotationSection,
   FactorValidationSection,
+  FactsheetSection,
   FixedIncomeDashboardSection,
   FundCockpitSection,
   GMOForecastsSection,
@@ -824,6 +825,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Restricted List"><WhenNear label="Restricted List" ids={["restricted-list"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <RestrictedListSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="LP Factsheet"><WhenNear label="LP Factsheet" ids={["factsheet"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <FactsheetSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

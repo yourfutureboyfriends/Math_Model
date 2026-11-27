@@ -287,6 +287,9 @@ export const CatalystCalendarSection = lazy(() =>
 export const EarningsPreviewSection = lazy(() =>
   import('./risk/EarningsPreviewSection').then(m => ({ default: m.EarningsPreviewSection }))
 );
+export const FactsheetSection = lazy(() =>
+  import('./risk/FactsheetSection').then(m => ({ default: m.FactsheetSection }))
+);
 export const RestrictedListSection = lazy(() =>
   import('./risk/RestrictedListSection').then(m => ({ default: m.RestrictedListSection }))
 );

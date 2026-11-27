@@ -120,6 +120,7 @@ export const navigation: NavSection[] = [
       { id: 'trade-recommendations', label: 'Trade Recommendations', icon: '◆', permission: 'trade_recommendations', highlight: true },
       { id: 'fund-governance', label: 'Fund Governance (mandate, gates, controls)', icon: '◆', permission: 'trade_ideas', highlight: true },
       { id: 'restricted-list', label: 'Restricted List', icon: '⊘', permission: 'trade_ideas' },
+      { id: 'factsheet', label: 'LP Factsheet', icon: '▤', permission: 'trade_ideas' },
       { id: 'pitch-review', label: 'Pitch Review (PMC)', icon: '◆', permission: 'trade_ideas', highlight: true },
       { id: 'pitch-scorecard', label: 'Pitch Scorecard', icon: '◇', permission: 'trade_ideas' },
       { id: 'post-mortems', label: 'Post-Mortems', icon: '◇', permission: 'trade_ideas' },
@@ -190,7 +191,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
       'equity-research', 'business-layer'] },
     { title: 'RISK', ids: ['fund-cockpit', 'pnl-explain', 'catalysts', 'risk-analytics', 'var-stress', 'what-if', 'factor-exposure', 'factor-risk', 'horizon-tension', 'risk-parity',
       'risk-parity-compare'] },
-    { title: 'GOVERNANCE', ids: ['fund-governance', 'restricted-list', 'system-audit', 'investment-memo'] },
+    { title: 'GOVERNANCE', ids: ['fund-governance', 'restricted-list', 'factsheet', 'system-audit', 'investment-memo'] },
   ] },
   { id: 'quant', label: 'Quant', desc: 'Build and backtest strategies, validate models, explore the data', groups: [
     { title: 'LAB', ids: ['quant-glance', 'quant-lab', 'strategy-lab', 'stock-backtest'] },

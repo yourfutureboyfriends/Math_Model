@@ -1208,6 +1208,7 @@ from api.routers.xl import router as xl_router  # the Excel connection (API keys
 from api.routers.compliance_lists import router as compliance_lists_router  # restricted list and watch list
 from api.routers.earnings_preview import router as earnings_preview_router  # earnings previews and the fund's calls
 from api.routers.post_mortems import router as post_mortems_router  # post-mortems of closed pitches
+from api.routers.factsheet import router as factsheet_router  # the LP factsheet
 app.include_router(workflows_router)
 from api.routers.research_workbench import router as research_workbench_router
 app.include_router(research_workbench_router)
@@ -1223,6 +1224,7 @@ app.include_router(xl_router)
 app.include_router(compliance_lists_router)
 app.include_router(earnings_preview_router)
 app.include_router(post_mortems_router)
+app.include_router(factsheet_router)
 from api.routers.ml_platform import router as ml_platform_router   # durable ML jobs, data contracts, experiments, serving
 app.include_router(ml_platform_router)
 from api.routers.ops_diagnostics import router as ops_diagnostics_router   # persisted operational summaries
