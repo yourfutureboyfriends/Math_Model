@@ -85,7 +85,10 @@ def test_router_maps_storage_failure_to_503(jobs, monkeypatch):
     assert e.value.status_code == 503
 
 
-def test_restart_interrupts_only_expired_leases(jobs):
+def test_restart_interrupts_only_expired_leases(jobs, monkeypatch):
+    # The shared heartbeat thread (started by earlier tests in the run) calls beat() → recover_expired() every 0.05 s;
+    # if it fired between the inserts and the call below it marked the rows first and this saw 0 (flaky in full runs).
+    monkeypatch.setattr(jobs, "beat", lambda now=None: None)
     insert_foreign(jobs, "alive", lease_until=time.time() + 60)              # another healthy process
     insert_foreign(jobs, "dead", lease_until=time.time() - 1)                # its process stopped
     insert_foreign(jobs, "legacy", lease_until=None, worker=None, request=None)   # row from before leases

@@ -83,6 +83,7 @@ export function FactsheetSection() {
           <div key={k} className="bg-surface-1 border border-border px-2 py-1">
             <div className={label}>{k}</div>
             <div className="font-mono text-lg">{signedPct(v.fund, 2)}</div>
+            {d.net && <div className="text-2xs text-text-secondary">net of fees {signedPct(d.net.performance[k === 'Month' ? 'month' : k === 'Year to date' ? 'ytd' : k === '12 months' ? 'one_year' : 'since_inception'], 2)}</div>}
             <div className="text-2xs text-text-tertiary">{d.benchmark.code} {signedPct(v.benchmark, 2)}</div></div>)}
       </div>}
 

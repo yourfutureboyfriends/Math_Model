@@ -6,12 +6,15 @@ export type Factsheet = {
   benchmark: { code: string; label: string | null; error: string | null };
   commentary: { month: string; text: string; author: string; updated_at: string; approved_by: string | null; approved_at: string | null } | null;
   issued_months?: string[]; issued_by?: string; issued_at?: string;
+  /** Returns after modelled fees (management monthly; performance over the high-water mark and hurdle, yearly). */
+  net?: { terms: { management: number; performance: number; hurdle: number };
+    performance: { month: number | null; ytd: number | null; one_year: number | null; since_inception: number | null } } | null;
 };
 export type Profile = Record<string, string | boolean | number>;
 
 export const PROFILE_FIELDS: [string, string][] = [
   ['objective', 'Objective'], ['strategy', 'Strategy'], ['manager', 'Manager'], ['team', 'Team'], ['structure', 'Structure'],
-  ['domicile', 'Domicile'], ['management_fee', 'Management fee'], ['performance_fee', 'Performance fee'], ['hurdle', 'Hurdle'],
+  ['domicile', 'Domicile'], ['management_fee', 'Management fee (e.g. 1.5%)'], ['performance_fee', 'Performance fee (e.g. 20%)'], ['hurdle', 'Hurdle (e.g. 6%)'],
   ['liquidity', 'Liquidity'], ['lock_up', 'Lock-up'], ['minimum', 'Minimum investment'], ['administrator', 'Administrator'],
   ['auditor', 'Auditor'], ['prime_broker', 'Prime broker / custodian'], ['contact', 'Contact'],
 ];

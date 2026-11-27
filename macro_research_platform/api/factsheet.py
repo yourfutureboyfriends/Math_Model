@@ -180,6 +180,58 @@ def _window(rets: List[Dict[str, Any]], start: str, end: str) -> List[float]:
     return [r["r"] for r in rets if start <= r["date"] <= end]
 
 
+def fee_terms(prof: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The fee rates written in the profile ("1.5%", "20% over a 6% hurdle"), as fractions; None without a management or
+    performance fee. The hurdle comes from the hurdle field, else the second percentage in the performance-fee text."""
+    import re as _re
+
+    def pcts(txt):
+        return [float(x) / 100 for x in _re.findall(r"(\d+(?:\.\d+)?)\s*%", str(txt or ""))]
+    mg, pf = pcts(prof.get("management_fee")), pcts(prof.get("performance_fee"))
+    hu = pcts(prof.get("hurdle")) or pf[1:2]
+    if not mg and not pf:
+        return None
+    t = {"management": mg[0] if mg else 0.0, "performance": pf[0] if pf else 0.0, "hurdle": hu[0] if hu else 0.0}
+    if not (0 <= t["management"] <= 0.05 and 0 <= t["performance"] <= 0.5 and 0 <= t["hurdle"] <= 0.5):
+        return None                                   # a typo like "150%" would invent a result: leave net out
+    return t
+
+
+def net_of_fees(monthly_gross: Dict[str, float], terms: Dict[str, float]) -> Dict[str, Any]:
+    """Monthly returns after modelled fees, on one unit invested at inception:
+      management   accrued each month at the annual rate / 12 on the opening NAV
+      performance  accrued each month on the gain above the high-water mark grown by the hurdle (pro rata through the
+                   year), crystallised (paid) at the end of each calendar year; the high-water mark is then the NAV
+                   after the fee. An accrual can fall back within the year if the gain is lost (equalisation-free,
+                   single-series method)
+    Returns {monthly: {YYYY-MM: net return}, management_paid, performance_paid} in fractions of the starting unit."""
+    nav = hwm = 1.0                                   # NAV before this year's accrued performance fee is netted
+    accrued = 0.0
+    year_start_hwm, year = hwm, None
+    out: Dict[str, float] = {}
+    paid_m = paid_p = 0.0
+    prev_net = 1.0
+    for k, r in monthly_gross.items():
+        y, m = int(k[:4]), int(k[5:7])
+        if year is None:
+            year, year_start_hwm = y, hwm
+        elif y != year:                               # crystallise last year's accrual
+            nav -= accrued
+            paid_p += accrued
+            accrued = 0.0
+            hwm = max(hwm, nav)
+            year, year_start_hwm = y, hwm
+        fee_m = nav * terms["management"] / 12
+        nav = nav * (1 + r) - fee_m
+        paid_m += fee_m
+        hurdle_level = year_start_hwm * (1 + terms["hurdle"] * m / 12)
+        accrued = max(0.0, nav - hurdle_level) * terms["performance"]
+        net = nav - accrued
+        out[k] = net / prev_net - 1
+        prev_net = net
+    return {"monthly": out, "management_paid": paid_m, "performance_accrued_or_paid": paid_p + accrued, "terms": terms}
+
+
 def figures(month: str, fund_rets: List[Dict[str, Any]], bench: Dict[str, float], nav_rows: List[Dict[str, Any]],
             snapshot: Dict[str, Any], prof: Dict[str, Any], sector_of: Optional[Callable[[str], str]] = None,
             today: Optional[date] = None) -> Dict[str, Any]:
@@ -211,6 +263,8 @@ def figures(month: str, fund_rets: List[Dict[str, Any]], bench: Dict[str, float]
         return {k: v - 1 for k, v in sorted(out.items())}
     fm, bm_ = monthly(upto), monthly([r for r in brets if inception and r["date"] >= inception])
     n_months = len(fm)
+    terms = fee_terms(prof)
+    net = net_of_fees(fm, terms) if terms and fm else None
     since = pair(inception)
     if n_months >= 12 and since["fund"] is not None:
         since["fund_annualised"] = (1 + since["fund"]) ** (12 / n_months) - 1
@@ -289,7 +343,20 @@ def figures(month: str, fund_rets: List[Dict[str, Any]], bench: Dict[str, float]
         fi *= 1 + v
         bi = bi * (1 + bm_[k]) if k in bm_ else bi
         path.append({"month": k, "fund": fi - 1, "benchmark": (bi - 1) if bm_ else None})
+    if net:                                           # the same windows on the net-of-fee monthly returns
+        nm = net["monthly"]
+        last12 = list(nm)[-12:]
+
+        def comp(keys):
+            return _compound([nm[k] for k in keys]) if keys else None
+        net["performance"] = {"month": nm.get(month), "ytd": comp([k for k in nm if k[:4] == month[:4]]),
+                              "one_year": comp(last12) if n_months >= 12 else None, "since_inception": comp(list(nm))}
+        if n_months >= 12 and net["performance"]["since_inception"] is not None:
+            net["performance"]["since_inception_annualised"] = (1 + net["performance"]["since_inception"]) ** (12 / n_months) - 1
+        for g in grid:
+            g["net_total"] = comp([k for k in nm if k[:4] == g["year"]])
     return {"month": month, "month_end": end, "month_complete": end_d < today, "inception": inception, "months_of_record": n_months,
+            "net": net,
             "performance": perf, "grid": grid, "risk": risk, "exposure": exposure, "path": path,
             "enough_record": n_months >= 1}
 
@@ -378,17 +445,36 @@ def render_html(d: Dict[str, Any]) -> str:
     p, r, x, prof = d["performance"], d["risk"], d["exposure"], d.get("profile") or {}
     draft = d.get("status") != "issued"
     bench = (d.get("benchmark") or {}).get("label") or "Benchmark"
-    rows = [("Month", p["month"]), ("Year to date", p["ytd"]), ("12 months", p["one_year"]), ("Since inception", p["since_inception"])]
-    perf = "".join(f"<tr><th>{lbl}</th><td>{_pct(v['fund'], 2)}</td><td>{_pct(v['benchmark'], 2)}</td><td>{_pct(v['excess'], 2)}</td></tr>"
-                   for lbl, v in rows)
+    rows = [("Month", "month"), ("Year to date", "ytd"), ("12 months", "one_year"), ("Since inception", "since_inception")]
+    net = d.get("net")
+    npf = (net or {}).get("performance") or {}
+
+    def ncol(k):
+        return f"<td>{_pct(npf.get(k), 2)}</td>" if net else ""
+
+    def diff(k):                                      # against the benchmark: net when fees are modelled, else gross
+        f = npf.get(k) if net else p[k]["fund"]
+        b = p[k]["benchmark"]
+        return _pct(f - b, 2) if f is not None and b is not None else "—"
+    perf = "".join(f"<tr><th>{lbl}</th><td>{_pct(p[k]['fund'], 2)}</td>{ncol(k)}<td>{_pct(p[k]['benchmark'], 2)}</td><td>{diff(k)}</td></tr>"
+                   for lbl, k in rows)
     si = p["since_inception"]
     if si.get("fund_annualised") is not None:
         perf += (f"<tr><th>Since inception, a year</th><td>{_pct(si['fund_annualised'], 2)}</td>"
-                 f"<td>{_pct(si.get('benchmark_annualised'), 2)}</td><td></td></tr>")
+                 + (f"<td>{_pct(npf.get('since_inception_annualised'), 2)}</td>" if net else "")
+                 + f"<td>{_pct(si.get('benchmark_annualised'), 2)}</td><td></td></tr>")
+    fee_note = ""
+    if net:
+        t = net["terms"]
+        fee_note = (f"Net of fees is modelled from the fund's terms (below) — {t['management'] * 100:g}% management a year, accrued monthly; "
+                    f"{t['performance'] * 100:g}% performance fee on gains above the high-water mark"
+                    + (f" and a {t['hurdle'] * 100:g}% hurdle" if t["hurdle"] else "")
+                    + ", crystallised each 31 December. No fee has been charged to this account.")
     months = [f"{i:02d}" for i in range(1, 13)]
     grid = "".join(
         f"<tr><th>{g['year']}</th>" + "".join(f"<td>{_pct(g['months'].get(m), 1) if m in g['months'] else ''}</td>" for m in months)
-        + f"<td class='b'>{_pct(g['total'], 1)}</td><td class='muted'>{_pct(g['benchmark_total'], 1)}</td></tr>" for g in d["grid"])
+        + f"<td class='b'>{_pct(g['total'], 1)}</td>" + (f"<td class='b'>{_pct(g.get('net_total'), 1)}</td>" if net else "")
+        + f"<td class='muted'>{_pct(g['benchmark_total'], 1)}</td></tr>" for g in d["grid"])
     riskrows = [("Volatility, a year", _pct(r.get("volatility"), 1, False)), ("Sharpe ratio (against zero)", f"{r['sharpe']:.2f}" if r.get("sharpe") is not None else "—"),
                 ("Maximum drawdown", _pct(r.get("max_drawdown"), 1)), ("Best month", _pct(r.get("best_month"), 1)),
                 ("Worst month", _pct(r.get("worst_month"), 1)), ("Positive months", _pct(r.get("positive_months"), 0, False)),
@@ -451,15 +537,16 @@ svg .fund {{ stroke: var(--accent); }} svg .bench {{ stroke: var(--bench); }} sv
 {"<h2>Objective</h2><p>" + e(prof['objective']) + "</p>" if prof.get('objective') else ""}
 {"<h2>Strategy</h2><p>" + e(prof['strategy']) + "</p>" if prof.get('strategy') else ""}
 <div class="cols"><div>
-<h2>Performance</h2><table><tr><th></th><th>Fund</th><th>{e(d['benchmark']['code'])}</th><th>Difference</th></tr>{perf}</table>
+<h2>Performance</h2><table><tr><th></th><th>{'Gross' if net else 'Fund'}</th>{'<th>Net of fees</th>' if net else ''}<th>{e(d['benchmark']['code'])}</th><th>Difference{' (net)' if net else ''}</th></tr>{perf}</table>
+{f'<p class="small">{e(fee_note)}</p>' if fee_note else ''}
 <p class="small">Benchmark: {e(bench)}{' — ' + e(d['benchmark']['error']) if d['benchmark'].get('error') else ''}.{' Fewer than 12 months of record: nothing is annualised.' if d['months_of_record'] < 12 else ''}</p>
 <h2>Cumulative return</h2>{_svg_path(d['path'])}<p class="small"><span class="k-fund">■</span> fund · <span class="k-bench">■</span> {e(d['benchmark']['code'])}</p>
 </div><div>
 <h2>Risk</h2><table>{risk}</table>
 <h2>Exposure at month end</h2><table>{expo}</table>
 </div></div>
-<h2>Monthly returns (fund; last column {e(d['benchmark']['code'])})</h2>
-<table class="grid"><tr><th></th>{''.join(f'<th>{datetime(2000, int(m), 1).strftime("%b")}</th>' for m in months)}<th>Year</th><th class="muted">{e(d['benchmark']['code'])}</th></tr>{grid or "<tr><td class='muted' colspan='15'>No record yet.</td></tr>"}</table>
+<h2>Monthly returns (fund, gross{'; year net of fees' if net else ''}; last column {e(d['benchmark']['code'])})</h2>
+<table class="grid"><tr><th></th>{''.join(f'<th>{datetime(2000, int(m), 1).strftime("%b")}</th>' for m in months)}<th>Year</th>{'<th>Net</th>' if net else ''}<th class="muted">{e(d['benchmark']['code'])}</th></tr>{grid or "<tr><td class='muted' colspan='15'>No record yet.</td></tr>"}</table>
 <h2>Commentary</h2>{('<p>' + '</p><p>'.join(e(t) for t in str(com.get('text') or '').split(chr(10)) if t.strip()) + '</p>') if com else "<p class='muted'>No commentary written for this month.</p>"}
 <div class="cols"><div><h2>Terms</h2><table>{terms_html}</table></div>
 <div><h2>Manager</h2><p>{e(prof.get('manager') or '')}</p><p>{e(prof.get('team') or '')}</p><p class="muted">{e(prof.get('contact') or '')}</p></div></div>

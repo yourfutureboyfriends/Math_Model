@@ -1358,3 +1358,26 @@ the SDN list and the consolidated non-SDN lists (SDN.CSV, ALT.CSV, CONS_PRIM.CSV
 - Matching by ISIN or other identifiers beyond what OFAC prints.
 - Lists other than OFAC's (UK OFSI, EU).
 - Brokerage feeds of staff accounts. Trades are self-reported.
+
+## 37. After the round — fee-adjusted factsheet returns; the flaky quant-jobs test (2026-11-27)
+
+**Net of fees on the LP factsheet** (`api/factsheet.py`: `fee_terms`, `net_of_fees`).
+- **Fee rates:** read from the profile's existing fee fields ("1.5%", "20% over a 6% hurdle"). The hurdle comes from
+  the hurdle field, or else the second percentage in the performance-fee text. Implausible rates (management above 5%,
+  performance above 50%) aren't modelled, so a typo can't invent a result.
+- **The model**, on one unit invested at inception:
+  - the management fee is accrued monthly (the annual rate / 12) on the opening NAV;
+  - the performance fee is accrued monthly on gains above the high-water mark grown by the hurdle (pro rata through
+    the year), and crystallised each 31 December;
+  - the high-water mark is then the NAV after the fee;
+  - a month spent below the high-water mark pays only the management fee.
+- **Check:** 12.7% gross under 2-and-20 nets to 8.4%. A 0.4%-a-month year under a 6% hurdle pays no performance fee.
+- **On the page:** a "Net of fees" column beside the gross one (the difference to the benchmark is then net), the net
+  year total in the monthly grid, and a note stating the terms modelled and that "No fee has been charged to this
+  account". The app's tiles show the net figure. Factsheets issued earlier are unchanged.
+- **Tests:** 2 more in `api/tests/test_factsheet.py` (7 in all); the frontend factsheet tests pass (4).
+
+**The flaky quant-jobs test:** `test_restart_interrupts_only_expired_leases` failed now and then in full runs. A
+shared heartbeat thread, started by earlier tests, calls `beat()` → `recover_expired()` every 0.05 s. When it fired
+between the test's inserts and its own call, it marked the rows first and the test saw 0. The code was right; the test
+now pauses the heartbeat for itself. `test_quant_jobs.py` passed 13 of 13 in three runs.

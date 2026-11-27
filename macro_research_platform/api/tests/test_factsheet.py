@@ -159,3 +159,38 @@ def test_routes(env, monkeypatch):                                          # no
     from fastapi.testclient import TestClient
     from api.main import app
     assert TestClient(app).get("/api/v1/factsheet").status_code == 401
+
+
+def test_fee_terms_and_model():
+    assert fs.fee_terms({"management_fee": "1.5%", "performance_fee": "20% over a 6% hurdle"}) == \
+        {"management": 0.015, "performance": 0.2, "hurdle": 0.06}
+    assert fs.fee_terms({"management_fee": "2%", "hurdle": "8%"})["hurdle"] == 0.08 and fs.fee_terms({}) is None
+    assert fs.fee_terms({"management_fee": "150%"}) is None                           # a typo isn't modelled
+    t = {"management": 0.02, "performance": 0.2, "hurdle": 0.0}
+    g = {f"{2025 + i // 12}-{i % 12 + 1:02d}": 0.01 for i in range(24)}
+    n = fs.net_of_fees(g, t)
+    assert all(n["monthly"][k] < g[k] for k in g)                                     # fees always cost something
+    gross_y = 1.01 ** 12 - 1
+    net_y = fs._compound([v for k, v in n["monthly"].items() if k[:4] == "2025"])
+    assert net_y == pytest.approx((gross_y - 0.02 * (1 + gross_y / 2)) * 0.8, abs=0.002)
+    # below the high-water mark only the management fee is charged
+    lost = fs.net_of_fees({"2025-01": -0.05, "2025-02": 0.02}, t)["monthly"]
+    assert lost["2025-02"] == pytest.approx(0.02 - 0.02 / 12)                    # the month's gain less 1/12 of 2%
+    # a hurdle defers the performance fee: 6% a year, 0.4% a month gross never clears it within the year
+    hurdled = fs.net_of_fees({f"2025-{m:02d}": 0.004 for m in range(1, 13)}, {"management": 0.0, "performance": 0.2, "hurdle": 0.06})
+    assert hurdled["performance_accrued_or_paid"] == 0.0
+
+
+def test_net_columns_on_the_page():
+    f, b, nav = _series()
+    base = {"status": "draft", "fund": "Moriah", "currency": "USD", "stage": "Phase I", "label": "Simulated",
+            "benchmark": {"code": "SPY", "label": "S&P 500", "error": None}, "commentary": None, "disclosures": fs.DISCLOSURES,
+            "generated_at": "2026-03-15T00:00:00"}
+    prof = {"management_fee": "1.5%", "performance_fee": "20%"}
+    with_fees = fs.figures("2026-02", f, b, nav, SNAP, prof, None, today=date(2026, 3, 15))
+    assert with_fees["net"]["performance"]["month"] < with_fees["performance"]["month"]["fund"]
+    assert with_fees["grid"][0]["net_total"] < with_fees["grid"][0]["total"]
+    page = fs.render_html({**with_fees, **base, "profile": prof})
+    assert "Net of fees" in page and "No fee has been charged to this account" in page and "Difference (net)" in page
+    plain = fs.render_html({**fs.figures("2026-02", f, b, nav, SNAP, {}, None, today=date(2026, 3, 15)), **base, "profile": {}})
+    assert "Net of fees" not in plain and "<th>Fund</th>" in plain
