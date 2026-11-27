@@ -3,7 +3,7 @@
  *
  * Left: a what-if calculator that shows how a proposed trade moves portfolio VaR,
  * exposure and concentration, plus a VaR-budgeted suggested size. Right: a trade-idea
- * board with lifecycle (Proposed -> Under Review -> Approved -> Executed -> Closed),
+ * board with lifecycle (Proposed -> Under Review -> Approved -> Executed -> Closed; or Rejected),
  * each transition timestamped. Reads /api/v1/portfolio/what-if and /trade-ideas.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -58,7 +58,12 @@ export function TradeWorkflowSection() {
     setForm({ symbol: '', direction: 'LONG', conviction: 'HIGH', thesis: '' });
     loadIdeas();
   };
-  const nextState = (s: string) => { const i = states.indexOf(s); return i >= 0 && i < states.length - 1 ? states[i + 1] : null; };
+  // the forward path only: a closed or rejected ticket doesn't advance, and nothing advances into "Rejected"
+  const nextState = (s: string) => {
+    const path = states.filter((x) => x !== 'Rejected');
+    const i = path.indexOf(s);
+    return i >= 0 && i < path.length - 1 ? path[i + 1] : null;
+  };
   const advance = async (id: number, to: string) => {
     await fetch(`/api/v1/portfolio/trade-ideas/${id}/transition`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...actorHeaders() }, body: JSON.stringify({ state: to }),

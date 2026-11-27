@@ -1090,3 +1090,24 @@ responses, partial fills, busts, cancellation races) were already in place; this
     shown separately.
 - **Observed, not changed:** a rejected ticket and a cancelled, unfilled one both show "Closed". The difference is in
   the ticket's history. A separate "Rejected" label would make the order list easier to read.
+
+## 28. After the round — a "Rejected" state for order tickets (2026-11-27)
+
+A rejected ticket used to show "Closed", the same as a cancelled one that never filled. It now has its own end state.
+
+- **Backend:**
+  - `portfolio_store.IDEA_STATES` gains `Rejected`, and `FINAL_ORDER_STATES` = Executed, Closed, Rejected.
+  - `POST /api/v1/orders/{id}/reject` moves the ticket to Rejected and keeps "Rejected: reason" in its history. A
+    second rejection is refused (409).
+  - The general state-change route (`/api/v1/portfolio/trade-ideas/{id}/transition`) can't put an order into Rejected:
+    that goes through the reject route, which requires a reason and the risk or PM role. It also can't change the
+    state of an order that has finished.
+- **Earlier rejections:** tickets stored as "Closed" whose last step was a "Rejected: …" note are relabelled Rejected
+  once per fund database, the first time the tickets table is opened after the restart. Their history is unchanged,
+  and tickets closed for other reasons stay Closed.
+- **Frontend:**
+  - The fund cockpit shows Rejected (in red) among finished orders, instead of "Rejected/Closed".
+  - The workstation's "rejected" filter uses the new state.
+  - The workflow board never offers to advance a ticket into or out of Rejected.
+- **Tests:** the lifecycle test now expects Rejected and checks both guards. A new test covers the relabelling.
+  The order, separation, access and workspace suites pass (71 + 40), and so do the frontend sections (63).

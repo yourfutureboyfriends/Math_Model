@@ -191,7 +191,11 @@ def list_books() -> List[str]:
 # ─────────────────────────────────────────────────────────────────────────────
 import json as _json
 
-IDEA_STATES = ["Proposed", "Under Review", "Approved", "Executed", "Closed"]
+IDEA_STATES = ["Proposed", "Under Review", "Approved", "Executed", "Closed", "Rejected"]
+# an order ticket that has ended: Executed (filled), Closed (cancelled / expired with nothing filled, or a closed
+# idea), Rejected (refused by risk or the PM, with the reason in its history)
+FINAL_ORDER_STATES = ("Executed", "Closed", "Rejected")
+_relabelled: set = set()
 
 
 def init_ideas_db() -> None:
@@ -216,6 +220,13 @@ def init_ideas_db() -> None:
             )
             """
         )
+        # Rejections used to be recorded as "Closed" with a "Rejected: <reason>" note: give them their own state
+        # (once per database; the history is left as it was)
+        path = _db_path()
+        if path not in _relabelled:
+            conn.execute("""UPDATE pm_trade_ideas SET state = 'Rejected' WHERE state = 'Closed'
+                            AND state_history LIKE '%"state": "Closed"%"note": "Rejected: %'""")
+            _relabelled.add(path)
         conn.commit()
 
 

@@ -93,8 +93,14 @@ def test_rejected_ticket_is_a_dead_end(env):  # noqa: F811
     assert c["risk"].post(f"/api/v1/orders/{o['id']}/approve", json={"note": "changed my mind"}).status_code == 409
     assert c["pm"].post(f"/api/v1/orders/{o['id']}/execute", json={"mode": "local_simulation"}).status_code == 409
     row = next(x for x in c["pm"].get("/api/v1/orders").json()["orders"] if x["id"] == o["id"])
-    assert row["state"] == "Closed"                       # rejection closes the ticket; the history says why
+    assert row["state"] == "Rejected"                     # its own end state, with the reason in the history
     assert "Rejected: sector limit" in str(row["state_history"])
+    assert c["risk"].post(f"/api/v1/orders/{o['id']}/reject", json={"note": "again"}).status_code == 409
+    # the general state-change route can't bypass the reject route, nor reopen a finished order
+    t = lambda oid, st: c["pm"].post(f"/api/v1/portfolio/trade-ideas/{oid}/transition", json={"state": st}).status_code
+    assert t(o["id"], "Proposed") == 409
+    o2 = c["analyst"].post("/api/v1/orders", json={"symbol": "MSFT", "side": "BUY", "quantity": 5, "book": "Macro"}).json()["order"]
+    assert t(o2["id"], "Rejected") == 409
     assert _audit(c, o["id"]) == ["order_created", "order_rejected"]
     assert _position(c, "MSFT") is None and not [t for t in (c["pm"].get("/api/v1/blotter").json().get("trades") or [])
                                                  if t.get("idea_id") == o["id"]]
@@ -120,3 +126,25 @@ def test_working_limit_is_cancelled_and_releases_its_reservation(env, monkeypatc
     assert ticket["state"] == "Closed"                    # nothing filled: the ticket closes with its attempt
     assert c["pm"].post(f"/api/v1/orders/{o['id']}/execute", json={"mode": "local_simulation"}).status_code == 409
     assert _position(c, "NVDA") is None
+
+
+def test_earlier_rejections_are_relabelled(tmp_path, monkeypatch):
+    """Tickets rejected before the Rejected state existed were stored as Closed with a "Rejected: …" note: they take the
+    new state; a ticket closed for another reason stays Closed."""
+    import json
+    import sqlite3
+    from api import funds, portfolio_store
+    path = str(tmp_path / "f.db")
+    monkeypatch.setattr(funds, "db_path", lambda fund_id=None: path)
+    portfolio_store._relabelled.clear()
+    portfolio_store.init_ideas_db()
+    hist = lambda note: json.dumps([{"state": "Proposed", "at": "t", "by": "a", "note": None},
+                                    {"state": "Closed", "at": "t", "by": "risk", "note": note}])
+    with sqlite3.connect(path) as c:
+        c.execute("INSERT INTO pm_trade_ideas (symbol, state, state_history) VALUES ('AAA', 'Closed', ?)", (hist("Rejected: limit"),))
+        c.execute("INSERT INTO pm_trade_ideas (symbol, state, state_history) VALUES ('BBB', 'Closed', ?)", (hist("order cancelled with no fill"),))
+    portfolio_store._relabelled.clear()
+    portfolio_store.init_ideas_db()
+    got = {r["symbol"]: r["state"] for r in portfolio_store.list_trade_ideas()}
+    assert got == {"AAA": "Rejected", "BBB": "Closed"}
+    portfolio_store._relabelled.clear()

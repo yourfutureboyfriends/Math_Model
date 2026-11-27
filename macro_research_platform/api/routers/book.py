@@ -332,6 +332,10 @@ async def trade_ideas_transition_v1(idea_id: int, body: TradeIdeaTransition, req
     # Orders (ideas with side/quantity) may only be approved/executed through the order
     # workflow, which enforces four-eyes, re-runs compliance and books the fill.
     idea = await asyncio.to_thread(blotter_store.get_idea, idea_id)
+    if idea and idea.get("side") and body.state == "Rejected":
+        raise HTTPException(status_code=409, detail=f"Order #{idea_id} is rejected via /api/v1/orders/{idea_id}/reject (a reason is required)")
+    if idea and idea.get("side") and idea.get("state") in portfolio_store.FINAL_ORDER_STATES:
+        raise HTTPException(status_code=409, detail=f"Order #{idea_id} is {idea['state']}: it can't change state again")
     if idea and idea.get("side") and body.state in ("Approved", "Executed"):
         raise HTTPException(status_code=409, detail=(
             f"Order #{idea_id} must be {'approved' if body.state == 'Approved' else 'executed'} via "

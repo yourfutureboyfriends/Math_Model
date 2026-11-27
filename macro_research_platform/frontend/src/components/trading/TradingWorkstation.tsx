@@ -464,7 +464,7 @@ function OrdersView({ orders, canApprove, canExecute, user, act, onExecute }: {
     if (view === 'working') return s && ['acknowledged', 'partially_filled', 'cancel_pending'].includes(s);
     if (view === 'unsettled') return s && ['submitting', 'submission_unknown'].includes(s);
     if (view === 'executions') return (o.oms?.filled_qty ?? 0) > 0;
-    if (view === 'rejected') return s === 'rejected' || o.state === 'Closed';
+    if (view === 'rejected') return s === 'rejected' || o.state === 'Rejected';
     return true;
   });
   return (

@@ -331,7 +331,7 @@ function RebalanceTab() {
 
 const STATE_STYLE: Record<string, string> = {
   Proposed: 'text-amber', 'Under Review': 'text-amber', Approved: 'text-blue',
-  Executed: 'text-green', Closed: 'text-text-tertiary',
+  Executed: 'text-green', Closed: 'text-text-tertiary', Rejected: 'text-red',
 };
 
 function OrdersTab({ onBooked }: { onBooked: () => void }) {
@@ -394,8 +394,8 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
     if (ok && action === 'execute') onBooked();
   };
 
-  const open = orders.filter((o) => !['Executed', 'Closed'].includes(o.state));
-  const done = orders.filter((o) => ['Executed', 'Closed'].includes(o.state)).slice(0, 10);
+  const open = orders.filter((o) => !['Executed', 'Closed', 'Rejected'].includes(o.state));
+  const done = orders.filter((o) => ['Executed', 'Closed', 'Rejected'].includes(o.state)).slice(0, 10);
   const input = 'bg-surface-2 border border-border px-2 py-1 text-xs font-mono';
 
   return (
@@ -503,7 +503,7 @@ function OrdersTab({ onBooked }: { onBooked: () => void }) {
                 <tr key={o.id} className="border-t border-border-subtle">
                   <td className="px-3 py-1 font-mono text-text-tertiary">#{o.id}</td>
                   <td className="px-2 font-mono">{o.side} {o.quantity?.toLocaleString()} {o.symbol}</td>
-                  <td className={`px-2 ${STATE_STYLE[o.state] ?? ''}`}>{o.state === 'Closed' ? 'Rejected/Closed' : o.state}</td>
+                  <td className={`px-2 ${STATE_STYLE[o.state] ?? ''}`}>{o.state}</td>
                   <td className="px-3 text-text-tertiary truncate max-w-48">{o.state_history?.[o.state_history.length - 1]?.note ?? ''}</td>
                 </tr>
               ))}

@@ -954,11 +954,11 @@ async def reject_order(order_id: int, body: DecisionNoteIn, request: Request):
     o = await _thread(blotter_store.get_idea, order_id)
     if not o:
         raise HTTPException(404, "order not found")
-    if o["state"] in ("Executed", "Closed"):
+    if o["state"] in portfolio_store.FINAL_ORDER_STATES:
         raise HTTPException(409, f"order is {o['state']}")
     if not (body.note or "").strip():
         raise HTTPException(400, "a rejection reason is required")
-    await _thread(lambda: portfolio_store.transition_trade_idea(order_id, "Closed", user, f"Rejected: {body.note}"))
+    await _thread(lambda: portfolio_store.transition_trade_idea(order_id, "Rejected", user, f"Rejected: {body.note}"))
     await _thread(lambda: audit_store.add_decision(
         "order_rejected", f"Rejected order {order_id}: {body.note}", user=user, target=f"order:{order_id}"))
     return {"order": _order_view(await _thread(blotter_store.get_idea, order_id))}
