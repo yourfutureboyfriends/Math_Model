@@ -27,6 +27,18 @@ class FundUpdate(BaseModel):
     members: Optional[List[str]] = None
 
 
+
+async def _fund_audit(fund_id: str, action: str, text: str, user: str, before=None, after=None) -> None:
+    """Record a change to a fund in THAT fund's own audit log — never in whichever fund the request happened to be
+    working in, where its members (and a private fund's member list) would show to people outside it."""
+    from api import audit_store, funds
+    tok = funds.CURRENT.set(fund_id)
+    try:
+        await asyncio.to_thread(lambda: audit_store.add_decision(action, text, user=user, target=f"fund:{fund_id}",
+                                                                  before_state=before, after_state=after))
+    finally:
+        funds.CURRENT.reset(tok)
+
 @router.get("/api/v1/funds")
 async def funds_list(request: Request):
     """The funds you can open and which one this request works on (X-Fund header)."""
@@ -53,7 +65,7 @@ async def funds_list(request: Request):
 @router.post("/api/v1/funds")
 async def funds_create(body: FundIn, request: Request):
     """A new fund with its own database; its settings (base currency, benchmark, capital) start from the body."""
-    from api import funds, audit_store
+    from api import funds
     from api.core.access import require_roles
     u = require_roles(request, {"pm"})
     settings: Dict[str, Any] = {k: v for k, v in {"base_currency": (body.base_currency or "").upper() or None,
@@ -68,8 +80,7 @@ async def funds_create(body: FundIn, request: Request):
         f = await asyncio.to_thread(funds.create, body.id, body.name, u["username"], body.members, settings)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    await asyncio.to_thread(lambda: audit_store.add_decision("fund_created", f"Fund '{f['name']}' ({f['id']}) created",
-                                                              user=u["username"], target=f"fund:{f['id']}", after_state=f))
+    await _fund_audit(f["id"], "fund_created", f"Fund '{f['name']}' ({f['id']}) created", u["username"], after=f)
     return f
 
 
@@ -78,11 +89,15 @@ async def funds_update(fund_id: str, body: FundUpdate, request: Request):
     """Rename a fund or set who may open it (admin)."""
     from api import funds
     from api.core.access import require_roles
-    require_roles(request, set())                                # admin only
+    u = require_roles(request, set())                            # admin only
     try:
-        return await asyncio.to_thread(funds.update, fund_id, body.name, body.members)
+        before = await asyncio.to_thread(funds.get, fund_id)
+        f = await asyncio.to_thread(funds.update, fund_id, body.name, body.members)
     except LookupError as e:
         raise HTTPException(404, str(e))
+    await _fund_audit(fund_id, "fund_updated", f"Fund '{f['name']}' ({fund_id}) updated", u["username"],
+                      before={k: (before or {}).get(k) for k in ("name", "members")}, after={k: f.get(k) for k in ("name", "members")})
+    return f
 
 
 # ── logos ────────────────────────────────────────────────────────────────────
@@ -162,7 +177,7 @@ async def funds_logo(fund_id: str, request: Request, variant: str = "full"):
 async def funds_logo_set(fund_id: str, body: LogoIn, request: Request):
     """Set a fund's logo or mark (admin): a base64 PNG / JPEG / WebP."""
     import base64
-    from api import audit_store, funds
+    from api import funds
     from api.core.access import require_roles
     u = require_roles(request, set())
     if not await asyncio.to_thread(funds.get, fund_id):
@@ -172,6 +187,5 @@ async def funds_logo_set(fund_id: str, body: LogoIn, request: Request):
         r = await asyncio.to_thread(save_logo, fund_id, body.variant, raw)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    await asyncio.to_thread(lambda: audit_store.add_decision("fund_logo_set", f"Logo ({body.variant}) set for fund {fund_id}",
-                                                              user=u["username"], target=f"fund:{fund_id}"))
+    await _fund_audit(fund_id, "fund_logo_set", f"Logo ({body.variant}) set for fund {fund_id}", u["username"])
     return r

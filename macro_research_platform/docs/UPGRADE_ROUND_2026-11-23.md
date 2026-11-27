@@ -1028,3 +1028,35 @@ When a pitch closes, the analyst records what happened against the thesis, and s
   - an alert to the analyst when a pitch closes;
   - an overdue flag (for example, more than 30 days after the close);
   - linking a post-mortem's lessons into new pitches on the same name.
+
+## 26. After the round — end-to-end check of fund separation (2026-11-27)
+
+Two funds, the same people, over HTTP with the `X-Fund` header the app sends
+(`api/tests/test_fund_separation_e2e.py`, 4 tests).
+
+- **Every store kept apart, both ways.** One record of each kind was written in Moriah (main) and in BIFS:
+  - positions, an order, a pitch (submitted, approved, closed);
+  - a restricted-list entry, an earnings call, a team note, a basket, an uploaded document and an Excel key.
+
+  Each fund then reads its own records and none of the other's for every one of these: positions, orders, pitches,
+  the restricted list, earnings calls, post-mortems owed, team notes, baskets, documents and the audit log. A name
+  restricted in BIFS is not restricted in Moriah, and settings stay apart (USD against GBP).
+- **Excel keys:** a key reads only its own fund's positions. An `X-Fund` header can't move it to another fund. The
+  key list is personal: you see your own keys, each labelled with its fund, and never a colleague's.
+- **Non-members:** someone who isn't a member of a private fund is refused (403) on every read and write listed above.
+  An unknown fund returns 404, a private fund isn't listed to them, and a signed-out request with a fund header gets 401.
+- **Leak found and fixed:** "fund created" was written to the audit log of whichever fund the administrator was working
+  in, with the new fund's full record. That record includes a private fund's member list, which the fund list hides
+  from everyone but administrators. Fund creation, member and name changes (which weren't audited before) and logo
+  changes are now recorded in that fund's own audit log (`api/routers/funds.py`, `_fund_audit`).
+- **Code review, no change needed:**
+  - **Background jobs** (NAV snapshots, splits, governance reconcile, monthly packs, the research monitor) set the fund
+    for each one.
+  - **Thread pools** inside requests fetch market data only, so the fund context they don't carry isn't needed.
+  - **Caches of fund data** are keyed by fund (`ttl_cache`, positions).
+  - **Shared by design:** the brief's day-to-day snapshot is market-only; the paper books (Macro Trader, auto book),
+    the Quant Lab, watchlists and price alerts are platform-wide or personal.
+  - **Frontend:** the global `fetch` wrapper adds the fund header to every `/api` call. The two WebSockets carry market
+    prices only, and the one plain `/api` link (events CSV) is public research.
+- **Browser check:** done in the isolated copy. Signed in to BIFS, the app showed "BIFS · GBP", 1 position (AZN.L),
+  NAV £256k. In My Fund it showed MSFT and NVDA in USD.
