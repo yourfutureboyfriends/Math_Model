@@ -55,6 +55,8 @@ def _conn() -> Iterator[sqlite3.Connection]:
                 order_id INTEGER, stage TEXT NOT NULL, quantity REAL, user TEXT, list_version INTEGER,
                 reviewed_at TEXT, reviewed_by TEXT, review_note TEXT, UNIQUE(order_id, stage));
             """)
+            if "note" not in {r[1] for r in c.execute("PRAGMA table_info(watch_hits)")}:     # added 2026-11-27
+                c.execute("ALTER TABLE watch_hits ADD COLUMN note TEXT")
             _ready.add(path)
         with c:
             yield c
@@ -203,14 +205,21 @@ def history(limit: int = 200) -> List[Dict[str, Any]]:
 
 
 # ── watch-list review ─────────────────────────────────────────────────────
-def flag_watch(symbol: str, order_id: Optional[int], stage: str, user: Optional[str], quantity: Optional[float]) -> Optional[int]:
-    """Record an order in a watched name for compliance review (once per order and stage). Returns the hit id."""
+def is_watched(symbol: str) -> bool:
+    return bool(check(symbol)["watch"])
+
+
+def flag_watch(symbol: str, order_id: Optional[int], stage: str, user: Optional[str], quantity: Optional[float],
+               note: Optional[str] = None) -> Optional[int]:
+    """Record an order in a watched name for compliance review (once per order and stage), with the approver's note
+    at the "approved" stage. Returns the hit id."""
     ch = check(symbol)
     if not ch["watch"]:
         return None
     with _conn() as c:
-        cur = c.execute("INSERT OR IGNORE INTO watch_hits (at, entry_id, symbol, order_id, stage, quantity, user, list_version) "
-                        "VALUES (?,?,?,?,?,?,?,?)", (_now(), ch["watch"]["id"], ch["symbol"], order_id, stage, quantity, user, ch["version"]))
+        cur = c.execute("INSERT OR IGNORE INTO watch_hits (at, entry_id, symbol, order_id, stage, quantity, user, list_version, note) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)", (_now(), ch["watch"]["id"], ch["symbol"], order_id, stage, quantity, user,
+                                                       ch["version"], (note or "")[:1000] or None))
         return cur.lastrowid if cur.rowcount else None
 
 

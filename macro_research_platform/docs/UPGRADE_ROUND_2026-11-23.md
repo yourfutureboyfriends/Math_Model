@@ -1381,3 +1381,27 @@ the SDN list and the consolidated non-SDN lists (SDN.CSV, ALT.CSV, CONS_PRIM.CSV
 shared heartbeat thread, started by earlier tests, calls `beat()` → `recover_expired()` every 0.05 s. When it fired
 between the test's inserts and its own call, it marked the rows first and the test saw 0. The code was right; the test
 now pauses the heartbeat for itself. `test_quant_jobs.py` passed 13 of 13 in three runs.
+
+## 38. After the round — the two policy decisions (2026-11-27)
+
+Both were your call; you chose the recommended options.
+
+**1. A limit that can't be calculated blocks the order (fail closed).** The pre-trade check (`_pretrade_result`,
+`unknown_limits` in `api/routers/fund.py`) blocks an order while any limit it affects has no value after the trade, for
+example no price history or a failed risk model. The reason names the limit ("VaR 95% 1-day: can't be calculated
+after this order — blocked until it can be checked"), and book-level limits count too. Two limits are exempt because
+they don't depend on the order:
+- **days to liquidate,** which the pre-trade check doesn't compute;
+- **drawdown,** which describes the fund's NAV record (a new fund has none yet).
+
+The limit function itself (`pretrade_check`) is unchanged, so its unit tests with partial metrics still hold. On live
+data, buys of AAPL and China Telecom computed every limit, so ordinary orders aren't blocked.
+
+**2. A watch-list order needs the approver's note.** Approving an order in a watch-list name without a note is refused
+with "this order needs an approval note (compliance review)". The message never mentions the watch list, which stays
+confidential to compliance. The note is recorded with the watch-list review at a new "approved" stage (a `note`
+column, added to existing databases on first use). Compliance sees it in the review list ("approver: …").
+
+**Tests:** `test_restricted_list.py` (6: the confidential refusal, the note recorded, and unknown limits blocking with
+the two exemptions and book limits). The related order, compliance, limits and separation suites pass (66), and so do
+the frontend risk sections (28).

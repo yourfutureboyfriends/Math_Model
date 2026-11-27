@@ -701,9 +701,25 @@ async def pretrade(body: PretradeIn):
     return await _run_pretrade(body.symbol, body.quantity, body.book or "Macro")
 
 
+# Limits that don't decide whether an order may go: days-to-liquidate isn't computed at the pre-trade check (it needs
+# volume data per name), and drawdown describes the fund's NAV record, which a trade doesn't change.
+NOT_TRADE_DEPENDENT = ("liquidity_days", "drawdown")
+
+
+def unknown_limits(after: Dict[str, Any], limits: Dict[str, Dict]) -> List[str]:
+    """Limits whose value after the order couldn't be computed (no price history, the risk model failed …). Fund
+    policy (2026-11-27): an order is blocked until every limit it affects can be checked — never passed unchecked."""
+    return [k for k in limits if k.split(":")[-1] not in NOT_TRADE_DEPENDENT and after.get(k) is None]
+
+
 def _pretrade_result(sym, quantity, price, before, after, limits):
     from api.calculations.limits import pretrade_check
     result = pretrade_check(before["metrics"], after["metrics"], limits)
+    unknown = unknown_limits(after["metrics"], limits)
+    if unknown:
+        result = {**result, "decision": "BLOCK", "unknown_limits": unknown,
+                  "reasons": [f"{limits[k]['label']}: can't be calculated after this order — blocked until it can be checked "
+                              "(fund policy: no order passes an unchecked limit)" for k in unknown] + list(result.get("reasons") or [])}
     return {"trade": {"symbol": sym, "quantity": quantity, "price": round(price, 2),
                       "notional": round(quantity * price, 2),
                       "pct_nav": round(quantity * price / before["nav"], 4) if before["nav"] else None},
@@ -970,7 +986,16 @@ async def approve_order(order_id: int, body: DecisionNoteIn, request: Request):
     if check["decision"] == "WARN" and not (body.note or "").strip():
         raise HTTPException(409, {"message": "soft-limit WARN — approval needs a written note",
                                   "reasons": check["reasons"]})
+    from api import restricted_list as rl
+    watched = await _thread(rl.is_watched, o["symbol"])
+    if watched and not (body.note or "").strip():
+        # fund policy (2026-11-27): a watch-list order needs the approver's written reason. The message never says
+        # why — the watch list stays confidential to compliance
+        raise HTTPException(409, {"message": "this order needs an approval note (compliance review) — give the reason for approving it",
+                                  "reasons": []})
     await _thread(lambda: portfolio_store.transition_trade_idea(order_id, "Approved", user, body.note))
+    if watched:
+        await _thread(rl.flag_watch, o["symbol"], order_id, "approved", user, side_to_signed(o["side"], o["quantity"]), body.note)
     await _thread(lambda: blotter_store.set_order_fields(order_id, approved_by=user, approval_note=body.note))
     await _thread(lambda: audit_store.add_decision(
         "order_approved", f"Approved order {order_id} ({o['side']} {o['quantity']:g} {o['symbol']}); "

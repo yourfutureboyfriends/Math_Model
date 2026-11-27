@@ -117,12 +117,32 @@ def test_routes_access_and_silent_watch_flags(env):                     # noqa: 
     o = c["analyst"].post("/api/v1/orders", json={"symbol": "AAPL", "side": "BUY", "quantity": 10, "book": "Macro"})
     assert o.status_code == 200 and "watch" not in o.text.lower()        # nothing tells the trader
     oid = o.json()["order"]["id"]
-    assert c["risk"].post(f"/api/v1/orders/{oid}/approve", json={"note": "ok"}).status_code == 200
+    blank = c["risk"].post(f"/api/v1/orders/{oid}/approve", json={"note": ""})
+    assert blank.status_code == 409 and "approval note" in blank.text and "watch" not in blank.text.lower()   # stays confidential
+    assert c["risk"].post(f"/api/v1/orders/{oid}/approve", json={"note": "sized small, thesis predates the flow"}).status_code == 200
     assert c["pm"].post(f"/api/v1/orders/{oid}/execute", json={"mode": "broker_paper"}).status_code == 200
     items = c["risk"].get("/api/v1/compliance/watch-reviews").json()["items"]
-    assert sorted(i["stage"] for i in items) == ["created", "submitted"] and {i["order_id"] for i in items} == {oid}
+    assert sorted(i["stage"] for i in items) == ["approved", "created", "submitted"] and {i["order_id"] for i in items} == {oid}
+    assert next(i for i in items if i["stage"] == "approved")["note"] == "sized small, thesis predates the flow"
     assert c["analyst"].get("/api/v1/compliance/watch-reviews").status_code == 403
     created = next(i for i in items if i["stage"] == "created")
     assert c["risk"].post(f"/api/v1/compliance/watch-reviews/{created['id']}", json={"note": "reviewed"}).status_code == 200
     assert c["risk"].post(f"/api/v1/compliance/lists/{r['id']}/remove", json={"note": "deal public"}).status_code == 200
     assert c["analyst"].get("/api/v1/compliance/lists").json()["restricted"] == []
+
+
+def test_unknown_limits_block_the_order():
+    """Fund policy (2026-11-27): an order is blocked while a limit it affects can't be calculated; days-to-liquidate
+    (not computed at pre-trade) and drawdown (not changed by a trade) don't count."""
+    from api.calculations.limits import merge_limits
+    from api.routers import fund as fr
+    lim = merge_limits({})
+    full = {k: 0.01 for k in lim}
+    before = {"nav": 1e6, "metrics": dict(full)}
+    ok = fr._pretrade_result("AAPL", 10, 100.0, before, {"nav": 1e6, "metrics": {**full, "liquidity_days": None, "drawdown": None}}, lim)
+    assert ok["decision"] == "PASS" and "unknown_limits" not in ok
+    bad = fr._pretrade_result("AAPL", 10, 100.0, before, {"nav": 1e6, "metrics": {**full, "var95_1d": None}}, lim)
+    assert bad["decision"] == "BLOCK" and bad["unknown_limits"] == ["var95_1d"]
+    assert bad["reasons"][0].startswith("VaR 95% 1-day: can't be calculated")
+    book_lim = {**lim, "book:Macro:single_name": lim["single_name"], "book:Macro:drawdown": lim["drawdown"]}
+    assert fr.unknown_limits({**full, "book:Macro:single_name": None, "book:Macro:drawdown": None}, book_lim) == ["book:Macro:single_name"]

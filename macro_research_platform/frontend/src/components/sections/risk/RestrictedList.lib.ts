@@ -6,7 +6,7 @@ export type MemberView = { version: number; compliance: false; restricted: Publi
 export type ComplianceView = { version: number; compliance: true; entries: Entry[]; open_watch_reviews: number };
 export type ListsResponse = MemberView | ComplianceView;
 export type WatchItem = { id: number; at: string; symbol: string; order_id: number | null; stage: string; quantity: number | null; user: string | null;
-  list_version: number; listed: string; reason: string };
+  list_version: number; listed: string; reason: string; note?: string | null };
 export type ListEvent = { version: number; at: string; by: string; action: 'added' | 'removed'; list: string; symbol: string; note?: string };
 
 export const isCompliance = (r: ListsResponse): r is ComplianceView => r.compliance;

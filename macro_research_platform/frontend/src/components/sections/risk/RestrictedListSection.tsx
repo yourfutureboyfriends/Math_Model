@@ -136,6 +136,7 @@ export function RestrictedListSection() {
               <span className="text-text-tertiary">{when(w.at)}</span><span className="font-mono">{w.symbol}</span>
               <span>order #{w.order_id} {w.stage}{w.quantity != null ? ` · ${w.quantity > 0 ? 'buy' : 'sell'} ${Math.abs(w.quantity)}` : ''} · {w.user}</span>
               <span className="text-2xs text-text-tertiary">list v{w.list_version}</span>
+              {w.note && <span className="text-2xs text-text-secondary">approver: {w.note}</span>}
               <span className="ml-auto flex gap-1">
                 <input aria-label={`Review note for order ${w.order_id}`} className={input} placeholder="Review note" value={notes[`w${w.id}`] ?? ''}
                   onChange={(ev) => setNotes({ ...notes, [`w${w.id}`]: ev.target.value })} />
