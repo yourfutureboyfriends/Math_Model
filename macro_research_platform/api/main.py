@@ -634,6 +634,24 @@ async def lifespan(app: FastAPI):
         _scheduler.add_job(func=_research_follow_ups, trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=45),
                            id="research_follow_ups", replace_existing=True, max_instances=1, coalesce=True)
 
+        # OFAC's sanctions lists (api/sanctions.py): daily, and at startup when none is loaded or the copy is over a day old
+        def _sanctions_refresh():
+            from api import sanctions as _sx
+            try:
+                m = _sx.refresh()
+                logger.info("[sanctions] OFAC lists refreshed: published %s, %s entities", m.get("published"), m.get("entities"))
+            except Exception as e:                                    # noqa: BLE001 — the previous lists stay
+                logger.warning("[sanctions] refresh failed (previous lists kept): %s", e)
+        _scheduler.add_job(func=_sanctions_refresh, trigger=CronTrigger(hour=5, minute=40), id="sanctions_refresh",
+                           replace_existing=True, max_instances=1, coalesce=True)
+        try:
+            from api import sanctions as _sx0
+            _st = _sx0.status()
+            if not _st.get("loaded") or _st.get("stale"):
+                _scheduler.add_job(func=_sanctions_refresh, trigger="date", id="sanctions_refresh_startup", replace_existing=True)
+        except Exception:                                             # noqa: BLE001
+            pass
+
         # On the 1st, freeze last month's internal pack for every fund with governance on (the track record's audit trail).
         async def _archive_packs():
             from api import fund_store as _fs, funds as _funds, governance_reports as _gr

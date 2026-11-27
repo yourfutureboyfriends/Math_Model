@@ -1304,3 +1304,57 @@ copy them in.
   - `PastLessons.test.tsx`: 2 tests;
   - the related suites pass (32), and so do the frontend equity sections (11).
 - **Not checked in the browser:** the routes are tested over HTTP and the screens in unit tests.
+
+## 36. After the round — sanctions screening and personal-trading pre-clearance (2026-11-27)
+
+**Sanctions screening** (`api/sanctions.py`) uses OFAC's public lists, downloaded free from its Sanctions List Service:
+the SDN list and the consolidated non-SDN lists (SDN.CSV, ALT.CSV, CONS_PRIM.CSV, CONS_ALT.CSV).
+- **What's kept:** 10,512 companies and other entities as of the 2026-11-20 list. Individuals, vessels and aircraft
+  are left out, since they don't issue securities.
+- **Ticker match (certain):** OFAC prints equity tickers in some entries' remarks, in three formats ("CHA US",
+  "601698  CN", "603019CN"); all 43 such entries parse. They are matched against the order's symbol in Yahoo form, so
+  0728.HK matches "0728 HK" and 601698.SS matches "601698 CN".
+  - On the SDN list: BLOCK, buys and sells.
+  - On the Chinese Military-Industrial Complex list: a buy is a BLOCK; a sale is a WARN (divesting is permitted and is
+    recorded).
+  - On another non-SDN programme (e.g. the Russian sectoral sanctions): a WARN.
+- **Name match (possible):** the company's name from Yahoo is matched against listed names and OFAC's aliases,
+  normalised (legal forms such as LTD, CORP and PJSC are dropped). A match is blocked until compliance clears it as a
+  different company, for this fund, for 90 days, with a written reason. A ticker match can't be cleared.
+- **At the pre-trade check:** every order is screened, and the result (and the list date) is kept with it. If the
+  lists aren't loaded yet, that is recorded but doesn't change the decision.
+- **Refresh:** daily at 05:40 UTC, and at startup when the lists are missing or over a day old. A failed refresh keeps
+  the previous lists, and compliance can also refresh by hand. Files are stored in `data/processed/ofac/`.
+- **Checked on the real list:** buys of China Telecom (0728.HK), China Satellite (601698.SS) and China Mobile (0941.HK)
+  are blocked; a sale of China Telecom is a warning; Apple and Microsoft pass.
+
+**Personal-trading pre-clearance** (`api/personal_trading.py`) is kept in the fund's own database.
+- **Automatic denial:** the name is on the restricted list, or sanctions screening blocks it.
+- **Flags:** the fund holds the name; the fund traded it in the last 7 days; the fund has a working order or an open
+  ticket in it; a sale within 30 days of the person's own cleared buy. A watch-list hit is shown to compliance only,
+  never to the person asking.
+- **Decision:** compliance (the risk role) approves or denies; a denial needs a reason, and nobody can clear their own
+  request.
+- **Validity and reporting:** an approval lasts to the end of the next business day. The person reports the trade,
+  and a trade reported after the approval lapsed is marked late.
+
+**Routes:**
+- Sanctions: `/api/v1/compliance/sanctions`, `…/check`, `…/refresh` and `…/clear`.
+- Pre-clearance: `/api/v1/compliance/personal` (ask), `…/mine`, `…/queue`, `…/{id}/decide` and `…/{id}/report`.
+- Every action is audited.
+
+**Frontend:**
+- The Restricted List panel gains a Sanctions box: the list date, a screen with side, and for compliance the refresh,
+  clearing and the list of clearances.
+- New: Trading → Governance → **Personal Trading** (ask, my requests with trade reporting, and the compliance queue
+  with flags).
+
+**Tests:**
+- `api/tests/test_sanctions_and_personal.py`: 6 tests.
+- `PersonalTradingSection.test.tsx`: 3 tests, including the sanctions box.
+- Related order, compliance and access suites: 48 passed. Frontend risk sections: 28 passed.
+
+**Not covered:**
+- Matching by ISIN or other identifiers beyond what OFAC prints.
+- Lists other than OFAC's (UK OFSI, EU).
+- Brokerage feeds of staff accounts. Trades are self-reported.

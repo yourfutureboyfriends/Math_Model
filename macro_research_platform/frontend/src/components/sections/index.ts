@@ -290,6 +290,9 @@ export const EarningsPreviewSection = lazy(() =>
 export const FactsheetSection = lazy(() =>
   import('./risk/FactsheetSection').then(m => ({ default: m.FactsheetSection }))
 );
+export const PersonalTradingSection = lazy(() =>
+  import('./risk/PersonalTradingSection').then(m => ({ default: m.PersonalTradingSection }))
+);
 export const RestrictedListSection = lazy(() =>
   import('./risk/RestrictedListSection').then(m => ({ default: m.RestrictedListSection }))
 );

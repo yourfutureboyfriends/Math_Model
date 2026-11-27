@@ -81,6 +81,7 @@ import {
   NewsSentimentSection,
   NowcastSection,
   PerformanceAttributionSection,
+  PersonalTradingSection,
   PitchReviewSection,
   PitchScorecardSection,
   PnlExplainSection,
@@ -825,6 +826,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Restricted List"><WhenNear label="Restricted List" ids={["restricted-list"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <RestrictedListSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Personal Trading"><WhenNear label="Personal Trading" ids={["personal-trading"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <PersonalTradingSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

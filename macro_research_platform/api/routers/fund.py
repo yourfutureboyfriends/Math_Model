@@ -584,11 +584,15 @@ async def _run_pretrade(symbol: str, quantity: float, book: str) -> Dict[str, An
     rl_block = (f"restricted list: {sym} is on the fund's restricted list — no trading "
                 f"(list version {lc['version']}; ask compliance)") if lc["restricted"] else None
     rl_info = {"version": lc["version"], "restricted": bool(lc["restricted"])}
+    sc = await _sanctions_check(sym, quantity)       # OFAC lists (api/sanctions.py): ticker certain, name possible
+    sc_block = [m["reason"] for m in sc["matches"] if m["decision"] == "BLOCK"]
+    if sc_block and not rl_block:
+        rl_block = sc_block[0]
     closes = await _fetch_closes_literal(sym)
     if not closes:
         if rl_block:
             return {"trade": {"symbol": sym, "quantity": quantity, "price": None, "notional": None, "pct_nav": None},
-                    "decision": "BLOCK", "reasons": [rl_block], "checks": [], "restricted_list": rl_info, "nav": None,
+                    "decision": "BLOCK", "reasons": [rl_block], "checks": [], "restricted_list": rl_info, "sanctions": sc, "nav": None,
                     "as_of": datetime.now().isoformat()}
         raise HTTPException(404, f"No price history for {sym}")
     settings = await _thread(fund_store.get_settings)
@@ -616,10 +620,40 @@ async def _run_pretrade(symbol: str, quantity: float, book: str) -> Dict[str, An
             result["decision"] = "WARN"
         result["reasons"] = list(result.get("reasons") or []) + [f"{r['rule']}: {r['message']}" for r in blocks + warns]
     result["restricted_list"] = rl_info              # which list version this check used
-    if rl_block:
+    result["sanctions"] = sc
+    extra = [r for r in sc["reasons"] if r != rl_block]
+    if rl_block or sc["decision"] == "BLOCK":
         result["decision"] = "BLOCK"
-        result["reasons"] = [rl_block] + list(result.get("reasons") or [])
+    elif sc["decision"] == "WARN" and result["decision"] == "PASS":
+        result["decision"] = "WARN"
+    result["reasons"] = ([rl_block] if rl_block else []) + extra + list(result.get("reasons") or [])
     return result
+
+
+async def _sanctions_check(sym: str, quantity: float) -> Dict[str, Any]:
+    """Screen `sym` against OFAC's lists: its ticker (certain) and its company name from Yahoo (possible match). The
+    name is looked up with a short timeout; without it, only the ticker is checked and the result says so. Lists not
+    loaded yet: recorded on the result, not a decision (every order would otherwise warn until the first download)."""
+    from api import sanctions
+    from api.marketdata import core
+
+    def name():
+        try:
+            i = core._info(sym)
+            return i.get("longName") or i.get("shortName")
+        except Exception:                                                     # noqa: BLE001
+            return None
+    try:
+        nm = await asyncio.wait_for(asyncio.to_thread(name), timeout=10)
+    except asyncio.TimeoutError:
+        nm = None
+    out = await _thread(sanctions.screen, sym, "BUY" if quantity > 0 else "SELL", nm)
+    if not sanctions.lists():
+        out = {**out, "decision": "PASS", "reasons": [], "loaded": False}
+    else:
+        out["loaded"] = True
+    out["name_checked"] = nm
+    return out
 
 
 async def _governance_rules(sym: str, quantity: float, price: float, before: Dict[str, Any],

@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { errorMessage } from '@/lib/errors';
 import { type ListEvent, type ListsResponse, type WatchItem, isCompliance, splitSymbols } from './RestrictedList.lib';
+import { SanctionsBox } from './SanctionsBox';
 
 const input = 'bg-surface-1 border border-border px-2 py-1 text-xs';
 const button = 'px-2 py-1 text-xs border border-bloomberg/60 text-bloomberg disabled:opacity-40';
@@ -95,6 +96,7 @@ export function RestrictedListSection() {
               <button type="button" className={button} disabled={busy || !(notes[`e${e.id}`] ?? '').trim()} onClick={() => void remove(e.id)}>Remove</button></span>}
           </div>)}
         </div>
+        <SanctionsBox compliance={!!comp} />
         {!comp && <p className="text-2xs text-text-tertiary">Reasons stay with compliance. An order in a restricted name is blocked when it is written, approved and sent — buys and sells alike, options on it included.</p>}
 
         {comp && <>

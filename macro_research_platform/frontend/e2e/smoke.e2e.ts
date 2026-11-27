@@ -23,7 +23,7 @@ const SECURITY: [string, string][] = [
 ];
 const SECTIONS: [string, string, string][] = [
   ['trading', 'fund-cockpit', 'Fund Overview'], ['trading', 'pnl-explain', "Today's P&L Explained"],
-  ['trading', 'pitch-review', 'Pitch Review'], ['trading', 'pitch-scorecard', 'Pitch Scorecard'], ['trading', 'restricted-list', 'Restricted List'], ['trading', 'earnings-preview', 'Earnings Preview'], ['trading', 'post-mortems', 'Post-Mortems'], ['trading', 'factsheet', 'LP Factsheet'],
+  ['trading', 'pitch-review', 'Pitch Review'], ['trading', 'pitch-scorecard', 'Pitch Scorecard'], ['trading', 'restricted-list', 'Restricted List'], ['trading', 'earnings-preview', 'Earnings Preview'], ['trading', 'post-mortems', 'Post-Mortems'], ['trading', 'factsheet', 'LP Factsheet'], ['trading', 'personal-trading', 'Personal Trading'],
 ];
 
 function watch(page: Page) {
