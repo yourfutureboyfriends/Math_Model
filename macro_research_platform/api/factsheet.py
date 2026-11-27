@@ -360,14 +360,14 @@ def _svg_path(path: List[Dict[str, Any]], w: int = 520, h: int = 150) -> str:
     line = lambda key: " ".join(f"{x(i):.1f},{y(p[key]):.1f}" for i, p in enumerate(path) if p[key] is not None)
     zero = y(0.0)
     out = [f"<svg viewBox='0 0 {w} {h}' width='100%' role='img' aria-label='Cumulative return, fund and benchmark'>",
-           f"<line x1='30' x2='{w - 10}' y1='{zero:.1f}' y2='{zero:.1f}' stroke='#bbb' stroke-dasharray='3 3'/>",
-           f"<text x='2' y='{y(hi) + 4:.1f}' font-size='9' fill='#666'>{_pct(hi, 0)}</text>",
-           f"<text x='2' y='{y(lo) + 4:.1f}' font-size='9' fill='#666'>{_pct(lo, 0)}</text>"]
+           f"<line x1='30' x2='{w - 10}' y1='{zero:.1f}' y2='{zero:.1f}' class='zero' stroke-dasharray='3 3'/>",
+           f"<text x='2' y='{y(hi) + 4:.1f}' font-size='9' class='axis'>{_pct(hi, 0)}</text>",
+           f"<text x='2' y='{y(lo) + 4:.1f}' font-size='9' class='axis'>{_pct(lo, 0)}</text>"]
     if any(p["benchmark"] is not None for p in path):
-        out.append(f"<polyline fill='none' stroke='#9aa4b2' stroke-width='1.5' points='{line('benchmark')}'/>")
-    out.append(f"<polyline fill='none' stroke='#0b5cad' stroke-width='2' points='{line('fund')}'/>")
-    out.append(f"<text x='30' y='{h - 4}' font-size='9' fill='#666'>{html.escape(path[0]['month'])}</text>")
-    out.append(f"<text x='{w - 10}' y='{h - 4}' font-size='9' fill='#666' text-anchor='end'>{html.escape(path[-1]['month'])}</text>")
+        out.append(f"<polyline fill='none' class='bench' stroke-width='1.5' points='{line('benchmark')}'/>")
+    out.append(f"<polyline fill='none' class='fund' stroke-width='2' points='{line('fund')}'/>")
+    out.append(f"<text x='30' y='{h - 4}' font-size='9' class='axis'>{html.escape(path[0]['month'])}</text>")
+    out.append(f"<text x='{w - 10}' y='{h - 4}' font-size='9' class='axis' text-anchor='end'>{html.escape(path[-1]['month'])}</text>")
     out.append("</svg>")
     return "".join(out)
 
@@ -421,16 +421,28 @@ def render_html(d: Dict[str, Any]) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 @page {{ size: A4; margin: 12mm; }}
-body {{ font: 10.5px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #1b1f24; background: #fff; margin: 0 auto; max-width: 820px; padding: 16px; }}
-h1 {{ font-size: 20px; margin: 0; }} h2 {{ font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #0b5cad; border-bottom: 1px solid #d0d7de; padding-bottom: 2px; margin: 12px 0 4px; }}
+:root {{ color-scheme: light; --bg: #ffffff; --ink: #1b1f24; --muted: #6a737d; --soft: #57606a; --rule: #d0d7de;
+  --accent: #0b5cad; --bench: #9aa4b2; --zero: #bbbbbb; --warn: #b42318; --draft: #b54708; --draft-bg: #fff4e5; }}
+:root[data-theme="dark"] {{ color-scheme: dark; --bg: #0f1419; --ink: #e6e9ed; --muted: #9aa4ae; --soft: #aab3bc; --rule: #2d3640;
+  --accent: #6cb2ff; --bench: #7d8793; --zero: #4a545e; --warn: #ff8f85; --draft: #f2b46d; --draft-bg: #2b2013; }}
+@media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ color-scheme: dark; --bg: #0f1419; --ink: #e6e9ed;
+  --muted: #9aa4ae; --soft: #aab3bc; --rule: #2d3640; --accent: #6cb2ff; --bench: #7d8793; --zero: #4a545e; --warn: #ff8f85;
+  --draft: #f2b46d; --draft-bg: #2b2013; }} }}
+body {{ font: 10.5px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); margin: 0 auto; max-width: 820px; padding: 16px; }}
+h1 {{ font-size: 20px; margin: 0; }} h2 {{ font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); border-bottom: 1px solid var(--rule); padding-bottom: 2px; margin: 12px 0 4px; }}
 table {{ border-collapse: collapse; width: 100%; }} th, td {{ padding: 2px 4px; text-align: right; }} th {{ text-align: left; font-weight: 600; }}
-td.b {{ font-weight: 700; }} .muted {{ color: #6a737d; }} .sub {{ padding-top: 6px; color: #6a737d; }}
+td.b {{ font-weight: 700; }} .muted {{ color: var(--muted); }} .sub {{ padding-top: 6px; color: var(--muted); }}
 .grid td, .grid th {{ font-size: 9.5px; }} .cols {{ display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }}
-.label {{ border: 1.5px solid #b42318; color: #b42318; padding: 4px 8px; font-weight: 700; margin: 8px 0; }}
-.draft {{ background: #fff4e5; border: 1px dashed #b54708; color: #b54708; padding: 4px 8px; margin-bottom: 6px; font-weight: 700; }}
-.head {{ display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #0b5cad; padding-bottom: 6px; }}
-.small {{ font-size: 8.5px; color: #57606a; }} p {{ margin: 3px 0; }}
-@media print {{ .noprint {{ display: none; }} body {{ padding: 0; }} }}
+.label {{ border: 1.5px solid var(--warn); color: var(--warn); padding: 4px 8px; font-weight: 700; margin: 8px 0; }}
+.draft {{ background: var(--draft-bg); border: 1px dashed var(--draft); color: var(--draft); padding: 4px 8px; margin-bottom: 6px; font-weight: 700; }}
+.head {{ display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid var(--accent); padding-bottom: 6px; }}
+.small {{ font-size: 8.5px; color: var(--soft); }} p {{ margin: 3px 0; }}
+svg .fund {{ stroke: var(--accent); }} svg .bench {{ stroke: var(--bench); }} svg .zero {{ stroke: var(--zero); }} svg .axis {{ fill: var(--muted); }}
+.k-fund {{ color: var(--accent); }} .k-bench {{ color: var(--bench); }}
+@media (max-width: 560px) {{ .cols {{ grid-template-columns: 1fr; }} .grid {{ display: block; overflow-x: auto; }} }}
+@media print {{ .noprint {{ display: none; }} body {{ padding: 0; }}
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]) {{ color-scheme: light; --bg: #ffffff; --ink: #1b1f24; --muted: #6a737d; --soft: #57606a;
+    --rule: #d0d7de; --accent: #0b5cad; --bench: #9aa4b2; --zero: #bbbbbb; --warn: #b42318; --draft: #b54708; --draft-bg: #fff4e5; }} }}
 </style></head><body>
 {"<div class='draft'>" + status + "</div>" if draft else ""}
 <div class="head"><div><h1>{e(d['fund'])}</h1><div class="muted">Monthly factsheet · {e(d['month'])} · {e(d['currency'])}</div></div>
@@ -441,7 +453,7 @@ td.b {{ font-weight: 700; }} .muted {{ color: #6a737d; }} .sub {{ padding-top: 6
 <div class="cols"><div>
 <h2>Performance</h2><table><tr><th></th><th>Fund</th><th>{e(d['benchmark']['code'])}</th><th>Difference</th></tr>{perf}</table>
 <p class="small">Benchmark: {e(bench)}{' — ' + e(d['benchmark']['error']) if d['benchmark'].get('error') else ''}.{' Fewer than 12 months of record: nothing is annualised.' if d['months_of_record'] < 12 else ''}</p>
-<h2>Cumulative return</h2>{_svg_path(d['path'])}<p class="small"><span style="color:#0b5cad">■</span> fund · <span style="color:#9aa4b2">■</span> {e(d['benchmark']['code'])}</p>
+<h2>Cumulative return</h2>{_svg_path(d['path'])}<p class="small"><span class="k-fund">■</span> fund · <span class="k-bench">■</span> {e(d['benchmark']['code'])}</p>
 </div><div>
 <h2>Risk</h2><table>{risk}</table>
 <h2>Exposure at month end</h2><table>{expo}</table>

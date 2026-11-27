@@ -121,6 +121,10 @@ def test_page_always_carries_the_label():
     assert "Simulated / paper results — not a fund track record" in page and "DRAFT" in page
     assert "Moriah &lt;Fund&gt;" in page and "<svg" in page and "nothing is annualised" in page
     assert "Past performance" in page
+    # light and dark: colours are tokens, dark follows data-theme or the device, print is always light
+    assert ':root[data-theme="dark"]' in page and "prefers-color-scheme: dark" in page and "@media print" in page
+    assert "#0b5cad" not in page.split("<body>")[1]                  # no hard-coded colours in the page body
+    assert "class='fund'" in page and 'class="k-fund"' in page
 
 
 def test_routes(env, monkeypatch):                                          # noqa: F811

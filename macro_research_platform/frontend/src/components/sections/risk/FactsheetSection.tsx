@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { signedPct } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
-import { type Factsheet, PROFILE_FIELDS, type Profile, recentMonths } from './Factsheet.lib';
+import { useTheme } from '@/lib/theme';
+import { type Factsheet, PROFILE_FIELDS, type Profile, recentMonths, withTheme } from './Factsheet.lib';
 
 const input = 'bg-surface-1 border border-border px-2 py-1 text-xs';
 const button = 'px-2 py-1 text-xs border border-bloomberg/60 text-bloomberg disabled:opacity-40';
@@ -33,6 +34,7 @@ export function FactsheetSection() {
   const [prof, setProf] = useState<Profile | null>(null);
   const [showProfile, setShowProfile] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { theme } = useTheme();                      // the embedded page follows the app's light / dark theme
 
   const load = useCallback(async (m: string) => {
     setErr(null); setD(null); setPage(null);
@@ -49,7 +51,7 @@ export function FactsheetSection() {
   };
   const openToPrint = () => {
     if (!page) return;
-    const url = URL.createObjectURL(new Blob([page], { type: 'text/html' }));
+    const url = URL.createObjectURL(new Blob([withTheme(page, 'light')], { type: 'text/html' }));   // paper: always light
     window.open(url, '_blank', 'noopener');
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
@@ -98,7 +100,7 @@ export function FactsheetSection() {
       </div>}
 
       {d && <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-3">
-        <iframe title={`Factsheet ${month}`} srcDoc={page ?? ''} sandbox="" className="w-full bg-white border border-border" style={{ height: 900 }} />
+        <iframe title={`Factsheet ${month}`} srcDoc={page ? withTheme(page, theme) : ''} sandbox="" className="w-full border border-border" style={{ height: 900 }} />
         <div className="space-y-2">
           <div className={label}>Commentary for {month}</div>
           <textarea aria-label="Commentary" className={cn(input, 'w-full')} rows={12} disabled={issued || busy} value={text} onChange={(e) => setText(e.target.value)}

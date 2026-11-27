@@ -25,3 +25,8 @@ export function recentMonths(today: Date, n = 12): string[] {
   }
   return out;
 }
+
+/** The factsheet page with a fixed colour theme: the app's (light / dark) on screen, light for printing. */
+export function withTheme(html: string, theme: 'light' | 'dark'): string {
+  return html.replace(/<html(\s[^>]*)?>/i, (tag) => tag.replace(/\s*data-theme="[^"]*"/i, '').replace(/>$/, ` data-theme="${theme}">`));
+}

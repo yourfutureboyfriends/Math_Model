@@ -1185,3 +1185,18 @@ panels). The frontend `ui` and `lib` suites pass (101).
 
 **Seen, not changed:** some calls are made twice at the same moment on load (`/desk/account`,
 `/governance/scorecard`). Sharing one in-flight request between them would save a little more.
+
+## 31. After the round — the LP factsheet in light and dark (2026-11-27)
+
+- **The page** (`api/factsheet.py`, `render_html`):
+  - Every colour is now a token, with a light set and a dark set. The page follows `data-theme` on `<html>` when one is
+    given, and otherwise the device's setting.
+  - The chart's lines, axis, zero line and key use the tokens too.
+  - **Printing is always light** (dark ink on white), whatever the screen theme or device setting.
+  - On a narrow screen the two columns stack and the monthly grid scrolls.
+- **In the app:** the embedded factsheet is handed the app's current theme and switches with it. "Open to print /
+  save PDF" always opens it in light.
+- **Tests:** the page test checks the dark tokens, the print override and that there are no hard-coded colours in the
+  body. A frontend test checks `withTheme`, and that the embedded page carries the app's theme.
+- **Browser check:** in the isolated copy, the issued October factsheet read correctly in dark mode (tables, chart and
+  the paper label), and switching the app to light updated it at once.
