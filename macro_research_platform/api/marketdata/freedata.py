@@ -121,6 +121,12 @@ def aaii_sentiment(weeks: int = 104) -> Dict[str, Any]:
                 for d, b, n, be in zip(a["d"], a["Bullish"], a["Neutral"], a["Bearish"])]
         if not rows:
             raise NotFound("AAII file has no survey rows.")
+        try:                                       # keep every downloaded week, so history outlives a future block
+            from api import aaii_store
+            aaii_store.save([r for r in rows if abs(r["bullish"] + r["neutral"] + r["bearish"] - 100) <= aaii_store.TOLERANCE],
+                            "download")
+        except Exception as e:                                                 # noqa: BLE001 — the answer still stands
+            logger.info("[aaii] weeks not stored: %s", e)
         spreads = [r["spread"] for r in rows]
         last = rows[-1]
         pct = _pct_rank(spreads, last["spread"])
@@ -131,7 +137,18 @@ def aaii_sentiment(weeks: int = 104) -> Dict[str, Any]:
                                else "bearish (crowd very bullish)" if pct is not None and pct >= 90 else "neutral"),
                 "history": rows, "since": rows[0]["date"],
                 "source": "AAII Investor Sentiment Survey (weekly, Thursday)"}
-    out = _cached("free:aaii", 6 * 3600, fetch)
+    try:
+        out = _cached("free:aaii", 6 * 3600, fetch)
+    except Upstream as e:
+        # blocked: the weeks kept on the platform (downloaded earlier or entered by hand from aaii.com's public page)
+        from api import aaii_store
+        held = aaii_store.weeks()
+        if not held:
+            raise Upstream(f"{e}. Enter this week's figures by hand from aaii.com (Sentiment panel → AAII).")
+        out = aaii_store.summary(held, "AAII Investor Sentiment Survey — weeks entered by hand from aaii.com "
+                                       "(the automated download is blocked)" if any(r["source"] == "manual" for r in held)
+                                 else "AAII Investor Sentiment Survey — weeks saved from earlier downloads")
+        out["download_blocked"] = str(e)
     return {**out, "history": out["history"][-weeks:]}
 
 

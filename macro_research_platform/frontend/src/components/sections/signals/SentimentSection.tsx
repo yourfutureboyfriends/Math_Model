@@ -5,6 +5,7 @@ import { useMacroStore } from '@/store/macroStore';
 import { fmtChange } from '@/utils/format';
 import type { SentimentRiskData } from '@/types';
 import { fixedDp } from '@/lib/format';
+import { AaiiEntry } from './AaiiEntry';
 
 interface SentimentSectionProps {
   data?: SentimentRiskData;
@@ -137,11 +138,13 @@ export function SentimentSection({ data: dataProp }: SentimentSectionProps) {
               </div>
               <div className="text-2xs text-text-secondary">
                 {data.aaiiSentiment.spread != null
-                  ? `Spread ${data.aaiiSentiment.spread > 0 ? '+' : ''}${data.aaiiSentiment.spread} pts · ${data.aaiiSentiment.spreadPercentile}th pct since 1987 · contrarian ${data.aaiiSentiment.contrarian} · week of ${data.aaiiSentiment.date}`
+                  ? `Spread ${data.aaiiSentiment.spread > 0 ? '+' : ''}${data.aaiiSentiment.spread} pts · ${data.aaiiSentiment.spreadPercentile ?? '—'}th pct ${data.aaiiSentiment.percentileWeeks && data.aaiiSentiment.percentileWeeks < 52 ? `over only ${data.aaiiSentiment.percentileWeeks} weeks` : `since ${(data.aaiiSentiment.since ?? '1987').slice(0, 4)}`} · contrarian ${data.aaiiSentiment.contrarian} · week of ${data.aaiiSentiment.date}`
                   : `Spread: ${fmtChange(data.aaiiSentiment.bullBearSpread ?? null)}`}
               </div>
+              <AaiiEntry blocked={Boolean(data.aaiiSentiment.downloadBlocked)} />
             </div>
           )}
+          {!data.aaiiSentiment && <div><div className="text-2xs text-text-tertiary uppercase mb-1">AAII Sentiment</div><div className="text-xs text-text-tertiary">Unavailable — aaii.com blocks automated downloads.</div><AaiiEntry blocked /></div>}
         </div>
 
         {/* Cross Asset Momentum */}

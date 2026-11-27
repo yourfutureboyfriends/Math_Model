@@ -666,7 +666,9 @@ def build_sentiment(inp: SectionInputs, vix_level: Optional[float], risk_score: 
                            "bearish": aaii["latest"]["bearish"], "spread": aaii["latest"]["spread"],
                            "spreadPercentile": aaii.get("spread_percentile"), "date": aaii["latest"]["date"],
                            "averageBullish": aaii.get("average_bullish"), "averageBearish": aaii.get("average_bearish"),
-                           "contrarian": aaii.get("contrarian")} if aaii and aaii.get("latest") else None),
+                           "contrarian": aaii.get("contrarian"), "since": aaii.get("since"),
+                           "percentileWeeks": aaii.get("percentile_weeks"), "source": aaii.get("source"),
+                           "downloadBlocked": bool(aaii.get("download_blocked"))} if aaii and aaii.get("latest") else None),
         "putCall": ({k: put_call["latest"].get(k) for k in ("date", "total", "equity", "index", "spx")}
                     | {"equity10dAvg": put_call.get("equity_10d_avg"), "contrarian": put_call.get("contrarian")}
                     if put_call and put_call.get("latest") else None),

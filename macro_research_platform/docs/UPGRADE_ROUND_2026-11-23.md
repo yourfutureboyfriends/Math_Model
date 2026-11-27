@@ -1212,7 +1212,8 @@ Each one was seen failing again and again in the live backend log.
 - **AAII sentiment survey:** aaii.com now answers automated downloads with a bot-check page (HTTP 403, or HTML in
   place of the spreadsheet), which was being parsed as a file ("Excel file format cannot be determined"). The page is
   now recognised, reported plainly ("AAII refuses automated downloads (bot check)") and not retried for 12 hours.
-  The last good copy, kept on disk by the cache, is served marked stale. Getting past the bot check isn't attempted.
+  Getting past the bot check isn't attempted. (Correction: there was no saved copy to fall back on, because the AAII
+  cache isn't kept on disk. §33 adds the fallback.)
 - **Kalshi prediction markets:** the five series were requested back to back every 10 minutes and hit "too many
   requests". They are now spaced 0.6 s apart. On a 429 the round stops, Kalshi is left alone for at least 15 minutes
   (or its Retry-After), and the last good events are shown with a note saying when they're from.
@@ -1224,3 +1225,36 @@ Each one was seen failing again and again in the live backend log.
   is remembered for 6 hours. A temporary failure (Yahoo busy or down) is not remembered.
 - **Tests:** the related suites pass (338). `api/tests/test_feed_fixes.py` (5 tests: the Portugal conversion, the AAII block and back-off, the Kalshi
   back-off with last good events, AIS staying off in test copies, and the dead-symbol memory).
+
+## 33. After the round — AAII sentiment without the download (2026-11-27)
+
+**No legitimate free automated source remains:**
+- AAII's full history is a paid member benefit, and aaii.com blocks automated downloads.
+- YCharts' download is behind an upgrade.
+- The closest substitute, NAAIM's exposure index, went subscription-only on 1 Aug 2026 (its free page is three
+  months late).
+
+AAII does still publish each week's bullish, neutral and bearish shares on its public survey page, so a person can
+copy them in.
+
+- **Store** (`api/aaii_store.py`): AAII weeks are kept platform-wide in the main database, since they're public market
+  data. Two kinds of week are kept:
+  - every week a working download returns, so history is never lost again;
+  - weeks typed in, with who entered them and when.
+
+  A downloaded week never overwrites one entered by hand. Each week's three shares must add up to 100 (±1.5) and its
+  date can't be in the future. Pasting rows from AAII's table works ("11/26/2026 38.2% 30.1% 31.7%", several at once).
+- **When the download is blocked:** the AAII figures are built from the weeks held and labelled "weeks entered by hand
+  from aaii.com (the automated download is blocked)". The percentile says how many weeks it covers. Under 52 weeks the
+  contrarian reading is "not enough history", and the panel says "over only N weeks" instead of "since 1987". With no
+  weeks held, the message says to enter them.
+- **Routes** (`api/routers/aaii.py`): `GET` / `POST /api/v1/sentiment/aaii/weeks`. Members can read, and PM, analyst,
+  risk and quant can enter. Entries are audited.
+- **Frontend:** the Sentiment panel shows "Enter AAII weeks by hand" under the AAII figures, with a link to aaii.com's
+  survey page, and says when the figures come from hand-entered weeks.
+- **Tests:**
+  - `api/tests/test_aaii_store.py`: 4 tests (checks and paste, store and precedence, the blocked-download fallback,
+    the route);
+  - the AAII feed test now runs on a temporary database;
+  - `AaiiEntry.test.tsx`: 1 test.
+- **Other route:** an AAII membership ($198 a year as listed) would give the full history back, and that's your call.

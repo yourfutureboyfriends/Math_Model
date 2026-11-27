@@ -43,9 +43,13 @@ class _Resp:
         return self._payload
 
 
-def test_aaii_bot_check_is_reported_and_not_retried(monkeypatch):
+def test_aaii_bot_check_is_reported_and_not_retried(monkeypatch, tmp_path):
     import requests
+    from api import aaii_store
+    from api.core import app_db
     from api.marketdata import core, freedata
+    monkeypatch.setattr(app_db, "app_db_path", lambda: str(tmp_path / "app.db"))      # never the real database
+    aaii_store._ready.clear()
     from api.marketdata.core import Upstream
     assert freedata.is_spreadsheet(b"\xd0\xcf\x11\xe0rest") and freedata.is_spreadsheet(b"PK\x03\x04")
     assert not freedata.is_spreadsheet(b"<html style=")
@@ -54,7 +58,7 @@ def test_aaii_bot_check_is_reported_and_not_retried(monkeypatch):
     monkeypatch.setattr(core, "_disk_load", lambda key: None)
     core._cache.pop("free:aaii", None)
     freedata._aaii_blocked_at.clear()
-    with pytest.raises(Upstream, match="refuses automated downloads"):
+    with pytest.raises(Upstream, match="refuses automated downloads.*by hand"):
         freedata.aaii_sentiment()
     with pytest.raises(Upstream, match="next try"):
         freedata.aaii_sentiment()

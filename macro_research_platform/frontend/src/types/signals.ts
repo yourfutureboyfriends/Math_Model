@@ -97,6 +97,11 @@ export interface SentimentRiskData {
     spreadPercentile?: number | null;
     date?: string;
     contrarian?: string;
+    /** First week held, how many weeks the percentile is over, where the figures came from. */
+    since?: string;
+    percentileWeeks?: number;
+    source?: string;
+    downloadBlocked?: boolean;
   };
   crossAssetMomentum: {
     averageMomentum: number;
