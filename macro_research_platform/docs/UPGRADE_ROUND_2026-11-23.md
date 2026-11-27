@@ -1160,3 +1160,28 @@ The monthly one-pager for investors, built from the fund's own records and issue
   - no server-side PDF (the browser's print to PDF is the route);
   - no distribution list or sending; that stays with you;
   - no share-class or fee-adjusted NAV (the NAV is the fund's own, net of booked trading costs only).
+
+## 30. After the round — the Trading page loading jam (2026-11-27)
+
+**What it was.** Measured in the isolated copy by logging every API request the page made. One sidebar click to
+Post-Mortems started 240 requests, and 20 s later 163 were still waiting behind the browser's six connections. The
+Post-Mortems panel's own request never returned in that time.
+
+**Why.** Before scrolling, the sidebar asked the clicked panel to load. If its element didn't exist 120 ms later
+(a lazy panel's code usually takes longer than that to arrive), it told **every** panel on the page to load,
+including the ~95 hidden by the workspace filter.
+
+**Fix:**
+- `TerminalShell.tsx`: when a placeholder names the panel, only that panel is woken. The "wake everything" fallback is
+  kept for anchors that live inside another panel's component, and fires after 400 ms.
+- `WhenNear.tsx`: "wake everything" now wakes only placeholders on screen in the current workspace, never hidden ones.
+- `WhenNear.lib.ts`: new `hasPlaceholderFor(id)`.
+
+**After the fix**, the same click made 47 requests with none left waiting. The panel's data came back 1.5 s after its
+request, and 83 panels stayed unloaded. A cap on concurrent requests wasn't needed.
+
+**Tests:** `WhenNear.test.tsx` (2 tests: waking one panel mounts only that panel; the fallback never mounts hidden
+panels). The frontend `ui` and `lib` suites pass (101).
+
+**Seen, not changed:** some calls are made twice at the same moment on load (`/desk/account`,
+`/governance/scorecard`). Sharing one in-flight request between them would save a little more.

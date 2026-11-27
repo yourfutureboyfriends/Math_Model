@@ -23,7 +23,7 @@ import { LivePopups } from './LivePopups';
 import { HoverCards } from './HoverCard';
 import { BlackoutBanner } from '../EconomicCalendar';
 import { cn } from '@/lib/utils';
-import { revealNear } from '../ui/WhenNear.lib';
+import { hasPlaceholderFor, revealNear } from '../ui/WhenNear.lib';
 import { revealPanel } from '@/lib/focusMode';
 import { scrollToPanel } from '@/lib/scrollToPanel';
 import { ErrorBoundary } from '../ErrorBoundary';
@@ -350,8 +350,12 @@ export function TerminalShell({
     const switched = revealPanel(sectionId);
     const go = () => scrollToPanel(sectionId);
     if (!document.getElementById(sectionId)) {         // its panel hasn't mounted yet (panels mount as they come near)
+      // Wake that panel only. The wider fallback is for an anchor that lives inside another panel's component (no
+      // placeholder names it), and even then wakes only visible placeholders. It used to fire whenever the panel's code
+      // took over 120 ms to arrive, mounting every panel on the page (240 requests from one click, measured).
+      const named = hasPlaceholderFor(sectionId);
       revealNear(sectionId);
-      setTimeout(() => { if (!document.getElementById(sectionId)) revealNear('*'); }, 120);
+      if (!named) setTimeout(() => { if (!document.getElementById(sectionId)) revealNear('*'); }, 400);
       setTimeout(go, 350);
     } else if (switched) setTimeout(go, 250); else go();
     // Call external handler if provided
