@@ -643,7 +643,7 @@ async def lifespan(app: FastAPI):
             from api import sanctions as _sx
             try:
                 m = _sx.refresh()
-                logger.info("[sanctions] OFAC lists refreshed: published %s, %s entities", m.get("published"), m.get("entities"))
+                logger.info("[sanctions] lists refreshed: %s; %s entities", ", ".join(f"{k} {v.get('published')}" + (" (not refreshed)" if v.get("error") else "") for k, v in (m.get("sources") or {}).items()), m.get("entities"))
             except Exception as e:                                    # noqa: BLE001 — the previous lists stay
                 logger.warning("[sanctions] refresh failed (previous lists kept): %s", e)
         _scheduler.add_job(func=_sanctions_refresh, trigger=CronTrigger(hour=5, minute=40), id="sanctions_refresh",
