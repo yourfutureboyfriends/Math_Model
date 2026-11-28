@@ -223,9 +223,9 @@ export function ValuationHub({ symbol, onGo }: { symbol: string; onGo: (fn: stri
           Model review required: {primary.market_views.suitability.reasons.join(' ')}
         </div>}
         <label className="flex items-center gap-2 text-2xs text-text-secondary mb-2">Primary valuation premium basis
-          <select value={opts.erp_basis ?? 'normalized'} onChange={(e) => setOpts({ ...opts, erp_basis: e.target.value as Opts['erp_basis'] })} className="bg-background border border-border rounded-sm px-2 py-0.5"><option value="normalized">Normalized research assumption</option><option value="market_implied">Current market-implied premium</option></select>
+          <select value={opts.erp_basis ?? 'market_implied'} onChange={(e) => setOpts({ ...opts, erp_basis: e.target.value as Opts['erp_basis'] })} className="bg-background border border-border rounded-sm px-2 py-0.5"><option value="market_implied">Current market-implied premium (default)</option><option value="normalized">Normalized (conservative)</option></select>
         </label>
-        <label className="flex items-center gap-2 text-2xs text-text-secondary mb-2">Normalized mature-market ERP
+        <label className="flex items-center gap-2 text-2xs text-text-secondary mb-2">Normalized mature-market ERP (when chosen)
           <select value={opts.normalized_erp ?? 0.05} onChange={(e) => setOpts({ ...opts, normalized_erp: Number(e.target.value) })} className="bg-background border border-border rounded-sm px-2 py-0.5">
             {[0.04, 0.045, 0.05, 0.055, 0.06].map((v) => <option key={v} value={v}>{pc(v)}</option>)}
           </select>

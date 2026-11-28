@@ -13,14 +13,17 @@ cost of capital, following Damodaran and Koller/Goedhart/Wessels (McKinsey, "Val
                $76bn on $72bn of revenue, the ratio implied ~$24bn) and overstated light-asset growth
   FCFF         NOPAT − reinvestment, discounted at WACC with the mid-year convention
   Terminal     value-driver formula: NOPAT_{N+1} × (1 − g∞ / RONIC) ÷ (WACC − g∞)
-               (McKinsey) — growth must be paid for with reinvestment. Default three-stage RONIC fades
-               to WACC; the optional two-stage framework retains half the excess return for non-cyclicals.
+               (McKinsey) — growth must be paid for with reinvestment. Default two-stage (Damodaran): half of
+               today's excess return persists for non-cyclicals; the optional three-stage RONIC fades to WACC.
                Cyclical / commodity businesses earn their cost of capital on terminal new investment
   WACC         cost of equity = risk-free + β × mature-market ERP + country premium + governance premium, with market-value financing weights:
-               · ERP = an editable normalized mature-market assumption + the home country's risk
-                 premium; current market-implied ERP is a separate selectable lens
+               · ERP = the current market-implied mature-market ERP (Damodaran, monthly) + the home country's
+                 risk premium; a normalized 5% is a selectable conservative lens
                · β bottom-up: the industry's unlevered beta (corrected for cash) relevered
-                 at the firm's market D/E — far less noisy than a single regression beta
+                 at the firm's market D/E — far less noisy than a single regression beta; from $10bn of
+                 market value averaged with the firm's own Blume-adjusted beta
+  Tax          today's effective rate, moving to a long-run rate of the effective rate bounded by the 15%
+               global minimum and the marginal rate
                · risk-free = 10-year government yield in the cash-flow currency, less the
                  sovereign default spread where the government itself is not default-free
                after-tax cost of debt; market-value equity, book debt
@@ -49,10 +52,11 @@ from api.marketdata.core import NotFound, _f, _info, to_usd
 
 ERP_FALLBACK = 0.042           # used only if Damodaran's monthly implied ERP can't be fetched
 ERP_DEFAULT = None             # None → the mature-market ERP chosen by ERP_BASIS + the country risk premium
-# Normalized mature-market ERP is an explicit research assumption, not a fitted market-price target
-# or an automatically refreshed professional recommendation. Current implied ERP remains a comparison.
+# Default (2026-11-28, the user's choice): the market-implied ERP (Damodaran's monthly estimate, his own practice).
+# A fixed 5% put the 50-stock review sample's median at −37% against price — the whole market priced at ~3.8% looks
+# overvalued by construction. The normalized 5% stays selectable as a conservative lens ("standard").
 ERP_STANDARD = 0.050
-ERP_BASIS = "standard"
+ERP_BASIS = "implied"
 # Terminal growth. "gdp": the lower of the risk-free rate and the currency's long-run nominal GDP growth (inflation
 # target + potential real growth) — inflation is the floor and nominal GDP the ceiling for a perpetual growth rate
 # (Delaware Chancery practice); "rf": Damodaran's stable growth = the risk-free rate.
@@ -79,7 +83,7 @@ HIGH_GROWTH_YEARS = 3          # years of analyst-driven growth before the fade 
 # invested capital (RONIC) moves from today's ROIC to the cost of capital over a period set by the durability of
 # the firm's excess returns (its "moat"). Stage III: perpetuity with RONIC = WACC, so growth after the fade neither
 # creates nor destroys value. "two_stage" keeps the Damodaran model (explicit years, then g∞ with a RONIC).
-VALUATION_METHOD = "three_stage"
+VALUATION_METHOD = "two_stage"   # default since 2026-11-28 (Damodaran: half today's excess return persists); three_stage selectable
 EXPLICIT_YEARS = 10           # explicit research horizon; not fitted to current market prices
 # Fade length by moat. Morningstar: "one year (no moat) to 10–15 years or more (wide moat)"; a wide moat means excess
 # returns are more likely than not to last 20 years, narrow 10.
@@ -241,6 +245,10 @@ LT_INFLATION = {"USD": 0.023, "CNY": 0.015, "TWD": 0.015, "SGD": 0.02, "THB": 0.
                 "ARS": 0.30, "SEK": 0.02, "NOK": 0.02, "DKK": 0.02, "NZD": 0.02, "ISK": 0.025, "RON": 0.03}
 CAPTIVE_DEBT_SHARE = 0.9        # share of a captive finance loan book funded by debt (~10:1 leverage)
 MARGINAL_TAX_US = 0.21
+# Long-run tax (since 2026-11-28): today's effective rate, no lower than the 15% global minimum (OECD Pillar Two) and no
+# higher than the marginal rate. Moving every firm to the full marginal rate (25.6% in the US with state taxes) cut
+# long-run profits by ~7% for companies that have paid ~20% for years.
+TAX_FLOOR_TERMINAL = 0.15
 BETA_BLEND_MIN_CAP_USD = 10e9    # at or above this market value, the bottom-up beta is averaged with the firm's own
 # Effective rates above this are one-offs (write-downs, disallowed losses) — except where they persist (below).
 TAX_EFFECTIVE_CAP = 0.50
@@ -611,9 +619,16 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
     out["erp_implied_source"] = erp.get("source")
     out["erp_implied_as_of"] = erp.get("as_of")
     out["erp_implied_fallback"] = erp.get("erp") is None
+    # The implied ERP is measured on the S&P 500, so it already prices US country risk. Since the US lost its AAA
+    # ratings, Damodaran's mature-market ERP is that implied ERP less the US default spread; each firm then adds its
+    # own country's premium back. Adding the US premium on top of the implied ERP counted it twice for US firms.
+    us_crp = max(0.0, damodaran.country_risk("United States").get("crp") or 0.0)
+    out["us_country_premium"] = us_crp
+    out["erp_implied_mature"] = round(max(0.0, out["erp_implied"] - us_crp), 4)
     if ERP_BASIS == "implied":
-        out["erp_mature"] = out["erp_implied"]
-        out["erp_source"] = erp.get("source") or f"fallback {ERP_FALLBACK:.1%} (Damodaran's monthly file unavailable)"
+        out["erp_mature"] = out["erp_implied_mature"]
+        out["erp_source"] = ((erp.get("source") or f"fallback {ERP_FALLBACK:.1%} (Damodaran's monthly file unavailable)")
+                             + (f", less the US country premium {us_crp:.2%} (mature-market basis)" if us_crp else ""))
     else:
         out["erp_mature"] = ERP_STANDARD
         out["erp_source"] = f"Normalized mature-market ERP assumption {ERP_STANDARD:.1%}; not calibrated to the current share price"
@@ -904,6 +919,26 @@ def _roic_history(inc, bs) -> List[float]:
     return out
 
 
+def implied_mature_erp(inp: Dict[str, Any]) -> Optional[float]:
+    """The market-implied mature-market ERP: the S&P 500's implied ERP less the US country premium (see
+    _market_inputs), so that adding a firm's country premium gives US firms exactly the implied ERP."""
+    if inp.get("erp_implied_mature") is not None:
+        return inp["erp_implied_mature"]
+    if inp.get("erp_implied") is None:
+        return None
+    return max(0.0, inp["erp_implied"] - (inp.get("us_country_premium") or 0.0))
+
+
+def terminal_tax(inp: Dict[str, Any]) -> float:
+    """The long-run tax rate: today's effective rate within [the 15% global minimum, the marginal rate]; the marginal
+    rate when there's no effective rate."""
+    marginal = inp["tax_marginal"]
+    eff = inp.get("tax_effective")
+    if eff is None or not math.isfinite(eff):
+        return marginal
+    return min(marginal, max(TAX_FLOOR_TERMINAL, eff))
+
+
 def blend_beta(bottom_up: float, own: Optional[float], size_usd: Optional[float]) -> float:
     """The beta used: a large, heavily traded company's own (Blume-adjusted) beta is measured precisely, and its
     industry group can be a poor match (Apple in "Computers/Peripherals" with smaller hardware makers: 1.34 against its
@@ -1118,7 +1153,7 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
     mT = (inp.get("target_margin_default") if inp.get("target_margin_default") is not None else m0) if target_margin is None else target_margin
     stc = sales_to_capital or inp["sales_to_capital"]
     t_now = tax if tax is not None else (inp.get("tax_effective") if inp.get("tax_effective") is not None else inp["tax_marginal"])
-    t_term = inp["tax_marginal"] if tax is None else tax
+    t_term = terminal_tax(inp) if tax is None else tax
     # Default RONIC: half of today's excess return persists (between WACC and current ROIC,
     # capped at 30%). RONIC = WACC (McKinsey's no-moat case) is available as an input.
     roic = inp.get("roic")
@@ -1866,7 +1901,7 @@ def market_views(inp: Dict[str, Any], model: str = "fcff", overrides: Optional[D
     }[model]
     kw = {k: v for k, v in (overrides or {}).items() if k in allowed and v is not None}
     exposure = exposure_risk(inp, country_weights)
-    market_erp = inp.get("erp_implied")
+    market_erp = implied_mature_erp(inp)
     if market_erp is None:
         market_erp = inp.get("erp_mature")
     if market_erp is None:

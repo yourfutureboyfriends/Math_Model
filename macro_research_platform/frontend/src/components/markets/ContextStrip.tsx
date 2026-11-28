@@ -53,7 +53,7 @@ export function ContextStrip({ symbol, onGo, isEquity }: { symbol: string; onGo:
           {disagree && <span className="ml-1 text-amber" aria-label="views disagree">≠</span>}
         </Chip>)}
       {v.per_share != null && (
-        <Chip icon={Scale} label="DCF value" onClick={() => onGo('DCF', symbol)} title="Open the DCF (three-stage FCFF)">
+        <Chip icon={Scale} label="DCF value" onClick={() => onGo('DCF', symbol)} title="Open the DCF (two-stage FCFF)">
           <span className="font-semibold">{fixedDp(v.per_share, 2)}</span> <span className="text-text-tertiary">{v.currency}</span>{' '}
           <span className={cn((v.upside ?? 0) >= 0 ? 'text-green' : 'text-red')}>{pct(v.upside)}</span><span className="text-text-tertiary"> vs price</span>
         </Chip>)}

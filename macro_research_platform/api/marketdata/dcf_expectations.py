@@ -3,7 +3,7 @@ import math
 from api.marketdata.core import NotFound
 
 
-def apply_risk_basis(inp,basis='normalized',normalized_erp=.05,explicit_erp=None,discount=None):
+def apply_risk_basis(inp,basis='market_implied',normalized_erp=.05,explicit_erp=None,discount=None):
     from api.marketdata import dcf
     if basis not in ('normalized','market_implied') or not math.isfinite(normalized_erp) or not 0<=normalized_erp<=.15:
         raise NotFound('Choose normalized or market_implied ERP and a normalized premium between 0 and 15%.')
@@ -13,10 +13,10 @@ def apply_risk_basis(inp,basis='normalized',normalized_erp=.05,explicit_erp=None
     if explicit_erp is not None:
         total=explicit_erp;label='manual_erp';source=f'User-provided total ERP {total:.2%} (including any country premium)';data['erp_is_total_override']=True
     else:
-        mature=normalized_erp if basis=='normalized' else data.get('erp_implied')
+        mature=normalized_erp if basis=='normalized' else dcf.implied_mature_erp(data)   # implied less the US premium: no double count
         if mature is None:mature=dcf.ERP_FALLBACK
         total=mature+country;label=basis
-        source=f'Normalized mature-market ERP assumption {mature:.2%}; independent of current pricing' if basis=='normalized' else (data.get('erp_implied_source') or 'Market-implied ERP unavailable: fallback assumption')
+        source=f'Normalized mature-market ERP assumption {mature:.2%}; independent of current pricing' if basis=='normalized' else ((data.get('erp_implied_source') or 'Market-implied ERP unavailable: fallback assumption')+(f", less the US country premium {data['us_country_premium']:.2%} (mature-market basis)" if data.get('us_country_premium') else ''))
         data['erp_mature']=mature
     data.update(erp=total,erp_basis=label,erp_source=source,discount_override=discount is not None)
     return data,total

@@ -259,7 +259,7 @@ async def mkt_dcf(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le
                   fade_years: Optional[int] = Query(None, ge=0, le=40),
                   normalized_erp: float = Query(0.05, ge=0, le=0.15),
                   country_weights: Optional[str] = Query(None, max_length=4000),
-                  erp_basis: str = Query("normalized", pattern="^(normalized|market_implied)$"),
+                  erp_basis: str = Query("market_implied", pattern="^(normalized|market_implied)$"),  # default since 2026-11-28
                   working_capital_ratio: Optional[float] = Query(None, ge=-1, le=1),
                   country_risk_premium: Optional[float] = Query(None, ge=0, le=.2),
                   governance_risk_premium: Optional[float] = Query(None, ge=0, le=.2),
@@ -335,7 +335,7 @@ async def mkt_dcf(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le
                       fade_years, working_capital_ratio, country_weights, country_risk_premium,
                       governance_risk_premium, base_record)
     if (analyst_view == "base" and all(x is None for x in default_inputs) and mid_year
-            and not include_leases and normalized_erp == 0.05 and erp_basis == "normalized"
+            and not include_leases and normalized_erp == 0.05 and erp_basis == "market_implied"
             and res["research_status"]["eligible"]):
         from api.ml import valuation_shadow
         try:
@@ -354,7 +354,7 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
                   roe: Optional[float] = Query(None, ge=-0.5, le=1.0), terminal_roe: Optional[float] = Query(None, gt=0, le=1.0),
                   payout: Optional[float] = Query(None, ge=0, le=1.0), model: Optional[str] = Query(None, pattern="^(fcff|excess_return|ddm)$"),
                   method: Optional[str] = None, ke_method: Optional[str] = None, fade_years: Optional[int] = None,
-                  working_capital_ratio: Optional[float] = None, normalized_erp: float = 0.05, erp_basis: str = "normalized",
+                  working_capital_ratio: Optional[float] = None, normalized_erp: float = 0.05, erp_basis: str = "market_implied",
                   country_risk_premium: Optional[float] = None, governance_risk_premium: Optional[float] = None, analyst_view: str = "base", base_record: Optional[str] = None):
     """FCFF discounted at WACC (Damodaran / McKinsey) for operating companies; Damodaran's excess-return
     model for banks and insurers; a dividend discount model for dividend payers (and as the fallback where

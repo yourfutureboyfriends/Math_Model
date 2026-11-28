@@ -1745,3 +1745,47 @@ common professional recommendations (Kroll: 5%), and the implied premium stays s
 **Effect:** AAPL −60% → −59% (the long-run beta was already capped at 1.2), MSFT −22% → −17%, KO −58% → −50%.
 
 **Tests:** `api/tests/test_dcf_beta_and_step.py` (2). The DCF and valuation suites pass (141).
+
+## 49. DCF defaults recalibrated: it no longer calls nearly everything overvalued (2026-11-28)
+
+You reported that the DCF called almost every stock overvalued. Valued across 50 large non-financial US companies
+(technology, staples, retail, health care, energy, industrials, telecoms, utilities, materials), the median came out
+**37% below its price**, and only 18% looked undervalued. A model that is neutral on average should centre near zero for
+large, well-followed stocks. Each assumption was then tested across all 50:
+
+| Change, applied to all 50 | Median vs price | Undervalued |
+|---|---|---|
+| Model before | −37% | 18% |
+| Market-implied premium instead of a fixed 5% | −22% | 32% |
+| Today's tax rate instead of the full 25.6% | −29% | 26% |
+| Firm's own sales-to-capital | −39% | 12% |
+| Growth half-life 5 years instead of 2 | −34% | 26% |
+| Implied premium + today's tax + two-stage | −2% | 48% |
+
+**Changed (your choice, all three):**
+1. **Risk premium: market-implied by default** (`ERP_BASIS = "implied"`; the route's `erp_basis` default
+   `market_implied`; the valuation screen's selector). The market is priced at Damodaran's implied premium (3.79% in
+   November 2026), so a fixed 5% made the average stock look ~15 points overvalued by construction. The normalized
+   premium stays selectable ("Normalized (conservative)", 4–6%).
+2. **Long-run tax: today's effective rate**, no lower than 15% (the US corporate minimum tax and the global minimum)
+   and no higher than the marginal rate (`terminal_tax`, `TAX_FLOOR_TERMINAL`). Before, every firm moved to the full
+   marginal rate (25.6% in the US) by year 10.
+3. **Two-stage by default** (`VALUATION_METHOD = "two_stage"`, Damodaran): after the forecast, half of today's excess
+   return on new investment persists. The three-stage model (returns fade to the cost of capital) stays selectable.
+
+**A bug found on the way: US country risk was counted twice.** The implied premium is measured on US stocks, so it
+already prices US risk. Since the US lost its AAA ratings, Damodaran's mature-market premium is the implied premium
+less the US default spread (0.23%), and each firm then adds its own country's. The model added the US spread on top of
+the implied premium. Now `implied_mature_erp` (implied less the US premium) is used by the model, the route's
+market-implied basis and the market-views panel: a US firm's premium is exactly the implied 3.79%, Toyota's 3.56% +
+Japan's 0.91% = 4.47%.
+
+**Result on the 50, live:** median **−8%** (was −37%), 44% undervalued (was 18%), middle half −29% to +30%. The 15%
+tax floor accounts for most of the gap to the −2% test: low-tax firms no longer keep a sub-15% rate forever. Still
+expensive: Thermo Fisher, Linde, Walmart, Starbucks, Costco, NextEra, Sherwin-Williams, Apple. Cheap: Alphabet, Meta,
+Eli Lilly, NVIDIA, Verizon, AT&T. Oracle (+292%) needs its own look.
+
+**Tests updated** (they pinned the old defaults): the base valuation pin (296.67 → 352.68), the scenario-flooring test
+(now pinned to three-stage, which it was built for), the risk-basis test (default now market-implied; a new check that
+the US premium isn't counted twice) and the snapshot-replay test. New: the tax rule and the defaults
+(`test_dcf_beta_and_step.py`). DCF, premium and valuation tests: 575 passed; frontend market screens: 442 passed.

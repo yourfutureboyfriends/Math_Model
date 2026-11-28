@@ -24,3 +24,14 @@ def test_a_one_year_fall_is_a_step_not_a_trend():
     assert v["per_share"] > faded["per_share"]
     by_hand = dcf.value(inp, growth=0.02)                                      # a hand-set growth rate overrides the step
     assert by_hand["projection"][1]["growth"] == pytest.approx(0.02) and by_hand["assumptions"]["growth_step_y2"] is None
+
+
+def test_long_run_tax_is_the_effective_rate_within_the_floor_and_the_marginal_rate():
+    assert dcf.terminal_tax({"tax_marginal": 0.256, "tax_effective": 0.19}) == 0.19
+    assert dcf.terminal_tax({"tax_marginal": 0.256, "tax_effective": 0.08}) == dcf.TAX_FLOOR_TERMINAL   # 15% global minimum
+    assert dcf.terminal_tax({"tax_marginal": 0.256, "tax_effective": 0.31}) == 0.256                   # never above marginal
+    assert dcf.terminal_tax({"tax_marginal": 0.256, "tax_effective": None}) == 0.256
+
+
+def test_defaults_are_the_reviewed_ones():
+    assert dcf.ERP_BASIS == "implied" and dcf.VALUATION_METHOD == "two_stage"

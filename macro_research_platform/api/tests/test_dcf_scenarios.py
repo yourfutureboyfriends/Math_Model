@@ -74,13 +74,14 @@ def test_invalid_weighted_mass_and_regional_override():
     assert report['risk']['country_risk_premium']==pytest.approx(.03)
 
 
-def test_a_floored_negative_equity_scenario_is_not_averaged_into_the_expected_value():
+def test_a_floored_negative_equity_scenario_is_not_averaged_into_the_expected_value(monkeypatch):
     """dcf.value floors a negative equity value to 0.0 for limited liability, which is a
     placeholder and not a valuation. The completeness test used to be `per_share is not None`, so
     the floor counted as computed and the probability-weighted expected value — a headline KPI —
     was built partly out of placeholders while complete_probability_mass still read True. At this
     leverage bear floors while base and bull are genuine, so that one row must invalidate the
     aggregate on its own."""
+    monkeypatch.setattr(dcf, "VALUATION_METHOD", "three_stage")       # the leverage below was found under three-stage
     r=operating_scenarios(base(debt=300e9))
     bear,base_row,bull=r['matrix']
     assert bear['equity_negative'] is True and bear['per_share']==0.0      # the engine's own display value is kept

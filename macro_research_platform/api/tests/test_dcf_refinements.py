@@ -70,4 +70,4 @@ def test_non_finite_inputs_raise_rather_than_reporting_a_nan_valuation():
         with pytest.raises(dcf.NotFound, match="non-finite"):
             dcf.value(base(**kw))
     # and the clean path is untouched by either guard
-    assert dcf.value(base())["per_share"] == pytest.approx(296.67, abs=0.5)
+    assert dcf.value(base())["per_share"] == pytest.approx(352.68, abs=0.5)   # two-stage, effective-rate tax (2026-11-28); was 296.67

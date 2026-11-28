@@ -7,10 +7,14 @@ from api.tests.test_dcf_refinements import base
 
 def test_risk_basis_preserves_currency_and_does_not_double_count_country():
     inp=base(currency='EUR', risk_free=.025, country_risk_premium=.01, erp_implied=.035)
-    data,erp=apply_risk_basis(inp)
+    data,erp=apply_risk_basis(inp,'normalized')
     assert erp==pytest.approx(.06)
     assert data['risk_free']==.025 and inp['erp']==.045
-    assert apply_risk_basis(inp,'market_implied')[1]==pytest.approx(.045)
+    assert apply_risk_basis(inp)[1]==pytest.approx(.045)                     # the default since 2026-11-28: market-implied
+    # the implied ERP is measured on US stocks: the US premium is taken out of the mature ERP, then each firm's added
+    us=base(country_risk_premium=.0023,erp_implied=.0379,us_country_premium=.0023)
+    assert apply_risk_basis(us)[1]==pytest.approx(.0379)                     # a US firm: exactly the implied ERP
+    assert apply_risk_basis({**us,'country_risk_premium':.0091})[1]==pytest.approx(.0379-.0023+.0091)   # Japan
     manual,total=apply_risk_basis(inp,explicit_erp=.07)
     assert total==.07 and manual['erp_is_total_override']
     with pytest.raises(NotFound):apply_risk_basis(inp,explicit_erp=float('nan'))

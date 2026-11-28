@@ -24,7 +24,7 @@ def test_snapshot_replay_checks_mechanics_and_preserves_source_limits():
     r=evaluate({'selection':row('A','Example',1e9),'inputs':inp,'info':{},'dividends':[],'fx_usd_per':{'USD':1},'fetched_at':'2026-10-31'})
     assert r['status']=='research_required'
     assert all(r['checks'].values())
-    assert r['expectations']['risk_basis']=='normalized'
+    assert r['expectations']['risk_basis']=='market_implied'                # the default since 2026-11-28
     assert inp['erp']==.045
 
 
