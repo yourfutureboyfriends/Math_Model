@@ -133,4 +133,4 @@ def summary() -> Dict[str, Any]:
                 open_inc[e["source"]] = e
     return {"feeds": state, "open_incidents": list(open_inc.values()), "last_audit": audits[0] if audits else None,
             "events": evs[:50],
-            "note": "Feeds are probed every 10 minutes; the accuracy audit runs after each US close (22:30 UTC, weekdays)."}
+            "note": "Feeds are probed every 10 minutes; the accuracy audit runs after each US close (23:30 UTC, weekdays, after the evening jobs)."}

@@ -593,7 +593,7 @@ async def lifespan(app: FastAPI):
                            max_instances=1, coalesce=True)
         _scheduler.add_job(func=_ops_feeds, trigger="interval", minutes=10, id="ops_feeds", replace_existing=True,
                            max_instances=1, coalesce=True)
-        _scheduler.add_job(func=_ops_audit, trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=30), id="ops_audit",
+        _scheduler.add_job(func=_ops_audit, trigger=CronTrigger(day_of_week="mon-fri", hour=23, minute=30), id="ops_audit",  # after the 21:15–22:45 jobs
                            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=3 * 3600)
 
         # T+1 reconciliation of positions against the fills ledger, for funds with governance on (a break halts).

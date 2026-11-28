@@ -17,6 +17,7 @@ import math
 import sys
 import time
 import traceback
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -30,10 +31,29 @@ RESULTS: List[Dict[str, Any]] = []
 
 
 # ── fetch helpers ────────────────────────────────────────────────────────────
-def api(path: str, timeout: int = 300) -> Any:
+def api(path: str, timeout: int = 300, retry_504: float = 45, stale_wait: float = 20) -> Any:
+    """GET a platform endpoint, as the audit should see it:
+      504    the endpoint's own time limit (usually a cold cache): retried once after a pause, while the first call
+             keeps warming the cache, so a slow moment isn't recorded as an error;
+      stale  after a restart the platform answers at once from a saved copy (up to 3 days old, marked "stale") while
+             it refreshes in the background: asked again once the refresh has had time, so the audit compares
+             today's data, not the saved copy. A copy still stale after that is audited as it is."""
     req = urllib.request.Request(BASE + path, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+
+    def get():
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    try:
+        out = get()
+    except urllib.error.HTTPError as e:
+        if e.code != 504 or not retry_504:
+            raise
+        time.sleep(retry_504)
+        out = get()
+    if stale_wait and isinstance(out, dict) and out.get("stale"):
+        time.sleep(stale_wait)
+        out = get()
+    return out
 
 
 def http(url: str, timeout: int = 40) -> str:
@@ -118,10 +138,18 @@ CHECKS: List[Callable[[], None]] = []
 
 
 # ── markets ──────────────────────────────────────────────────────────────────
+_HP_SEEN: Dict[str, str] = {}
+
+
 def ours_on(sym: str, day: str) -> Optional[float]:
-    """Our close for a symbol on a given date (price-history screen), so comparisons use the same day."""
+    """Our close for a symbol on a given date (price-history screen), so comparisons use the same day. When the date
+    is missing, _HP_SEEN[sym] says what we had instead (latest date, stale or not, source) for the report."""
     h = api(f"/api/v1/mkt/hp/{urllib.request.quote(sym)}")
     row = next((r for r in h["rows"] if r["date"] == day), None)
+    if not row:
+        latest = h["rows"][0]["date"] if h.get("rows") else "none"
+        _HP_SEEN[sym] = (f"our latest bar {latest}" + (f", a stale copy {h.get('stale_age_s')}s old" if h.get("stale") else "")
+                         + f", source {h.get('source')}")
     return row["close"] if row else None
 
 
@@ -135,7 +163,7 @@ def _wei():
         fd, fv = fred_last(sid)
         ours = ours_on(sym, fd) if fd else None
         record("Markets", f"{label} close on {fd}", ours, fv, f"FRED {sid}", tol, rel=True,
-               note="ours from the price-history screen on the same date")
+               note="ours from the price-history screen on the same date" + (f" — {_HP_SEEN[sym]}" if ours is None and sym in _HP_SEEN else ""))
         r = rows.get(sym)
         if sym != "^IXIC" and sym != "^N225" and not r:
             record("Markets", f"{label} row in WEI", None, None, "completeness", note="row missing")
@@ -411,7 +439,9 @@ def _omon():
     from scipy.stats import norm
     o = api("/api/v1/mkt/omon/AAPL")
     S = o["underlying"] if isinstance(o["underlying"], (int, float)) else o["underlying"].get("price")
-    T = max(o["days"], 1) / 365
+    # The screen measures time in trading sessions (sessions to expiry ÷ 252, its "time_basis"); recompute on the same
+    # basis. Calendar days ÷ 365 differs by ~10% in a holiday week, enough to move near-the-money deltas past 0.02.
+    T = (o["sessions"] / 252) if o.get("sessions") else max(o["days"], 1) / 365
     r, q = o.get("rate") or 0.04, o.get("dividend_yield") or 0
     bad = 0
     n = 0
@@ -477,9 +507,25 @@ def _dcf():
         record("Equities", f"{sym} DCF WACC", wacc, None, "4%-14%", status="PASS" if wacc and 0.04 <= wacc <= 0.14 else "FAIL",
                note="" if wacc else f"keys {list(v)[:10]}")
         record("Equities", f"{sym} DCF value per share", ps, None, "positive", status="PASS" if ps and ps > 0 else "FAIL")
-        ts, ex = v.get("terminal_share"), v.get("implied_ev_ebit_exit")
-        record("Equities", f"{sym} DCF terminal value share / exit EV/EBIT", ts, ex, "typical 50-85% and 10-25x", status="INFO"
-               if ts is None else ("PASS" if 0.4 <= ts <= 0.9 else "WARN"), note=f"value {ps and round(ps, 2)} vs price {v.get('price')}")
+        ts, ex, note = _dcf_horizon_share(v)
+        record("Equities", f"{sym} DCF value beyond year {(v.get('assumptions') or {}).get('years', 10)} / exit EV/EBIT", ts, ex,
+               "typical 50-85% and 10-25x", status="INFO" if ts is None else ("PASS" if 0.4 <= ts <= 0.9 else "WARN"),
+               note=f"{note}; value {ps and round(ps, 2)} vs price {v.get('price')}")
+
+
+def _dcf_horizon_share(v):
+    """The share of enterprise value earned after the explicit forecast years, and the exit EV/EBIT at that point.
+    The usual 50-85% / 10-25x norms are for a model whose terminal value starts after ~10 years. A three-stage model
+    (explicit years, then a fade, then the terminal value) reports a terminal share 30 years out, which is small by
+    construction, so it's measured at the end of the explicit years instead."""
+    proj, a = v.get("projection") or [], v.get("assumptions") or {}
+    n = a.get("years") or 0
+    if v.get("method") != "three_stage" or not proj or len(proj) <= n or not v.get("enterprise_value"):
+        return v.get("terminal_share"), v.get("implied_ev_ebit_exit"), "terminal value as reported"
+    after = sum(p["pv"] for p in proj[n:]) + (v.get("pv_terminal") or 0)
+    df = proj[n - 1]["discount_factor"]
+    ebit = proj[n]["ebit"]
+    return after / v["enterprise_value"], (after / df) / ebit if ebit else None, f"measured after year {n} of {len(proj)} (three-stage)"
 
 
 @check("Macro", "Recession probability vs the NY Fed's own model")

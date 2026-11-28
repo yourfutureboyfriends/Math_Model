@@ -44,7 +44,8 @@ SERIES: Dict[str, tuple] = {
     "HOUSTS": ("Housing", 4, "Starts, South"), "HOUSTW": ("Housing", 4, "Starts, West"), "PERMIT": ("Housing", 4, "Building permits"),
     # consumption, orders and inventories
     "DPCERA3M086SBEA": ("Consumption & orders", 5, "Real consumption"), "UMCSENT": ("Consumption & orders", 2, "Consumer sentiment"),
-    "AMDMNO": ("Consumption & orders", 5, "New orders, durable goods"), "AMDMUO": ("Consumption & orders", 5, "Unfilled orders, durable goods"),
+    "DGORDER": ("Consumption & orders", 5, "New orders, durable goods"),  # was AMDMNO, gone from FRED (FRED-MD maps it to DGORDER)
+    "AMDMUO": ("Consumption & orders", 5, "Unfilled orders, durable goods"),
     "BUSINV": ("Consumption & orders", 5, "Business inventories"), "ISRATIO": ("Consumption & orders", 2, "Inventory/sales ratio"),
     "TOTALSA": ("Consumption & orders", 5, "Vehicle sales"),
     # money and credit

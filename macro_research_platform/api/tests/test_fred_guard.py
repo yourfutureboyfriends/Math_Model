@@ -70,3 +70,44 @@ def test_throttle_spaces_requests_and_caps_per_minute():
     assert all(b - a >= g.MIN_INTERVAL - 1e-9 for a, b in zip(starts, starts[1:]))
     assert len([s for s in starts if starts[-1] - s < 60]) <= g.MAX_PER_MINUTE
     g.reset()
+
+
+class _R:
+    def __init__(self, code):
+        self.status_code = code
+
+
+def _calls(*outcomes):
+    seq = list(outcomes)
+
+    def call():
+        o = seq.pop(0)
+        if isinstance(o, Exception):
+            raise o
+        return _R(o)
+    return call, seq
+
+
+def test_momentary_failures_are_retried_once():
+    fred_guard.reset()
+    naps = []
+    call, left = _calls(502, 200)
+    assert fred_guard._send(call, "GET", sleep=naps.append).status_code == 200 and naps == [fred_guard.RETRY_PAUSE]
+    call, left = _calls(requests.exceptions.ReadTimeout("slow"), 200)
+    assert fred_guard._send(call, "GET", sleep=naps.append).status_code == 200
+    call, left = _calls(500, 500, 200)                                   # once only: the second 500 is returned
+    assert fred_guard._send(call, "GET", sleep=naps.append).status_code == 500 and left == [200]
+    call, left = _calls(requests.exceptions.ConnectionError("reset"), requests.exceptions.ConnectionError("reset"))
+    with pytest.raises(requests.exceptions.ConnectionError):
+        fred_guard._send(call, "GET", sleep=naps.append)
+
+
+def test_refusals_and_writes_are_not_retried():
+    fred_guard.reset()
+    call, left = _calls(429, 200)
+    assert fred_guard._send(call, "GET", sleep=lambda s: None).status_code == 429 and left == [200]
+    assert fred_guard.is_open()                                          # the refusal opened the breaker
+    fred_guard.reset()
+    call, left = _calls(503, 200)
+    assert fred_guard._send(call, "POST", sleep=lambda s: None).status_code == 503 and left == [200]
+    fred_guard.reset()

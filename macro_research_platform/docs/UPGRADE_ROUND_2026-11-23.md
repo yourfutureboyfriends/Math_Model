@@ -1656,3 +1656,57 @@ This closes the main gap left in §44: an approved flow back-dated into an old m
 - **Tests.** `test_capital_accounts.py` is now 7 tests: the issue rules, the frozen copy outliving a later NAV
   correction, and the route for compliance only. The frontend panel tests (2) cover the issue button and the PM's
   view.
+
+## 46. Next stage — the full backend run is reliable again (2026-11-28)
+
+A full `make test-backend` run failed 11 tests that pass on their own, so every full run looked red and a real
+failure could hide among them. Two causes:
+
+1. **The ML engine's tables (10 tests: `test_ml_round3.py`, `test_ml_lifecycle.py`).** `api/ml/engine.py` remembered
+   "tables created" with one flag for the whole process, not per database file. Once any earlier test had set the
+   tables up, a later test with a fresh database skipped creating them and failed with "no such table:
+   ml_promotions / ml_forecasts". The same would happen in the app if its database file changed while running. Now
+   the engine remembers each database file it has set up, as the other stores do.
+2. **The quant-jobs recovery test (1 test, `test_quant_jobs.py`).** §37 stopped the heartbeat thread from racing it,
+   but other jobs' threads, still winding down from earlier tests, also call `recover_expired` when they list or submit
+   jobs, so the rows could already be marked when the test made its own call. The code was right. The test now checks
+   the outcome: the two dead rows are interrupted and the live one is untouched, whoever marked them.
+
+## 47. Next round — accuracy fixes from the nightly audit (2026-11-28)
+
+The research for this round (§46 and this section) read the live log, the data-health view and the last five nightly
+accuracy audits. Five accuracy items came first; fund-operations items (a trade-error log, a best-execution review,
+liquidity in the pre-trade check, investor access, share classes) wait.
+
+1. **The DCF's "terminal value too small" warning was the audit's mistake.** AAPL, MSFT and KO warned every night:
+   terminal value 10–18% of enterprise value (norm 50–85%) and an exit multiple near 7× EBIT (norm 10–25×). The
+   DCF is three-stage: 10 explicit years, a 20-year fade, then the terminal value, so its terminal value starts 30 years
+   out and is small by construction. The norms apply to the value after the explicit years. Measured there (AAPL),
+   48% of value comes after year 10, at 8.8× EBIT. The audit now measures it that way
+   (`_dcf_horizon_share`); a two-stage model is checked as before.
+   - **Not changed: the valuation itself.** AAPL is valued at 142 against 358. The arithmetic is consistent; the gap
+     comes from three deliberate assumptions: an 11.5% cost of capital (AAPL's raw five-year beta of 1.34 on a 5% risk
+     premium), growth fading to about 4% by year 10, and returns on new investment fading from 97% to the cost of
+     capital over 30 years. The model says market price isn't its target. Changing these is your call.
+2. **Three checks timed out (504) at audit time.** Index movers, member returns and SEC-vs-Yahoo fundamentals took
+   0.1–16 s when checked by hand, but the audit ran at 22:30 UTC in the middle of seven evening jobs (21:15–22:45). It
+   now runs at 23:30 UTC, and a 504 is retried once after 45 s before it counts as an error.
+3. **The Nikkei close was missing at audit time on two nights.** The bar is there now and matches FRED exactly. When
+   Yahoo is slow, the cache serves a copy up to a day old, marked stale, and the newest bar can be missing from it.
+   The audit now asks again once (after 20 s) when an answer is marked stale, and a missing close records what we had
+   instead (our latest date, whether the copy was stale and how old, the source), so the next miss names its cause.
+4. **FRED.** Every FRED request now gets one retry after 1.5 s for a momentary failure: a dropped connection, a read
+   timeout, or a 500/502/503/504 page (FRED's HTML error page was what callers reported as "Expecting value"). It sits
+   in the FRED guard (`api/fred_guard.py`), so all of FRED's call sites get it. Refusals (403/429) still open the
+   circuit breaker and are never retried; nothing is retried while the breaker is open, and only GETs are. The ML
+   panel's durable-goods orders series, AMDMNO, no longer exists at FRED; it is now DGORDER, the same series (FRED-MD
+   maps it the same way).
+5. **The option-delta check failed in a holiday week.** The option screen measures time to expiry in trading
+   sessions (÷ 252); the audit used calendar days (÷ 365). Thanksgiving week stretched the gap to about 10%, enough to
+   move near-the-money deltas past the 0.02 tolerance. On today's chain the calendar basis flags 10 of 29 strikes and
+   the session basis none. The audit now uses the screen's basis.
+
+**Tests:**
+- `api/tests/test_audit_script.py` (3): the three-stage measurement, the 504 and stale retries, and a missing close's note.
+- `api/tests/test_fred_guard.py` (+2): momentary failures retried once; refusals and writes never retried.
+- Related suites pass: audit fixes, FRED batch timeouts, source monitor, ML sections.

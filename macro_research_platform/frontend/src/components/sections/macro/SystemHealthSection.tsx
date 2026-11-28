@@ -219,7 +219,7 @@ function OpsIncidents() {
       </div>
       <div className="border border-border bg-surface-1 p-3">
         <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Accuracy audit (after each US close)</div>
-        {!a ? <p className="text-xs text-text-tertiary">Not run yet — it runs at 22:30 UTC on weekdays.</p> : (<>
+        {!a ? <p className="text-xs text-text-tertiary">Not run yet — it runs at 23:30 UTC on weekdays.</p> : (<>
           <p className={`text-xs ${sev(a.severity)}`}>{a.detail}</p>
           <p className="text-2xs text-text-tertiary">{a.time.slice(0, 16).replace('T', ' ')} UTC · {a.seconds ?? '—'}s · {a.report ?? ''}</p>
           {(a.failures ?? []).length > 0 && <ul className="mt-1 space-y-0.5">{a.failures.map((f, i) => (

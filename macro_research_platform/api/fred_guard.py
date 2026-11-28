@@ -11,7 +11,8 @@ models).
   * a 403/429 opens the breaker: FRED calls fail fast (ConnectionError, which every caller
     already handles by serving cached data) for a cooling-off period;
   * each further refusal while probing doubles the period (5 min → 10 → 20 … capped at 2 h);
-  * the first successful response closes it.
+  * the first successful response closes it;
+  * a momentary failure (dropped connection, read timeout, 5xx) is retried once after 1.5 s.
 
 It also THROTTLES FRED traffic so the breaker rarely has to open: FRED allows ~120 requests
 per minute per key, and a cold start (warm loops, calendars, model fits in parallel) used to
@@ -39,6 +40,12 @@ _installed = False
 MAX_CONCURRENT = 4
 MIN_INTERVAL = 0.3          # seconds between request starts
 MAX_PER_MINUTE = 100        # below FRED's ~120/min per key
+# One retry for a momentary failure — a dropped connection, a read timeout, or a 5xx / gateway page (FRED often
+# answers 500 or 502 for a second, which callers saw as "Expecting value" when parsing the HTML). Never for a 403 /
+# 429 (those open the breaker) and never while the breaker is open. GETs only.
+RETRIES = 1
+RETRY_PAUSE = 1.5
+TRANSIENT = (500, 502, 503, 504)
 _slots = threading.BoundedSemaphore(MAX_CONCURRENT)
 _starts: list = []          # start times within the last 60s
 _pace_lock = threading.Lock()
@@ -100,6 +107,33 @@ def reset() -> None:
         _starts.clear()
 
 
+def _send(call, method: str = "GET", sleep=time.sleep):
+    """One FRED request through the breaker and the pacing, retried once on a momentary failure. `call()` sends it."""
+    import requests
+    resp = None
+    for attempt in range(1 + RETRIES):
+        if is_open():
+            raise requests.exceptions.ConnectionError(f"FRED circuit breaker open (retry in {status()['retry_in_s']}s)")
+        with _slots:
+            _wait_for_slot()
+            if is_open():       # opened while this request was queued
+                raise requests.exceptions.ConnectionError(
+                    f"FRED circuit breaker open (retry in {status()['retry_in_s']}s)")
+            try:
+                resp = call()
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+                if attempt < RETRIES and str(method).upper() == "GET":
+                    sleep(RETRY_PAUSE)
+                    continue
+                raise
+        record(resp.status_code)
+        if attempt < RETRIES and str(method).upper() == "GET" and resp.status_code in TRANSIENT and not is_open():
+            sleep(RETRY_PAUSE)                  # FRED's 5xx / gateway pages are usually momentary
+            continue
+        return resp
+    return resp
+
+
 def install() -> None:
     """Idempotently wrap requests.Session.request for FRED URLs."""
     global _installed
@@ -111,17 +145,7 @@ def install() -> None:
     def guarded(self, method, url, *args, **kwargs):
         if HOST not in str(url):
             return original(self, method, url, *args, **kwargs)
-        if is_open():
-            raise requests.exceptions.ConnectionError(
-                f"FRED circuit breaker open (retry in {status()['retry_in_s']}s)")
-        with _slots:
-            _wait_for_slot()
-            if is_open():       # opened while this request was queued
-                raise requests.exceptions.ConnectionError(
-                    f"FRED circuit breaker open (retry in {status()['retry_in_s']}s)")
-            resp = original(self, method, url, *args, **kwargs)
-        record(resp.status_code)
-        return resp
+        return _send(lambda: original(self, method, url, *args, **kwargs), method)
 
     requests.sessions.Session.request = guarded
     _installed = True
