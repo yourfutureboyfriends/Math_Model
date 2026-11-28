@@ -1710,3 +1710,38 @@ liquidity in the pre-trade check, investor access, share classes) wait.
 - `api/tests/test_audit_script.py` (3): the three-stage measurement, the 504 and stale retries, and a missing close's note.
 - `api/tests/test_fred_guard.py` (+2): momentary failures retried once; refusals and writes never retried.
 - Related suites pass: audit fixes, FRED batch timeouts, source monitor, ML sections.
+
+## 48. DCF assumptions reviewed; two changes (2026-11-28)
+
+You asked for a review of the DCF's assumptions after §47 found the model's arithmetic consistent. Each assumption was
+moved on its own for AAPL, MSFT and KO (value against price):
+
+| Change | AAPL | MSFT | KO |
+|---|---|---|---|
+| Model before this review | −60% | −22% | −58% |
+| The firm's own adjusted beta instead of the industry's | −56% | −9% | −57% |
+| Risk premium at today's market-implied 3.79% instead of 5% | −50% | +3% | −50% |
+| Higher returns on new investment after the fade | −60% | −19% | −55% |
+| Two-stage model / 30-year fade | −58% / −59% | −17% / −19% | −58% / −56% |
+
+The terminal stage barely matters (1–4%); the discount rate and growth drive the gap. The prices themselves imply
+initial revenue growth of 33% (AAPL), 27% (MSFT) and 20% (KO), so no reasonable setting reaches AAPL's price; that's a
+valuation view, not a fault.
+
+**Kept:** the 5% normalized risk premium. It's conservative against today's market-implied 3.79% but in line with
+common professional recommendations (Kroll: 5%), and the implied premium stays selectable.
+
+**Changed (your choice):**
+1. **Beta blend for large companies.** From a market value of $10bn (`BETA_BLEND_MIN_CAP_USD`), the bottom-up beta
+   (Damodaran's industry unlevered beta, relevered) is averaged with the firm's own Blume-adjusted regression beta
+   (`blend_beta`). Industry groups can be a poor match for the largest firms (Apple in "Computers/Peripherals": 1.34
+   against its own 1.06), and their own betas are measured precisely. It works both ways (NVIDIA's own beta is higher:
+   1.51 → 1.68). Smaller firms keep the bottom-up beta; banks keep their rule (the higher of the industry and own beta).
+2. **A one-year fall in consensus is a step, not a trend.** When next year's consensus revenue falls, this year's
+   rises and reported revenue has grown, the fall is applied once in year 2 (`growth_step_y2`), and growth resumes at
+   the lower of this year's consensus and the reported trend. KO: −3.0% next year (likely its African bottler sold), then
+   3.7%, its 2022–2025 trend, instead of −3% fading slowly. A growth rate set by hand overrides it.
+
+**Effect:** AAPL −60% → −59% (the long-run beta was already capped at 1.2), MSFT −22% → −17%, KO −58% → −50%.
+
+**Tests:** `api/tests/test_dcf_beta_and_step.py` (2). The DCF and valuation suites pass (141).

@@ -241,6 +241,7 @@ LT_INFLATION = {"USD": 0.023, "CNY": 0.015, "TWD": 0.015, "SGD": 0.02, "THB": 0.
                 "ARS": 0.30, "SEK": 0.02, "NOK": 0.02, "DKK": 0.02, "NZD": 0.02, "ISK": 0.025, "RON": 0.03}
 CAPTIVE_DEBT_SHARE = 0.9        # share of a captive finance loan book funded by debt (~10:1 leverage)
 MARGINAL_TAX_US = 0.21
+BETA_BLEND_MIN_CAP_USD = 10e9    # at or above this market value, the bottom-up beta is averaged with the firm's own
 # Effective rates above this are one-offs (write-downs, disallowed losses) — except where they persist (below).
 TAX_EFFECTIVE_CAP = 0.50
 MARGINAL_TAX_OTHER = 0.25
@@ -696,8 +697,17 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
             out["beta_source"] = f"{ind['industry']} average equity beta ({ind['region']}, Damodaran)"
     elif bu and mcap:
         de = (out.get("debt") or 0.0) / mcap
-        out["beta"] = round(bu * (1 + (1 - out["tax_marginal"]) * de), 3)
+        bottom_up = round(bu * (1 + (1 - out["tax_marginal"]) * de), 3)
+        out["beta_bottom_up"] = bottom_up
+        out["beta"] = bottom_up
         out["beta_source"] = f"bottom-up: {ind['industry']} unlevered β {bu:.2f} ({ind['region']}, cash-corrected), relevered at D/E {de:.2f}"
+        own = out.get("beta_regression")
+        size_usd = to_usd(out["market_cap"], out.get("price_currency") or out.get("currency") or "USD") if out.get("market_cap") else None
+        blended = blend_beta(bottom_up, own, size_usd)
+        if blended != bottom_up:
+            out["beta"] = blended
+            out["beta_source"] = (f"blend: bottom-up {bottom_up:.2f} ({ind['industry']} unlevered β {bu:.2f}, {ind['region']}, relevered at "
+                                  f"D/E {de:.2f}) averaged with the firm's Blume-adjusted regression beta {own:.2f} (large cap)")
     out["sales_to_capital_firm"] = out.get("sales_to_capital")
     stc_ind = ind.get("sales_to_capital")
     if stc_ind:
@@ -755,6 +765,17 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
         out["growth_y1"] = clip(g1 if g1 is not None else g2)
         out["growth"] = clip(g2 if g2 is not None else g1)
         out["growth_source"] = "analyst consensus revenue growth: this fiscal year (year 1), next fiscal year (years 2–3), then a fade to terminal growth"
+        cagr = hist.get("revenue_cagr")
+        if g1 is not None and g2 is not None and g2 < 0 < g1 and cagr is not None and cagr > 0:
+            # Next year's consensus falls while this year's rises and the firm has grown: almost always a one-off step
+            # (a business sold or deconsolidated, a contract ending) rather than a new trend. Fading −3% slowly toward
+            # g∞ (KO: its African bottler sold) depressed every later year, so the fall is applied once, in year 2,
+            # and growth resumes at the lower of this year's consensus and the reported trend.
+            out["growth_step_y2"] = clip(g2)
+            out["growth"] = clip(min(g1, cagr))
+            out["growth_source"] = (f"analyst consensus revenue growth: this fiscal year (year 1); next fiscal year's {g2:+.1%} applied "
+                                    f"once in year 2 as a one-off step (this year grows, and revenue grew {cagr:.1%} a year over "
+                                    f"{hist.get('revenue_span')}); then {out['growth']:+.1%} in year 3, fading to terminal growth")
     else:
         if out.get("growth") is None:
             trend = hist.get("revenue_cagr")
@@ -881,6 +902,16 @@ def _roic_history(inc, bs) -> List[float]:
             t = tr if tr is not None and tr == tr and 0 <= tr < 0.5 else 0.21
             out.append(round(op * (1 - t) / ic, 4))
     return out
+
+
+def blend_beta(bottom_up: float, own: Optional[float], size_usd: Optional[float]) -> float:
+    """The beta used: a large, heavily traded company's own (Blume-adjusted) beta is measured precisely, and its
+    industry group can be a poor match (Apple in "Computers/Peripherals" with smaller hardware makers: 1.34 against its
+    own 1.06), so at BETA_BLEND_MIN_CAP_USD and above the two are averaged. Smaller firms keep the bottom-up beta:
+    their own regression is too noisy."""
+    if own is None or not size_usd or size_usd < BETA_BLEND_MIN_CAP_USD:
+        return bottom_up
+    return round(0.5 * (bottom_up + own), 3)
 
 
 def moat(inp: Dict[str, Any], r: float) -> Dict[str, Any]:
@@ -1130,9 +1161,12 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
         raise NotFound("An explicit working-capital ratio needs matched net-capex data to avoid double-counting sales-to-capital reinvestment.")
     rows: List[Dict[str, Any]] = []
     rev, pv_sum, cum = rev0, 0.0, 1.0
+    step = inp.get("growth_step_y2") if growth is None else None
     for y in range(1, years + 1):
         if y == 1:
             g = g1
+        elif y == 2 and step is not None:
+            g = step                                                         # a one-off step (see inputs())
         elif y <= hg:
             g = g0
         elif GROWTH_HALF_LIFE and three:                                    # exponential decay toward g∞
@@ -1288,7 +1322,7 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
             "method": method, "moat": mo,
             "assumptions": {"method": method, "fade_years": n_fade, "ronic_fade_start": ron0 if three else None,
                             "ronic_fade_shape": RONIC_FADE_SHAPE, "growth_half_life": GROWTH_HALF_LIFE if three else None,
-                            "moat": mo["rating"] if mo else None, "growth": g0, "growth_y1": g1, "high_growth_years": hg, "terminal_growth": gT, "years": years, "margin_now": m0, "target_margin": mT,
+                            "moat": mo["rating"] if mo else None, "growth": g0, "growth_y1": g1, "growth_step_y2": step, "high_growth_years": hg, "terminal_growth": gT, "years": years, "margin_now": m0, "target_margin": mT,
                             "sales_to_capital": stc, "net_capex_to_revenue": max(0.0, inp["net_capex_to_revenue"]) if inp.get("net_capex_to_revenue") is not None else None,
                             "reinvestment_to_revenue": anchor, "working_capital_ratio": wc_ratio, "working_capital_source": inp.get("working_capital_source"), "margin_fade_years": (inp.get("margin_fade_years") if target_margin is None else None), "reinvestment_source": inp.get("reinvestment_source", "net-capex anchor; working capital unavailable"), "reinvestment_anchor_years": REINVEST_ANCHOR_YEARS if anchor is not None and sales_to_capital is None else None,
                             "ronic": ron, "discount": r, "discount_terminal": rT, "beta_terminal": beta_T, "tax_now": t_now, "tax_terminal": t_term,
