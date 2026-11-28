@@ -270,7 +270,7 @@ def test_reference_base_rate_forecast_is_logged_with_pairing_metadata_and_never_
     from api.core import app_db
     from api.ml import engine
     monkeypatch.setattr(app_db, 'app_db_path', lambda: str(tmp_path / 'app.db'))
-    monkeypatch.setattr(engine, '_ready', False)
+    monkeypatch.setattr(engine, '_ready', set())
     engine.log_forecast('recession_12m', 'base_rate', '2026-11', .14, artifact='reference:recession_12m:base_rate:2026-11:n400', info_cutoff='2026-10')
     engine.log_forecast('recession_12m', 'base_rate', '2026-11', .99, artifact='x', info_cutoff='2026-10')  # same month: first is frozen
     with engine._conn() as c:

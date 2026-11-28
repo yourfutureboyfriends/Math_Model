@@ -73,7 +73,7 @@ MODEL_INFO = {
     "autonomous_tft": ("Autonomous TFT / GAT", "Temporal fusion transformer with a graph-attention layer, trained by the autonomous pipeline; serves automatically once its prospective evidence gates pass, without a PM/risk sign-off."),
     "average": ("Average of all models", "Equal-weight average of every model, recalibrated."),
 }
-_ready = False
+_ready: set = set()      # database files whose tables this process has already ensured
 # Bump when forecasting logic outside the functions hashed in model_definition_digest changes (for example the
 # calibration or averaging in compute()): published results fitted under another version are then not served.
 MODEL_VERSION = "native-v1"
@@ -449,8 +449,9 @@ def _conn() -> sqlite3.Connection:
 
 
 def _init() -> None:
-    global _ready
-    if _ready:
+    from api.core.app_db import app_db_path
+    path = app_db_path()
+    if path in _ready:
         return
     with _conn() as c:
         c.execute("CREATE TABLE IF NOT EXISTS ml_forecasts (task TEXT NOT NULL, model TEXT NOT NULL, month TEXT NOT NULL, "
@@ -467,7 +468,7 @@ def _init() -> None:
         for col in ('target_version', 'artifact', 'info_cutoff'):
             if col not in fc:
                 c.execute(f'ALTER TABLE ml_forecasts ADD COLUMN {col} TEXT')
-    _ready = True
+    _ready.add(path)
 
 
 def artifact_version(task: str, model: str, month: str, backtest_key: Optional[str]) -> str:

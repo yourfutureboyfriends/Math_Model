@@ -93,7 +93,10 @@ def test_restart_interrupts_only_expired_leases(jobs, monkeypatch):
     insert_foreign(jobs, "dead", lease_until=time.time() - 1)                # its process stopped
     insert_foreign(jobs, "legacy", lease_until=None, worker=None, request=None)   # row from before leases
     jobs._ready_path = None                                                  # a "new process" initialises
-    assert jobs.recover_expired() == 2
+    # Other jobs' threads from earlier tests (list / submit) also call recover_expired, so this call may find the
+    # rows already marked: check the outcome — exactly the two dead rows interrupted — not who marked them.
+    assert jobs.recover_expired() in (0, 1, 2)
+    assert {k: row(jobs, k)["state"] for k in ("alive", "dead", "legacy")} == {"alive": "running", "dead": "interrupted", "legacy": "interrupted"}
     assert row(jobs, "alive")["state"] == "running"
     d = row(jobs, "dead")
     assert d["state"] == "interrupted" and d["recovery"] == "resubmit" and "not re-run" in d["message"]

@@ -73,7 +73,7 @@ def test_data_checks_flag_extrapolation_and_drift():
 def test_live_record_promotion_and_evidence(tmp_path, monkeypatch):
     import api.core.app_db as app_db
     monkeypatch.setattr(app_db, "app_db_path", lambda: str(tmp_path / "a.db"))
-    monkeypatch.setattr(E, "_ready", False)
+    monkeypatch.setattr(E, "_ready", set())
     task = _task({"2020-01": 1, "2020-02": 0})
     for m, pc, pn in (("2020-01", 0.4, 0.8), ("2020-02", 0.3, 0.1)):
         E.log_forecast("synthetic", "champion", m, pc)

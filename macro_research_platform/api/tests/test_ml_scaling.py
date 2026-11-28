@@ -44,7 +44,7 @@ def test_inner_validation_purges_targets_and_fits_scalers_before_holdout():
 @pytest.fixture
 def ledger(monkeypatch,tmp_path):
     import sqlite3
-    monkeypatch.setattr(E,'_ready',False)
+    monkeypatch.setattr(E, '_ready', set())
     def conn():
         c=sqlite3.connect(tmp_path/'models.db');c.row_factory=sqlite3.Row;return c
     monkeypatch.setattr(E,'_conn',conn);E._init()

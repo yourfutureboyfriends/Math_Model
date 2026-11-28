@@ -30,7 +30,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(L, 'ROOT', tmp_path)
     monkeypatch.setenv('ML_RESEARCH_ROOT', str(tmp_path))
     monkeypatch.setattr(app_db, 'app_db_path', lambda: str(tmp_path / 'app.db'))
-    monkeypatch.setattr(engine, '_ready', False)
+    monkeypatch.setattr(engine, '_ready', set())
     monkeypatch.setattr(autonomous, 'served', lambda task: None)
     factor_serving._cache.update(at=0.0, pointers={})
     calls = []
