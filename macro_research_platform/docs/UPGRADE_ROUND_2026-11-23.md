@@ -1856,3 +1856,34 @@ Tencent +69% → +4%, SAP +14% → −24%, Moutai −7% → −45%. Unchanged ou
 richly, so its premium stays at the floor; the gap is consensus growth), Reliance −60%, Petrobras +127%.
 
 Tests: `api/tests/test_market_premium.py` (US anchor reproduces the implied premium, floor and cap, fallbacks, DCF wiring).
+
+## 52. Next stage — DCF outliers: fast growth fades faster; holding companies flagged (2026-11-29)
+
+**Oracle (+292%).** Consensus revenue growth of 34% then 40%, and the two-stage model (default since §49) faded it in
+a straight line from year 3 to year 10: revenue reached 9× today's ($72bn → $638bn) at today's 32% margin. The
+three-stage model already decays the excess growth with a 2-year half-life (high growth rarely persists: Chan,
+Karceski & Lakonishok 2003; Mauboussin's base rates), but the switch to two-stage brought the linear fade back.
+Now both decay (`GROWTH_DECAY_TWO_STAGE`); in the two-stage model a linear correction (`decay_weight(land=True)`) makes
+growth land exactly on g∞ in year 10, where the perpetuity starts — still only falling, never below g∞. The Excel
+export uses the same formula. A ten-year forecast that multiplies revenue 4× or more gets a check saying so.
+
+| Same 86 companies | Linear fade | Decay |
+|---|---|---|
+| US median (50) | −8% | −8% |
+| Non-US median (36) | −4% | −2% |
+| Oracle | +292% | +164% |
+| TSMC | +252% | +166% |
+| Broadcom | +30% | +2% |
+| NVIDIA | +39% | +16% |
+| Alphabet | +66% | +38% |
+| ASML | +36% | +11% |
+
+The medians don't move — only the fast growers do. Oracle and TSMC remain high because the consensus itself is 40%.
+
+**Holding companies** (SoftBank showed 0 without explanation). `model_suitability` now flags an investment holding
+company when stakes in other companies are ≥ 50% of market value (Prosus, CK Hutchison), or when operating profit is
+negative and debt exceeds the market value (SoftBank, whose portfolio isn't in the balance-sheet line read) — value
+them as the sum of their parts.
+
+Tests: base valuation pin 352.68 → 342.29; new decay, landing, revenue-multiple and holding-company tests in
+`test_dcf_every_market.py`. DCF and market-data tests: 1,060 passed.

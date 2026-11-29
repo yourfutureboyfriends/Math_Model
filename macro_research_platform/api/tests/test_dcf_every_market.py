@@ -67,3 +67,26 @@ def test_stale_sec_filings_are_not_used():
     assert dcf.edgar_stale("2011-09-30", today)                       # Petrobras: US-GAAP tags stopped in 2011
     assert not dcf.edgar_stale("2026-09-30", today)
     assert not dcf.edgar_stale(None, today) and not dcf.edgar_stale("n/a", today)
+
+
+def test_holding_companies_go_to_review():
+    base = {"currency": "USD", "cash": 1.0, "debt": 10.0, "ebit": 5.0, "net_capex_to_revenue": 0.1, "market_cap": 100.0}
+    s = dcf.model_suitability({**base, "investments": 63.0}, "fcff")                       # Prosus: 63% in Tencent
+    assert s["status"] == "review_required" and any("holding company" in r for r in s["reasons"])
+    s = dcf.model_suitability({**base, "investments": 1.0, "ebit": -5.0, "debt": 200.0}, "fcff")   # SoftBank
+    assert any("net asset value" in r for r in s["reasons"])
+    assert dcf.model_suitability({**base, "investments": 41.0}, "fcff")["status"] == "standard_model"   # Toyota
+
+
+def test_two_stage_growth_decays_and_big_multiples_are_flagged():
+    from api.tests.test_dcf_refinements import base
+    v = dcf.value(base(growth=0.40, growth_y1=0.34))
+    g = [r["growth"] for r in v["projection"]]
+    hg = dcf.HIGH_GROWTH_YEARS
+    gT, n = v["assumptions"]["terminal_growth"], v["assumptions"]["years"] - hg
+    assert g[hg] == pytest.approx(gT + (0.40 - gT) * dcf.decay_weight(1, n, dcf.GROWTH_HALF_LIFE, land=True))
+    assert g[-1] == pytest.approx(gT) and all(a >= b for a, b in zip(g[1:], g[2:]))         # lands on g∞, only falls
+    assert dcf.decay_weight(1, 7, 2.0) == pytest.approx(0.5 ** 0.5)                         # three-stage: plain decay
+    assert v["assumptions"]["growth_half_life"] == dcf.GROWTH_HALF_LIFE
+    assert any("revenue growing" in c for c in v["checks"])
+    assert not any("revenue growing" in c for c in dcf.value(base(growth=0.05, growth_y1=0.05))["checks"])

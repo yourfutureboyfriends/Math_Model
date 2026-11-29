@@ -26,7 +26,7 @@ def _fcff_workbook(inp: Dict[str, Any], val: Dict[str, Any]) -> Tuple[Workbook, 
     N, hg = int(a["years"]), int(a["high_growth_years"])
     three = a.get("method") == "three_stage"
     F = int(a.get("fade_years") or 0) if three else 0           # fade-stage years after the explicit forecast
-    hl = a.get("growth_half_life") if three else None
+    hl = a.get("growth_half_life")                            # two- and three-stage both decay (dcf.GROWTH_DECAY_TWO_STAGE)
     half = "0.5" if a.get("mid_year", True) else "1"          # mid-year or end-of-year discounting
     wb = Workbook()
     ws = wb.active
@@ -140,7 +140,8 @@ def _fcff_workbook(inp: Dict[str, Any], val: Dict[str, Any]) -> Tuple[Workbook, 
         elif y <= hg:
             g = f"={ref['g0']}"
         elif hl:
-            g = f"={ref['gT']}+({ref['g0']}-{ref['gT']})*0.5^({y - hg}/{ref['hl']})"
+            g = (f"={ref['gT']}+({ref['g0']}-{ref['gT']})*0.5^({y - hg}/{ref['hl']})" if three else
+                 f"={ref['gT']}+({ref['g0']}-{ref['gT']})*(0.5^({y - hg}/{ref['hl']})-0.5^({N - hg}/{ref['hl']})*{y - hg}/{N - hg})")
         else:
             g = f"={ref['g0']}+({ref['gT']}-{ref['g0']})*{min(1.0, (y - hg) / (N - hg))}"
         r_y = f"={ref['r']}" if y <= hg else f"={ref['r']}+({ref['rT']}-{ref['r']})*{min(1.0, (y - hg) / (N - hg))}"

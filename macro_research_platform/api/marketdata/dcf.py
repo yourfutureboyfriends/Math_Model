@@ -93,6 +93,10 @@ GROWTH_FADE = "explicit"
 # rarely persists: Chan, Karceski & Lakonishok (2003) find little persistence beyond chance; Mauboussin's base rates
 # (2016) show few firms sustain > 20% growth for 5 years. None = the linear fade to year N (Damodaran).
 GROWTH_HALF_LIFE: Optional[float] = 2.0
+# Since 2026-11-29 the half-life decay applies to the two-stage model too. With the linear fade, Oracle's consensus
+# 34%/40% compounded to 9× today's revenue by year 10 (+292% vs price); high growth rarely lasts (above).
+GROWTH_DECAY_TWO_STAGE = True
+REVENUE_MULTIPLE_WARN = 4.0   # a ten-year forecast that multiplies revenue this much gets a warning
 RONIC_FADE_SHAPE = 1.0
 RONIC_FADE_CAP = 0.60          # an ROIC above 60% (tiny capital base) is not a return on the next dollar invested
 # Cost of equity. "capm": risk-free + β × ERP (implied or standard). "building_block" (Morningstar): a mean-reverting
@@ -618,6 +622,9 @@ def restate_statement_inputs(inp: Dict[str, Any], statement: Dict[str, Any]) -> 
     return out
 
 
+HOLDING_STAKE_SHARE = 0.5     # stakes in other companies at least this share of market value → a holding company
+
+
 def model_suitability(inp: Dict[str, Any], model: str) -> Dict[str, Any]:
     """Data/accounting limitations are independent of whether value agrees with price."""
     reasons = []
@@ -633,6 +640,15 @@ def model_suitability(inp: Dict[str, Any], model: str) -> Dict[str, Any]:
     resource = (inp.get("industry_benchmark") or {}).get("industry")
     if model == "fcff" and resource in {"Oil/Gas (Integrated)", "Oil/Gas (Production and Exploration)", "Metals & Mining", "Coal & Related Energy", "Precious Metals"}:
         reasons.append("Commodity producer: verify reserve life, maintenance capex, commodity-price assumptions and operating-country exposures.")
+    mcap = inp.get("market_cap_fin_ccy") or inp.get("market_cap")
+    if model == "fcff" and mcap and mcap > 0 and not inp.get("is_financial"):
+        stakes, ebit, debt = inp.get("investments") or 0.0, inp.get("ebit"), inp.get("debt") or 0.0
+        if stakes >= HOLDING_STAKE_SHARE * mcap:
+            reasons.append(f"Investment holding company: stakes in other companies are {stakes / mcap:.0%} of the market value — "
+                           "value it as the sum of its parts (net asset value), not from its own operating profit.")
+        elif ebit is not None and ebit <= 0 and debt > mcap:
+            reasons.append("Operating losses and debt above the market value: the share price rests on assets the operating "
+                           "profit doesn't capture (an investment portfolio, a turnaround) — use net asset value or sum-of-parts.")
     if industry.startswith("real estate") and model == "fcff":
         reasons.append("Property company: reconcile fair-value gains and development cash flows; compare NAV/FFO before using an operating-profit DCF.")
     if model == "fcff" and inp.get("margin_basis_note"):
@@ -1089,6 +1105,16 @@ def home_regression_beta(symbol: str) -> Optional[Dict[str, Any]]:
             "source": f"{b['observations']} monthly returns against the {name} ({index})"}
 
 
+def decay_weight(k: float, n: float, half_life: float, land: bool = False) -> float:
+    """Share of the excess growth (g0 − g∞) left k years after the consensus years. With land=True (two-stage: the
+    perpetuity starts after the explicit years) a linear correction makes it exactly 0 at year n, so growth meets
+    g∞ where the terminal value takes over; the path still only falls and never goes below g∞."""
+    w = 0.5 ** (k / half_life)
+    if land and n > 0:
+        w -= 0.5 ** (n / half_life) * min(1.0, k / n)
+    return max(0.0, w)
+
+
 def blend_beta(bottom_up: float, own: Optional[float], size_usd: Optional[float]) -> float:
     """The beta used: a large, heavily traded company's own (Blume-adjusted) beta is measured precisely, and its
     industry group can be a poor match (Apple in "Computers/Peripherals" with smaller hardware makers: 1.34 against its
@@ -1354,8 +1380,8 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
             g = step                                                         # a one-off step (see inputs())
         elif y <= hg:
             g = g0
-        elif GROWTH_HALF_LIFE and three:                                    # exponential decay toward g∞
-            g = gT + (g0 - gT) * 0.5 ** ((y - hg) / GROWTH_HALF_LIFE)
+        elif GROWTH_HALF_LIFE and (three or GROWTH_DECAY_TWO_STAGE):        # exponential decay toward g∞
+            g = gT + (g0 - gT) * decay_weight(y - hg, horizon - hg, GROWTH_HALF_LIFE, land=not three)
         else:                                                               # linear fade to g∞ by the end of the fade
             g = g0 + (gT - g0) * (y - hg) / (horizon - hg)
         fade = inp.get("margin_fade_years") if target_margin is None else None
@@ -1461,6 +1487,10 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
                          "assumptions the shares are worth only their option value on a turnaround — shown as 0.")
     if inp.get("margin_note"):
         checks.append(inp["margin_note"] + ".")
+    multiple = rows[-1]["revenue"] / rev0 if rev0 and rev0 > 0 else None
+    if multiple is not None and multiple >= REVENUE_MULTIPLE_WARN:
+        checks.append(f"The forecast has revenue growing {multiple:.1f}× in {years} years — very few companies of this size have done "
+                      "that (Mauboussin's base rates); the value rests on analysts' near-term growth persisting.")
     for key in ("currency_note", "estimate_currency_note"):
         if inp.get(key):
             checks.append(inp[key])
@@ -1509,7 +1539,7 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
             "implied_ev_ebit_exit": tv / (nopat_next / (1 - t_term)) if nopat_next > 0 else None,
             "method": method, "moat": mo,
             "assumptions": {"method": method, "fade_years": n_fade, "ronic_fade_start": ron0 if three else None,
-                            "ronic_fade_shape": RONIC_FADE_SHAPE, "growth_half_life": GROWTH_HALF_LIFE if three else None,
+                            "ronic_fade_shape": RONIC_FADE_SHAPE, "growth_half_life": GROWTH_HALF_LIFE if (three or GROWTH_DECAY_TWO_STAGE) else None,
                             "moat": mo["rating"] if mo else None, "growth": g0, "growth_y1": g1, "growth_step_y2": step, "high_growth_years": hg, "terminal_growth": gT, "years": years, "margin_now": m0, "target_margin": mT,
                             "sales_to_capital": stc, "net_capex_to_revenue": max(0.0, inp["net_capex_to_revenue"]) if inp.get("net_capex_to_revenue") is not None else None,
                             "reinvestment_to_revenue": anchor, "working_capital_ratio": wc_ratio, "working_capital_source": inp.get("working_capital_source"), "margin_fade_years": (inp.get("margin_fade_years") if target_margin is None else None), "reinvestment_source": inp.get("reinvestment_source", "net-capex anchor; working capital unavailable"), "reinvestment_anchor_years": REINVEST_ANCHOR_YEARS if anchor is not None and sales_to_capital is None else None,
