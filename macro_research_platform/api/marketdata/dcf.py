@@ -708,6 +708,9 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
     crp = max(0.0, home.get("crp") or 0.0)
     out["country_risk_premium"], out["country_rating"] = round(crp, 4), home.get("rating")
     out['country_risk_available']=bool(home.get('rating'));out['country_risk_source']=home.get('source','Damodaran country-risk reference')
+    out["country_risk_sovereign"] = round(crp, 4)
+    if COUNTRY_PREMIUM_BASIS == "market_calibrated" and not _us_company(out.get("country")):
+        crp = _market_calibrated_crp(out, crp)
     out.setdefault('governance_risk_premium',0.)
     out["erp"] = round(out["erp_mature"] + crp, 4)
 
@@ -1028,6 +1031,31 @@ def edgar_stale(as_of: Optional[str], today=None) -> bool:
         return ((today or date.today()) - date.fromisoformat(str(as_of)[:10])).days > EDGAR_MAX_AGE_DAYS
     except ValueError:
         return False
+
+
+# Country premium. "sovereign": Damodaran's default-spread-based country risk premium. "market_calibrated" (default since
+# 2026-11-29): the higher of that and the home market's own implied premium (api/marketdata/market_premium.py, at most
+# market_premium.MAX_EXCESS above it) — markets outside the US price higher premiums, and one US-derived premium made
+# 68% of 40 large non-US companies look undervalued.
+COUNTRY_PREMIUM_BASIS = "market_calibrated"
+
+
+def _market_calibrated_crp(out: Dict[str, Any], sovereign_crp: float) -> float:
+    from api.marketdata import market_premium
+    mature = out.get("erp_implied_mature")
+    if mature is None:
+        return sovereign_crp
+    mp = market_premium.for_country(out.get("country"), out.get("erp_implied"))
+    if mp is None:
+        return sovereign_crp
+    used = market_premium.calibrate(mature + sovereign_crp, mp["total"])
+    crp = round(max(sovereign_crp, used - mature), 4)
+    out["market_premium"] = {**mp, "used_total": round(used, 4), "sovereign_total": round(mature + sovereign_crp, 4)}
+    if crp > sovereign_crp:
+        out["country_risk_premium"] = crp
+        out["country_risk_source"] = (f"home-market implied premium: {mp['source']}; above the sovereign-based "
+                                      f"{mature + sovereign_crp:.2%}" + (" (capped)" if used < mp["total"] else ""))
+    return crp
 
 
 def _us_company(country: Optional[str]) -> bool:

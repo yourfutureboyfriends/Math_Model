@@ -1829,3 +1829,30 @@ exceeds the operating business; needs sum-of-parts).
 
 Tests: `api/tests/test_dcf_every_market.py` (home-index beta, currency rebase, estimate conversion, stale filings,
 growth ceilings).
+
+## 51. Country premiums calibrated to each market (2026-11-29)
+
+After §50 every market valued, but non-US companies leaned cheap (median +31%, 68% undervalued, against −8% in the
+US). The cause was the premium: one US-derived mature premium plus a sovereign default spread for every country, while
+markets outside the US are priced at higher implied premiums.
+
+**Method** (`api/marketdata/market_premium.py`). A market's expected nominal return ≈ its earnings yield (1 / trailing
+P/E of the iShares MSCI country fund) + long-run inflation + long-run real growth (Damodaran: when new investment
+earns about its cost of capital, the earnings yield is the expected real return). The implied premium is that return
+less the local risk-free rate. Real growth is the US's, backed out so the same formula reproduces Damodaran's implied
+premium for the S&P 500 exactly (1.6% today), capped at the market's long-run real growth. The premium used is the
+higher of the market-implied one and the sovereign-based one (mature + country risk), at most 4 points above the
+latter — trailing earnings are noisy (Korea's chip boom), so the market can only add a bounded premium. US companies
+are unchanged (they are the anchor). `dcf.COUNTRY_PREMIUM_BASIS = "market_calibrated"`; `"sovereign"` restores §50.
+
+Today (mature 3.56% + country premium → used): Japan 4.47% → 7.29%, Germany 3.56% → 5.74%, UK 4.34% → 5.01%,
+Switzerland 3.56% → 5.89%, China 4.47% → 8.47%, Hong Kong 4.34% → 7.03%, Brazil 6.80% → 8.89%; pricier markets keep the
+sovereign-based floor (India 6.41%, Taiwan 4.34%, Mexico 6.02%, New Zealand 3.56%); Korea, Indonesia and the
+Philippines are capped.
+
+**Result, the same 40 non-US companies:** median **+0%** (was +31%), half undervalued (was 68%), middle half −34% to
++31% — in line with the US (−8%). The calibration uses index P/Es, not these companies' prices. Toyota +83% → +31%,
+Tencent +69% → +4%, SAP +14% → −24%, Moutai −7% → −45%. Unchanged outliers: TSMC +252% (Taiwan's market is priced
+richly, so its premium stays at the floor; the gap is consensus growth), Reliance −60%, Petrobras +127%.
+
+Tests: `api/tests/test_market_premium.py` (US anchor reproduces the implied premium, floor and cap, fallbacks, DCF wiring).
