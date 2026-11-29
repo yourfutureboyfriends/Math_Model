@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from api import execution, fund_store, governance
+from api import execution, fund_store, governance, liquidity
 from api import regime_data
 from api.routers import book
 from api.routers import book as book_router
@@ -691,10 +691,22 @@ async def _run_pretrade(symbol: str, quantity: float, book: str) -> Dict[str, An
     sets = book_limit_sets(await _thread(fund_store.get_book_limits))
     bb, bl = flatten_book_limits(book_metrics(before.get("positions") or [], before["nav"]), sets)
     ab, _ = flatten_book_limits(book_metrics(after.get("positions") or [], after["nav"]), sets)
+    overrides = await _thread(fund_store.get_limit_overrides)
+    limits = {**merge_limits(overrides), **bl}
+    liq = None
+    if liquidity.no_exchange_volume(sym):                # FX pairs, indices: no volume limit applies
+        limits.pop("liquidity_days", None)
+    else:                                                # this name's days to exit and the order's share of volume
+        held = sum(float(p["quantity"]) for p in raw if str(p["symbol"]).upper() == sym)
+        adv = await _thread(liquidity.average_daily_volume, sym)
+        liq = liquidity.order_metrics(sym, held, quantity, adv)
+        bb, ab = {**bb, **liq["before"]}, {**ab, **liq["after"]}
+        limits["order_pct_adv"] = _order_pct_adv_limit(overrides)
     before = {**before, "metrics": {**before["metrics"], **bb}}
     after = {**after, "metrics": {**after["metrics"], **ab}}
-    result = _pretrade_result(sym, quantity, closes[-1], before, after,
-                              {**merge_limits(await _thread(fund_store.get_limit_overrides)), **bl})
+    result = _pretrade_result(sym, quantity, closes[-1], before, after, limits)
+    if liq:
+        result["liquidity"] = liq["detail"]
     if settings.get("governance"):                   # the fund's written policy (api/governance.py)
         rules = await _governance_rules(sym, quantity, closes[-1], before, after)
         result["governance"] = rules
@@ -787,9 +799,20 @@ async def pretrade(body: PretradeIn):
     return await _run_pretrade(body.symbol, body.quantity, body.book or "Macro")
 
 
-# Limits that don't decide whether an order may go: days-to-liquidate isn't computed at the pre-trade check (it needs
-# volume data per name), and drawdown describes the fund's NAV record, which a trade doesn't change.
-NOT_TRADE_DEPENDENT = ("liquidity_days", "drawdown")
+# Limits that don't decide whether an order may go: drawdown describes the fund's NAV record, which a trade doesn't
+# change. Days to liquidate is checked for the traded name since 2026-11-29 (api/liquidity.py): it was skipped before.
+NOT_TRADE_DEPENDENT = ("drawdown",)
+
+
+def _order_pct_adv_limit(overrides: Optional[Dict[str, Dict]]) -> Dict[str, Any]:
+    """The pre-trade-only order-size-versus-volume limit, with the fund's soft/hard override if it set one."""
+    lim = dict(liquidity.ORDER_PCT_ADV)
+    o = (overrides or {}).get("order_pct_adv") or {}
+    for f in ("soft", "hard"):
+        if isinstance(o.get(f), (int, float)) and o[f] >= 0:
+            lim[f] = float(o[f])
+    lim["soft"] = min(lim["soft"], lim["hard"])
+    return lim
 
 
 def unknown_limits(after: Dict[str, Any], limits: Dict[str, Dict]) -> List[str]:

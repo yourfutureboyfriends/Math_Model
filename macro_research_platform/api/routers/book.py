@@ -827,22 +827,11 @@ async def risk_liquidity_v1(book: Optional[str] = None, participation: float = 0
     if not raw:
         return {"available": False, "reason": "No positions configured.", "positions": []}
 
-    def _adv(ticker):
-        try:
-            import yfinance as yf
-            h = yf.Ticker(ticker).history(period="1mo", interval="1d")
-            if h is None or h.empty or "Volume" not in h:
-                return None
-            v = [x for x in h["Volume"].tolist() if isinstance(x, (int, float)) and x == x and x > 0]
-            return float(sum(v) / len(v)) if v else None
-        except Exception:
-            return None
-
-    from api.marketdata.core import _cached
+    from api import liquidity                       # the same cached volume the pre-trade check reads
     limiter = asyncio.Semaphore(4)
     async def cached_adv(sym):
         async with limiter:
-            return await asyncio.to_thread(_cached, f"risk:adv:{sym}", 3600, lambda: _adv(sym))
+            return await asyncio.to_thread(liquidity.average_daily_volume, sym)
     symbols = list(dict.fromkeys(str(p["symbol"]).upper() for p in raw))
     volumes = dict(zip(symbols, await asyncio.gather(*(cached_adv(s) for s in symbols))))
     rows = []

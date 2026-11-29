@@ -132,15 +132,17 @@ def test_routes_access_and_silent_watch_flags(env):                     # noqa: 
 
 
 def test_unknown_limits_block_the_order():
-    """Fund policy (2026-11-27): an order is blocked while a limit it affects can't be calculated; days-to-liquidate
-    (not computed at pre-trade) and drawdown (not changed by a trade) don't count."""
+    """Fund policy (2026-11-27): an order is blocked while a limit it affects can't be calculated; drawdown (not changed
+    by a trade) doesn't count. Days to liquidate does since 2026-11-29: it is computed for the traded name."""
     from api.calculations.limits import merge_limits
     from api.routers import fund as fr
     lim = merge_limits({})
     full = {k: 0.01 for k in lim}
     before = {"nav": 1e6, "metrics": dict(full)}
-    ok = fr._pretrade_result("AAPL", 10, 100.0, before, {"nav": 1e6, "metrics": {**full, "liquidity_days": None, "drawdown": None}}, lim)
+    ok = fr._pretrade_result("AAPL", 10, 100.0, before, {"nav": 1e6, "metrics": {**full, "drawdown": None}}, lim)
     assert ok["decision"] == "PASS" and "unknown_limits" not in ok
+    no_volume = fr._pretrade_result("AAPL", 10, 100.0, before, {"nav": 1e6, "metrics": {**full, "liquidity_days": None}}, lim)
+    assert no_volume["decision"] == "BLOCK" and no_volume["unknown_limits"] == ["liquidity_days"]
     bad = fr._pretrade_result("AAPL", 10, 100.0, before, {"nav": 1e6, "metrics": {**full, "var95_1d": None}}, lim)
     assert bad["decision"] == "BLOCK" and bad["unknown_limits"] == ["var95_1d"]
     assert bad["reasons"][0].startswith("VaR 95% 1-day: can't be calculated")

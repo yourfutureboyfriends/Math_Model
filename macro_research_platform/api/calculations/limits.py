@@ -151,7 +151,8 @@ def pretrade_check(before: Dict[str, Optional[float]], after: Dict[str, Optional
     def _fmt(key, v):
         if v is None:
             return "n/a"
-        return f"{v:.1f} days" if limits[key]["unit"] == "days" else f"{v * 100:.1f}% NAV"
+        unit = limits[key]["unit"]
+        return f"{v:.1f} days" if unit == "days" else f"{v * 100:.1f}% of daily volume" if unit == "% ADV" else f"{v * 100:.1f}% NAV"
 
     def _reason(c):
         lim = limits[c["metric"]]

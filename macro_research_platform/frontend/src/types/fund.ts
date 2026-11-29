@@ -72,7 +72,10 @@ export interface PretradeCheck {
   decision: string;
   detail?: string;
   reasons: string[];
-  trade?: { notional?: number | null; pct_nav?: number | null };
+  trade?: { notional?: number | null; pct_nav?: number | null; quantity?: number | null };
+  /** The traded name's volume and position (api/liquidity.py); absent for FX pairs and indices. */
+  liquidity?: { symbol: string; avg_daily_volume: number | null; held: number; after: number; participation: number; source: string };
+  checks?: { metric: string; after: number | null }[];
 }
 
 /** GET /api/v1/portfolio/rebalance?book=…: risk-budget target weights and the orders to reach them. */

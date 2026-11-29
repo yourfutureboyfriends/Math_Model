@@ -14,6 +14,7 @@ import { actorHeaders } from '@/lib/actor';
 import { BookLimits } from './BookLimits';
 import { splitByBook } from './BookLimits.lib';
 import { LimitHistory } from './LimitHistory';
+import { PretradeLiquidity } from './PretradeLiquidity';
 import { useAuth } from '@/context/AuthContext.lib';
 import { fmtPct, fmtPrice, fmtSignal } from '@/utils/format';
 import type { BlotterResponse, FundOrder, FundOverview, ModelScorecard, OrderError, OrderExecuted, OrderSubmitted, OrdersResponse, PretradeCheck, RebalancePlan, RiskLimitsResponse } from '@/types/fund';
@@ -225,6 +226,7 @@ function LimitsTab({ limits, onChanged }: { limits: RiskLimitsResponse | null; o
           )}
           {check?.detail && <span className="text-2xs text-red">{String(check.detail)}</span>}
         </div>
+        {check?.liquidity && <PretradeLiquidity check={check} />}
         {check && check.reasons.length > 0 && (
           <ul className="mt-2 text-2xs text-text-secondary space-y-0.5">
             {check.reasons.map((r) => <li key={r}>• {r}</li>)}

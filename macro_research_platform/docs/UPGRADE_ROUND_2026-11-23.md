@@ -1887,3 +1887,25 @@ them as the sum of their parts.
 
 Tests: base valuation pin 352.68 → 342.29; new decay, landing, revenue-multiple and holding-company tests in
 `test_dcf_every_market.py`. DCF and market-data tests: 1,060 passed.
+
+## 53. Next stage — liquidity is checked before every order (2026-11-29)
+
+The fund's days-to-liquidate limit (soft 3, hard 5 days) was shown on the limits screen but skipped by the pre-trade
+check ("it needs volume data per name"), and nothing checked an order's size against the stock's trading volume. The
+trading desk's feasibility assessment estimated both, but only as decision support.
+
+Now `POST /api/v1/risk/pretrade` (used by order entry and the cockpit) checks, for the traded name:
+- **Order size vs volume** — the order as a share of average daily volume (mean of the last month, Yahoo; shared with
+  the risk screen through `api/liquidity.py`): WARN above 10%, BLOCK above 25% (`order_pct_adv`, a pre-trade-only
+  limit; the fund can override it like any limit).
+- **Days to liquidate** — the whole fund's position in the name after the order, exiting at 20% of daily volume,
+  against the existing limit. A sale that shortens it passes.
+- **No volume data** blocks, as for any limit that can't be checked (fund policy since 2026-11-27). FX pairs and
+  indices have no exchange volume and are exempt.
+
+Live check (read-only): buying 5,000,000 ISF.L (average volume 3.7m) → BLOCK, 135% of daily volume and 6.8 days to
+exit; 500 ISF.L passes the liquidity rules. The cockpit's pre-trade card shows the volume, the order's share of it and
+the days to exit (`PretradeLiquidity.tsx`).
+
+Tests: `api/tests/test_pretrade_liquidity.py`, the unknown-limits test (days to liquidate now counts),
+`PretradeLiquidity.test.tsx`. Fund, book, limits and pre-trade tests: 308 passed.
