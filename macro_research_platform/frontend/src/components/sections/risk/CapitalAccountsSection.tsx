@@ -15,7 +15,7 @@ type Terms = { management: number; performance: number; hurdle: number };
 type Flow = { id: number; investor_id: number; investor: string; kind: 'subscription' | 'redemption'; month: string; amount: number | null;
   note: string | null; status: 'pending' | 'approved' | 'rejected'; recorded_by: string; decided_by: string | null };
 type Investor = { id: number; name: string; reference: string | null; terms: Terms; balance: number; since: string | null;
-  itd_net_return: number | null; share: number | null };
+  itd_net_return: number | null; share: number | null; login?: string | null };
 type Overview = { issued: { month: string; issued_by: string; issued_at: string }[]; next_to_issue: string | null; investors: Investor[]; pending: Flow[]; recent: Flow[]; through: string | null; stopped: string | null; problems: string[];
   fund_terms: Terms | null; total: number; fund_nav: number | null; gap: number | null; paper: boolean };
 
@@ -58,6 +58,14 @@ export function CapitalAccountsSection() {
     return `${f.investor}: ${f.kind} ${ok ? 'approved' : 'rejected'}.`;
   });
   const [stMonth, setStMonth] = useState('');
+  const [logins, setLogins] = useState<Record<number, string>>({});
+  const linkLogin = (i: Investor) => run(async () => {
+    await apiCall(`/api/v1/capital/investors/${i.id}/login`, 'POST', { username: (logins[i.id] ?? '').trim() });
+    setLogins({ ...logins, [i.id]: '' }); return `${i.name} can now sign in to the investor portal.`;
+  });
+  const unlinkLogin = (i: Investor) => run(async () => {
+    await apiCall(`/api/v1/capital/investors/${i.id}/login`, 'DELETE'); return `${i.name}: portal access removed.`;
+  });
   const issue = (m: string) => run(async () => {
     const r = await apiCall<{ statements: number }>('/api/v1/capital/issue', 'POST', { month: m });
     return `${m} issued: ${r.statements} statement(s) frozen.`;
@@ -92,16 +100,22 @@ export function CapitalAccountsSection() {
         {!d.investors.length ? <div className="text-xs text-text-tertiary">No investors yet.</div> :
           <table className="w-full text-xs"><thead><tr className="text-text-tertiary text-2xs text-left">
             <th>Investor</th><th>Since</th><th className="text-right">Balance</th><th className="text-right">Share</th>
-            <th className="text-right">Net since inception</th><th>Terms</th><th /></tr></thead>
+            <th className="text-right">Net since inception</th><th>Terms</th><th>Portal login</th><th /></tr></thead>
             <tbody>{d.investors.map((i) => <tr key={i.id} className="border-t border-border-subtle">
               <td>{i.name}{i.reference ? <span className="text-text-tertiary"> · {i.reference}</span> : null}</td>
               <td>{i.since ?? '—'}</td><td className="text-right font-mono">{amt(i.balance)}</td>
               <td className="text-right">{pct(i.share, 1)}</td><td className="text-right">{pct(i.itd_net_return)}</td>
               <td className="text-2xs text-text-secondary">{termsText(i.terms)}</td>
+              <td className="text-2xs">{i.login
+                ? <span className="flex items-center gap-1"><span className="font-mono">{i.login}</span>
+                    <button type="button" className="text-text-tertiary hover:text-red" disabled={busy} title="Remove portal access" onClick={() => void unlinkLogin(i)}>✕</button></span>
+                : <span className="flex items-center gap-1"><input aria-label={`Portal login for ${i.name}`} className={cn(input, 'w-24')} placeholder="login"
+                    value={logins[i.id] ?? ''} onChange={(e) => setLogins({ ...logins, [i.id]: e.target.value })} />
+                    <button type="button" className={button} disabled={busy || !(logins[i.id] ?? '').trim()} onClick={() => void linkLogin(i)}>Link</button></span>}</td>
               <td className="text-right"><button type="button" className={button} disabled={!i.since} onClick={() => void statement(i)}>Statement</button></td>
             </tr>)}
               <tr className="border-t border-border"><td colSpan={2} className="text-text-tertiary">Total</td><td className="text-right font-mono">{amt(d.total)}</td>
-                <td colSpan={4} className="text-2xs text-text-tertiary">fund NAV {amt(d.fund_nav)}{d.gap != null ? ` · gap ${money(d.gap)}` : ''}
+                <td colSpan={5} className="text-2xs text-text-tertiary">fund NAV {amt(d.fund_nav)}{d.gap != null ? ` · gap ${money(d.gap)}` : ''}
                   {d.paper ? ' (not expected to match in the paper phase)' : ''}</td></tr>
             </tbody></table>}
         {!!d.pending.length && <div className="mt-2 space-y-1">
@@ -133,7 +147,8 @@ export function CapitalAccountsSection() {
       </>}
       <p className="text-2xs text-text-tertiary mt-2">Monthly dealing: a subscription earns its month&apos;s return; a redemption is paid at the month&apos;s
         end. Once compliance issues a month its statements are frozen and no flow can be dealt in it. Each account pays the management fee on its balance and a performance fee above its own high-water mark (paid each December
-        and on redemption). Flows count once compliance approves them — never the person who recorded them.</p>
+        and on redemption). Flows count once compliance approves them — never the person who recorded them. An investor sees its own issued
+        statements in the investor portal once an administrator creates its login (role: investor) and it is linked here.</p>
     </section>
   );
 }

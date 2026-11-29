@@ -17,6 +17,7 @@ const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ 
 const MarketsPage = lazy(() => import('./pages/MarketsPage').then((m) => ({ default: m.MarketsPage })));
 const PrivateEquityPage = lazy(() => import('./pages/PrivateEquityPage').then((m) => ({ default: m.PrivateEquityPage })));
 const MlPage = lazy(() => import('./pages/MlPage').then((m) => ({ default: m.MlPage })));
+const InvestorPortal = lazy(() => import('./pages/InvestorPortal').then((m) => ({ default: m.InvestorPortal })));
 import { MarketsSidebar } from './components/markets/MarketsSidebar';
 import { HUB_MODES, isDashboardMode, useHubMode } from './lib/hubMode';
 import { PeSidebar } from './components/pe/PeSidebar';
@@ -166,4 +167,13 @@ function App() {
   );
 }
 
-export default App;
+/** An investor (LP) login gets its portal only: the terminal (and its data and websocket) never mounts for it. */
+function Root() {
+  const { isAuthenticated, mustChangePassword, mfaEnrollmentRequired, user } = useAuth();
+  if (isAuthenticated && !mustChangePassword && !mfaEnrollmentRequired && user?.role === 'investor') {
+    return <Suspense fallback={<div className="p-6 text-xs text-text-tertiary">Loading…</div>}><InvestorPortal /></Suspense>;
+  }
+  return <App />;
+}
+
+export default Root;

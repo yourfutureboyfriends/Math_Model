@@ -71,7 +71,8 @@ def members() -> List[str]:
     from api import funds
     from api.core import accounts
     f = funds.get(funds.current()) or {"members": []}
-    users = [u for u in accounts.list_users() if not u["disabled"]]
+    # investor (LP) logins are never team members: they aren't mentionable, access persons or position holders
+    users = [u for u in accounts.list_users() if not u["disabled"] and u["role"] != "investor"]
     if f.get("members"):
         allowed = set(f["members"])
         return sorted(u["username"] for u in users if u["username"] in allowed or u["role"] == "admin")

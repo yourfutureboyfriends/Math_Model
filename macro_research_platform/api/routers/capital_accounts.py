@@ -8,6 +8,7 @@ administrators only.
   POST /api/v1/capital/issue                        compliance issues a month's statements (frozen; months in order)
   GET  /api/v1/capital/investors/{id}/statement     an investor's capital statement (?month=YYYY-MM)
   GET  /api/v1/capital/investors/{id}/statement/page  the same as a printable page
+  POST|DELETE /api/v1/capital/investors/{id}/login   give or remove an investor's portal login (api/investor_portal.py)
 """
 import asyncio
 from typing import Optional
@@ -59,9 +60,43 @@ class DecideIn(BaseModel):
 
 @router.get("/api/v1/capital")
 async def capital_overview(request: Request):
-    from api import capital_accounts as ca
+    from api import capital_accounts as ca, funds, investor_portal as ip
     _user(request)
-    return await asyncio.wait_for(asyncio.to_thread(ca.overview), timeout=60)
+    o = await asyncio.wait_for(asyncio.to_thread(ca.overview), timeout=60)
+    logins = await asyncio.to_thread(ip.logins_for_fund, funds.current())
+    for i in o["investors"]:
+        i["login"] = logins.get(i["id"])                # the investor's portal login, if it has one
+    return o
+
+
+class LoginIn(BaseModel):
+    username: str = Field(..., min_length=1, max_length=100)
+
+
+@router.post("/api/v1/capital/investors/{investor_id}/login")
+async def capital_link_login(investor_id: int, request: Request, body: LoginIn):
+    """Give an investor portal access: link an investor login (created by an administrator) to this investor."""
+    from api import funds, investor_portal as ip
+    u = _user(request)
+    try:
+        r = await asyncio.to_thread(ip.link, funds.current(), investor_id, body.username, u["username"])
+    except (ValueError, PermissionError) as e:
+        _err(e)
+    await _audit(u["username"], "investor_login_linked", f"Investor #{investor_id} given portal access as '{r['username']}'", r)
+    return r
+
+
+@router.delete("/api/v1/capital/investors/{investor_id}/login")
+async def capital_unlink_login(investor_id: int, request: Request):
+    """Remove an investor's portal access."""
+    from api import funds, investor_portal as ip
+    u = _user(request)
+    try:
+        await asyncio.to_thread(ip.unlink, funds.current(), investor_id)
+    except (ValueError, PermissionError) as e:
+        _err(e)
+    await _audit(u["username"], "investor_login_unlinked", f"Investor #{investor_id}: portal access removed", {"investor_id": investor_id})
+    return {"ok": True}
 
 
 @router.post("/api/v1/capital/investors")

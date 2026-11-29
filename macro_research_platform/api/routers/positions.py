@@ -61,7 +61,7 @@ async def positions_people(request: Request):
     positions.require(request, "manage_positions")
     users = await asyncio.to_thread(accounts.list_users)
     return {"people": [{"username": x["username"], "display_name": x.get("display_name"), "role": x.get("role"),
-                        "disabled": bool(x.get("disabled"))} for x in users]}
+                        "disabled": bool(x.get("disabled"))} for x in users if x.get("role") != "investor"]}
 
 
 @router.post("/api/v1/positions")

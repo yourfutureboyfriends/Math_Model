@@ -42,7 +42,12 @@ SENSITIVE_READ_PREFIXES = (
     "/api/morning-brief", "/api/v1/model/sleeve", "/api/business/decision-log", "/api/business/ic-pack",
     # analyst research and the trading desk's assessments
     "/api/v1/pitches", "/api/v1/trading", "/api/v1/workflows",
+    # investors' own statements, the trade-error log and best-execution reviews
+    "/api/v1/investor", "/api/v1/trade-errors", "/api/v1/best-execution", "/api/v1/capital",
 )
+# An investor (LP) login may reach only these (api/investor_portal.py) — every other API path is refused, reads
+# included, whatever the route itself would allow.
+INVESTOR_PATHS = ("/api/auth/", "/api/v1/investor/")
 # Market-level risk views that don't expose the book.
 OPEN_RISK_READS = {"/api/v1/risk-parity-compare"}
 
@@ -125,9 +130,20 @@ async def auth_middleware(request: Request, call_next):
         if user.get("mfa_enrollment_required") and path not in MFA_ENROLL_ALLOWED:
             return JSONResponse({"detail": "Two-factor sign-in is required: set it up first",
                                  "code": "mfa_enrollment_required"}, status_code=403)
+    from api import funds
+    if request.state.user and request.state.user.get("role") == "investor":
+        # An investor login: only its own portal and account routes; its fund comes from its link, never from the
+        # request, and no fund position may turn it into a team role.
+        if path.startswith("/api/") and not path.startswith(INVESTOR_PATHS):
+            return JSONResponse({"detail": "Investor logins can only use the investor portal", "code": "investor_only"},
+                                status_code=403)
+        token_ctx = funds.CURRENT.set(funds.MAIN)
+        try:
+            return await call_next(request)
+        finally:
+            funds.CURRENT.reset(token_ctx)
     # Which fund this request works on: the X-Fund header from the fund switcher, for a signed-in member of that fund;
     # 'main' otherwise (anonymous requests never pick a fund).
-    from api import funds
     fid = (request.headers.get("X-Fund") or "").strip().lower() or funds.MAIN
     if fid != funds.MAIN and request.state.user and path.startswith("/api/"):
         f = funds.get(fid)

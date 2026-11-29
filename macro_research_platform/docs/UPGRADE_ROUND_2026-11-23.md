@@ -1958,3 +1958,31 @@ was refused; the PM prepared Q3; the PM's sign-off was refused (403); compliance
 notice cleared.
 
 Tests: `api/tests/test_best_execution.py` (4), `BestExecutionSection.test.tsx` (3).
+
+## 56. Next stage — investor portal: each investor sees only its own issued statements (2026-11-29)
+
+Capital statements (§44–45) could only be printed by the PM or compliance and sent by hand. Investors (LPs) now sign
+in to their own portal.
+
+- **Accounts** — an administrator creates the login with the new role `investor` (Administration → users); the fund's
+  PM or compliance links it to one investor in the capital register (Governance → Investor Capital Accounts, "Portal
+  login"). One login, one fund, one investor; only investor logins can be linked; links are audited and removable.
+- **Locked down in the middleware** (`api/core/access.py` `INVESTOR_PATHS`) — an investor login reaches only
+  `/api/auth/*` and `/api/v1/investor/*`; every other API path is refused (403 `investor_only`), reads included and
+  public market data included, whatever the route itself would allow. Its fund comes from its link, never from the
+  request's fund header, and fund positions never change its role.
+- **Only issued statements** (`api/investor_portal.py`) — the portal serves the frozen copies compliance issued;
+  a month not yet issued (a draft) is refused, and another investor's statement is unreachable.
+- **Screen** — an investor login gets the portal (`pages/InvestorPortal.tsx`) instead of the terminal, which never
+  mounts (no dashboard data, no websocket): the account at the latest issued month (month, year to date, since
+  inception, net return, the paper-results label) and every issued statement as a printable page.
+- **Not team members** — investor logins are excluded from the team list (mentions, code-of-ethics access persons)
+  and from the people a position can be given to.
+
+Checked on the isolated environment: before linking, the investor login got 403 on the capital register and even on
+`/api/health`, and the portal said it wasn't linked; after the PM linked it to "Test Seed LP", the portal showed that
+investor's account at 2026-09 and its two issued statements, and the page requested nothing but
+`/api/v1/investor/me` after sign-in.
+
+Tests: `api/tests/test_investor_portal.py` (4: the lock-down on every kind of path, linking rules, own issued
+statements only, not team members), `InvestorPortal.test.tsx` (2). Frontend: 1,037 passed.

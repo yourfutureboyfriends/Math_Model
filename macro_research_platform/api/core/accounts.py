@@ -27,7 +27,7 @@ from api.core import auth as _auth
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_SECONDS = 15 * 60
 MIN_PASSWORD_LENGTH = 12
-ROLES = ("admin", "pm", "risk", "analyst", "quant")
+ROLES = ("admin", "pm", "risk", "analyst", "quant", "investor")   # investor: an LP's own statements only (api/investor_portal.py)
 
 # Seeded development accounts and their well-known passwords (never acceptable for use).
 DEFAULT_PASSWORDS = {"admin": "admin123", "pm": "pm123", "analyst": "analyst123",

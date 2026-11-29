@@ -1256,6 +1256,7 @@ from api.routers.factsheet import router as factsheet_router  # the LP factsheet
 from api.routers.capital_accounts import router as capital_router  # investor capital accounts
 from api.routers.trade_errors import router as trade_errors_router  # trade-error log
 from api.routers.best_execution import router as best_execution_router  # quarterly best-execution review
+from api.routers.investor_portal import router as investor_portal_router  # investors' own statements
 from api.routers.aaii import router as aaii_router  # AAII sentiment weeks entered by hand
 from api.routers.compliance_ethics import router as compliance_ethics_router  # code of ethics, expert calls
 app.include_router(workflows_router)
@@ -1277,6 +1278,7 @@ app.include_router(factsheet_router)
 app.include_router(capital_router)
 app.include_router(trade_errors_router)
 app.include_router(best_execution_router)
+app.include_router(investor_portal_router)
 app.include_router(aaii_router)
 app.include_router(compliance_ethics_router)
 from api.routers.ml_platform import router as ml_platform_router   # durable ML jobs, data contracts, experiments, serving
