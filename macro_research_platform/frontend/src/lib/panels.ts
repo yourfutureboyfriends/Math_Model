@@ -53,6 +53,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'pnl-explain': "Today's P&L Explained",
   'catalysts': 'Catalyst Calendar',
   'pricing-exceptions': 'Pricing Exceptions',
+  'liquidity-stress': 'Liquidity Stress Test',
   'earnings-preview': 'Earnings Preview',
   'cycle-risk': 'Cycle & Systemic Risk',
   'risk-indicators': 'Risk Indicators',

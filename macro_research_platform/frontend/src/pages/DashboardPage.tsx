@@ -73,6 +73,7 @@ import {
   InvestmentMemoSection,
   KeyMetricsSection,
   LiquiditySection,
+  LiquidityStressSection,
   MacroModelSection,
   MacroStudioSection,
   MarketClockSection,
@@ -551,6 +552,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Pricing Exceptions"><WhenNear label="Pricing Exceptions" ids={["pricing-exceptions"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <PricingExceptionsSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Liquidity Stress Test"><WhenNear label="Liquidity Stress Test" ids={["liquidity-stress"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <LiquidityStressSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

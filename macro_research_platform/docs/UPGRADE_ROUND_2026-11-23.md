@@ -2034,3 +2034,31 @@ values growth as destroying value; the market pays for Jio's and retail's growth
 doesn't credit. Left as the model's view.
 
 Tests: `test_dcf_every_market.py` (+2: the basis check, the deep-peak test). DCF tests: 212 passed.
+
+## 59. Next stage — investor liquidity stress test (2026-11-29)
+
+A fund that offers regular dealing must show it could meet plausible redemptions by selling its assets in time,
+in normal and stressed markets, and document the test (AIFMD art. 16 / Level 2 art. 48; ESMA Guidelines on liquidity
+stress testing in UCITS and AIFs, 2020). The platform had both halves — each position's liquidity (§53) and the
+investor register (§44) — but never put them together.
+
+`api/liquidity_stress.py`, `api/routers/liquidity_stress.py`, screen **Risk → Liquidity Stress Test** (PM and
+compliance only — the scenarios name the largest investors):
+- **Assets** — the fund's book at market value (the same `_book_state` the limits use) sells at 20% of each name's
+  average daily volume, linearly over the days it needs; cash at once; FX pairs and indices in a day; a position with
+  no volume data counts as unsellable (flagged); shorts are not a source of cash. Share of NAV raised within 1 day,
+  1 week, 1 month and 1 quarter — normally and with volume halved.
+- **Redemptions** — the largest investor leaving, the three largest (their share of the register applied to NAV),
+  and flat 10% and 25% of NAV.
+- **Coverage** — cash raised within the dealing horizon (21 trading days: monthly dealing, no notice) ÷ the
+  redemption, in the stressed market: OK ≥ 1.5×, WARN ≥ 1×, FAIL below.
+- **Record** — compliance records a run with its conclusion; recorded runs are listed (at least yearly and whenever
+  the book or investors change materially).
+
+Live data: the main fund is all cash today (NAV 25,000, no positions or investors) — every scenario passes trivially.
+Checked on the isolated environment (a 10.0m paper book of MSFT and NVDA, two investors): every bucket 100% even with
+volume halved; the largest investor (61.9% of the register) covered 1.62× (OK); compliance recorded the run and it
+appeared in the PM's history; the PM saw no record button.
+
+Tests: `api/tests/test_liquidity_stress.py` (3: asset profile by hand, scenarios and coverage bands, routes and
+recording), `LiquidityStressSection.test.tsx` (2).
