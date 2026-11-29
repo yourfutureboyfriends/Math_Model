@@ -1789,3 +1789,43 @@ Eli Lilly, NVIDIA, Verizon, AT&T. Oracle (+292%) needs its own look.
 (now pinned to three-stage, which it was built for), the risk-basis test (default now market-implied; a new check that
 the US premium isn't counted twice) and the snapshot-replay test. New: the tax rule and the defaults
 (`test_dcf_beta_and_step.py`). DCF, premium and valuation tests: 575 passed; frontend market screens: 442 passed.
+
+## 50. DCF works in every market (2026-11-29)
+
+Valued 40 large companies across 26 markets (Japan, UK, euro area, Switzerland, Nordics, Hong Kong, China A-shares,
+Taiwan, Korea, India, Australia, Canada, Brazil, Mexico, South Africa, Singapore, Indonesia, Saudi Arabia, and US
+listings of foreign companies). Five problems, all fixed:
+
+1. **Non-US betas were measured against the S&P 500.** Yahoo's quoted beta is always against the S&P 500; for a stock
+   that trades on its own market's cycle and in another currency that regression is mostly noise and pulls beta towards
+   zero (Shell 0.16, Walmex 0.30, Saudi Aramco 0.32, Infosys 0.34). Since yesterday's blend averages it in for large
+   caps, it cut those companies' cost of equity. Now `home_regression_beta`: 60 monthly returns against the listing's
+   home index (`countries.MAIN_INDEX`: FTSE 100, Nikkei 225, Hang Seng, TASI…), Blume-adjusted, the same window as
+   Yahoo's US betas. A foreign company's US listing (ADR) uses the industry beta alone. Shell 0.33 → 0.64.
+2. **Petrobras and Vale failed.** They report in US dollars while Yahoo's summary figures (cash, debt, operating cash
+   flow) are in reais, and the model refused to mix them. `_rebase_summary_currency` converts the summary amounts into
+   the statements' currency at today's rate (a mixed basis is still rejected) and the check says so.
+3. **Analyst estimates in another currency were thrown away.** Infosys's estimates are in rupees, its accounts in
+   dollars; the model fell back to one quarter's year-on-year growth (Petrobras: +30%, the cap). `estimate_fx` tries
+   the summary, provider and trading currencies and converts the estimates when one explains the gap.
+4. **Stale SEC filings were used.** Foreign filers that moved to IFRS stop tagging US-GAAP facts: PBR was being valued
+   on its **2011** accounts. Filings whose latest period ended more than 18 months ago (`edgar_stale`) are skipped in
+   favour of the provider's current statements. PBR now values at $40.70 per ADR against R$114 (≈ $20) per PETR4
+   share — the two listings agree. Yahoo's total-debt cross-check is converted from its own currency too (it had put
+   PBR's debt at 3.3× its market value, beta 2.4).
+5. **Currencies with no long-run growth ceiling** (riyal, rupiah, baht, peso…) let perpetual growth equal the local
+   yield. `lr_nominal_growth`: the configured value; the US value for currencies pegged to the dollar; else long-run
+   inflation + 2% real. Unconfigured currencies are still flagged for review.
+
+US valuations are unchanged (MSFT $639.26 before and after).
+
+**Result, 40 non-US companies:** two errors → none. The median is **+31%** (68% undervalued) — the opposite lean to the
+US before §49. It is mostly the premium, not a bug: the model uses one mature-market premium for every country
+(Damodaran: the S&P 500's implied premium less the US default spread, plus each country's), and markets outside the US
+are priced at higher implied premiums (lower multiples). Outliers to look at: TSMC +252% (consensus +40%/+38% revenue
+growth and a 58% margin), Samsung +139% (no usable consensus: year-on-year growth at the 30% cap), Petrobras +171%,
+Shell/TotalEnergies ~+85% (oil majors: low beta, 4% perpetual dollar growth), SoftBank 0 (a holding company: debt
+exceeds the operating business; needs sum-of-parts).
+
+Tests: `api/tests/test_dcf_every_market.py` (home-index beta, currency rebase, estimate conversion, stale filings,
+growth ceilings).

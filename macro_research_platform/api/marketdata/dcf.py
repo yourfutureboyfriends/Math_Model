@@ -264,7 +264,8 @@ def inputs(symbol: str) -> Dict[str, Any]:
         raise NotFound(f"{s} is classified as {kind}; company valuation requires an operating issuer.")
     out: Dict[str, Any] = {"symbol": s, "name": i.get("longName") or i.get("shortName"),
                            "currency": i.get("financialCurrency") or i.get("currency"), "price_currency": i.get("currency"),
-                           "price": _f(i.get("regularMarketPrice")) or _f(i.get("currentPrice")), "country": i.get("country")}
+                           "price": _f(i.get("regularMarketPrice")) or _f(i.get("currentPrice")), "country": i.get("country"),
+                           "provider_currency": i.get("financialCurrency") or i.get("currency")}
     out["price_source"] = "Yahoo Finance regularMarketPrice" if _f(i.get("regularMarketPrice")) else "Yahoo Finance currentPrice" if out["price"] is not None else None
     out["sector"] = i.get("sector")
     quote_time = i.get("regularMarketTime")
@@ -278,6 +279,11 @@ def inputs(symbol: str) -> Dict[str, Any]:
         if sec_edgar.resolve(s):
             st = sec_edgar.statements(s)
             t, b = st["ttm"], st.get("balance") or {}
+            if edgar_stale(t.get("as_of")):
+                # Foreign filers that moved to IFRS stop tagging US-GAAP facts, and the newest ones left can be years
+                # old (Petrobras's latest are from 2011): use the provider's current statements instead.
+                out["edgar_stale_as_of"] = t.get("as_of")
+                raise LookupError("stale EDGAR statements")
             out.update({"revenue": t.get("revenue"), "ebit": t.get("operating_income"), "pretax_income": t.get("pretax_income"),
                         "income_tax": t.get("income_tax"), "interest_expense": t.get("interest_expense"), "sbc": t.get("sbc"),
                         "dna": t.get("dna"), "capex": t.get("capex"), "operating_cash_flow": t.get("operating_cash_flow"),
@@ -308,6 +314,7 @@ def inputs(symbol: str) -> Dict[str, Any]:
                     "leases": None, "minority_interest": None, "equity_book": None, "as_of": (ttm or {}).get("as_of")})
         src = "Yahoo Finance (TTM from the last four quarterly statements)" if ttm else "Yahoo Finance (TTM)"
         out["currency"] = i.get("financialCurrency") or i.get("currency")     # Yahoo reports in the filing currency
+        _rebase_summary_currency(out, (ttm or annual or {}).get("currency"))
     out["source"] = src
     # Shares: diluted where available
     implied_shares = _f(i.get("impliedSharesOutstanding"))
@@ -319,8 +326,15 @@ def inputs(symbol: str) -> Dict[str, Any]:
     # Blume-adjusted regression beta (0.67 × raw + 0.33) — shown for reference; the model
     # uses the bottom-up beta below when the industry is known.
     out["beta_regression"] = round(0.67 * raw_beta + 0.33, 3) if raw_beta is not None else None
+    out["beta_regression_source"] = "Yahoo (5 years monthly against the S&P 500)" if raw_beta is not None else None
+    if not _us_company(out.get("country")):
+        own = home_regression_beta(s)
+        out["beta_regression"] = own["adjusted"] if own else None
+        out["beta_regression_source"] = own["source"] if own else (
+            "none: Yahoo measures every stock against the S&P 500, which biases a non-US company's beta towards zero, "
+            "and no home-market regression was available" if raw_beta is not None else None)
     out["beta"] = out["beta_regression"]
-    out["beta_source"] = "regression beta, Blume-adjusted (Yahoo)"
+    out["beta_source"] = "regression beta, Blume-adjusted (" + (out["beta_regression_source"] or "unavailable") + ")"
     rfi = risk_free(out["currency"])
     out["risk_free"], out["risk_free_source"], out["risk_free_matched"] = rfi["rate"], rfi["source"], rfi["currency_matched"]
     out["risk_free_basis"]=rfi.get("basis","local yield reference" if not rfi.get("proxy") else "proxy assumption")
@@ -328,6 +342,11 @@ def inputs(symbol: str) -> Dict[str, Any]:
     # Debt cross-check: filers tag debt inconsistently — if the filing-based figure is missing
     # or far below Yahoo's total debt, use Yahoo's (and say so).
     y_debt = _f(i.get("totalDebt"))
+    if y_debt and out.get("provider_currency") and out["provider_currency"] != out.get("currency"):
+        # Yahoo's total debt is in its 'financialCurrency'; the filings may be in another (Petrobras's 20-F in dollars,
+        # Yahoo in reais), and comparing the two unconverted put PBR's debt at 3.3 times its market value.
+        fx = _fx_factor(out["provider_currency"], out.get("currency"))
+        y_debt = y_debt * fx if fx else None
     if y_debt and (out.get("debt") is None or out["debt"] < 0.25 * y_debt):     # clearly a missing tag
         out["debt"], out["debt_source"] = y_debt, "Yahoo total debt (filing tags incomplete)"
     else:
@@ -457,6 +476,54 @@ def _statement_currency(symbol: str, as_of: str, period: str) -> Optional[str]:
         return None
 
 
+def estimate_fx(out: Dict[str, Any], ratio: float) -> Optional[tuple]:
+    """Analyst estimates are often quoted in the trading or summary currency while the statements are in another
+    (Infosys: rupee estimates, dollar accounts; Petrobras: reais against dollars). When this year's estimate over last
+    year's revenue is implausible, try those currencies: the first that brings it into range gives (factor, currency)
+    to convert the estimates into the statement currency. None when no currency explains the gap."""
+    from api.marketdata.core import MINOR_UNITS
+    ccy = out.get("currency")
+    pc = out.get("price_currency")
+    for c in dict.fromkeys(x for x in (out.get("summary_currency"), out.get("provider_currency"), MINOR_UNITS.get(pc, pc))
+                           if x and x != ccy):
+        f = _fx_factor(c, ccy)
+        if f and 0.55 < ratio * f < 1.8:
+            return f, c
+    return None
+
+
+def _fx_factor(from_ccy: Optional[str], to_ccy: Optional[str]) -> Optional[float]:
+    """Units of `to_ccy` per unit of `from_ccy` at today's rate (None when either rate is unavailable)."""
+    from api.marketdata.core import to_usd
+    if not from_ccy or not to_ccy:
+        return None
+    a, b = to_usd(1.0, from_ccy), to_usd(1.0, to_ccy)
+    return a / b if a and b else None
+
+
+SUMMARY_AMOUNTS = ("cash", "debt", "operating_cash_flow")
+
+
+def _rebase_summary_currency(out: Dict[str, Any], statement_ccy: Optional[str]) -> None:
+    """Yahoo's summary amounts (total cash, total debt, operating cash flow) are in its 'financialCurrency', but some
+    companies file their statements in another one: Petrobras and Vale report in US dollars while Yahoo's summary is
+    in reais. When the statements agree on one currency, convert the summary amounts into it at today's rate and use
+    the statements' currency for the whole model (revenue, profit, balance sheet, risk-free rate). A mixed or
+    unknown statement currency is left for _validate_statement_currency to reject."""
+    fin = out.get("currency")
+    if not statement_ccy or not fin or statement_ccy.startswith("mixed") or statement_ccy == fin:
+        return
+    factor = _fx_factor(fin, statement_ccy)
+    if not factor:
+        return
+    for k in SUMMARY_AMOUNTS:
+        if out.get(k) is not None:
+            out[k] = out[k] * factor
+    out.update(currency=statement_ccy, summary_fx=factor, summary_currency=fin,
+               currency_note=f"The statements are in {statement_ccy} while Yahoo's summary figures are in {fin}: cash, debt "
+                             f"and operating cash flow were converted at today's rate ({factor:.4g} {statement_ccy} per {fin}).")
+
+
 def _validate_statement_currency(out: Dict[str, Any], statement: Dict[str, Any]) -> None:
     currency = statement.get("currency")
     out["statement_currency"] = currency
@@ -558,8 +625,11 @@ def model_suitability(inp: Dict[str, Any], model: str) -> Dict[str, Any]:
     if "asset management" in industry:
         reasons.append("Asset manager / investment company: verify recurring fee earnings; investment holding companies need NAV or sum-of-parts, not extrapolated investment gains.")
     currency = str(inp.get("currency") or "").upper()
-    if currency and currency not in LR_NOMINAL_GROWTH:
-        reasons.append(f"No configured long-run nominal-growth ceiling for {currency}; review stable inflation and perpetual growth rather than extrapolating the current local yield.")
+    if currency and currency not in LR_NOMINAL_GROWTH and currency not in PEGGED_USD:
+        derived = lr_nominal_growth(currency)
+        reasons.append(f"No configured long-run nominal-growth ceiling for {currency}"
+                       + (f" (derived: long-run inflation + {LR_REAL_GROWTH_FALLBACK:.0%} real = {derived:.1%})" if derived is not None else "")
+                       + "; review stable inflation and perpetual growth rather than extrapolating the current local yield.")
     resource = (inp.get("industry_benchmark") or {}).get("industry")
     if model == "fcff" and resource in {"Oil/Gas (Integrated)", "Oil/Gas (Production and Exploration)", "Metals & Mining", "Coal & Related Energy", "Precious Metals"}:
         reasons.append("Commodity producer: verify reserve life, maintenance capex, commodity-price assumptions and operating-country exposures.")
@@ -706,7 +776,7 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
         if own is not None and own > lev:
             out["beta"] = round(own, 3)
             out["beta_source"] = (f"the firm's Blume-adjusted regression beta {own:.2f} (above the {ind['industry']} average "
-                                  f"{lev:.2f}, {ind['region']}, Damodaran)")
+                                  f"{lev:.2f}, {ind['region']}, Damodaran; {out.get('beta_regression_source') or 'Yahoo'})")
         else:
             out["beta"] = round(lev, 3)
             out["beta_source"] = f"{ind['industry']} average equity beta ({ind['region']}, Damodaran)"
@@ -722,7 +792,8 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
         if blended != bottom_up:
             out["beta"] = blended
             out["beta_source"] = (f"blend: bottom-up {bottom_up:.2f} ({ind['industry']} unlevered β {bu:.2f}, {ind['region']}, relevered at "
-                                  f"D/E {de:.2f}) averaged with the firm's Blume-adjusted regression beta {own:.2f} (large cap)")
+                                  f"D/E {de:.2f}) averaged with the firm's Blume-adjusted regression beta {own:.2f} (large cap; "
+                                  f"{out.get('beta_regression_source') or 'Yahoo'})")
     out["sales_to_capital_firm"] = out.get("sales_to_capital")
     stc_ind = ind.get("sales_to_capital")
     if stc_ind:
@@ -764,6 +835,12 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
             e0 = _f(re_.loc["0y", "avg"]) if "0y" in re_.index else None
             e1 = _f(re_.loc["+1y", "avg"]) if "+1y" in re_.index else None
             last_fy = hist["revenues"][0] if hist["revenues"] else None
+            if e0 and last_fy and last_fy > 0 and not 0.55 < e0 / last_fy < 1.8:
+                fx = estimate_fx(out, e0 / last_fy)
+                if fx is not None:
+                    e0, e1 = e0 * fx[0], (e1 * fx[0] if e1 else e1)
+                    out["estimate_currency_note"] = (f"Analyst revenue estimates are in {fx[1]}, the statements in {out.get('currency')}: "
+                                                     f"the estimates were converted at today's rate.")
             if e0 and last_fy and last_fy > 0 and 0.55 < e0 / last_fy < 1.8:
                 g1 = e0 / last_fy - 1
             if e1 and e0 and (not last_fy or g1 is not None) and e0 > 0 and 0.6 < e1 / e0 < 1.7:
@@ -937,6 +1014,51 @@ def terminal_tax(inp: Dict[str, Any]) -> float:
     if eff is None or not math.isfinite(eff):
         return marginal
     return min(marginal, max(TAX_FLOOR_TERMINAL, eff))
+
+
+EDGAR_MAX_AGE_DAYS = 550        # a TTM ending more than ~18 months ago is not today's business
+
+
+def edgar_stale(as_of: Optional[str], today=None) -> bool:
+    """True when the filings' latest period ended more than EDGAR_MAX_AGE_DAYS ago (an unknown date is not stale)."""
+    from datetime import date
+    if not as_of:
+        return False
+    try:
+        return ((today or date.today()) - date.fromisoformat(str(as_of)[:10])).days > EDGAR_MAX_AGE_DAYS
+    except ValueError:
+        return False
+
+
+def _us_company(country: Optional[str]) -> bool:
+    return (country or "").strip().lower() in ("united states", "usa", "us", "united states of america")
+
+
+HOME_BETA_PERIOD, HOME_BETA_FREQ, HOME_BETA_MIN_OBS = "5y", "M", 36
+
+
+def home_regression_beta(symbol: str) -> Optional[Dict[str, Any]]:
+    """A non-US listing's own beta against its home market's main index (5 years of monthly returns, Blume-adjusted —
+    the same window as Yahoo's US betas). Yahoo's quoted beta is always against the S&P 500: for a stock that trades
+    on its own market's cycle and in another currency that regression is mostly noise and pulls beta towards zero
+    (Shell 0.16, Saudi Aramco 0.32, Walmex 0.30), which cut those companies' cost of equity and inflated their
+    values. A foreign company's US listing (an ADR) returns None: against the S&P 500 it has the same problem, and
+    against its home index the exchange rate adds noise; the industry beta is used alone."""
+    from api.marketdata.countries import MAIN_INDEX, country_of_symbol
+    home = country_of_symbol(symbol)
+    if not home or home == "US" or home not in MAIN_INDEX:
+        return None
+    index, name = MAIN_INDEX[home]
+    try:
+        from api.marketdata import security
+        b = security.beta(symbol, benchmark=index, period=HOME_BETA_PERIOD, freq=HOME_BETA_FREQ)
+    except Exception:
+        return None
+    raw = b.get("beta")
+    if raw is None or not math.isfinite(raw) or (b.get("observations") or 0) < HOME_BETA_MIN_OBS:
+        return None
+    return {"raw": round(raw, 3), "adjusted": round(0.67 * raw + 0.33, 3), "index": index, "observations": b["observations"],
+            "source": f"{b['observations']} monthly returns against the {name} ({index})"}
 
 
 def blend_beta(bottom_up: float, own: Optional[float], size_usd: Optional[float]) -> float:
@@ -1311,6 +1433,9 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
                          "assumptions the shares are worth only their option value on a turnaround — shown as 0.")
     if inp.get("margin_note"):
         checks.append(inp["margin_note"] + ".")
+    for key in ("currency_note", "estimate_currency_note"):
+        if inp.get(key):
+            checks.append(inp[key])
     if inp.get("growth_note"):
         checks.append(inp["growth_note"])
     if ebit0 <= 0 and not inp.get("margin_normalized"):
@@ -1390,12 +1515,29 @@ def directional_inputs(base, proposed, view, overrides):
     return selected, reference
 
 
+LR_REAL_GROWTH_FALLBACK = 0.02   # conservative potential real growth for a currency without a configured ceiling
+
+
+def lr_nominal_growth(currency: Optional[str]) -> Optional[float]:
+    """The currency's long-run nominal growth ceiling: the configured value; for a currency pegged to the dollar the
+    US value (its rates and inflation follow the Fed's); otherwise its long-run inflation (LT_INFLATION) plus a
+    conservative 2% real growth. None only when nothing is known about the currency."""
+    ccy = (currency or "USD").upper()
+    if ccy in LR_NOMINAL_GROWTH:
+        return LR_NOMINAL_GROWTH[ccy]
+    if ccy in PEGGED_USD:
+        return LR_NOMINAL_GROWTH["USD"]
+    if ccy in LT_INFLATION:
+        return round((1 + LT_INFLATION[ccy]) * (1 + LR_REAL_GROWTH_FALLBACK) - 1, 4)
+    return None
+
+
 def default_terminal_growth(inp: Dict[str, Any]) -> float:
     """Perpetual growth: the risk-free rate (Damodaran), capped under TERMINAL_RULE "gdp" at the currency's long-run
     nominal GDP growth — never negative."""
     rf = max(0.0, inp.get("risk_free") if inp.get("risk_free") is not None else 0.04)
     if TERMINAL_RULE == "gdp":
-        cap = LR_NOMINAL_GROWTH.get((inp.get("currency") or "USD").upper())
+        cap = lr_nominal_growth(inp.get("currency"))
         if cap is not None:
             return min(rf, cap)
     return rf

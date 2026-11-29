@@ -51,7 +51,7 @@ def expectations(inp,valuation,overrides=None,normalized_erp=.05,implied_growth=
     if inp.get('discount_override'):findings.append('The manual discount rate overrides the selected premium basis in the primary valuation.')
     terminal=valuation.get('terminal_share')
     if terminal is not None and terminal>.8:findings.append('More than 80% of enterprise value depends on terminal cash flows; inspect perpetual growth, reinvestment and competitive fade.')
-    cap=dcf.LR_NOMINAL_GROWTH.get(str(inp.get('currency') or '').upper())
+    cap=dcf.lr_nominal_growth(inp.get('currency'))
     if cap is not None and a.get('terminal_growth',0)>cap:findings.append('Selected perpetual growth exceeds the model currency growth ceiling; this is a user assumption requiring review.')
     implied=implied_growth if implied_growth is not None else (dcf.reverse(inp,**kw) if price and price>0 else None)
     growth_gap=implied-(a.get('growth') or 0) if implied is not None else None
