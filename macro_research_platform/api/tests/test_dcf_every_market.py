@@ -90,3 +90,16 @@ def test_two_stage_growth_decays_and_big_multiples_are_flagged():
     assert v["assumptions"]["growth_half_life"] == dcf.GROWTH_HALF_LIFE
     assert any("revenue growing" in c for c in v["checks"])
     assert not any("revenue growing" in c for c in dcf.value(base(growth=0.05, growth_y1=0.05))["checks"])
+
+
+def test_a_real_step_change_in_revenue_is_kept():
+    assert dcf.same_basis(333.6e12, 333.6e12) and dcf.same_basis(330e12, 333.6e12)      # Samsung: the analysts' year-ago = reported
+    assert not dcf.same_basis(5.06e12, 10.6e12)                                         # a different basis
+    assert not dcf.same_basis(None, 10.6e12) and not dcf.same_basis(1.0, 0)
+
+
+def test_deep_cyclical_peak():
+    samsung = {"cyclical": True, "margin": 0.4613, "margin_history": [0.1307, 0.1088, 0.0254, 0.1435]}
+    nvidia = {"cyclical": True, "margin": 0.6521, "margin_history": [0.62, 0.6038, 0.54]}
+    assert dcf.deep_cyclical_peak(samsung) and not dcf.deep_cyclical_peak(nvidia)
+    assert not dcf.deep_cyclical_peak({**samsung, "cyclical": False}) and not dcf.deep_cyclical_peak({**samsung, "margin_history": []})

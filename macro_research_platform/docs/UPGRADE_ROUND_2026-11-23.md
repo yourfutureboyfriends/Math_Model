@@ -2010,3 +2010,27 @@ class table, the class picker for the not-yet-invested investor, and "side lette
 
 Tests: `api/tests/test_share_classes.py` (3: precedence and fees in the roll, minimums / closing / locks, routes and
 the statement), one more `CapitalAccountsSection.test.tsx` case.
+
+## 58. Next stage — DCF: a commodity boom is applied once; step changes no longer misread (2026-11-29)
+
+The two remaining DCF outliers from §50–52:
+
+**Samsung** (+38%). A real memory-chip boom: quarterly revenue ₩94T → ₩195T in a year, and 33 analysts expect ₩723T
+this year against ₩334T last year. The sanity check (this year's estimate within 0.55–1.8× last year's revenue) took
+that for a currency or basis error, threw the consensus away, and used one quarter's year-on-year growth (30%, the cap).
+Now (`same_basis`): when the analysts' own year-ago revenue matches the reported revenue, the estimate is real.
+- For a **deep cyclical peak** (`deep_cyclical_peak`: a cyclical industry with today's margin ≥ 2× its last three
+  years' median — Samsung 46% against 10.9%), the boom is applied once: year 1 grows from the trailing four quarters
+  to the consensus (₩594T → ₩723T), then revenue grows at the long-run rate while the margin returns to its median.
+  Extending the boom's growth on a peak base compounded the cycle as if it were a trend. Samsung: **−14%**.
+- **Otherwise** the step change is not extrapolated (as before): NVIDIA (+96% expected; its 65% margin is 1.08× its
+  median — a sustained business, not a commodity peak) stays at +16%; Honeywell (−46%: a spin-off, which today's balance
+  sheet and share count don't reflect yet) at +19%. The note now says what the analysts expect and why it isn't used.
+
+Re-run of the 86 companies: only Samsung moved (+38% → −14%); medians unchanged (US −8%, non-US −6%).
+
+**Reliance** (−60%): no bug. Its return on capital (8.9%) is below its cost of capital in India (10.1%), so the model
+values growth as destroying value; the market pays for Jio's and retail's growth options, which a cash-flow model
+doesn't credit. Left as the model's view.
+
+Tests: `test_dcf_every_market.py` (+2: the basis check, the deep-peak test). DCF tests: 212 passed.

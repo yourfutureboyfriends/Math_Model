@@ -480,6 +480,25 @@ def _statement_currency(symbol: str, as_of: str, period: str) -> Optional[str]:
         return None
 
 
+DEEP_PEAK_RATIO = 2.0     # today's margin at least this multiple of its recent median: a commodity-cycle peak
+
+
+def deep_cyclical_peak(out: Dict[str, Any]) -> bool:
+    """A cyclical company whose margin is at least DEEP_PEAK_RATIO × the median of its last three fiscal years (Samsung's
+    memory boom: 46% against 10.9%) — not a business that has earned high margins for years (NVIDIA: 65% against 60%)."""
+    hist = [m for m in (out.get("margin_history") or [])[:3] if m is not None]
+    if not out.get("cyclical") or not hist or out.get("margin") is None:
+        return False
+    med = sorted(hist)[len(hist) // 2]
+    return med > 0 and out["margin"] >= DEEP_PEAK_RATIO * med
+
+
+def same_basis(year_ago: Optional[float], reported: Optional[float], tol: float = 0.03) -> bool:
+    """Whether the analysts' year-ago revenue is the reported revenue (within `tol`): then a large expected change is a
+    real one, not a currency or consolidation mismatch."""
+    return bool(year_ago and reported and reported > 0 and abs(year_ago / reported - 1) <= tol)
+
+
 def estimate_fx(out: Dict[str, Any], ratio: float) -> Optional[tuple]:
     """Analyst estimates are often quoted in the trading or summary currency while the statements are in another
     (Infosys: rupee estimates, dollar accounts; Petrobras: reais against dollars). When this year's estimate over last
@@ -862,6 +881,17 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
                                                      f"the estimates were converted at today's rate.")
             if e0 and last_fy and last_fy > 0 and 0.55 < e0 / last_fy < 1.8:
                 g1 = e0 / last_fy - 1
+            elif e0 and last_fy and last_fy > 0 and same_basis(_f(re_.loc["0y", "yearAgoRevenue"]) if "yearAgoRevenue" in re_.columns
+                                                                and "0y" in re_.index else None, last_fy):
+                # A real step change, not a different currency or basis: the analysts' own year-ago figure is the
+                # reported revenue (Samsung 2026: memory boom, consensus ₩723T against ₩334T — 33 analysts).
+                ttm = out.get("revenue")
+                # Year 1 grows from the trailing four quarters the model starts from, which already hold most of the
+                # step: Samsung's TTM ₩594T against the year's ₩723T is +22%, not the +117% over last year's ₩334T.
+                g1 = (e0 / ttm - 1) if ttm and ttm > last_fy else e0 / last_fy - 1
+                out["growth_step_change"] = e0 / last_fy - 1
+                out["growth_note"] = (f"Analysts expect revenue of {e0 / last_fy - 1:+.0%} this year; their year-ago figure matches the "
+                                      f"reported revenue, so the estimate is used — year 1 {g1:+.0%} from the last four quarters.")
             if e1 and e0 and (not last_fy or g1 is not None) and e0 > 0 and 0.6 < e1 / e0 < 1.7:
                 g2 = e1 / e0 - 1
             # an estimate that implies revenue jumps or halves is almost always a different currency or
@@ -871,13 +901,29 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
     except Exception:
         pass
     _margin_assumptions(out, hist)
+    if out.get("growth_step_change") and not deep_cyclical_peak(out):
+        # A large expected change outside a cyclical peak is usually a corporate event (a spin-off, a merger) that
+        # the current balance sheet and share count don't reflect yet: the estimates are not used (as before).
+        g1, g2 = None, None
+        step = out.pop("growth_step_change")
+        out["growth_note"] = (f"Analysts expect revenue to change {step:+.0%} this year — a step change (a boom, a spin-off or a "
+                              "merger). Outside a cyclical peak the model doesn't extrapolate it: it uses the company's latest growth "
+                              "instead; set growth by hand if you expect the change to last.")
     clip = lambda g: round(min(0.40, max(-0.15, g)), 4)
     if g1 is not None or g2 is not None:
         out["growth_y1"] = clip(g1 if g1 is not None else g2)
         out["growth"] = clip(g2 if g2 is not None else g1)
         out["growth_source"] = "analyst consensus revenue growth: this fiscal year (year 1), next fiscal year (years 2–3), then a fade to terminal growth"
         cagr = hist.get("revenue_cagr")
-        if g1 is not None and g2 is not None and g2 < 0 < g1 and cagr is not None and cagr > 0:
+        if out.get("growth_step_change") and deep_cyclical_peak(out):
+            # A cyclical company at a margin peak with a boom in its revenue (memory chips): the boom is applied once,
+            # in year 1; revenue then holds that level and grows with the economy — the model already fades the peak
+            # margin back to its median, and extending the boom's growth (or the boom years' trend) on a peak base
+            # would compound the cycle as if it were a trend.
+            out["growth"] = clip(default_terminal_growth(out))
+            out["growth_source"] = ("analyst consensus for year 1 (a cyclical boom); then long-run growth "
+                                    f"{out['growth']:+.1%} a year (the margin returns to its median)")
+        elif g1 is not None and g2 is not None and g2 < 0 < g1 and cagr is not None and cagr > 0:
             # Next year's consensus falls while this year's rises and the firm has grown: almost always a one-off step
             # (a business sold or deconsolidated, a contract ending) rather than a new trend. Fading −3% slowly toward
             # g∞ (KO: its African bottler sold) depressed every later year, so the fall is applied once, in year 2,
