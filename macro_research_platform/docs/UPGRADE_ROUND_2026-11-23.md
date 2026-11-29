@@ -1936,3 +1936,25 @@ compliance confirmed 420 borne by the manager; closing was refused while 420 was
 the screen and the error closed with nothing owed.
 
 Tests: `api/tests/test_trade_errors.py` (6), `TradeErrorsSection.test.tsx` (2).
+
+## 55. Next stage — quarterly best-execution review (2026-11-29)
+
+Each order already had its own execution analysis (`trade_lifecycle.execution_review`: slippage against the arrival
+quote and the decision price, fees, filled versus requested, delay). What was missing is the periodic, documented
+review supervisors expect (MiFID II art. 27 / FCA COBS 11.2A monitoring; SEC: a regular review of execution quality).
+
+`api/best_execution.py`, `api/routers/best_execution.py`, screen **Governance → Best Execution**:
+- **Quarter** — every order whose first fill falls in the quarter, grouped by broker connection and order type:
+  orders, mean and median slippage against arrival, slippage against decision, fees, fill rate, delay.
+- **Outliers** — slippage worse than 50 bp or fees above 30 bp; each needs a written explanation.
+- **Prepare** — PM or compliance, only for a finished quarter (re-preparing refreshes a draft and keeps explanations).
+- **Sign** — compliance, never the preparer, with its conclusion; refused while an outlier is unexplained; the signed
+  review is frozen. The quarter due (the latest finished one not signed) is shown.
+- **Paper phase** — the share of simulated fills is shown: the review tests the process, not a broker.
+
+No fund has executed an order yet (0 orders and 0 trades in every fund database), so the live reviews will show "No
+executions in the quarter" until the first trades. Checked on the isolated environment: preparing Q4 before it ends
+was refused; the PM prepared Q3; the PM's sign-off was refused (403); compliance signed Q3 on the screen and the due
+notice cleared.
+
+Tests: `api/tests/test_best_execution.py` (4), `BestExecutionSection.test.tsx` (3).

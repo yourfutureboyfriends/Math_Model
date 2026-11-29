@@ -33,6 +33,7 @@ import {
   AdvancedIndicatorsSection,
   AltDataSection,
   AnomaliesStripSection,
+  BestExecutionSection,
   BusinessLayerSection,
   COTPositioningSection,
   CTATrendSection,
@@ -880,6 +881,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Trade Errors"><WhenNear label="Trade Errors" ids={["trade-errors"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <TradeErrorsSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Best Execution"><WhenNear label="Best Execution" ids={["best-execution"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <BestExecutionSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>
