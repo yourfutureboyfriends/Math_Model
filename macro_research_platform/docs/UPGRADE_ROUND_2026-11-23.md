@@ -1986,3 +1986,27 @@ investor's account at 2026-09 and its two issued statements, and the page reques
 
 Tests: `api/tests/test_investor_portal.py` (4: the lock-down on every kind of path, linking rules, own issued
 statements only, not team members), `InvestorPortal.test.tsx` (2). Frontend: 1,037 passed.
+
+## 57. Next stage — share classes (2026-11-29)
+
+Every investor was on the fund's terms unless given individual ones. Funds usually offer classes — a founders class
+at reduced fees for the first investors, a standard class, an institutional class with a high minimum.
+
+`api/capital_accounts.py` (table `capital_classes`; `capital_investors.class_id`), routes under `/api/v1/capital/classes`,
+Governance → Investor Capital Accounts → "Share classes":
+- **A class** has its fees (management, performance, hurdle — any left blank fall back to the fund's), a minimum first
+  subscription and a minimum later one, and is open or closed to new investors.
+- **Terms** resolve side letter → class → fund (`investors()` returns each investor's resolved fees, its class and
+  whether it has a side letter); the roll-forward is unchanged.
+- **Minimums** are checked when a subscription is recorded (first or later; redemptions are not limited).
+- **Locks** — a class's fees can't change once money is invested in it (create a new class); an investor changes class
+  only before its first approved subscription; a closed class takes no new investors.
+- **Shown** on the register (each class's investors and balance), each investor's row, and the capital statement
+  ("Founders class").
+
+Checked on the isolated environment: a Founders class (1% / 10%, minimum 250,000) applied its fees to a new investor;
+a 100,000 first subscription was refused; moving an investor who had already invested was refused; the screen showed the
+class table, the class picker for the not-yet-invested investor, and "side letter" for the investor with its own terms.
+
+Tests: `api/tests/test_share_classes.py` (3: precedence and fees in the roll, minimums / closing / locks, routes and
+the statement), one more `CapitalAccountsSection.test.tsx` case.

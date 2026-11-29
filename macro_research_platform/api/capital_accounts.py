@@ -14,7 +14,10 @@ returns are the paper book's, and nothing here moves money.
              and an early one isn't diluted (no equalisation needed).
   dealing    a subscription for month M is invested at the start of M (it earns M's return); a redemption for M is
              paid at the end of M, after M's return and fees. A redemption without an amount takes the whole account.
-  terms      the fund's terms from the factsheet profile ("1.5%", "20% over a 6% hurdle"); an investor can have its own
+  classes    share classes (founders, A, institutional …): each its own fees and minimum first / later subscription,
+             open or closed to new investors. A class's terms can't change once anyone has invested in it (create a
+             new class instead), and an investor changes class only before its first approved subscription.
+  terms      the fund's terms from the factsheet profile ("1.5%", "20% over a 6% hurdle"), else the class's; an investor can have its own
              (a side letter).
   approval   anyone keeping the register (PM or compliance) records a flow; compliance approves it, never the person
              who recorded it. Only approved flows count.
@@ -61,7 +64,13 @@ def _conn() -> Iterator[sqlite3.Connection]:
                     decision_note TEXT);
                 CREATE TABLE IF NOT EXISTS capital_issues (
                     month TEXT PRIMARY KEY, data TEXT NOT NULL, issued_by TEXT NOT NULL, issued_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS capital_classes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, management REAL, performance REAL,
+                    hurdle REAL, min_initial REAL, min_additional REAL, open INTEGER NOT NULL DEFAULT 1,
+                    created_by TEXT NOT NULL, created_at TEXT NOT NULL);
             """)
+            if "class_id" not in {r[1] for r in c.execute("PRAGMA table_info(capital_investors)")}:
+                c.execute("ALTER TABLE capital_investors ADD COLUMN class_id INTEGER")
             _ready.add(path)
         with c:
             yield c
@@ -103,8 +112,76 @@ def _open_month(month: str) -> None:
 
 
 # ── register ─────────────────────────────────────────────────────────────
+def add_class(name: str, by: str, management: Optional[float] = None, performance: Optional[float] = None,
+              hurdle: Optional[float] = None, min_initial: Optional[float] = None, min_additional: Optional[float] = None) -> Dict[str, Any]:
+    name = (name or "").strip()
+    if len(name) < 1:
+        raise ValueError("give the class a name")
+    m, p, h = _terms_ok(management, 0.05, "management fee"), _terms_ok(performance, 0.5, "performance fee"), _terms_ok(hurdle, 0.5, "hurdle")
+    for v, what in ((min_initial, "minimum first subscription"), (min_additional, "minimum later subscription")):
+        if v is not None and not 0 <= float(v) <= 1e12:
+            raise ValueError(f"{what} must be a positive amount")
+    with _conn() as c:
+        if c.execute("SELECT 1 FROM capital_classes WHERE lower(name) = lower(?)", (name,)).fetchone():
+            raise ValueError(f"there is already a class called {name}")
+        cid = c.execute("INSERT INTO capital_classes (name, management, performance, hurdle, min_initial, min_additional, created_by, created_at) "
+                        "VALUES (?,?,?,?,?,?,?,?)", (name[:60], m, p, h, min_initial, min_additional, by, _now())).lastrowid
+    return next(k for k in classes() if k["id"] == cid)
+
+
+def classes() -> List[Dict[str, Any]]:
+    with _conn() as c:
+        rows = [dict(r) for r in c.execute("SELECT * FROM capital_classes ORDER BY id")]
+        used = {r[0] for r in c.execute("SELECT DISTINCT i.class_id FROM capital_investors i JOIN capital_flows f ON f.investor_id = i.id "
+                                        "WHERE f.status = 'approved' AND i.class_id IS NOT NULL")}
+    for k in rows:
+        k["open"], k["in_use"] = bool(k["open"]), k["id"] in used
+    return rows
+
+
+def set_class_open(class_id: int, is_open: bool) -> Dict[str, Any]:
+    with _conn() as c:
+        if not c.execute("UPDATE capital_classes SET open = ? WHERE id = ?", (int(bool(is_open)), class_id)).rowcount:
+            raise ValueError("no such class")
+    return next(k for k in classes() if k["id"] == class_id)
+
+
+def update_class_terms(class_id: int, management: Optional[float], performance: Optional[float], hurdle: Optional[float]) -> Dict[str, Any]:
+    k = next((x for x in classes() if x["id"] == class_id), None)
+    if not k:
+        raise ValueError("no such class")
+    if k["in_use"]:
+        raise ValueError(f"{k['name']} already has invested money: its terms can't change — create a new class")
+    m, p, h = _terms_ok(management, 0.05, "management fee"), _terms_ok(performance, 0.5, "performance fee"), _terms_ok(hurdle, 0.5, "hurdle")
+    with _conn() as c:
+        c.execute("UPDATE capital_classes SET management = ?, performance = ?, hurdle = ? WHERE id = ?", (m, p, h, class_id))
+    return next(x for x in classes() if x["id"] == class_id)
+
+
+def _class_ok(c, class_id: Optional[int]) -> Optional[sqlite3.Row]:
+    if class_id is None:
+        return None
+    k = c.execute("SELECT * FROM capital_classes WHERE id = ?", (class_id,)).fetchone()
+    if not k:
+        raise ValueError("no such class")
+    if not k["open"]:
+        raise ValueError(f"{k['name']} is closed to new investors")
+    return k
+
+
+def assign_class(investor_id: int, class_id: Optional[int]) -> Dict[str, Any]:
+    with _conn() as c:
+        if not c.execute("SELECT 1 FROM capital_investors WHERE id = ?", (investor_id,)).fetchone():
+            raise ValueError("no such investor")
+        if c.execute("SELECT 1 FROM capital_flows WHERE investor_id = ? AND status = 'approved'", (investor_id,)).fetchone():
+            raise ValueError("this investor has already invested: its class can't change (redeem and subscribe to the new class)")
+        _class_ok(c, class_id)
+        c.execute("UPDATE capital_investors SET class_id = ? WHERE id = ?", (class_id, investor_id))
+    return next(i for i in investors() if i["id"] == investor_id)
+
+
 def add_investor(name: str, by: str, reference: Optional[str] = None, management: Optional[float] = None,
-                 performance: Optional[float] = None, hurdle: Optional[float] = None) -> Dict[str, Any]:
+                 performance: Optional[float] = None, hurdle: Optional[float] = None, class_id: Optional[int] = None) -> Dict[str, Any]:
     name = (name or "").strip()
     if len(name) < 2:
         raise ValueError("give the investor's name")
@@ -112,14 +189,27 @@ def add_investor(name: str, by: str, reference: Optional[str] = None, management
     with _conn() as c:
         if c.execute("SELECT 1 FROM capital_investors WHERE lower(name) = lower(?)", (name,)).fetchone():
             raise ValueError(f"{name} is already in the register")
-        iid = c.execute("INSERT INTO capital_investors (name, reference, management, performance, hurdle, created_by, created_at) "
-                        "VALUES (?,?,?,?,?,?,?)", (name[:200], (reference or "").strip()[:100] or None, m, p, h, by, _now())).lastrowid
-        return dict(c.execute("SELECT * FROM capital_investors WHERE id = ?", (iid,)).fetchone())
+        _class_ok(c, class_id)
+        iid = c.execute("INSERT INTO capital_investors (name, reference, management, performance, hurdle, class_id, created_by, created_at) "
+                        "VALUES (?,?,?,?,?,?,?,?)", (name[:200], (reference or "").strip()[:100] or None, m, p, h, class_id, by, _now())).lastrowid
+    return next(i for i in investors() if i["id"] == iid)
 
 
 def investors() -> List[Dict[str, Any]]:
+    """The register, each investor's fees resolved: its own (a side letter), else its class's, else None (the fund's).
+    The roll-forward applies the fund's terms to whatever is still None."""
     with _conn() as c:
-        return [dict(r) for r in c.execute("SELECT * FROM capital_investors ORDER BY id")]
+        rows = [dict(r) for r in c.execute("SELECT * FROM capital_investors ORDER BY id")]
+        ks = {r["id"]: dict(r) for r in c.execute("SELECT * FROM capital_classes")}
+    for i in rows:
+        k = ks.get(i.get("class_id"))
+        i["class_name"] = k["name"] if k else None
+        i["side_letter"] = any(i.get(f) is not None for f in ("management", "performance", "hurdle"))
+        if k:
+            for f in ("management", "performance", "hurdle"):
+                if i.get(f) is None:
+                    i[f] = k[f]
+    return rows
 
 
 def record_flow(investor_id: int, kind: str, month: str, amount: Optional[float], by: str, note: str = "") -> Dict[str, Any]:
@@ -135,8 +225,16 @@ def record_flow(investor_id: int, kind: str, month: str, amount: Optional[float]
         raise ValueError("a subscription needs an amount")
     _open_month(month)
     with _conn() as c:
-        if not c.execute("SELECT 1 FROM capital_investors WHERE id = ?", (investor_id,)).fetchone():
+        inv = c.execute("SELECT * FROM capital_investors WHERE id = ?", (investor_id,)).fetchone()
+        if not inv:
             raise ValueError("no such investor")
+        k = c.execute("SELECT * FROM capital_classes WHERE id = ?", (inv["class_id"],)).fetchone() if inv["class_id"] else None
+        if k and kind == "subscription":
+            first = not c.execute("SELECT 1 FROM capital_flows WHERE investor_id = ? AND kind = 'subscription' AND status != 'rejected'",
+                                  (investor_id,)).fetchone()
+            floor, what = (k["min_initial"], "first") if first else (k["min_additional"], "later")
+            if floor and amount < floor:
+                raise ValueError(f"{k['name']} needs a {what} subscription of at least {floor:,.0f}")
         fid = c.execute("INSERT INTO capital_flows (investor_id, kind, month, amount, note, recorded_by, recorded_at) VALUES (?,?,?,?,?,?,?)",
                         (investor_id, kind, month, amount, (note or "").strip()[:500] or None, by, _now())).lastrowid
         return dict(c.execute("SELECT * FROM capital_flows WHERE id = ?", (fid,)).fetchone())
@@ -303,8 +401,12 @@ def overview(today: Optional[date] = None) -> Dict[str, Any]:
     last = done[-1]["month"] if done else None
     firsts = [a["rows"][0]["month"] for a in res["accounts"].values() if a["rows"]]
     nxt = _next(last) if last else (min(firsts) if firsts else None)
+    ks = classes()
+    for k in ks:                                     # each class's investors and money in it
+        mine = [a for a in accts if a.get("class_id") == k["id"]]
+        k["investors"], k["balance"] = len(mine), round(sum(a["balance"] for a in mine), 2)
     return {"issued": done, "next_to_issue": nxt if nxt and res["through"] and nxt <= res["through"] else None,
-            "investors": accts, "pending": flows("pending"), "recent": flows()[-30:], "through": res["through"],
+            "classes": ks, "investors": accts, "pending": flows("pending"), "recent": flows()[-30:], "through": res["through"],
             "stopped": res["stopped"], "problems": res["problems"], "fund_terms": terms, "total": total,
             "fund_nav": nav_at, "gap": (round(total - nav_at, 2) if nav_at is not None and invs else None), "paper": paper}
 
@@ -344,7 +446,7 @@ def statement(investor_id: int, month: Optional[str] = None, today: Optional[dat
     cur = [r for r in upto if r["month"] == month]
     fs = fund_store.get_settings()
     st = gov.settings()
-    return {"investor": {"id": inv["id"], "name": inv["name"], "reference": inv["reference"]}, "month": month,
+    return {"investor": {"id": inv["id"], "name": inv["name"], "reference": inv["reference"], "class": inv.get("class_name")}, "month": month,
             "terms": a["terms"], "fund": fs.get("fund_name") or st.get("fund_name") or "The Fund",
             "currency": (fs.get("base_currency") or st.get("base_currency") or "USD").upper(),
             "month_figures": period(cur) if cur else None, "ytd": period(ytd) if ytd else None, "itd": period(upto),
@@ -422,6 +524,7 @@ def render_statement(s: Dict[str, Any]) -> str:
     terms = (f"Management fee {t['management'] * 100:.2f}% a year; performance fee {t['performance'] * 100:.0f}% over a "
              f"{t['hurdle'] * 100:.1f}% hurdle, above this account's high-water mark, paid each December and on redemption.")
     ref = f" · ref. {e(s['investor']['reference'])}" if s["investor"].get("reference") else ""
+    ref += f" · {e(s['investor']['class'])} class" if s["investor"].get("class") else ""
     label = f"<p class=w>{e(s['label'])}</p>" if s.get("label") else ""
     label += (f"<p class=s>Issued {e(str(s.get('issued_at'))[:10])} (approved by compliance).</p>" if s.get("status") == "issued"
               else "<p class=w>Draft — not issued; figures can still change.</p>")

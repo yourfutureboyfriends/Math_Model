@@ -9,6 +9,10 @@ administrators only.
   GET  /api/v1/capital/investors/{id}/statement     an investor's capital statement (?month=YYYY-MM)
   GET  /api/v1/capital/investors/{id}/statement/page  the same as a printable page
   POST|DELETE /api/v1/capital/investors/{id}/login   give or remove an investor's portal login (api/investor_portal.py)
+  POST /api/v1/capital/classes                       create a share class (fees, minimums)
+  POST /api/v1/capital/classes/{id}/open|close       open or close a class to new investors
+  PUT  /api/v1/capital/classes/{id}/terms            change a class's fees (only before money is invested in it)
+  POST /api/v1/capital/investors/{id}/class          put an investor in a class (only before it has invested)
 """
 import asyncio
 from typing import Optional
@@ -44,6 +48,26 @@ class InvestorIn(BaseModel):
     management: Optional[float] = None
     performance: Optional[float] = None
     hurdle: Optional[float] = None
+    class_id: Optional[int] = None
+
+
+class ClassIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+    management: Optional[float] = None
+    performance: Optional[float] = None
+    hurdle: Optional[float] = None
+    min_initial: Optional[float] = Field(None, ge=0)
+    min_additional: Optional[float] = Field(None, ge=0)
+
+
+class ClassTermsIn(BaseModel):
+    management: Optional[float] = None
+    performance: Optional[float] = None
+    hurdle: Optional[float] = None
+
+
+class AssignIn(BaseModel):
+    class_id: Optional[int] = None
 
 
 class FlowIn(BaseModel):
@@ -67,6 +91,62 @@ async def capital_overview(request: Request):
     for i in o["investors"]:
         i["login"] = logins.get(i["id"])                # the investor's portal login, if it has one
     return o
+
+
+@router.post("/api/v1/capital/classes")
+async def capital_add_class(request: Request, body: ClassIn):
+    """Create a share class: its fees and minimum first / later subscriptions (PM or compliance)."""
+    from api import capital_accounts as ca
+    u = _user(request)
+    try:
+        k = await asyncio.to_thread(ca.add_class, body.name, u["username"], body.management, body.performance, body.hurdle,
+                                    body.min_initial, body.min_additional)
+    except (ValueError, PermissionError) as e:
+        _err(e)
+    await _audit(u["username"], "share_class_added", f"Share class '{k['name']}' created", k)
+    return k
+
+
+@router.post("/api/v1/capital/classes/{class_id}/{state}")
+async def capital_class_state(class_id: int, state: str, request: Request):
+    """Open or close a class to new investors."""
+    from api import capital_accounts as ca
+    if state not in ("open", "close"):
+        raise HTTPException(404, "use /open or /close")
+    u = _user(request)
+    try:
+        k = await asyncio.to_thread(ca.set_class_open, class_id, state == "open")
+    except (ValueError, PermissionError) as e:
+        _err(e)
+    await _audit(u["username"], "share_class_" + ("opened" if state == "open" else "closed"), f"Share class '{k['name']}' {state}d to new investors", k)
+    return k
+
+
+@router.put("/api/v1/capital/classes/{class_id}/terms")
+async def capital_class_terms(class_id: int, request: Request, body: ClassTermsIn):
+    """Change a class's fees — only while no money is invested in it."""
+    from api import capital_accounts as ca
+    u = _user(request)
+    try:
+        k = await asyncio.to_thread(ca.update_class_terms, class_id, body.management, body.performance, body.hurdle)
+    except (ValueError, PermissionError) as e:
+        _err(e)
+    await _audit(u["username"], "share_class_terms_changed", f"Share class '{k['name']}' terms changed", k)
+    return k
+
+
+@router.post("/api/v1/capital/investors/{investor_id}/class")
+async def capital_assign_class(investor_id: int, request: Request, body: AssignIn):
+    """Put an investor in a class (or none) — only before its first approved subscription."""
+    from api import capital_accounts as ca
+    u = _user(request)
+    try:
+        i = await asyncio.to_thread(ca.assign_class, investor_id, body.class_id)
+    except (ValueError, PermissionError) as e:
+        _err(e)
+    await _audit(u["username"], "investor_class_set", f"Investor #{investor_id} put in class {i.get('class_name') or '(none)'}",
+                 {"investor_id": investor_id, "class_id": body.class_id})
+    return i
 
 
 class LoginIn(BaseModel):
@@ -104,7 +184,8 @@ async def capital_add_investor(request: Request, body: InvestorIn):
     from api import capital_accounts as ca
     u = _user(request)
     try:
-        r = await asyncio.to_thread(ca.add_investor, body.name, u["username"], body.reference, body.management, body.performance, body.hurdle)
+        r = await asyncio.to_thread(ca.add_investor, body.name, u["username"], body.reference, body.management, body.performance,
+                                    body.hurdle, body.class_id)
     except (ValueError, PermissionError) as e:
         _err(e)
     await _audit(u["username"], "investor_added", f"Investor #{r['id']} added to the register", {"id": r["id"]})

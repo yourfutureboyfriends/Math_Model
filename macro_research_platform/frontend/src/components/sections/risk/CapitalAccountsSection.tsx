@@ -15,8 +15,11 @@ type Terms = { management: number; performance: number; hurdle: number };
 type Flow = { id: number; investor_id: number; investor: string; kind: 'subscription' | 'redemption'; month: string; amount: number | null;
   note: string | null; status: 'pending' | 'approved' | 'rejected'; recorded_by: string; decided_by: string | null };
 type Investor = { id: number; name: string; reference: string | null; terms: Terms; balance: number; since: string | null;
-  itd_net_return: number | null; share: number | null; login?: string | null };
-type Overview = { issued: { month: string; issued_by: string; issued_at: string }[]; next_to_issue: string | null; investors: Investor[]; pending: Flow[]; recent: Flow[]; through: string | null; stopped: string | null; problems: string[];
+  itd_net_return: number | null; share: number | null; login?: string | null; class_id?: number | null; class_name?: string | null;
+  side_letter?: boolean };
+type ShareClass = { id: number; name: string; management: number | null; performance: number | null; hurdle: number | null;
+  min_initial: number | null; min_additional: number | null; open: boolean; in_use: boolean; investors: number; balance: number };
+type Overview = { classes?: ShareClass[]; issued: { month: string; issued_by: string; issued_at: string }[]; next_to_issue: string | null; investors: Investor[]; pending: Flow[]; recent: Flow[]; through: string | null; stopped: string | null; problems: string[];
   fund_terms: Terms | null; total: number; fund_nav: number | null; gap: number | null; paper: boolean };
 
 const input = 'bg-surface-1 border border-border px-2 py-1 text-xs';
@@ -32,7 +35,8 @@ export function CapitalAccountsSection() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [inv, setInv] = useState({ name: '', reference: '' });
+  const [inv, setInv] = useState({ name: '', reference: '', class_id: '' });
+  const [nc, setNc] = useState({ name: '', management: '', performance: '', min_initial: '' });
   const [fl, setFl] = useState({ investor_id: '', kind: 'subscription', month: '', amount: '', note: '' });
   const [denied, setDenied] = useState(false);
   const load = useCallback(() => apiCall<Overview>('/api/v1/capital').then((r) => { setD(r); setErr(null); }).catch((e) => {
@@ -45,8 +49,9 @@ export function CapitalAccountsSection() {
     try { setMsg(await fn()); await load(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
   const addInvestor = () => run(async () => {
-    await apiCall('/api/v1/capital/investors', 'POST', { name: inv.name.trim(), reference: inv.reference.trim() || null });
-    setInv({ name: '', reference: '' }); return 'Investor added to the register.';
+    await apiCall('/api/v1/capital/investors', 'POST', { name: inv.name.trim(), reference: inv.reference.trim() || null,
+      class_id: inv.class_id ? Number(inv.class_id) : null });
+    setInv({ name: '', reference: '', class_id: '' }); return 'Investor added to the register.';
   });
   const addFlow = () => run(async () => {
     await apiCall('/api/v1/capital/flows', 'POST', { investor_id: Number(fl.investor_id), kind: fl.kind, month: fl.month,
@@ -58,6 +63,20 @@ export function CapitalAccountsSection() {
     return `${f.investor}: ${f.kind} ${ok ? 'approved' : 'rejected'}.`;
   });
   const [stMonth, setStMonth] = useState('');
+  const frac = (v: string) => (v.trim() ? Number(v) / 100 : null);                // entered in percent
+  const addClass = () => run(async () => {
+    await apiCall('/api/v1/capital/classes', 'POST', { name: nc.name.trim(), management: frac(nc.management), performance: frac(nc.performance),
+      min_initial: nc.min_initial.trim() ? Number(nc.min_initial) : null });
+    setNc({ name: '', management: '', performance: '', min_initial: '' }); return 'Share class created.';
+  });
+  const toggleClass = (k: ShareClass) => run(async () => {
+    await apiCall(`/api/v1/capital/classes/${k.id}/${k.open ? 'close' : 'open'}`, 'POST');
+    return `${k.name} ${k.open ? 'closed' : 'opened'} to new investors.`;
+  });
+  const setClass = (i: Investor, v: string) => run(async () => {
+    await apiCall(`/api/v1/capital/investors/${i.id}/class`, 'POST', { class_id: v ? Number(v) : null });
+    return `${i.name}: class updated.`;
+  });
   const [logins, setLogins] = useState<Record<number, string>>({});
   const linkLogin = (i: Investor) => run(async () => {
     await apiCall(`/api/v1/capital/investors/${i.id}/login`, 'POST', { username: (logins[i.id] ?? '').trim() });
@@ -97,12 +116,36 @@ export function CapitalAccountsSection() {
           <label className="ml-auto flex items-center gap-1 text-text-tertiary">Statement month
             <input aria-label="Statement month" type="month" className={input} value={stMonth} onChange={(e) => setStMonth(e.target.value)} /></label>
         </div>
+        <div className="mb-2">
+          <div className="text-2xs uppercase tracking-wider text-text-tertiary">Share classes</div>
+          {!d.classes?.length ? <div className="text-2xs text-text-tertiary">No classes: every investor is on the fund&apos;s terms (or its own).</div> :
+            <table className="w-full text-xs"><thead><tr className="text-text-tertiary text-2xs text-left"><th>Class</th><th>Fees</th>
+              <th className="text-right">Min. first</th><th className="text-right">Min. later</th><th className="text-right">Investors</th>
+              <th className="text-right">Balance</th><th /></tr></thead>
+              <tbody>{d.classes.map((k) => <tr key={k.id} className="border-t border-border-subtle"><td>{k.name}</td>
+                <td className="text-2xs text-text-secondary">{k.management == null && k.performance == null ? 'fund terms' :
+                  `${k.management == null ? 'fund' : pct(k.management)} mgmt · ${k.performance == null ? 'fund' : pct(k.performance, 0)} perf`}</td>
+                <td className="text-right font-mono">{amt(k.min_initial)}</td><td className="text-right font-mono">{amt(k.min_additional)}</td>
+                <td className="text-right">{k.investors}</td><td className="text-right font-mono">{amt(k.balance)}</td>
+                <td className="text-right"><button type="button" className={button} disabled={busy} onClick={() => void toggleClass(k)}>
+                  {k.open ? 'Close to new investors' : 'Reopen'}</button></td></tr>)}</tbody></table>}
+          <div className="mt-1 flex flex-wrap gap-1 items-center">
+            <input aria-label="Class name" className={cn(input, 'w-32')} placeholder="New class name" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} />
+            <input aria-label="Class management fee %" inputMode="decimal" className={cn(input, 'w-24')} placeholder="Mgmt %" value={nc.management} onChange={(e) => setNc({ ...nc, management: e.target.value })} />
+            <input aria-label="Class performance fee %" inputMode="decimal" className={cn(input, 'w-24')} placeholder="Perf %" value={nc.performance} onChange={(e) => setNc({ ...nc, performance: e.target.value })} />
+            <input aria-label="Class minimum first subscription" inputMode="decimal" className={cn(input, 'w-32')} placeholder="Min. first" value={nc.min_initial} onChange={(e) => setNc({ ...nc, min_initial: e.target.value })} />
+            <button type="button" className={button} disabled={busy || !nc.name.trim()} onClick={() => void addClass()}>Add class</button>
+          </div>
+        </div>
         {!d.investors.length ? <div className="text-xs text-text-tertiary">No investors yet.</div> :
           <table className="w-full text-xs"><thead><tr className="text-text-tertiary text-2xs text-left">
-            <th>Investor</th><th>Since</th><th className="text-right">Balance</th><th className="text-right">Share</th>
+            <th>Investor</th><th>Class</th><th>Since</th><th className="text-right">Balance</th><th className="text-right">Share</th>
             <th className="text-right">Net since inception</th><th>Terms</th><th>Portal login</th><th /></tr></thead>
             <tbody>{d.investors.map((i) => <tr key={i.id} className="border-t border-border-subtle">
               <td>{i.name}{i.reference ? <span className="text-text-tertiary"> · {i.reference}</span> : null}</td>
+              <td className="text-2xs">{i.since || !d.classes?.length ? (i.class_name ?? '—') + (i.side_letter ? ' · side letter' : '')
+                : <select aria-label={`Class for ${i.name}`} className={input} value={i.class_id ?? ''} disabled={busy} onChange={(e) => void setClass(i, e.target.value)}>
+                    <option value="">none</option>{d.classes.filter((k) => k.open || k.id === i.class_id).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>}</td>
               <td>{i.since ?? '—'}</td><td className="text-right font-mono">{amt(i.balance)}</td>
               <td className="text-right">{pct(i.share, 1)}</td><td className="text-right">{pct(i.itd_net_return)}</td>
               <td className="text-2xs text-text-secondary">{termsText(i.terms)}</td>
@@ -114,7 +157,7 @@ export function CapitalAccountsSection() {
                     <button type="button" className={button} disabled={busy || !(logins[i.id] ?? '').trim()} onClick={() => void linkLogin(i)}>Link</button></span>}</td>
               <td className="text-right"><button type="button" className={button} disabled={!i.since} onClick={() => void statement(i)}>Statement</button></td>
             </tr>)}
-              <tr className="border-t border-border"><td colSpan={2} className="text-text-tertiary">Total</td><td className="text-right font-mono">{amt(d.total)}</td>
+              <tr className="border-t border-border"><td colSpan={3} className="text-text-tertiary">Total</td><td className="text-right font-mono">{amt(d.total)}</td>
                 <td colSpan={5} className="text-2xs text-text-tertiary">fund NAV {amt(d.fund_nav)}{d.gap != null ? ` · gap ${money(d.gap)}` : ''}
                   {d.paper ? ' (not expected to match in the paper phase)' : ''}</td></tr>
             </tbody></table>}
@@ -130,6 +173,8 @@ export function CapitalAccountsSection() {
         <div className="mt-3 flex flex-wrap gap-1 items-center">
           <input aria-label="Investor name" className={cn(input, 'w-48')} placeholder="New investor's name" value={inv.name} onChange={(e) => setInv({ ...inv, name: e.target.value })} />
           <input aria-label="Investor reference" className={cn(input, 'w-28')} placeholder="Reference" value={inv.reference} onChange={(e) => setInv({ ...inv, reference: e.target.value })} />
+          {!!d.classes?.length && <select aria-label="New investor's class" className={input} value={inv.class_id} onChange={(e) => setInv({ ...inv, class_id: e.target.value })}>
+            <option value="">No class</option>{d.classes.filter((k) => k.open).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>}
           <button type="button" className={button} disabled={busy || inv.name.trim().length < 2} onClick={() => void addInvestor()}>Add investor</button>
         </div>
         {!!d.investors.length && <div className="mt-1 flex flex-wrap gap-1 items-center">
