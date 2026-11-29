@@ -1909,3 +1909,30 @@ the days to exit (`PretradeLiquidity.tsx`).
 
 Tests: `api/tests/test_pretrade_liquidity.py`, the unknown-limits test (days to liquidate now counts),
 `PretradeLiquidity.test.tsx`. Fund, book, limits and pre-trade tests: 308 passed.
+
+## 54. Next stage — trade-error log (2026-11-29)
+
+A trade error is a mistake in placing or booking a trade (wrong side, quantity, instrument, book, price; a duplicate
+or missed order; a wrong allocation). Supervisors expect a written policy, a log, and the fund made whole when the
+manager is at fault. There was none: a fill could be busted in the order system, but nothing recorded why, what it
+cost or who paid.
+
+`api/trade_errors.py` (fund database), `api/routers/trade_errors.py`, screen **Governance → Trade Errors**:
+- **Report** — anyone on the team: trade date, kind, root cause (human, system, broker, data), the order if any, what
+  happened, how it was corrected, and the cost (a loss positive, a gain negative).
+- **Review** — compliance, never the reporter: confirms the cost and decides who bears it (manager, broker or fund).
+  A loss from the manager's own mistake (human or system cause) can't be left with the fund.
+- **Reimburse** — when the manager or broker owes the fund, the payments (amount, date, reference) are recorded; the
+  error can't close while anything is still owed.
+- **Close** — compliance.
+- **Gains** stay with the fund and are never netted against another error's loss: the summary reports losses, gains
+  and the amount owed to the fund separately.
+- **Timeliness** — reported more than 1 business day after the trade → "reported late"; open more than 30 days →
+  overdue.
+Every step is in the audit log.
+
+Checked end to end on the isolated environment: the PM reported a 412.50 loss; the PM's review was refused (403);
+compliance confirmed 420 borne by the manager; closing was refused while 420 was owed; the payment was recorded on
+the screen and the error closed with nothing owed.
+
+Tests: `api/tests/test_trade_errors.py` (6), `TradeErrorsSection.test.tsx` (2).

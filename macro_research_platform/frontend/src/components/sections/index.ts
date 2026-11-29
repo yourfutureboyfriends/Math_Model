@@ -296,6 +296,9 @@ export const FactsheetSection = lazy(() =>
 export const CapitalAccountsSection = lazy(() =>
   import('./risk/CapitalAccountsSection').then(m => ({ default: m.CapitalAccountsSection }))
 );
+export const TradeErrorsSection = lazy(() =>
+  import('./risk/TradeErrorsSection').then(m => ({ default: m.TradeErrorsSection }))
+);
 export const PersonalTradingSection = lazy(() =>
   import('./risk/PersonalTradingSection').then(m => ({ default: m.PersonalTradingSection }))
 );

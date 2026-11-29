@@ -121,6 +121,7 @@ import {
   StreamAgreementSection,
   SystemAuditSection,
   SystemHealthSection,
+  TradeErrorsSection,
   TradeIdeasSection,
   TradeLifecycleSection,
   TradeRecommendationsSection,
@@ -872,6 +873,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Investor Capital Accounts"><WhenNear label="Investor Capital Accounts" ids={["capital-accounts"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <CapitalAccountsSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Trade Errors"><WhenNear label="Trade Errors" ids={["trade-errors"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <TradeErrorsSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>
