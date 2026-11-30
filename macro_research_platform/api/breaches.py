@@ -10,7 +10,8 @@ rule's annual review relies on this record).
                any) and its cause; optionally the hard-limit event it comes from (api/limit_monitor.py), each event
                recorded at most once. Hard-limit breaches not yet recorded are offered as suggestions.
   assess       compliance — never the person who recorded it: severity (minor / material / significant), whether it is
-               reportable to the regulator and why, the remediation and its due date.
+               reportable to the regulator and why, the remediation and its due date. It can be re-assessed while open;
+               once the regulator is notified it stays reportable.
   notify       a reportable breach needs the date and reference of the notification before it can close.
   close        compliance, once remediation is done (what was done).
   flags        not assessed within ASSESS_DAYS business days; remediation past its due date; reportable and not yet
@@ -141,6 +142,8 @@ def assess(bid: int, by: str, severity: str, reportable: bool, basis: str, remed
         raise PermissionError("the person who recorded a breach can't assess it")
     if severity not in SEVERITIES:
         raise ValueError(f"severity is one of {', '.join(SEVERITIES)}")
+    if b["notified_on"] and not reportable:
+        raise ValueError("the regulator has been notified: the breach stays reportable")
     due = _date(remediation_due, "remediation due date", future_ok=True)
     with _conn() as c:
         c.execute("UPDATE breaches SET status = 'assessed', severity = ?, reportable = ?, reportable_basis = ?, remediation = ?, "

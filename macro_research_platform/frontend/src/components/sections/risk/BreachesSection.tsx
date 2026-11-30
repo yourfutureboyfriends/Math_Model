@@ -36,6 +36,7 @@ export function BreachesSection() {
   const [nb, setNb] = useState(NEW);
   const [as, setAs] = useState<Record<number, { severity: string; reportable: boolean; basis: string; remediation: string; remediation_due: string }>>({});
   const [nt, setNt] = useState<Record<number, { on: string; ref: string; close: string }>>({});
+  const [re, setRe] = useState<Record<number, boolean>>({});           // breaches being re-assessed
   const load = useCallback(() => apiCall<Overview>('/api/v1/compliance/breaches').then((r) => { setD(r); setErr(null); })
     .catch((e) => setErr(errorMessage(e))), []);
   useEffect(() => { void load(); }, [load]);
@@ -52,8 +53,10 @@ export function BreachesSection() {
     description: `${s.label} reached ${fmt(s.value, s.unit)} against a hard limit of ${fmt(s.hard, s.unit)}.`,
     occurred_on: s.at.slice(0, 10), discovered_on: s.at.slice(0, 10), limit_event_id: String(s.id) });
   const assess = (b: Breach) => run(async () => {
-    const v = as[b.id] ?? { severity: 'minor', reportable: false, basis: '', remediation: '', remediation_due: inMonth() };
-    await apiCall(`/api/v1/compliance/breaches/${b.id}/assess`, 'POST', v); return `Breach #${b.id} assessed.`;
+    const v = as[b.id] ?? { severity: b.severity ?? 'minor', reportable: !!b.reportable, basis: b.reportable_basis ?? '', remediation: b.remediation ?? '',
+      remediation_due: b.remediation_due ?? inMonth() };
+    await apiCall(`/api/v1/compliance/breaches/${b.id}/assess`, 'POST', v); setRe({ ...re, [b.id]: false });
+    return `Breach #${b.id} ${b.status === 'assessed' ? 're-assessed' : 'assessed'}.`;
   });
   const notify = (b: Breach) => run(async () => {
     const v = nt[b.id] ?? { on: today(), ref: '', close: '' };
@@ -84,7 +87,9 @@ export function BreachesSection() {
         </div>}
         {!d.breaches.length ? <div className="text-xs text-text-tertiary">No breaches recorded.</div> :
           <div className="space-y-1">{d.breaches.map((b) => {
-            const v = as[b.id] ?? { severity: 'minor', reportable: false, basis: '', remediation: '', remediation_due: inMonth() };
+            const v = as[b.id] ?? (b.status === 'assessed'
+              ? { severity: b.severity ?? 'minor', reportable: !!b.reportable, basis: b.reportable_basis ?? '', remediation: b.remediation ?? '', remediation_due: b.remediation_due ?? inMonth() }
+              : { severity: 'minor', reportable: false, basis: '', remediation: '', remediation_due: inMonth() });
             const n = nt[b.id] ?? { on: today(), ref: '', close: '' };
             const mine = b.recorded_by === user?.username;
             return <div key={b.id} className="border border-border-subtle p-2 text-xs">
@@ -99,7 +104,7 @@ export function BreachesSection() {
               {b.assessed_by && <div className="text-2xs">Assessed by {b.assessed_by}: {b.reportable_basis} · remediation: {b.remediation} (due {b.remediation_due})
                 {b.notified_on ? ` · regulator notified ${b.notified_on} (${b.notification_ref})` : ''}</div>}
               {b.closing_note && <div className="text-2xs text-text-tertiary">Closed: {b.closing_note}</div>}
-              {d.compliance && !mine && b.status === 'recorded' && <div className="mt-1 flex flex-wrap gap-1 items-center">
+              {d.compliance && !mine && (b.status === 'recorded' || (b.status === 'assessed' && re[b.id])) && <div className="mt-1 flex flex-wrap gap-1 items-center">
                 <select aria-label={`Severity of breach ${b.id}`} className={input} value={v.severity} onChange={(e) => setAs({ ...as, [b.id]: { ...v, severity: e.target.value } })}>
                   {d.severities.map((s) => <option key={s} value={s}>{s}</option>)}</select>
                 <label className="flex items-center gap-1 text-2xs"><input type="checkbox" aria-label={`Breach ${b.id} reportable`} checked={v.reportable}
@@ -112,7 +117,8 @@ export function BreachesSection() {
                   onChange={(e) => setAs({ ...as, [b.id]: { ...v, remediation_due: e.target.value } })} />
                 <button type="button" className={button} disabled={busy || !v.basis.trim() || !v.remediation.trim()} onClick={() => void assess(b)}>Assess</button>
               </div>}
-              {d.compliance && !mine && b.status === 'assessed' && <div className="mt-1 flex flex-wrap gap-1 items-center">
+              {d.compliance && !mine && b.status === 'assessed' && !re[b.id] && <div className="mt-1 flex flex-wrap gap-1 items-center">
+                <button type="button" className={button} onClick={() => setRe({ ...re, [b.id]: true })}>Re-assess</button>
                 {b.reportable && !b.notified_on && <>
                   <input aria-label={`Notification date for breach ${b.id}`} type="date" className={input} value={n.on} onChange={(e) => setNt({ ...nt, [b.id]: { ...n, on: e.target.value } })} />
                   <input aria-label={`Notification reference for breach ${b.id}`} className={cn(input, 'w-40')} placeholder="Regulator's reference" value={n.ref}

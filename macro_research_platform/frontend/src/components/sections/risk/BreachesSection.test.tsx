@@ -69,3 +69,16 @@ it('lets staff record a breach but not assess', async () => {
   await flush();
   expect(calls.find(([u, m]) => u === '/api/v1/compliance/breaches' && m === 'POST')?.[2]).toMatchObject({ title: 'Late report', limit_event_id: null });
 });
+
+it('re-assesses an open, assessed breach with its current assessment filled in', async () => {
+  await act(async () => root.render(<BreachesSection />));
+  await flush();
+  act(() => { btn('Re-assess').click(); });
+  const basis = host.querySelector('[aria-label="Reportability basis for breach 4"]') as HTMLInputElement;
+  expect(basis.value).toBe('SUP 15.3');
+  type('Remediation for breach 4', 'Sell and add an ETF check');
+  const form = (host.querySelector('[aria-label="Remediation for breach 4"]') as HTMLInputElement).parentElement as HTMLElement;
+  await act(async () => { (Array.from(form.querySelectorAll('button')).find((b) => b.textContent === 'Assess') as HTMLButtonElement).click(); });
+  await flush();
+  expect(calls.find(([u]) => u === '/api/v1/compliance/breaches/4/assess')?.[2]).toMatchObject({ severity: 'significant', reportable: true, remediation: 'Sell and add an ETF check' });
+});

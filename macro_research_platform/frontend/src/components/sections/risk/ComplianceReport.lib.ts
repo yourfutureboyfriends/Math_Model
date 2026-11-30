@@ -10,6 +10,7 @@ export function headlines(s: Sections): [string, string][] {
   const out: [string, string][] = [];
   const add = (k: string, text: string) => out.push([g(k).label ?? k, g(k).unavailable ? `couldn't be read (${g(k).unavailable})` : text]);
   if (s.breaches) add('breaches', `${num(g('breaches').count)} breach(es), ${num(g('breaches').reportable)} reportable, ${num(g('breaches').open)} open`);
+  if (s.complaints) add('complaints', `${num(g('complaints').count)} complaint(s), redress ${num(g('complaints').redress)}, ${num(g('complaints').open)} open`);
   if (s.trade_errors) add('trade_errors', `${num(g('trade_errors').count)} error(s), losses ${num(g('trade_errors').losses)}, ${num(g('trade_errors').open)} open`);
   if (s.conflicts) add('conflicts', `${num(g('conflicts').raised)} conflict(s) raised, ${num(g('conflicts').reviews_overdue_now)} review(s) overdue`);
   if (s.personal_trading) add('personal_trading', `${num(g('personal_trading').requests)} pre-clearance request(s), ${num(g('personal_trading').reported_late)} reported late`);

@@ -29,6 +29,11 @@
   GET  /api/v1/compliance/annual-report/{year}[/page]  one report (and its printable page)
   POST /api/v1/compliance/annual-report/{year}/prepare      compliance compiles the year with its conclusions
   POST /api/v1/compliance/annual-report/{year}/acknowledge  the PM acknowledges it (not the preparer); frozen
+
+  GET  /api/v1/compliance/complaints               the investor complaints register (PM and compliance)
+  POST /api/v1/compliance/complaints               record a complaint
+  POST /api/v1/compliance/complaints/{id}/acknowledge   compliance acknowledges it (within 5 business days)
+  POST /api/v1/compliance/complaints/{id}/close    compliance closes it with the final response and outcome (within 8 weeks)
 """
 import asyncio
 from typing import Any, Dict, List, Optional
@@ -426,3 +431,72 @@ async def annual_report_acknowledge(request: Request, year: int, body: NoteIn):
         _err(e)
     await _audit(u["username"], "compliance_report_acknowledged", f"Annual compliance report {year} acknowledged", f"compliance-report:{year}")
     return r
+
+
+# ── investor complaints (api/complaints.py) ──────────────────────────────────
+class ComplaintIn(BaseModel):
+    received_on: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    complainant: str = Field(..., min_length=1, max_length=200)
+    channel: str = Field(..., max_length=20)
+    category: str = Field(..., max_length=30)
+    summary: str = Field(..., min_length=1, max_length=2000)
+    investor_id: Optional[int] = None
+
+
+class ComplaintAckIn(BaseModel):
+    acknowledged_on: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    handler: str = Field(..., min_length=1, max_length=100)
+
+
+class ComplaintCloseIn(BaseModel):
+    final_response_on: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    outcome: str = Field(..., pattern="^(upheld|partly_upheld|rejected)$")
+    response: str = Field(..., min_length=1, max_length=2000)
+    root_cause: str = Field(..., min_length=1, max_length=1000)
+    redress: Optional[float] = Field(None, ge=0)
+
+
+@router.get("/api/v1/compliance/complaints")
+async def complaints_overview(request: Request):
+    """The complaints register (PM and compliance: complaints name investors)."""
+    from api import complaints as cp
+    u = _user(request, {"pm", "risk"})
+    return {**await asyncio.to_thread(cp.overview), "compliance": _is_compliance(u)}
+
+
+@router.post("/api/v1/compliance/complaints")
+async def complaint_record(request: Request, body: ComplaintIn):
+    from api import complaints as cp
+    u = _user(request, {"pm", "risk"})
+    try:
+        k = await asyncio.to_thread(cp.record, u["username"], body.received_on, body.complainant, body.channel, body.category,
+                                    body.summary, body.investor_id)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "complaint_recorded", f"Complaint #{k['id']} recorded ({k['category']})", f"complaint:{k['id']}")
+    return k
+
+
+@router.post("/api/v1/compliance/complaints/{cid}/acknowledge")
+async def complaint_acknowledge(request: Request, cid: int, body: ComplaintAckIn):
+    from api import complaints as cp
+    u = _user(request, {"risk"})
+    try:
+        k = await asyncio.to_thread(cp.acknowledge, cid, u["username"], body.acknowledged_on, body.handler)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "complaint_acknowledged", f"Complaint #{cid} acknowledged {k['acknowledged_on']}", f"complaint:{cid}")
+    return k
+
+
+@router.post("/api/v1/compliance/complaints/{cid}/close")
+async def complaint_close(request: Request, cid: int, body: ComplaintCloseIn):
+    from api import complaints as cp
+    u = _user(request, {"risk"})
+    try:
+        k = await asyncio.to_thread(cp.close, cid, u["username"], body.final_response_on, body.outcome, body.response, body.root_cause, body.redress)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "complaint_closed", f"Complaint #{cid} closed: {k['outcome']}", f"complaint:{cid}",
+                 {"outcome": k["outcome"], "redress": k["redress"]})
+    return k

@@ -86,3 +86,13 @@ def test_routes(env):                                                           
     o = c["analyst"].get("/api/v1/compliance/breaches").json()
     assert o["compliance"] is False and o["breaches"][0]["id"] == b["id"]
     assert c["risk"].post(f"/api/v1/compliance/breaches/{b['id']}/close", json={"note": "Daily check in place"}).json()["status"] == "closed"
+
+
+def test_reassessment(fund_db):
+    b = br.record("pm1", "regulatory", "Late report", "Filed late", "2026-11-02", "2026-11-03")
+    br.assess(b["id"], "cco", "significant", False, "Thought minor", "Check queue", "2026-12-31")
+    b = br.assess(b["id"], "cco", "minor", True, "On review: reportable under the reporting rules", "Check queue", "2026-12-31")
+    assert b["severity"] == "minor" and b["reportable"] is True                      # re-assessed while open
+    br.notify(b["id"], "cco", "2026-11-04", "FCA-1")
+    with pytest.raises(ValueError, match="stays reportable"):
+        br.assess(b["id"], "cco", "minor", False, "x", "x", "2026-12-31")

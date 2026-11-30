@@ -2215,3 +2215,28 @@ the PM's acknowledgement of 2026 was refused because the year hasn't ended. Foun
 in the value received — fixed.
 
 Tests: `api/tests/test_compliance_report.py` (3), `ComplianceReportSection.test.tsx` (3).
+
+## 66. Next stage — investor complaints register; breaches can be re-assessed (2026-11-30)
+
+**Complaints.** A complaint from an investor must be recorded, acknowledged promptly, answered with a final response
+within eight weeks, and its outcome, redress and root cause recorded (FCA DISP 1.6 / 1.9; complaints are an SEC exam
+item). `api/complaints.py`, routes under `/api/v1/compliance/complaints`, screen **Governance → Complaints** (PM and
+compliance — complaints name investors):
+- **Record** — received date, complainant (optionally the investor in the capital register), channel, category, summary.
+- **Acknowledge** — compliance, within 5 business days, naming the handler.
+- **Close** — compliance, with the final response date (within 8 weeks), outcome (upheld / partly upheld / rejected —
+  a rejected complaint pays no redress), redress, a summary of the response and the root cause.
+- **Flags** — acknowledgement overdue; final response overdue. Both feed the **compliance calendar** (and its
+  reminders); the **annual report** gains an "Investor complaints" section (count, categories, outcomes, redress,
+  answered after eight weeks).
+
+**Breach re-assessment.** Compliance can re-assess an open, assessed breach ("Re-assess" opens the form with the current
+assessment filled in); once the regulator has been notified, the breach stays reportable.
+
+Checked on the isolated environment: the PM recorded a statement complaint linked to Test Seed LP; compliance
+acknowledged it (final response due 2027-01-22) and closed it on the screen as partly upheld with 125.50 redress, the
+response and the root cause. Compliance re-assessed breach #1 (left "not reportable" by an earlier test) as reportable:
+the register then showed two reportable breaches and one needing notification.
+
+Tests: `api/tests/test_complaints.py` (3: lifecycle and deadlines, calendar and annual report, routes),
+`test_breaches.py` (+1 re-assessment), `ComplaintsSection.test.tsx` (2), `BreachesSection.test.tsx` (+1).

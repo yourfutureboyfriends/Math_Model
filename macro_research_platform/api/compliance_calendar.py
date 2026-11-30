@@ -3,6 +3,7 @@ Compliance calendar: every recurring obligation and open compliance item across 
 overdue, due soon, or up to date — each linked to the screen where it is dealt with.
 
   breaches           awaiting assessment (overdue after 5 business days), reportable and not notified, remediation late
+  complaints         to acknowledge (5 business days), awaiting a final response (8 weeks)
   conflicts & gifts  conflicts awaiting assessment, reviews overdue or due within DUE_SOON days, gifts awaiting approval
   trade errors       awaiting review, open more than 30 days, money still owed to the fund
   best execution     the latest finished quarter not signed off (overdue BESTEX_DAYS after the quarter ends)
@@ -51,6 +52,23 @@ def _breaches(today: date) -> List[Dict[str, Any]]:
     if rem:
         out.append(_item("Breaches", f"{len(rem)} remediation(s) past due", "overdue", "breaches", count=len(rem), key="breaches:remediation"))
     return out or [_item("Breaches", "No breach needs action", "ok", "breaches")]
+
+
+def _complaints(today: date) -> List[Dict[str, Any]]:
+    from api import complaints as cp
+    o = cp.overview(today)
+    out = []
+    waiting = [k for k in o["complaints"] if k["status"] == "received"]
+    if waiting:
+        late = [k for k in waiting if any("acknowledgement overdue" in f for f in k["flags"])]
+        out.append(_item("Complaints", f"{len(waiting)} complaint(s) to acknowledge", "overdue" if late else "due", "complaints",
+                         due=min(k["ack_due"] for k in waiting), count=len(waiting), key="complaints:acknowledge"))
+    open_ = [k for k in o["complaints"] if k["status"] == "acknowledged"]
+    if open_:
+        late = [k for k in open_ if any("final response overdue" in f for f in k["flags"])]
+        out.append(_item("Complaints", f"{len(open_)} complaint(s) awaiting a final response", "overdue" if late else "due", "complaints",
+                         due=min(k["final_due"] for k in open_), count=len(open_), key="complaints:respond"))
+    return out or [_item("Complaints", "No complaint open", "ok", "complaints")]
 
 
 def _conflicts(today: date) -> List[Dict[str, Any]]:
@@ -169,7 +187,7 @@ def _pricing(today: date) -> List[Dict[str, Any]]:
                   "pricing-exceptions", f"oldest {oldest}", count=len(open_), key="pricing:open")]
 
 
-SOURCES: List[tuple] = [("Breaches", "breaches", _breaches), ("Conflicts & gifts", "conflicts", _conflicts),
+SOURCES: List[tuple] = [("Breaches", "breaches", _breaches), ("Complaints", "complaints", _complaints), ("Conflicts & gifts", "conflicts", _conflicts),
                         ("Trade errors", "trade-errors", _trade_errors), ("Best execution", "best-execution", _best_execution),
                         ("Liquidity stress test", "liquidity-stress", _liquidity_stress), ("Regulatory return", "regulatory-return", _annex_iv),
                         ("Capital statements", "capital-accounts", _statements), ("Code of ethics", "code-of-ethics", _ethics),

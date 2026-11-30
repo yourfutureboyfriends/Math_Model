@@ -54,6 +54,16 @@ def _breaches(y: str) -> Dict[str, Any]:
             "items": [{k: r[k] for k in ("id", "title", "severity", "status")} | {"reportable": bool(r["reportable"])} for r in rows]}
 
 
+def _complaints(y: str) -> Dict[str, Any]:
+    rows = _q("SELECT category, outcome, redress, status, received_on, acknowledged_on, final_response_on FROM complaints "
+              "WHERE substr(received_on,1,4) = ?", (y,))
+    from api.complaints import FINAL_DAYS
+    from datetime import timedelta
+    late = sum(1 for r in rows if r["final_response_on"] and date.fromisoformat(r["final_response_on"]) > date.fromisoformat(r["received_on"]) + timedelta(days=FINAL_DAYS))
+    return {"count": len(rows), "by_category": _count(rows, "category"), "by_outcome": _count([r for r in rows if r["outcome"]], "outcome"),
+            "redress": round(sum(r["redress"] or 0 for r in rows), 2), "open": sum(r["status"] != "closed" for r in rows), "answered_late": late}
+
+
 def _trade_errors(y: str) -> Dict[str, Any]:
     rows = _q("SELECT id, kind, cause, cost, confirmed_cost, bearer, reimbursed, status FROM trade_errors WHERE substr(trade_date,1,4) = ?", (y,))
     cost = lambda r: r["confirmed_cost"] if r["confirmed_cost"] is not None else r["cost"]
@@ -129,7 +139,7 @@ def _open_now(y: str) -> Dict[str, Any]:
     return {"items": [{k: i[k] for k in ("area", "title", "status", "due")} for i in cal["items"] if i["status"] in ("overdue", "due", "error")]}
 
 
-SECTIONS: List[tuple] = [("breaches", "Breaches", _breaches), ("trade_errors", "Trade errors", _trade_errors),
+SECTIONS: List[tuple] = [("breaches", "Breaches", _breaches), ("complaints", "Investor complaints", _complaints), ("trade_errors", "Trade errors", _trade_errors),
                          ("conflicts", "Conflicts and gifts", _conflicts), ("personal_trading", "Personal trading", _personal_trading),
                          ("ethics", "Code-of-ethics reports", _ethics), ("expert_calls", "Expert calls", _expert_calls),
                          ("restricted_list", "Restricted list", _restricted), ("best_execution", "Best execution", _best_execution),
@@ -230,6 +240,9 @@ def render(r: Dict[str, Any], fund: str = "The Fund") -> str:
             body = (f"<p>{sec['count']} breach(es); by severity {kv(sec['by_severity'])}; {sec['reportable']} reportable, {sec['notified']} notified; "
                     f"{sec['open']} still open.</p>" + "".join(f"<div class=i>#{i['id']} {e(i['title'])} — {e(i['severity'] or 'not assessed')}"
                     f"{' · reportable' if i['reportable'] else ''} · {e(i['status'])}</div>" for i in sec["items"]))
+        elif key == "complaints":
+            body = (f"<p>{sec['count']} complaint(s) (by category {kv(sec['by_category'])}); outcomes {kv(sec['by_outcome'])}; redress "
+                    f"{sec['redress']:,.2f}; {sec['answered_late']} answered after eight weeks; {sec['open']} open.</p>")
         elif key == "trade_errors":
             body = (f"<p>{sec['count']} error(s); by cause {kv(sec['by_cause'])}; losses {sec['losses']:,.2f}, gains kept by the fund "
                     f"{sec['gains_kept_by_fund']:,.2f}, reimbursed {sec['reimbursed']:,.2f}; {sec['open']} open.</p>")
