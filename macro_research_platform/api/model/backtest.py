@@ -8,7 +8,9 @@ prior weights. Benchmarks use the same months: 60/40 (US equity / intermediate T
 equal weight, and inverse-volatility risk parity across the same available assets.
 
 Forecast skill: the growth/inflation direction probabilities are scored against the
-realised regime with the Brier score and the Brier skill score vs the training base rate.
+realised regime with the Brier score and the Brier skill score vs the training base rate, and against persistence
+(a two-state Markov chain on the training months: does the direction known now carry on?). The target shares k−1 of
+its k months with what is already known, so the base rate is an easy bar; persistence is the honest one.
 
 Timeline (the "time machine"): for every decision month, what the model knew and decided then — its growth and
 inflation factors as estimated with data up to that month (real-time, not today's revised history), the regime
@@ -126,6 +128,7 @@ def run_backtest(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str]
                          "weights": {a: round(float(x), 3) for a, x in w.items() if abs(x) >= 0.0005},
                          "cash": round(d.cash, 3)})
         fc.append({"month": t_next, "p_g": d.p_growth_up["probability"], "base_g": d.p_growth_up["base_rate"],
+                   "persist_g": d.p_growth_up.get("persistence"), "persist_i": d.p_inflation_up.get("persistence"),
                    "p_i": d.p_inflation_up["probability"], "base_i": d.p_inflation_up["base_rate"],
                    "probs": d.regime_probs})
         w_prev, ws_prev = w, ws
@@ -155,10 +158,16 @@ def run_backtest(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str]
                     return {"brier": None, "brier_base_rate": None, "skill": None, "accuracy": None, "months_scored": 0}
                 bs = float(((scored[pcol] - y) ** 2).mean())
                 ref = float(((scored[base] - y) ** 2).mean())
+                pers_col = "persist_" + pcol[-1]
+                pers = scored[pers_col].astype(float) if pers_col in scored else None
+                bp = float(((pers - y) ** 2).mean()) if pers is not None and pers.notna().all() else None
                 from api.model.calibration import probability_diagnostics
                 return {"reliability": probability_diagnostics(scored[pcol].tolist(), y.tolist(), scored[base].tolist()),
                         "brier": round(bs, 4), "brier_base_rate": round(ref, 4),
                         "skill": round(1 - bs / ref, 3) if ref > 0 else None,
+                        "brier_persistence": round(bp, 4) if bp is not None else None,
+                        "skill_vs_persistence": round(1 - bs / bp, 3) if bp else None,
+                        "persistence_skill": round(1 - bp / ref, 3) if bp is not None and ref > 0 else None,
                         "accuracy": round(float(((scored[pcol] > 0.5) == (y > 0.5)).mean()), 3), "months_scored": int(valid.sum())}
             lab = labels.reindex(f.index)
             hits = [max(pr, key=pr.get) == l for pr, l in zip(f["probs"], lab) if isinstance(l, str)]

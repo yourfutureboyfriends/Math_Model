@@ -325,6 +325,8 @@ export function MacroModelSection() {
                 <div className="mt-2 text-[10px] text-text-tertiary">
                   Walk-forward skill against final factor labels ({bt.forecast_skill.months_scored} months): growth direction {pct(bt.forecast_skill.growth_direction.accuracy, 0)} correct
                   (Brier skill {bt.forecast_skill.growth_direction.skill}); inflation {pct(bt.forecast_skill.inflation_direction.accuracy, 0)} (skill {bt.forecast_skill.inflation_direction.skill}).
+                  {bt.forecast_skill.growth_direction.skill_vs_persistence != null && <> Against persistence (the direction known now carries on, skill {bt.forecast_skill.growth_direction.persistence_skill} / {bt.forecast_skill.inflation_direction.persistence_skill} vs the base rate):
+                    growth {bt.forecast_skill.growth_direction.skill_vs_persistence}, inflation {bt.forecast_skill.inflation_direction.skill_vs_persistence} — above 0 means the classifier adds to persistence.</>}
                 </div>
               )}
               {bt?.forecast_skill?.growth_direction?.reliability&&<details className="mt-3"><summary className="text-xs cursor-pointer">Probability reliability and sample coverage</summary><p className="text-[10px] text-text-tertiary my-2">{bt.forecast_skill.target_basis}</p>{(['growth_direction','inflation_direction'] as const).map(key=><div className="mt-3" key={key}><h4 className="text-xs mb-2">{key==='growth_direction'?'Growth':'Inflation'} direction</h4><EvidenceResults tab="Probability check" result={bt.forecast_skill[key]?.reliability??{}}/></div>)}</details>}

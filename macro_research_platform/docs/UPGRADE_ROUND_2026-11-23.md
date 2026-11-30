@@ -2240,3 +2240,38 @@ the register then showed two reportable breaches and one needing notification.
 
 Tests: `api/tests/test_complaints.py` (3: lifecycle and deadlines, calendar and annual report, routes),
 `test_breaches.py` (+1 re-assessment), `ComplaintsSection.test.tsx` (2), `BreachesSection.test.tsx` (+1).
+
+## 67. Macro models — regime calls scored against persistence; two ideas tested and not adopted (2026-11-30)
+
+**The question.** The macro model's regime probabilities (P(growth rising), P(inflation rising) next month, logistic
+on each factor's level and 3-month change) reported Brier skill only against the base rate. The target — the 3-month
+change measured one month ahead — shares two of its three months with what is already known, so the base rate is an
+easy bar. The honest bar is persistence: "the direction known now carries on".
+
+**Change (model 1.5).** `core.persistence_probability` — a two-state Markov chain (P(rising next | rising now / not),
+Laplace-smoothed) counted on the same training months as the classifier — is carried with each direction forecast;
+the walk-forward backtest reports `brier_persistence`, `persistence_skill` (persistence vs the base rate) and
+`skill_vs_persistence` (the classifier vs persistence; above 0 = it adds something). Shown under the regime panel of
+**Macro model**. Allocations and returns are unchanged; the version bump makes saved runs refresh (the old run is served
+meanwhile).
+
+Walk-forward, final-vintage labels:
+
+| Economy | Growth: skill vs base / persistence vs base / **classifier vs persistence** | Inflation: same |
+|---|---|---|
+| US (381 months) | 0.337 / 0.233 / **+0.137** | 0.417 / 0.366 / **+0.080** |
+| Euro area (274) | 0.427 / 0.280 / **+0.204** | 0.278 / 0.217 / **+0.077** |
+| Rest of world (269) | 0.594 / 0.568 / **+0.062** | 0.358 / 0.251 / **+0.142** |
+
+Most of the headline skill is persistence; the classifier's own contribution is real but modest (+0.06 to +0.20).
+
+**Tested, not adopted** (same walk-forward, all three economies):
+- *Market prices in the direction classifier* — trailing 3/6/12-month excess returns of each asset class (equity,
+  bonds, credit, gold, commodities) added to [level, change]. Skill and tactical Sharpe moved by noise-sized amounts in
+  both directions (e.g. 6 months: US growth skill 0.337 → 0.326, Sharpe 0.62 → 0.61; euro area growth 0.427 → 0.358;
+  rest of world Sharpe 0.73 → 0.74). No consistent gain.
+- *Weaker tactical views* — view confidence 0.5 / 0.25 and regime-mean shrinkage 72 months: US tactical Sharpe stayed
+  0.60–0.62 (strategic 0.69). The US tactical overlay's shortfall against its strategic portfolio is not from views
+  being too strong; the tilt t-test already reports it as not significant.
+
+Tests: `api/tests/test_macro_model.py` (+2: the persistence count, and the backtest's persistence scores).

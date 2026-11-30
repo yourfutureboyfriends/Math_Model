@@ -28,7 +28,7 @@ export interface ModelPortfolio {
 export interface BacktestStats { months: number; cagr: number | null; vol: number | null; sharpe: number | null; sortino: number | null; max_drawdown: number | null; calmar: number | null; hit_rate?: number | null }
 /** Calibration bins: forecast probability vs observed frequency, with a Wilson 95% interval. */
 export interface Reliability { count: number; bins: { lower: number; upper: number; count: number; mean_probability: number; observed_frequency: number; wilson_95: [number, number] }[] }
-export interface DirectionSkill { skill: number | null; accuracy: number | null; brier?: number | null; brier_base_rate?: number | null; months_scored?: number; reliability?: Reliability | null }
+export interface DirectionSkill { skill: number | null; accuracy: number | null; brier?: number | null; brier_base_rate?: number | null; brier_persistence?: number | null; skill_vs_persistence?: number | null; persistence_skill?: number | null; months_scored?: number; reliability?: Reliability | null }
 
 /** One month of the walk-forward timeline (what the model decided and why). */
 export interface ModelTimelineRow {

@@ -100,6 +100,24 @@ def test_backtest_runs_and_reports_tilt_test():
 
 
 # ── Economies: the euro-area and rest-of-world models share the method ──────────────────────────────────────────
+def test_persistence_benchmark_counts_continuation():
+    change = pd.Series([1, 1, -1, -1, 1, -1, 1, 1], dtype=float)
+    y = pd.Series([1, 1, 0, 1, 1, 0, 0, 1], dtype=float)
+    # rising now: 5 months, 4 kept rising → (4+1)/(5+2); falling now: 3 months, 1 turned up → (1+1)/(3+2)
+    assert core.persistence_probability(change, y, 0.5) == pytest.approx(5 / 7)
+    assert core.persistence_probability(change, y, -0.5) == pytest.approx(2 / 5)
+
+
+def test_backtest_scores_direction_against_persistence():
+    from api.model.backtest import run_backtest
+    panel, rets, blocks, env = _synthetic()
+    bt = run_backtest(panel, rets, blocks, env, ModelParams(min_history_months=60, cov_months=36),
+                      anchors=("INDPRO", "CPIAUCSL"), benchmark=("Eq", "Bond"))
+    g = bt["forecast_skill"]["growth_direction"]
+    assert 0 < g["brier_persistence"] < 0.25 and g["persistence_skill"] > 0       # persistence already beats the base rate
+    assert g["skill_vs_persistence"] == pytest.approx(1 - g["brier"] / g["brier_persistence"], abs=2e-3)
+
+
 def test_par_bond_returns_match_bond_maths():
     from api.model.sources import par_bond_returns
     idx = pd.date_range("2020-01-01", periods=3, freq="MS")

@@ -124,7 +124,15 @@ def direction_probability(f: pd.Series, k: int = 3, horizon: int = 1) -> Optiona
     p = float(m.predict_proba(x_now)[0, 1])
     base = float(train["y"].mean())
     return {"probability": p, "base_rate": base, "coef": [round(float(c), 3) for c in m.coef_[0]],
-            "n": len(train)}
+            "n": len(train), "persistence": persistence_probability(train["change"], train["y"], float(x_now[0, 1]))}
+
+
+def persistence_probability(change: pd.Series, y: pd.Series, change_now: float) -> float:
+    """The persistence benchmark: P(rising next | rising now) or P(rising next | not rising now), counted on the same
+    training months as the classifier (a two-state Markov chain, Laplace-smoothed). The k-month change being forecast
+    shares k−1 months with the one already known, so beating the base rate is easy; beating this is the real test."""
+    same = y[(change > 0) == (change_now > 0)]
+    return float((same.sum() + 1) / (len(same) + 2))
 
 
 def quadrant_probabilities(p_growth_up: float, p_infl_up: float) -> Dict[str, float]:
