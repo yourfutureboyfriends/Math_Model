@@ -2408,3 +2408,23 @@ New tasks appear on the ML page; the factor-discovery campaigns keep their six t
 
 Tests: `api/tests/test_ml_new_inputs.py` (5: base effect window, floor-aware Fed input, task registration and horizons,
 the 20bp cut target, single-gap filling).
+
+## 72. ML fits — parallel workers sized to the machine (2026-11-30)
+
+**What happened.** After §71's restart every task's backtest was cold. The fit's first two attempts were lost while
+fitting the drawdown task (18:43–18:56): the job lease (45 s) is renewed from the API process, and with up to 8 worker
+processes — each running multithreaded forests, boosting and BLAS — on a machine whose VM holds 8 GB and which was
+already 4.5 GB into swap, the API stalled past the lease and recovery killed the fit. §69's retry then did its job: a
+page read at 18:56 started a follow-up for the seven unfinished tasks only, which completed at 19:12. First readings:
+CPI higher in 3 months 66%, Fed cut within 6 months 29%, industrial production lower in 6 months 26%; skills as in §71.
+
+**Change.** `walk_forward_workers`: at most 4 workers, a quarter of the cores, and one per GB of memory available now
+(keeping 1 GB); one when memory is short. Each worker is held to one thread inside (`inner_max_num_threads=1`), so n
+workers use n cores. Measured on the oil walk-forward at the job's priority with the API running: 96 s vs 591 s
+sequential, forecasts identical (max difference 0.0); the API's health check answered within 0.18 s throughout
+(mean 0.05 s).
+
+Note: published results carry a fingerprint of the ML source files, so the restart that loads this change refits
+every task once (cold, ~15 minutes with these settings).
+
+Tests: `test_ml_engine.py` (+1: worker count by memory, cores and the explicit setting).

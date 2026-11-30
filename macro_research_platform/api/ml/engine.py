@@ -390,22 +390,37 @@ def _fit_origin(known_after: int, local: List[str], tr: List[Dict[str, Any]], te
     return out
 
 
-def walk_forward_workers(n_origins: int) -> int:
-    """Processes for the walk-forward origins: ML_WALK_FORWARD_WORKERS if set (1 = in this process), else up to 8,
-    leaving cores for the API."""
+WORKER_MEMORY_GB = 1.0            # a worker process with the model libraries loaded, fitting one origin
+
+
+def walk_forward_workers(n_origins: int, available_gb: Optional[float] = None) -> int:
+    """Processes for the walk-forward origins: ML_WALK_FORWARD_WORKERS if set (1 = in this process), else at most 4,
+    a quarter of the cores, and one per WORKER_MEMORY_GB of memory available now.
+
+    The first version used up to 8 regardless of memory: on 30 Nov 2026, with a VM holding 8 GB and the machine already
+    in swap, the workers pushed the API into a stall longer than the job lease (45 s) and the fit was killed twice."""
     import os
     env = os.environ.get("ML_WALK_FORWARD_WORKERS")
     if env:
         return max(1, int(env))
-    return max(1, min(8, (os.cpu_count() or 2) - 2, n_origins))
+    if available_gb is None:
+        try:
+            import psutil
+            available_gb = psutil.virtual_memory().available / 1024 ** 3
+        except Exception:                                              # noqa: BLE001 — unknown: be conservative
+            available_gb = 2.0
+    by_memory = int(max(0.0, available_gb - 1.0) // WORKER_MEMORY_GB)       # keep 1 GB for the API and the system
+    return max(1, min(4, (os.cpu_count() or 2) // 4, by_memory, n_origins))
 
 
 def _parallel_origins(args: List[tuple]) -> List[Dict[str, List[float]]]:
     n = walk_forward_workers(len(args))
     if n <= 1 or len(args) <= 1:
         return [_fit_origin(*a) for a in args]
-    from joblib import Parallel, delayed
-    return Parallel(n_jobs=n, backend="loky")(delayed(_fit_origin)(*a) for a in args)
+    from joblib import Parallel, delayed, parallel_config
+    # one thread per worker inside (BLAS, OpenMP in LightGBM, nested joblib in the forest): n workers use n cores
+    with parallel_config(backend="loky", inner_max_num_threads=1):
+        return Parallel(n_jobs=n)(delayed(_fit_origin)(*a) for a in args)
 
 
 def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[str]] = None,

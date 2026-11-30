@@ -122,6 +122,17 @@ def test_regime_switching_fit_does_not_depend_on_the_global_random_state():
     assert np.random.random() == after_a                                # the caller's generator state is put back
 
 
+def test_walk_forward_workers_respect_memory_and_cores(monkeypatch):
+    monkeypatch.delenv("ML_WALK_FORWARD_WORKERS", raising=False)
+    monkeypatch.setattr("os.cpu_count", lambda: 16)
+    assert E.walk_forward_workers(40, available_gb=0.4) == 1           # machine in swap: run in this process
+    assert E.walk_forward_workers(40, available_gb=3.5) == 2
+    assert E.walk_forward_workers(40, available_gb=20) == 4            # never more than 4
+    assert E.walk_forward_workers(2, available_gb=20) == 2
+    monkeypatch.setenv("ML_WALK_FORWARD_WORKERS", "6")
+    assert E.walk_forward_workers(40, available_gb=0.1) == 6           # an explicit setting wins
+
+
 def test_walk_forward_is_the_same_in_parallel(monkeypatch):
     months, feats, target = _feats()
     task = _task(target)
