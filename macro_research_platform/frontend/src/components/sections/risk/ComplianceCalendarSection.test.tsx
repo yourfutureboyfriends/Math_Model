@@ -7,7 +7,7 @@ vi.mock('@/lib/commands', () => ({ openPanel: (id: string) => { opened.push(id);
 const { ComplianceCalendarSection } = await import('./ComplianceCalendarSection');
 
 let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
-const CAL = { as_of: '2026-11-30', paper: true, counts: { overdue: 1, due: 1, ok: 1, error: 0 }, items: [
+const CAL = { as_of: '2026-11-30', paper: true, reminders: { recipients: ['cco', 'pm1'], last_sent: '2026-11-28', schedule: 'weekdays at 22:45 UTC' }, counts: { overdue: 1, due: 1, ok: 1, error: 0 }, items: [
   { area: 'Liquidity stress test', title: 'No run recorded yet', status: 'overdue', panel: 'liquidity-stress', detail: 'record a run at least once a year', due: null, count: null },
   { area: 'Code of ethics', title: '4 report(s) due', status: 'due', panel: 'code-of-ethics', detail: '', due: '2027-01-31', count: 4 },
   { area: 'Breaches', title: 'No breach needs action', status: 'ok', panel: 'breaches', detail: '', due: null, count: null }] };
@@ -27,6 +27,8 @@ it('lists what is overdue and due, hides what is up to date, and opens the scree
   expect(host.textContent).toContain('1 overdue');
   expect(host.textContent).toContain('No run recorded yet');
   expect(host.textContent).toContain('by 2027-01-31');
+  expect(host.textContent).toContain('Reminders go to cco, pm1 weekdays at 22:45 UTC');
+  expect(host.textContent).toContain('last sent 2026-11-28');
   expect(host.textContent).not.toContain('No breach needs action');
   const box = host.querySelector('input[type="checkbox"]') as HTMLInputElement;
   await act(async () => { box.click(); });

@@ -69,3 +69,34 @@ def test_route(env, monkeypatch):                                               
     assert c["analyst"].get("/api/v1/compliance/calendar").status_code == 403
     assert c["pm"].get("/api/v1/compliance/calendar").json()["paper"] is True
     assert c["risk"].get("/api/v1/compliance/calendar").status_code == 200
+
+
+def test_reminders_once_per_stage_and_weekly_when_overdue(fund_db, monkeypatch):
+    from api import team
+    sent = []
+    monkeypatch.setattr(cc, "recipients", lambda: ["cco", "pm1"])
+    monkeypatch.setattr(team, "notice", lambda u, target, text: sent.append((u, text)) or {"to": u})
+    cal = lambda status: {"items": [
+        {"area": "Best execution", "title": "2026-Q3 review to prepare and sign off", "status": status, "panel": "best-execution",
+         "detail": "", "due": "2026-10-30", "count": None, "key": "best-execution:2026-Q3"},
+        {"area": "Breaches", "title": "No breach needs action", "status": "ok", "panel": "breaches", "detail": "", "due": None, "count": None,
+         "key": "breaches:ok"}]}
+    assert len(cc.remind(date(2026, 10, 20), cal("due"))) == 2                       # both recipients, the ok item skipped
+    assert "Due — Best execution: 2026-Q3 review to prepare and sign off (by 2026-10-30)" in sent[0][1]
+    assert cc.remind(date(2026, 10, 25), cal("due")) == []                           # once while due
+    assert len(cc.remind(date(2026, 11, 2), cal("overdue"))) == 2                    # once when it becomes overdue
+    assert cc.remind(date(2026, 11, 5), cal("overdue")) == []
+    assert len(cc.remind(date(2026, 11, 9), cal("overdue"))) == 2                    # again a week later
+    monkeypatch.setattr(cc, "recipients", lambda: [])
+    assert cc.remind(date(2026, 11, 20), cal("overdue")) == []                       # nobody to tell
+
+
+def test_items_have_stable_keys(fund_db, monkeypatch):
+    from api import trade_errors
+    monkeypatch.setattr(cc, "_fund_start", lambda: date(2026, 1, 1))
+    trade_errors.report("pm1", "2026-11-20", "duplicate", "broker", "Filled twice", 50)
+    a = cc._trade_errors(date(2026, 11, 30))[0]["key"]
+    trade_errors.report("pm1", "2026-11-21", "duplicate", "broker", "Filled twice again", 50)
+    b = cc._trade_errors(date(2026, 11, 30))[0]
+    assert b["title"].startswith("2 trade error") and b["key"] == a == "trade-errors:review"    # count changed, key didn't
+    assert cc._best_execution(date(2026, 11, 30))[0]["key"] == "best-execution:2026-Q3"

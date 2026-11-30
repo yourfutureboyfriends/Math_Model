@@ -356,4 +356,5 @@ async def compliance_calendar(request: Request):
     """Every compliance obligation and open item across the registers: overdue, due, up to date (PM and compliance)."""
     from api import compliance_calendar as cc
     _user(request, {"pm", "risk"})
-    return await asyncio.wait_for(asyncio.to_thread(cc.calendar), timeout=90)
+    cal = await asyncio.wait_for(asyncio.to_thread(cc.calendar), timeout=90)
+    return {**cal, "reminders": await asyncio.to_thread(cc.reminder_status)}

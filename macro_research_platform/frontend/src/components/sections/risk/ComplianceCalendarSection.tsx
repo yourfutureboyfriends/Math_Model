@@ -10,7 +10,8 @@ import { errorMessage } from '@/lib/errors';
 import { openPanel } from '@/lib/commands';
 
 type Item = { area: string; title: string; status: 'overdue' | 'due' | 'ok' | 'error'; panel: string; detail: string; due: string | null; count: number | null };
-type Calendar = { items: Item[]; counts: Record<string, number>; paper: boolean; as_of: string };
+type Calendar = { items: Item[]; counts: Record<string, number>; paper: boolean; as_of: string;
+  reminders?: { recipients: string[]; last_sent: string | null; schedule: string } };
 
 const STYLE: Record<string, string> = { overdue: 'text-red border-red/50', error: 'text-red border-red/50', due: 'text-amber border-amber/50', ok: 'text-green border-green/40' };
 const LABEL: Record<string, string> = { overdue: 'Overdue', error: 'Error', due: 'Due', ok: 'Up to date' };
@@ -50,7 +51,11 @@ export function ComplianceCalendarSection() {
             <td className="w-28 text-right font-mono text-2xs">{i.due ? `by ${i.due}` : ''}</td>
             <td className="w-16 text-right"><button type="button" className="text-2xs text-bloomberg hover:underline" onClick={() => openPanel(i.panel)}>Open →</button></td>
           </tr>)}</tbody></table>}
-        <div className="text-2xs text-text-tertiary mt-2">As of {d.as_of}. Each line opens the screen where it is dealt with.</div>
+        <div className="text-2xs text-text-tertiary mt-2">As of {d.as_of}. Each line opens the screen where it is dealt with.
+          {d.reminders && (d.reminders.recipients.length
+            ? ` Reminders go to ${d.reminders.recipients.join(', ')} ${d.reminders.schedule} — once when an item falls due, once when it is overdue, then weekly`
+              + (d.reminders.last_sent ? `; last sent ${d.reminders.last_sent}.` : '; none sent yet.')
+            : ' No compliance or PM member in this fund to send reminders to.')}</div>
       </>}
     </section>
   );

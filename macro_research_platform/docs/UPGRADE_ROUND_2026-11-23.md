@@ -2168,3 +2168,22 @@ date. Checked on the isolated environment: overdue 2026-10 capital statements, a
 ethics reports listed; "Open →" took the PM to Investor Capital Accounts.
 
 Tests: `api/tests/test_compliance_calendar.py` (4), `ComplianceCalendarSection.test.tsx` (2).
+
+## 64. Next stage — compliance calendar reminders (2026-11-30)
+
+The calendar (§63) only helped someone who opened it. Now the weekday 22:45 UTC compliance job (`main.py`, next to
+the code-of-ethics reminders) calls `compliance_calendar.remind()` for each fund:
+- every **due** or **overdue** item becomes a notice in the inbox of the fund's compliance and PM members
+  (`recipients()`: `team.members()` with role risk or pm — investor logins never included);
+- once when an item falls due, once when it becomes overdue, then again every 7 days while it stays overdue
+  (`compliance_reminders`, keyed by the obligation and its stage);
+- each item now carries a stable `key` naming the obligation (e.g. `best-execution:2026-Q3`, `capital-accounts:2026-10`,
+  `trade-errors:review`), so a changing count ("2 trade errors…") doesn't re-send it.
+The calendar screen says who gets the reminders, when, and when the last one went out.
+
+Checked on the isolated database (not the live one, which would have sent real notices): the first run sent the three
+actionable items (overdue 2026-10 statements; due ethics reports; a trade error to review) to `pm` and `risk`; a second
+run sent nothing; the PM's inbox showed the three notices from "platform".
+
+Tests: `test_compliance_calendar.py` (+2: once per stage and weekly when overdue; keys stable while counts change),
+the calendar screen test (recipients and last send).

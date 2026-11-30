@@ -631,6 +631,10 @@ async def lifespan(app: FastAPI):
                     due = await asyncio.to_thread(_eth.remind)
                     if due:
                         logger.info("[compliance] fund %s: %d code-of-ethics reminders", f["id"], len(due))
+                    from api import compliance_calendar as _cc         # the compliance calendar's due / overdue items
+                    cal = await asyncio.to_thread(_cc.remind)
+                    if cal:
+                        logger.info("[compliance] fund %s: %d compliance-calendar reminders", f["id"], len(cal))
                 except Exception as e:                                    # noqa: BLE001
                     logger.warning("[research] follow-ups for fund %s failed: %s", f["id"], e)
                 finally:
