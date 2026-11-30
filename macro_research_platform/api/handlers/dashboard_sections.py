@@ -470,6 +470,103 @@ def gdpnow_error_stats(pairs: Optional[List[tuple]] = None) -> Optional[Dict[str
     return out
 
 
+_HORIZON_ERR: Dict[str, Any] = {"ts": 0.0, "data": None}
+_HORIZON_CACHE = __import__("pathlib").Path(__file__).resolve().parents[2] / "data" / "processed" / "gdpnow_vintage_errors.json"
+COVID_QUARTERS = ("2020-04-01", "2020-07-01", "2020-10-01")
+
+
+def gdpnow_vintage_rows(gdpnow: List[tuple], gdp: List[tuple]) -> List[Dict[str, Any]]:
+    """Every GDPNow estimate published before its quarter's BEA advance estimate, with how many days before it came
+    out and its error against the advance estimate (what GDPNow targets) and against today's revised figure.
+
+    `gdpnow` and `gdp` are ALFRED releases [(realtime_start, quarter_date, value)] of GDPNOW and A191RL1Q225SBEA (ISO
+    date strings). GDPNow's history before its first real-time vintage was posted in one go (2016-05-17) and is
+    left out, as are the 2020Q2–Q4 COVID quarters."""
+    adv: Dict[str, tuple] = {}
+    cur: Dict[str, tuple] = {}
+    for rt, q, v in sorted(gdp):
+        if v is None:
+            continue
+        adv.setdefault(q, (rt, v))
+        cur[q] = (rt, v)
+    first = min((rt for rt, _, _ in gdpnow), default=None)
+    rows = []
+    for rt, q, v in gdpnow:
+        if v is None or rt == first or q in COVID_QUARTERS or q not in adv or rt >= adv[q][0]:
+            continue
+        days = (date.fromisoformat(adv[q][0]) - date.fromisoformat(rt)).days
+        rows.append({"quarter": q, "days": days, "e_adv": v - adv[q][1], "e_cur": v - cur[q][1]})
+    return rows
+
+
+def gdpnow_horizon_errors() -> Optional[List[Dict[str, Any]]]:
+    """gdpnow_vintage_rows from FRED/ALFRED, kept 24 h on disk (the vintage download takes several seconds)."""
+    import json
+    import os
+    import time as _t
+    if os.environ.get("MACRO_TEST_OFFLINE"):
+        return None
+    if _HORIZON_ERR["data"] is not None and _t.time() - _HORIZON_ERR["ts"] < 24 * 3600:
+        return _HORIZON_ERR["data"]
+    try:
+        saved = json.loads(_HORIZON_CACHE.read_text())
+        if _t.time() - saved["ts"] < 24 * 3600:
+            _HORIZON_ERR.update(ts=saved["ts"], data=saved["rows"])
+            return saved["rows"]
+    except Exception:                                              # noqa: BLE001 — no cache yet
+        pass
+    from api.models_ml.recession_ensemble import _fred
+    f = _fred()
+
+    def rel(sid):
+        r = f.get_series_all_releases(sid)
+        return [(str(a)[:10], str(b)[:10], None if v != v else float(v)) for a, b, v in zip(r["realtime_start"], r["date"], r["value"])]
+    rows = gdpnow_vintage_rows(rel("GDPNOW"), rel("A191RL1Q225SBEA"))
+    now = _t.time()
+    _HORIZON_ERR.update(ts=now, data=rows)
+    try:
+        _HORIZON_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        _HORIZON_CACHE.write_text(json.dumps({"ts": now, "rows": rows}))
+    except OSError:
+        pass
+    return rows
+
+
+def horizon_error_band(rows: List[Dict[str, Any]], days_to_release: int, head: float, window: int = 10,
+                       min_estimates: int = 40) -> Optional[Dict[str, Any]]:
+    """A band from GDPNow's past errors (vs the advance estimate) made the same number of days (± window) before the
+    release: centred on the nowcast minus their mean (GDPNow has run high early in the quarter — about +1pp two months
+    out, +0.1pp in the last weeks) and ±their RMSE. The window widens in 5-day steps up to 30 days until
+    `min_estimates` estimates from at least 12 quarters fall in it; None otherwise.
+
+    Chosen out of sample (each quarter 2019–2026 scored with a band built only from earlier quarters, 517 estimates):
+    coverage 77%, steady across the quarter (73–79%), interval score 5.78. The old ±1 RMSE of final estimates: 72%
+    overall but 62% two months or more out, score 6.02. Empirical 16th–84th percentiles: 58% (too few quarters to
+    trust the tails), score 5.93."""
+    import numpy as np
+    for w in range(window, 31, 5):
+        sel = [r for r in rows if abs(r["days"] - days_to_release) <= w]
+        qs = sorted({r["quarter"] for r in sel})
+        if len(sel) >= min_estimates and len(qs) >= 12:
+            e = np.array([r["e_adv"] for r in sel])
+            ec = np.array([r["e_cur"] for r in sel])
+            bias, rmse = float(e.mean()), float(np.sqrt((e ** 2).mean()))
+            return {"low": round(head - bias - rmse, 2), "high": round(head - bias + rmse, 2),
+                    "centre": round(head - bias, 2),
+                    "level": "bias-adjusted ±1 RMSE at this point in the quarter (≈68%; 77% out of sample)",
+                    "rmse_pp": round(rmse, 2), "mae_pp": round(float(np.abs(e).mean()), 2),
+                    "bias_pp": round(float(e.mean()), 2), "rmse_vs_revised_pp": round(float(np.sqrt((ec ** 2).mean())), 2),
+                    "estimates": len(sel), "quarters": len(qs), "from": _qlabel(qs[0]), "to": _qlabel(qs[-1]),
+                    "days_to_release": days_to_release, "days_window": w, "target": "BEA advance estimate",
+                    "basis": (f"GDPNow estimates published {days_to_release - w}–{days_to_release + w} days before the BEA "
+                              "advance estimate (ALFRED vintages) vs that advance estimate; 2020Q2–Q4 excluded")}
+    return None
+
+
+def _qlabel(d: str) -> str:
+    return f"{d[:4]}Q{(int(d[5:7]) - 1) // 3 + 1}"
+
+
 def release_calendar_position(quarter: Optional[str], today) -> Optional[Dict[str, Any]]:
     """Where today sits in the quarter's data flow: days into the quarter and the approximate BEA advance-estimate
     date (about 4 weeks after quarter end). Early in the quarter most monthly inputs are not yet released, so the
@@ -489,7 +586,8 @@ def release_calendar_position(quarter: Optional[str], today) -> Optional[Dict[st
 
 
 def build_nowcast(inp: SectionInputs, now, nyfed: Optional[Dict[str, Any]] = None,
-                  errors: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+                  errors: Optional[Dict[str, Any]] = None,
+                  horizon: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:
     """Atlanta Fed GDPNow (FRED GDPNOW) and the New York Fed Staff Nowcast: real GDP growth, QoQ SAAR. When both
     cover the same quarter their range is shown as the band (two independent models, not a statistical interval)."""
     s = inp.series("GDPNOW")
@@ -509,6 +607,15 @@ def build_nowcast(inp: SectionInputs, now, nyfed: Optional[Dict[str, Any]] = Non
         [{"model": "NY Fed Staff Nowcast", "value": ny, "quarter": ny_q, "asOf": nyfed["latest"]["date"],
           "nextQuarter": nyfed.get("next_quarter"), "change4w": nyfed.get("change_4w")}] if ny is not None else [])
     head = gdpnow if gdpnow is not None else ny
+    calendar = release_calendar_position(quarter or ny_q, now)
+    band = None
+    if horizon and head is not None and calendar and calendar["days_to_advance_estimate"] >= 0:
+        band = horizon_error_band(horizon, calendar["days_to_advance_estimate"], head)
+        if band and errors:
+            band["final_estimate_rmse_vs_revised_pp"] = errors["rmse_pp"]
+    if band is None and errors and head is not None:
+        band = {"low": round(head - errors["rmse_pp"], 2), "high": round(head + errors["rmse_pp"], 2),
+                "level": "±1 RMSE (≈68%)", **errors}
     return {
         "available": True,
         "gdpNowcast": head,
@@ -517,10 +624,10 @@ def build_nowcast(inp: SectionInputs, now, nyfed: Optional[Dict[str, Any]] = Non
         "quarter": quarter or ny_q,
         "confidenceInterval": [min(gdpnow, ny), max(gdpnow, ny)] if same_q else None,
         "bandType": "range of the two Fed nowcasts" if same_q else None,
-        # statistical band: ±1 RMSE of GDPNow's final estimates (≈68%); wider than this early in the quarter
-        "errorBand": ({"low": round(head - errors["rmse_pp"], 2), "high": round(head + errors["rmse_pp"], 2),
-                       "level": "±1 RMSE (≈68%)", **errors} if errors and head is not None else None),
-        "releaseCalendar": release_calendar_position(quarter or ny_q, now),
+        # statistical band: GDPNow's past errors at the same distance from the advance estimate (falls back to ±1
+        # RMSE of its final estimates when the vintage history is unavailable)
+        "errorBand": band,
+        "releaseCalendar": calendar,
         "models": models,
         "components": [],
         "revisionHistory": [{"date": d, "value": round(v, 2)}
@@ -529,8 +636,10 @@ def build_nowcast(inp: SectionInputs, now, nyfed: Optional[Dict[str, Any]] = Non
                         + (f"; New York Fed Staff Nowcast {ny:.2f}% for {ny_q} (dynamic factor model, weekly)" if ny is not None else "")
                         + (". Model range = the two estimates' span (disagreement, not uncertainty)." if same_q
                            else ". No model range: the two cover different quarters or one is missing.")
-                        + (" Error band = ±1 RMSE of GDPNow's final estimates against BEA real GDP (current vintage)."
-                           if errors and head is not None else "")),
+                        + ((" Error band = GDPNow's past errors made the same number of days before the BEA advance estimate,"
+                            " measured against it: centred on the nowcast less their mean, ±their RMSE." if band.get("target") else
+                            " Error band = ±1 RMSE of GDPNow's final estimates against BEA real GDP (current vintage).")
+                           if band else "")),
         "source": "FRED GDPNOW" + ("; New York Fed Staff Nowcast" if ny is not None else ""),
         "lastUpdated": now.isoformat(),
     }

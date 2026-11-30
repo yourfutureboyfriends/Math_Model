@@ -2275,3 +2275,45 @@ Most of the headline skill is persistence; the classifier's own contribution is 
   being too strong; the tilt t-test already reports it as not significant.
 
 Tests: `api/tests/test_macro_model.py` (+2: the persistence count, and the backtest's persistence scores).
+
+## 68. GDP nowcast — the error band depends on how far the advance estimate is (2026-11-30)
+
+**Problem.** The nowcast's error band was ±1 RMSE (1.64pp) of GDPNow's *final* estimate per quarter against today's
+*revised* GDP — the same width on day 1 of the quarter as the day before the release, and measured against a number
+GDPNow doesn't target (it targets BEA's advance estimate).
+
+**What the vintages show.** ALFRED keeps every GDPNow update since its real-time history began (757 estimates, 42
+quarters 2016Q2–2026Q3, COVID quarters excluded). Against the advance estimate:
+
+| Days before the advance estimate | RMSE | Mean error (GDPNow − advance) |
+|---|---|---|
+| 0–21 | 1.2pp | +0.1 / +0.2pp |
+| 21–50 | 1.6–1.7pp | +0.3 / +0.5pp |
+| 50–80 (today: 60) | 1.9–2.0pp | +0.9 / +1.1pp |
+| 80–95 | 2.5pp | +1.2pp |
+
+GDPNow's final estimates: RMSE 1.10pp vs the advance estimate (1.64pp vs revised GDP). Early in the quarter it has
+run about a point high.
+
+**Change.** `gdpnow_vintage_rows` / `gdpnow_horizon_errors` (ALFRED GDPNOW and A191RL1Q225SBEA releases, 24 h disk
+cache `data/processed/gdpnow_vintage_errors.json`), `horizon_error_band`: the band uses estimates made within ±10 days
+of today's distance from the advance estimate (widening to 30 until ≥40 estimates from ≥12 quarters), centred on the
+nowcast less their mean error, ±their RMSE. The **GDP nowcast** card shows the centre and the bias. The old band is the
+fallback when the vintages are unavailable.
+
+**Chosen out of sample** (each quarter scored with a band built only from earlier quarters; 517 estimates, 2019–2026;
+target 68%):
+
+| Band | Coverage | 0–30 / 30–60 / 60+ days out | Mean width | Interval score (lower is better) |
+|---|---|---|---|---|
+| Old: ±1 RMSE of final estimates vs revised | 72% | 83% / 71% / 62% | 3.19pp | 6.02 |
+| Empirical 16th–84th percentile at the horizon | 58% | 66% / 57% / 50% | 2.28pp | 5.93 |
+| **Bias-adjusted ±1 RMSE at the horizon (adopted)** | 77% | 79% / 79% / 73% | 3.55pp | **5.78** |
+| ±1 RMSE at the horizon, no bias adjustment | 76% | 78% / 80% / 71% | 3.55pp | 6.05 |
+
+Percentiles from a few dozen quarters understated the tails (errors have been larger since 2020). The adopted band is
+somewhat conservative (77% for a nominal 68%) but holds steady across the quarter, where the old one fell to 62% early.
+Today (60 days out, GDPNow 2.9%): **−0.1% to 3.9%, centre 1.9%** (was 1.3% to 4.5%).
+
+Tests: `api/tests/test_nowcast_band.py` (+2: vintage rows against the advance estimate; the bias-adjusted band and its
+minimum sample), `NowcastSection.test.tsx` (2, new).

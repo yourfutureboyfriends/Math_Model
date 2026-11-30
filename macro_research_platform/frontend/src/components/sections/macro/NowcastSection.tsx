@@ -92,7 +92,9 @@ export function NowcastSection({ data }: NowcastSectionProps) {
               <div className="text-2xs text-text-tertiary uppercase tracking-wider">Error band {data.errorBand.level}</div>
               <div className="text-base font-mono text-text-primary">{fixedDp(data.errorBand.low, 1)} to {fixedDp(data.errorBand.high, 1)}%</div>
               <div className="text-2xs text-text-tertiary">
-                RMSE {fixedDp(data.errorBand.rmse_pp, 2)}pp at quarter end{data.releaseCalendar ? ` · ${Math.round(data.releaseCalendar.share_of_window_elapsed * 100)}% of the way to the advance estimate (~${data.releaseCalendar.advance_estimate_approx}); wider before most data are out` : ''}
+                {data.errorBand.target && isNum(data.errorBand.centre)
+                  ? `Centre ${fixedDp(data.errorBand.centre, 1)}% — at ${data.errorBand.days_to_release} days before the advance estimate GDPNow has run ${fixedDp(data.errorBand.bias_pp, 1)}pp high on average, RMSE ${fixedDp(data.errorBand.rmse_pp, 2)}pp (${data.errorBand.estimates} estimates, ${data.errorBand.quarters} quarters ${data.errorBand.from}–${data.errorBand.to}); narrows towards the release`
+                  : `RMSE ${fixedDp(data.errorBand.rmse_pp, 2)}pp at quarter end${data.releaseCalendar ? ` · ${Math.round(data.releaseCalendar.share_of_window_elapsed * 100)}% of the way to the advance estimate (~${data.releaseCalendar.advance_estimate_approx}); wider before most data are out` : ''}`}
               </div>
             </div>
           )}

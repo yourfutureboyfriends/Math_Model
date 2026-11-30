@@ -25,7 +25,10 @@ export interface NowcastData {
   confidenceInterval: [number, number] | { lower: number; upper: number; rmse?: number } | null;
   bandType?: string;
   /** ±1 RMSE of GDPNow's final estimates vs BEA GDP (statistical band, ≈68%). */
-  errorBand?: { low: number; high: number; level: string; rmse_pp: number; mae_pp: number; bias_pp: number; quarters: number; from: string; to: string; basis: string } | null;
+  errorBand?: { low: number; high: number; level: string; rmse_pp: number; mae_pp: number; bias_pp: number; quarters: number; from: string; to: string; basis: string;
+    /** Horizon band only: the nowcast less GDPNow's average error at this distance from the release. */
+    centre?: number; target?: string; days_to_release?: number; days_window?: number; estimates?: number;
+    rmse_vs_revised_pp?: number; final_estimate_rmse_vs_revised_pp?: number } | null;
   /** Where today sits between quarter start and the approximate BEA advance estimate. */
   releaseCalendar?: { quarter_start: string; quarter_end: string; advance_estimate_approx: string; days_into_quarter: number; days_to_advance_estimate: number; share_of_window_elapsed: number } | null;
   models?: NowcastModel[];
