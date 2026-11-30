@@ -2568,3 +2568,24 @@ Tests: `test_dcf_votes.py` (+2: the target vote, range, rating mix and model pos
 Fix (same day): the agreement grade and outlier floor were absolute (2 / 5 points, 1 point), right for growth rates and
 margins but not prices — MSFT's two targets 636 and 628 (1.3% apart) were graded "weak". `tally(relative=True)`
 measures differences as a share of the median for the street view (+1 test).
+
+## 78. ML — S&P drawdown forecast: five candidate inputs tested, none adopted (2026-11-30)
+
+The weakest skilled task (S&P 500 falls 10%+ within 6 months, logistic +0.05) was tested with inputs the literature
+suggests: VIX (monthly average, from 1990), Shiller CAPE (log), 12-month momentum and distance from the 52-week high,
+the near-term forward spread, and VIX + CAPE + forward spread together. Walk-forward as in §71; because VIX starts in
+1990 (first origin 2002), every variant was scored on the 290 months they share (2002-01 – 2026-05, 25% positive),
+against the same expanding base rate:
+
+| Inputs added | Logistic (served) | Forest | Model average |
+|---|---|---|---|
+| none (today) | **+0.186** (AUROC 0.65) | +0.078 | **+0.159** |
+| VIX | −0.014 | +0.137 | +0.119 |
+| CAPE | +0.133 | +0.088 | +0.122 |
+| 12m momentum, distance from high | +0.169 | +0.087 | +0.143 |
+| near-term forward spread | +0.169 | +0.080 | +0.137 |
+| VIX, CAPE, forward spread | +0.001 | +0.132 | +0.127 |
+
+On its own (shorter, later) period VIX looked like a large gain (forest +0.20) — a different period and base rate, not
+a like-for-like comparison. On common months only the forest gains from VIX; the served logistic model and the average
+get worse. Inputs unchanged. Drawdowns stay hard to rank (AUROC ≤ 0.65 for every variant).
