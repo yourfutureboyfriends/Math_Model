@@ -43,18 +43,21 @@ def _merge_panels(votes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def tally(votes: List[Optional[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
-    """The consensus of the votes given (None votes ignored); None when there are none."""
+def tally(votes: List[Optional[Dict[str, Any]]], relative: bool = False) -> Optional[Dict[str, Any]]:
+    """The consensus of the votes given (None votes ignored); None when there are none. `relative` for levels such as
+    prices: the outlier screen and the agreement grade use differences as a share of the median (2% / 5%), not
+    absolute differences (2 / 5 points), which suit rates."""
     vs = _merge_panels([v for v in votes if v])
     if not vs:
         return None
     vals = sorted(v["value"] for v in vs)
     med = _median(vals)
+    unit = abs(med) if relative and med else 1.0                # differences are measured in this unit
     if len(vs) >= 3:
-        mad = _median(sorted(abs(x - med) for x in vals))
+        mad = _median(sorted(abs(x - med) / unit for x in vals))
         scale = max(1.4826 * mad, OUTLIER_FLOOR)
         for v in vs:
-            z = abs(v["value"] - med) / scale
+            z = abs(v["value"] - med) / unit / scale
             v["kept"] = z <= OUTLIER_Z
             if not v["kept"]:
                 v["note"] = (v["note"] + "; " if v["note"] else "") + f"set aside: {z:.1f} robust deviations from the median"
@@ -67,8 +70,9 @@ def tally(votes: List[Optional[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
     kept = [v for v in vs if v["kept"]]
     wsum = sum(v["weight"] for v in kept)
     mean = sum(v["weight"] * v["value"] for v in kept) / wsum
-    spread = math.sqrt(sum(v["weight"] * (v["value"] - mean) ** 2 for v in kept) / wsum)
+    spread = math.sqrt(sum(v["weight"] * (v["value"] - mean) ** 2 for v in kept) / wsum) / unit
     return {"consensus": round(mean, 4), "median": round(med, 4), "spread": round(spread, 4),
+            "spread_basis": "share of the median" if relative else "absolute",
             "agreement": "single source" if len(kept) == 1 else "strong" if spread < 0.02 else "moderate" if spread < 0.05 else "weak",
             "counted": len(kept), "set_aside": len(vs) - len(kept),
             "votes": [{**v, "value": round(v["value"], 4)} for v in vs]}
@@ -171,7 +175,7 @@ def street_from(info: Dict[str, Any], fmp_view: Optional[Dict[str, Any]], price:
         if any(c.get(k) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")):
             ratings = {"buy": (c.get("strongBuy") or 0) + (c.get("buy") or 0), "hold": c.get("hold") or 0,
                        "sell": (c.get("sell") or 0) + (c.get("strongSell") or 0), "label": c.get("label"), "source": "FMP"}
-    t = tally(votes)
+    t = tally(votes, relative=True)
     if not t:
         return None
     target = t["consensus"]

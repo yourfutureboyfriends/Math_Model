@@ -65,3 +65,10 @@ def test_street_view_without_fmp_uses_yahoo_alone():
                        "targetHighPrice": 290}, None, 192.36, 150.0)
     assert s["agreement"] == "single source" and s["model_position"] == "below the lowest target"
     assert V.street_from({}, None, 100.0, 90.0) is None
+
+
+def test_price_votes_are_judged_relative_to_their_level():
+    t = V.tally([V.vote("Yahoo", 636.2, analysts=54), V.vote("FMP", 628.0, analysts=39)], relative=True)
+    assert t["agreement"] == "strong" and t["spread"] < 0.01                     # 1.3% apart: strong, not "weak"
+    t = V.tally([V.vote("a", 100, weight=1), V.vote("b", 101, weight=1), V.vote("c", 160, weight=1)], relative=True)
+    assert [v["kept"] for v in t["votes"]] == [True, True, False]

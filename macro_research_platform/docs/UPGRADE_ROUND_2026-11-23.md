@@ -2564,3 +2564,7 @@ Targets are 12-month views and the DCF is intrinsic value — the line is contex
 
 Tests: `test_dcf_votes.py` (+2: the target vote, range, rating mix and model position; Yahoo alone);
 `StreetView.test.tsx` (1).
+
+Fix (same day): the agreement grade and outlier floor were absolute (2 / 5 points, 1 point), right for growth rates and
+margins but not prices — MSFT's two targets 636 and 628 (1.3% apart) were graded "weak". `tally(relative=True)`
+measures differences as a share of the median for the street view (+1 test).
