@@ -34,6 +34,7 @@ import {
   AltDataSection,
   AnomaliesStripSection,
   BestExecutionSection,
+  BreachesSection,
   BusinessLayerSection,
   COTPositioningSection,
   CTATrendSection,
@@ -870,6 +871,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Conflicts & Gifts"><WhenNear label="Conflicts & Gifts" ids={["conflicts"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <ConflictsSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Breaches"><WhenNear label="Breaches" ids={["breaches"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <BreachesSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

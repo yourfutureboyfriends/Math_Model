@@ -2116,3 +2116,30 @@ screen. Found and fixed on the way: after approving, the open return still showe
 reloaded — it now shows the approval at once.
 
 Tests: `api/tests/test_annex_iv.py` (4), `RegulatoryReturnSection.test.tsx` (3).
+
+## 62. Next stage — compliance breaches register (2026-11-30)
+
+Every breach — of a regulatory rule, the fund's documents (offering terms, investment restrictions), an investment
+limit or an internal policy — must be recorded, assessed for whether the regulator must be told, put right and closed
+(FCA SUP 15.3 notification of significant breaches; SYSC 6.1 compliance monitoring). The limit monitor detected
+hard-limit breaches but nothing carried them, or any other breach, through to a decision.
+
+`api/breaches.py`, routes under `/api/v1/compliance/breaches`, screen **Governance → Breaches**:
+- **Record** — anyone: kind, when it happened and was found (not before it happened), what happened, impact, cost to
+  the fund, cause; optionally the hard-limit event it comes from — each event recorded once. Hard-limit breaches from
+  the last 180 days not yet recorded are offered as suggestions ("Record it" fills the form).
+- **Assess** — compliance, never the recorder: severity (minor / material / significant), reportable to the regulator
+  and why, remediation and its due date.
+- **Notify** — a reportable breach needs the notification date (not before it was found) and reference before it can
+  close.
+- **Close** — compliance, with what was done.
+- **Flags** — not assessed within 5 business days; remediation past due; reportable and not yet notified.
+- Every step is audited.
+
+Checked on the isolated environment: the analyst recorded two breaches (an instrument outside the offering terms; a
+late transaction report); the analyst's own assessment was refused (403); compliance assessed the late report as
+reportable on the screen — the flag "notify the regulator" appeared and Close stayed disabled — recorded the
+notification, then closed it.
+
+Tests: `api/tests/test_breaches.py` (3: validation and limit-event suggestions/linking, assess → notify → close with
+the flags, routes), `BreachesSection.test.tsx` (2).

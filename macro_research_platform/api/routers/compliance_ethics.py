@@ -16,6 +16,12 @@
   POST /api/v1/compliance/conflicts/{id}/close     compliance closes it
   POST /api/v1/compliance/gifts                    log a gift or hospitality given or received
   POST /api/v1/compliance/gifts/{id}/approve|decline  compliance decides one above the approval level
+
+  GET  /api/v1/compliance/breaches                 the breaches register and unrecorded hard-limit breaches
+  POST /api/v1/compliance/breaches                 record a breach (optionally from a limit event)
+  POST /api/v1/compliance/breaches/{id}/assess     compliance: severity, reportable or not and why, remediation and due date
+  POST /api/v1/compliance/breaches/{id}/notify     compliance records the notification to the regulator
+  POST /api/v1/compliance/breaches/{id}/close      compliance closes it once put right
 """
 import asyncio
 from typing import Any, Dict, List, Optional
@@ -256,3 +262,87 @@ async def gift_decide(request: Request, gid: int, decision: str, body: NoteIn):
         _err(e)
     await _audit(u["username"], "gift_" + g["status"], f"Gift/hospitality #{gid} {g['status']}", f"gift:{gid}")
     return g
+
+
+# ── compliance breaches register (api/breaches.py) ────────────────────────────
+class BreachIn(BaseModel):
+    kind: str = Field(..., max_length=30)
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=1, max_length=2000)
+    occurred_on: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    discovered_on: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    impact: str = Field("", max_length=1000)
+    cost: Optional[float] = Field(None, ge=0)
+    cause: str = Field("", max_length=1000)
+    limit_event_id: Optional[int] = None
+
+
+class BreachAssessIn(BaseModel):
+    severity: str = Field(..., pattern="^(minor|material|significant)$")
+    reportable: bool
+    basis: str = Field(..., min_length=1, max_length=2000)
+    remediation: str = Field(..., min_length=1, max_length=2000)
+    remediation_due: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class BreachNotifyIn(BaseModel):
+    notified_on: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    reference: str = Field(..., min_length=1, max_length=200)
+
+
+@router.get("/api/v1/compliance/breaches")
+async def breaches_overview(request: Request):
+    """The breaches register and unrecorded hard-limit breaches (the team; it holds no personal or investor data)."""
+    from api import breaches as br
+    u = _user(request)
+    return {**await asyncio.to_thread(br.overview), "compliance": _is_compliance(u)}
+
+
+@router.post("/api/v1/compliance/breaches")
+async def breach_record(request: Request, body: BreachIn):
+    from api import breaches as br
+    u = _user(request, STAFF)
+    try:
+        b = await asyncio.to_thread(br.record, u["username"], body.kind, body.title, body.description, body.occurred_on,
+                                    body.discovered_on, body.impact, body.cost, body.cause, body.limit_event_id)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "breach_recorded", f"Breach #{b['id']} recorded: {b['title']}", f"breach:{b['id']}")
+    return b
+
+
+@router.post("/api/v1/compliance/breaches/{bid}/assess")
+async def breach_assess(request: Request, bid: int, body: BreachAssessIn):
+    from api import breaches as br
+    u = _user(request, {"risk"})
+    try:
+        b = await asyncio.to_thread(br.assess, bid, u["username"], body.severity, body.reportable, body.basis, body.remediation, body.remediation_due)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "breach_assessed", f"Breach #{bid}: {b['severity']}, " + ("reportable" if b["reportable"] else "not reportable"),
+                 f"breach:{bid}", {"severity": b["severity"], "reportable": b["reportable"]})
+    return b
+
+
+@router.post("/api/v1/compliance/breaches/{bid}/notify")
+async def breach_notify(request: Request, bid: int, body: BreachNotifyIn):
+    from api import breaches as br
+    u = _user(request, {"risk"})
+    try:
+        b = await asyncio.to_thread(br.notify, bid, u["username"], body.notified_on, body.reference)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "breach_notified", f"Breach #{bid}: regulator notified {b['notified_on']} ({b['notification_ref']})", f"breach:{bid}")
+    return b
+
+
+@router.post("/api/v1/compliance/breaches/{bid}/close")
+async def breach_close(request: Request, bid: int, body: NoteIn):
+    from api import breaches as br
+    u = _user(request, {"risk"})
+    try:
+        b = await asyncio.to_thread(br.close, bid, u["username"], body.note)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "breach_closed", f"Breach #{bid} closed", f"breach:{bid}")
+    return b
