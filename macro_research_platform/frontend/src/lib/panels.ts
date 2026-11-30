@@ -86,6 +86,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'trade-ideas': 'Trade Ideas',
   'trade-recommendations': 'Allocation Recommendations',
   'compliance-calendar': 'Compliance Calendar',
+  'compliance-report': 'Annual Compliance Report',
   'fund-governance': 'Fund Governance',
   'restricted-list': 'Restricted List',
   'personal-trading': 'Personal Trading',

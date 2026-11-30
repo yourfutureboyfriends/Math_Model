@@ -24,6 +24,11 @@
   POST /api/v1/compliance/breaches/{id}/close      compliance closes it once put right
 
   GET  /api/v1/compliance/calendar                 every obligation across the registers: overdue, due, up to date
+
+  GET  /api/v1/compliance/annual-report            prepared annual reports and the current year to date
+  GET  /api/v1/compliance/annual-report/{year}[/page]  one report (and its printable page)
+  POST /api/v1/compliance/annual-report/{year}/prepare      compliance compiles the year with its conclusions
+  POST /api/v1/compliance/annual-report/{year}/acknowledge  the PM acknowledges it (not the preparer); frozen
 """
 import asyncio
 from typing import Any, Dict, List, Optional
@@ -358,3 +363,66 @@ async def compliance_calendar(request: Request):
     _user(request, {"pm", "risk"})
     cal = await asyncio.wait_for(asyncio.to_thread(cc.calendar), timeout=90)
     return {**cal, "reminders": await asyncio.to_thread(cc.reminder_status)}
+
+
+# ── annual compliance report (api/compliance_report.py) ───────────────────────
+class ReportPrepareIn(BaseModel):
+    conclusions: str = Field(..., min_length=1, max_length=8000)
+
+
+@router.get("/api/v1/compliance/annual-report")
+async def annual_reports(request: Request):
+    """Prepared annual reports, and the current year compiled to date (PM and compliance)."""
+    from api import compliance_report as cr
+    from datetime import date
+    _user(request, {"pm", "risk"})
+    return {"reports": await asyncio.to_thread(cr.listing),
+            "current": await asyncio.wait_for(asyncio.to_thread(cr.compile_year, date.today().year), timeout=90)}
+
+
+@router.get("/api/v1/compliance/annual-report/{year}")
+async def annual_report(request: Request, year: int):
+    from api import compliance_report as cr
+    _user(request, {"pm", "risk"})
+    r = await asyncio.to_thread(cr.get, year)
+    if not r:
+        raise HTTPException(404, f"no report prepared for {year}")
+    return r
+
+
+@router.get("/api/v1/compliance/annual-report/{year}/page")
+async def annual_report_page(request: Request, year: int):
+    from fastapi.responses import HTMLResponse
+    from api import compliance_report as cr, fund_store
+    _user(request, {"pm", "risk"})
+    r = await asyncio.to_thread(cr.get, year)
+    if not r:
+        raise HTTPException(404, f"no report prepared for {year}")
+    fund = (await asyncio.to_thread(fund_store.get_settings)).get("fund_name") or "The Fund"
+    return HTMLResponse(cr.render(r, fund))
+
+
+@router.post("/api/v1/compliance/annual-report/{year}/prepare")
+async def annual_report_prepare(request: Request, year: int, body: ReportPrepareIn):
+    """Compliance compiles the year and writes its conclusions (re-preparing refreshes a draft)."""
+    from api import compliance_report as cr
+    u = _user(request, {"risk"})
+    try:
+        r = await asyncio.wait_for(asyncio.to_thread(cr.prepare, year, u["username"], body.conclusions), timeout=120)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "compliance_report_prepared", f"Annual compliance report {year} prepared", f"compliance-report:{year}")
+    return r
+
+
+@router.post("/api/v1/compliance/annual-report/{year}/acknowledge")
+async def annual_report_acknowledge(request: Request, year: int, body: NoteIn):
+    """The PM acknowledges the report for the governing body (not the preparer); it is then frozen."""
+    from api import compliance_report as cr
+    u = _user(request, {"pm"})
+    try:
+        r = await asyncio.to_thread(cr.acknowledge, year, u["username"], body.note)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "compliance_report_acknowledged", f"Annual compliance report {year} acknowledged", f"compliance-report:{year}")
+    return r

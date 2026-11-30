@@ -2187,3 +2187,31 @@ run sent nothing; the PM's inbox showed the three notices from "platform".
 
 Tests: `test_compliance_calendar.py` (+2: once per stage and weekly when overdue; keys stable while counts change),
 the calendar screen test (recipients and last send).
+
+## 65. Next stage — annual compliance report (2026-11-30)
+
+The compliance officer reports yearly to the governing body on how the compliance arrangements worked (SEC Rule
+206(4)-7 annual review; FCA: the compliance function's report to the governing body). Every register now exists, so
+the report is compiled from them.
+
+`api/compliance_report.py`, routes under `/api/v1/compliance/annual-report`, screen **Governance → Annual Compliance
+Report** (PM and compliance):
+- **Sections for the calendar year** — breaches (by severity, reportable, notified, open, each listed); trade errors
+  (by cause, losses, gains kept by the fund, reimbursed, open); conflicts raised and managed, reviews overdue, gifts
+  logged by status and the value received / given (declined gifts not counted); personal-trading pre-clearance; code-of-
+  ethics reports filed and reviewed; expert calls and MNPI answers; restricted-list changes and watch hits; the
+  best-execution reviews, liquidity stress tests and regulatory returns of the year; pricing exceptions; and the items
+  open today (the compliance calendar). A register never used reads as empty; one that fails says so.
+- **Workflow** — compliance prepares a year with its conclusions (re-preparing refreshes a draft; the current year can
+  be drafted "to date"); the PM — never the preparer — acknowledges it for the governing body once the year has ended,
+  which freezes it; each report opens as a printable page (print or save as PDF).
+- The screen shows the current year's headlines from every register.
+
+Live data: the main fund has no register activity yet; the two open items (no stress test recorded, four ethics reports
+due) appear under "open today". Checked on the isolated environment, which holds the earlier stages' test records: the
+2026 draft lists two breaches (one reportable and notified), two trade errors (420 reimbursed), a managed conflict and a
+declined gift, the signed Q3 best-execution review, the stress test and the approved Q3 return, plus today's open items;
+the PM's acknowledgement of 2026 was refused because the year hasn't ended. Found on the way: declined gifts were counted
+in the value received — fixed.
+
+Tests: `api/tests/test_compliance_report.py` (3), `ComplianceReportSection.test.tsx` (3).

@@ -43,6 +43,7 @@ import {
   CodeOfEthicsSection,
   CommoditiesDashboardSection,
   ComplianceCalendarSection,
+  ComplianceReportSection,
   ConflictsSection,
   CorrelationMatrixSection,
   CorrelationRegimeSection,
@@ -929,6 +930,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Compliance Calendar"><WhenNear label="Compliance Calendar" ids={["compliance-calendar"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <ComplianceCalendarSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Annual Compliance Report"><WhenNear label="Annual Compliance Report" ids={["compliance-report"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <ComplianceReportSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>
