@@ -124,6 +124,7 @@ export const navigation: NavSection[] = [
       { id: 'restricted-list', label: 'Restricted List', icon: '⊘', permission: 'trade_ideas' },
       { id: 'personal-trading', label: 'Personal Trading', icon: '⊘', permission: 'trade_ideas' },
       { id: 'code-of-ethics', label: 'Code of Ethics', icon: '⊘', permission: 'trade_ideas' },
+      { id: 'conflicts', label: 'Conflicts & Gifts', icon: '⇄', permission: 'trade_ideas' },
       { id: 'expert-calls', label: 'Expert Calls', icon: '⊘', permission: 'trade_ideas' },
       { id: 'factsheet', label: 'LP Factsheet', icon: '▤', permission: 'trade_ideas' },
       { id: 'capital-accounts', label: 'Investor Capital Accounts', icon: '▤', permission: 'trade_ideas' },
@@ -199,7 +200,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
       'equity-research', 'business-layer'] },
     { title: 'RISK', ids: ['fund-cockpit', 'pnl-explain', 'catalysts', 'pricing-exceptions', 'liquidity-stress', 'risk-analytics', 'var-stress', 'what-if', 'factor-exposure', 'factor-risk', 'horizon-tension', 'risk-parity',
       'risk-parity-compare'] },
-    { title: 'GOVERNANCE', ids: ['fund-governance', 'restricted-list', 'personal-trading', 'code-of-ethics', 'expert-calls', 'factsheet', 'capital-accounts', 'trade-errors', 'best-execution', 'system-audit', 'investment-memo'] },
+    { title: 'GOVERNANCE', ids: ['fund-governance', 'restricted-list', 'personal-trading', 'code-of-ethics', 'conflicts', 'expert-calls', 'factsheet', 'capital-accounts', 'trade-errors', 'best-execution', 'system-audit', 'investment-memo'] },
   ] },
   { id: 'quant', label: 'Quant', desc: 'Build and backtest strategies, validate models, explore the data', groups: [
     { title: 'LAB', ids: ['quant-glance', 'quant-lab', 'strategy-lab', 'stock-backtest'] },

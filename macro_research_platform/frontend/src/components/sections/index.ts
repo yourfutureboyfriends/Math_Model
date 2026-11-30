@@ -311,6 +311,9 @@ export const PersonalTradingSection = lazy(() =>
 export const CodeOfEthicsSection = lazy(() =>
   import('./risk/CodeOfEthicsSection').then(m => ({ default: m.CodeOfEthicsSection }))
 );
+export const ConflictsSection = lazy(() =>
+  import('./risk/ConflictsSection').then(m => ({ default: m.ConflictsSection }))
+);
 export const ExpertCallsSection = lazy(() =>
   import('./risk/ExpertCallsSection').then(m => ({ default: m.ExpertCallsSection }))
 );

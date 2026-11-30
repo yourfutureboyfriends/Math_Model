@@ -89,6 +89,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'restricted-list': 'Restricted List',
   'personal-trading': 'Personal Trading',
   'code-of-ethics': 'Code of Ethics',
+  'conflicts': 'Conflicts & Gifts',
   'expert-calls': 'Expert Calls',
   'factsheet': 'LP Factsheet',
   'capital-accounts': 'Investor Capital Accounts',

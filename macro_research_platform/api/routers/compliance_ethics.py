@@ -9,6 +9,13 @@
   POST /api/v1/compliance/expert-calls             log a call (MNPI yes/unsure restricts the companies at once)
   GET  /api/v1/compliance/expert-calls             mine; compliance sees all
   POST /api/v1/compliance/expert-calls/{id}/review compliance reviews a call (not their own)
+
+  GET  /api/v1/compliance/conflicts                the conflicts register and gifts log (all for compliance, else own)
+  POST /api/v1/compliance/conflicts                raise a conflict
+  POST /api/v1/compliance/conflicts/{id}/assess    compliance records its controls, owner and next review
+  POST /api/v1/compliance/conflicts/{id}/close     compliance closes it
+  POST /api/v1/compliance/gifts                    log a gift or hospitality given or received
+  POST /api/v1/compliance/gifts/{id}/approve|decline  compliance decides one above the approval level
 """
 import asyncio
 from typing import Any, Dict, List, Optional
@@ -152,3 +159,100 @@ async def call_review(request: Request, cid: int, body: NoteIn):
         _err(e)
     await _audit(u["username"], "expert_call_reviewed", f"Expert call #{cid} reviewed", f"expert-call:{cid}", {"note": body.note[:200]})
     return c
+
+
+# ── conflicts register and gifts & hospitality (api/conflicts.py) ─────────────
+class ConflictIn(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    category: str = Field(..., max_length=40)
+    parties: str = Field(..., min_length=1, max_length=500)
+    description: str = Field(..., min_length=1, max_length=2000)
+
+
+class AssessIn(BaseModel):
+    controls: str = Field(..., min_length=1, max_length=2000)
+    owner: str = Field(..., min_length=1, max_length=100)
+    next_review: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    note: str = Field("", max_length=1000)
+
+
+class GiftIn(BaseModel):
+    on_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    direction: str = Field(..., pattern="^(received|given)$")
+    kind: str = Field(..., pattern="^(gift|hospitality)$")
+    counterparty: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=1, max_length=500)
+    value: float = Field(..., ge=0)
+
+
+@router.get("/api/v1/compliance/conflicts")
+async def conflicts_overview(request: Request):
+    """The conflicts register and the gifts & hospitality log: everything for compliance, your own entries otherwise."""
+    from api import conflicts as cf
+    u = _user(request)
+    comp = _is_compliance(u)
+    return {**await asyncio.to_thread(cf.overview, None if comp else u["username"]), "compliance": comp}
+
+
+@router.post("/api/v1/compliance/conflicts")
+async def conflict_raise(request: Request, body: ConflictIn):
+    from api import conflicts as cf
+    u = _user(request, STAFF)
+    try:
+        k = await asyncio.to_thread(cf.raise_conflict, u["username"], body.title, body.category, body.parties, body.description)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "conflict_raised", f"Conflict #{k['id']} raised: {k['title']}", f"conflict:{k['id']}")
+    return k
+
+
+@router.post("/api/v1/compliance/conflicts/{cid}/assess")
+async def conflict_assess(request: Request, cid: int, body: AssessIn):
+    """Compliance records how a conflict is managed (first assessment or a periodic review)."""
+    from api import conflicts as cf
+    u = _user(request, {"risk"})
+    try:
+        k = await asyncio.to_thread(cf.assess, cid, u["username"], body.controls, body.owner, body.next_review, body.note)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "conflict_assessed", f"Conflict #{cid} managed; next review {k['next_review']}", f"conflict:{cid}")
+    return k
+
+
+@router.post("/api/v1/compliance/conflicts/{cid}/close")
+async def conflict_close(request: Request, cid: int, body: NoteIn):
+    from api import conflicts as cf
+    u = _user(request, {"risk"})
+    try:
+        k = await asyncio.to_thread(cf.close_conflict, cid, u["username"], body.note)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "conflict_closed", f"Conflict #{cid} closed", f"conflict:{cid}")
+    return k
+
+
+@router.post("/api/v1/compliance/gifts")
+async def gift_log(request: Request, body: GiftIn):
+    from api import conflicts as cf
+    u = _user(request, STAFF)
+    try:
+        g = await asyncio.to_thread(cf.log_gift, u["username"], body.on_date, body.direction, body.kind, body.counterparty,
+                                    body.description, body.value)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "gift_logged", f"Gift/hospitality #{g['id']} {g['direction']} ({g['status']})", f"gift:{g['id']}")
+    return g
+
+
+@router.post("/api/v1/compliance/gifts/{gid}/{decision}")
+async def gift_decide(request: Request, gid: int, decision: str, body: NoteIn):
+    from api import conflicts as cf
+    if decision not in ("approve", "decline"):
+        raise HTTPException(404, "use /approve or /decline")
+    u = _user(request, {"risk"})
+    try:
+        g = await asyncio.to_thread(cf.decide_gift, gid, u["username"], decision == "approve", body.note)
+    except Exception as e:                                                     # noqa: BLE001
+        _err(e)
+    await _audit(u["username"], "gift_" + g["status"], f"Gift/hospitality #{gid} {g['status']}", f"gift:{gid}")
+    return g

@@ -2062,3 +2062,26 @@ appeared in the PM's history; the PM saw no record button.
 
 Tests: `api/tests/test_liquidity_stress.py` (3: asset profile by hand, scenarios and coverage bands, routes and
 recording), `LiquidityStressSection.test.tsx` (2).
+
+## 60. Next stage — conflicts-of-interest register and gifts & hospitality log (2026-11-30)
+
+A regulated firm must identify, record and manage conflicts of interest and keep a record of them (FCA SYSC 10.1,
+the record of SYSC 10.1.6; SEC advisers: the duty of loyalty and Form ADV disclosure), and gifts and hospitality —
+the commonest source of inducements — must be recorded and, above a level, approved (COBS 2.3A). Neither existed.
+
+`api/conflicts.py`, routes under `/api/v1/compliance/conflicts` and `/api/v1/compliance/gifts`, screen
+**Governance → Conflicts & Gifts**:
+- **Conflicts** — anyone raises one (title, category, parties, description). Compliance assesses it — how it is
+  managed (controls), its owner, the next review (within 12 months) — and records later reviews; a review not done in
+  time is overdue. Compliance closes a conflict that no longer exists, with the reason. Never on one they raised.
+- **Gifts & hospitality** — anyone logs one given or received with its value (base currency). At or under 100 it is
+  recorded; above 100, or when it takes one counterparty past 250 in a calendar year, compliance approves or declines
+  it (a decline needs the reason) — never their own.
+- **Visibility** — staff see what they raised or logged; compliance sees everything. Every step is audited.
+
+Checked on the isolated environment: the analyst raised a conflict (shares in a covered company) and logged a 380
+football box from a broker — pending for both reasons; the analyst's own approval was refused (403); compliance
+assessed the conflict on the screen (managed, review due in a year) and declined the hospitality with its reason.
+
+Tests: `api/tests/test_conflicts.py` (3: lifecycle and review limits, gift thresholds and the yearly total per
+counterparty, routes and visibility), `ConflictsSection.test.tsx` (2).
