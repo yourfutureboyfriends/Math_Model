@@ -2589,3 +2589,24 @@ against the same expanding base rate:
 On its own (shorter, later) period VIX looked like a large gain (forest +0.20) — a different period and base rate, not
 a like-for-like comparison. On common months only the forest gains from VIX; the served logistic model and the average
 get worse. Inputs unchanged. Drawdowns stay hard to rank (AUROC ≤ 0.65 for every variant).
+
+## 79. Macro model × ML — blending the ML forecasts into the regime probabilities: tested, not adopted (2026-11-30)
+
+Idea: feed the skilled ML forecasts into the macro model's regime axes — P(inflation rising) blended with the ML
+"CPI higher in 3 months" (+0.21), P(growth rising) with 1 − "industrial production lower in 6 months" (+0.17) — using
+the ML models' walk-forward probabilities (each issued with data before its month, so no look-ahead), US model, 381
+monthly decisions:
+
+| Variant | Growth skill (vs persistence) | Inflation skill (vs persistence) | Top-regime hit | Tactical Sharpe |
+|---|---|---|---|---|
+| Macro model alone (today) | **0.337** (+0.137) | **0.417** (+0.080) | 59% | 0.62 |
+| Blend both axes, 50/50 | 0.152 (−0.105) | 0.298 (−0.107) | 50% | 0.57 |
+| Inflation axis only | 0.337 | 0.298 (−0.107) | 59% | 0.57 |
+| Growth axis only | 0.152 (−0.105) | 0.417 | 51% | 0.63 |
+| Both, log-odds average | 0.069 (−0.213) | 0.287 (−0.125) | 50% | 0.58 |
+
+The two answer different questions: the macro model forecasts its own growth and inflation factors' direction next
+month — mostly persistence plus a little — while the ML tasks forecast CPI and industrial production over 3–6 months.
+Blending dilutes the first with the second; regime skill drops on every axis and the tactical portfolio does no
+better (the growth-only 0.63 is within noise of 0.62). The ML forecasts stay where §74 put them — beside the
+playbook's calls.
