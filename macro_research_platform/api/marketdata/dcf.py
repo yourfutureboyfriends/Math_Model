@@ -850,6 +850,7 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
     # Growth is recomputed from the estimate levels: Yahoo's own "growth" column uses a wrong
     # year-ago base for many non-US listings (e.g. +195% for Toyota).
     g1 = g2 = None
+    n0 = n1 = None                                   # analysts behind Yahoo's two consensus figures (their vote weights)
     hist = _history(symbol)
     # Effective tax when the TTM figures lack it (Yahoo-sourced and some SEC filings): the median of the last three
     # fiscal years. A rate persistently ≥ 5 points above the statutory one (petroleum taxes, high-tax jurisdictions)
@@ -872,6 +873,9 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
         if re_ is not None and not re_.empty:
             e0 = _f(re_.loc["0y", "avg"]) if "0y" in re_.index else None
             e1 = _f(re_.loc["+1y", "avg"]) if "+1y" in re_.index else None
+            if "numberOfAnalysts" in re_.columns:
+                n0 = _f(re_.loc["0y", "numberOfAnalysts"]) if "0y" in re_.index else None
+                n1 = _f(re_.loc["+1y", "numberOfAnalysts"]) if "+1y" in re_.index else None
             last_fy = hist["revenues"][0] if hist["revenues"] else None
             if e0 and last_fy and last_fy > 0 and not 0.55 < e0 / last_fy < 1.8:
                 fx = estimate_fx(out, e0 / last_fy)
@@ -900,7 +904,12 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
                 out["growth_note"] = "Analyst revenue estimates look inconsistent with reported revenue (different currency or basis) — not used."
     except Exception:
         pass
+    fmp_path = None
+    if VOTE_GROWTH and not out.get("growth_step_change"):
+        g1, g2, fmp_path = _vote_growth(symbol, out, hist, g1, g2, n0, n1)
     _margin_assumptions(out, hist)
+    if VOTE_MARGIN:
+        _vote_margin(out, hist, fmp_path)
     if out.get("growth_step_change") and not deep_cyclical_peak(out):
         # A large expected change outside a cyclical peak is usually a corporate event (a spin-off, a merger) that
         # the current balance sheet and share count don't reflect yet: the estimates are not used (as before).
@@ -914,6 +923,8 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
         out["growth_y1"] = clip(g1 if g1 is not None else g2)
         out["growth"] = clip(g2 if g2 is not None else g1)
         out["growth_source"] = "analyst consensus revenue growth: this fiscal year (year 1), next fiscal year (years 2–3), then a fade to terminal growth"
+        if out.get("growth_votes"):
+            out["growth_source"] += " — " + _votes_summary(out["growth_votes"])
         cagr = hist.get("revenue_cagr")
         if out.get("growth_step_change") and deep_cyclical_peak(out):
             # A cyclical company at a margin peak with a boom in its revenue (memory chips): the boom is applied once,
@@ -944,6 +955,64 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
                 out["growth_source"] = "No company growth evidence; using the reporting-currency stable-growth assumption"
         out["growth_y1"] = out["growth"]
 
+
+
+# Voting on inputs (api/marketdata/votes.py): independent estimates of the same number each vote; the DCF uses the
+# weighted mean of those kept. Measured on US large caps before adoption — docs/UPGRADE_ROUND_2026-11-23.md §76.
+VOTE_GROWTH = True
+VOTE_MARGIN = True
+
+
+def _vote_growth(symbol, out, hist, g1, g2, n0, n1):
+    """Revenue growth for year 1 and years 2–3: the analyst panels vote (Yahoo/LSEG, FMP; one panel, one vote). The
+    company's own revenue trend is shown beside them as a reference, not counted: as a voter it pulled growth toward
+    the past wherever only one panel covered the stock (Texas Instruments 17.7% → 14.4%, UPS 3.4% → 2.1%) and moved
+    the median value-to-price from −4.8% to −7.9% without narrowing the gaps (§76)."""
+    from api.marketdata import votes as V
+    last_fy = hist["revenues"][0] if hist.get("revenues") else None
+    fp = V.fmp_revenue_path(symbol, hist.get("last_fy_end"), last_fy, (hist.get("margins") or [None])[0])
+    y1 = V.tally([V.vote("Yahoo (LSEG) consensus", g1, analysts=n0),
+                  V.vote("FMP consensus", (fp or {}).get("year1"), analysts=(fp or {}).get("analysts1"))])
+    y2_votes = [V.vote("Yahoo (LSEG) consensus", g2, analysts=n1),
+                V.vote("FMP consensus", (fp or {}).get("year2"), analysts=(fp or {}).get("analysts2"))]
+    y2 = V.tally(y2_votes)
+    if y1 or y2:
+        out["growth_votes"] = {"year1": y1, "years2_3": y2}
+        if hist.get("revenue_cagr") is not None:
+            out["growth_votes_reference"] = {"company_revenue_trend": round(hist["revenue_cagr"], 4),
+                                             "span": hist.get("revenue_span"), "counted": False}
+    return (y1["consensus"] if y1 else g1), (y2["consensus"] if y2 else g2), fp
+
+
+def _vote_margin(out, hist, fmp_path):
+    """Target operating margin, when the rules hold today's margin (not loss-making, not a cyclical peak — those keep
+    their own rules): today's margin (weight 2), analysts' implied EBIT margin two years out (√analysts) and the
+    firm's 3-year median (weight 1) vote."""
+    from api.marketdata import votes as V
+    if out.get("target_margin_source") != "today's margin held" or out.get("target_margin_default") is None:
+        return
+    m2 = (fmp_path or {}).get("margin2")
+    if m2 is None:
+        return
+    t = V.tally([V.vote("today's margin", out["target_margin_default"], weight=2.0),
+                 V.vote("FMP consensus EBIT margin", m2, analysts=(fmp_path or {}).get("analysts2"),
+                        note=(f"fiscal year to {(fmp_path or {}).get('fiscal_year2')}; analysts' expected change applied to the "
+                              f"reported margin (FMP's EBIT basis differs by {(fmp_path or {}).get('margin_basis_gap', 0):+.1%})")),
+                 V.vote("3-year median margin", hist.get("median_margin"), weight=1.0)])
+    if t and t["counted"] >= 2:
+        out["margin_votes"] = t
+        out["target_margin_default"] = round(t["consensus"], 4)
+        out["target_margin_source"] = "voted target margin — " + _votes_summary({"margin": t})
+
+
+def _votes_summary(groups) -> str:
+    parts = []
+    for name, t in groups.items():
+        if not t:
+            continue
+        vs = ", ".join(f"{v['source']} {v['value']:+.1%}" + ("" if v["kept"] else " (set aside)") for v in t["votes"])
+        parts.append(f"{name.replace('_', ' ')}: {t['consensus']:+.1%} from {vs}; agreement {t['agreement']}")
+    return "; ".join(parts)
 
 
 def _margin_assumptions(out: Dict[str, Any], hist: Dict[str, Any]) -> None:
@@ -1012,6 +1081,8 @@ def _history(symbol: str) -> Dict[str, Any]:
                 out["revenues"].append(rev)
                 if op is not None and op == op:
                     out["margins"].append(round(op / rev, 4))
+        if observations:
+            out["last_fy_end"] = observations[0][0].strftime("%Y-%m-%d")
         if len(observations) >= 2:
             end, latest = observations[0]
             start, earliest = observations[-1]

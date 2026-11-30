@@ -2498,3 +2498,46 @@ averages); since 2004 the ML rule is no better than always long. The playbook no
 (`commodity_agreement`) instead of leaving the reader to notice.
 
 Tests: `test_ml_new_inputs.py` (+1: agreement and disagreement wording).
+
+## 76. DCF — voting on growth and margin across analyst panels (2026-11-30)
+
+**Request.** Research what analysts are saying and vote to find the point the growth number should sit at; do the
+same for other inputs.
+
+**Voters found (free).** Yahoo's revenue consensus (LSEG panel, with analyst counts); Financial Modeling Prep's
+analyst estimates (a different panel — MSFT 41 analysts against Yahoo's 49 — US listings on the free plan, revenue and
+EBIT by fiscal year); Alpha Vantage's estimates turned out to be the *same* panel as Yahoo, to the dollar (ORCL
+131,818,019,210 in both), so it adds no vote; Benzinga's company guidance is not in the key's plan. The company's own
+revenue trend and Damodaran's industry margin are non-analyst checks.
+
+**Voting** (`api/marketdata/votes.py`): one panel, one vote (identical quotes from two sources merge); a panel weighs
+√analysts; with three or more votes an outlier more than 3 robust deviations (at least 1 point) from the median is set
+aside and shown; the input is the weighted mean of the votes kept, reported with the median, spread, agreement grade
+and every vote. Wired in `dcf._vote_growth` / `_vote_margin` (`VOTE_GROWTH`, `VOTE_MARGIN`):
+- **Revenue growth**, year 1 and years 2–3: the panels vote (FMP rows matched by fiscal year-end date, with the same
+  currency/basis check as Yahoo's). Where Yahoo has no estimates and FMP does, FMP now supplies them. The firm's revenue
+  trend is shown beside the vote as a reference, not counted (below).
+- **Target operating margin**, where the rules hold today's margin (not loss-making, not a cyclical peak — those keep
+  their own rules): today's margin (weight 2), analysts' margin two years out (√analysts) and the 3-year median
+  (weight 1). FMP's EBIT is not always reported operating income (Coca-Cola's: 41% against 30%), so the analysts' vote
+  is their expected *change* applied to the reported margin.
+- **Beta: not changed.** A large company's beta already averages two independent estimates (industry bottom-up and
+  its own regression); for US stocks the own regression is Yahoo's, so there is no independent third voter.
+
+**Measured on 30 US large caps** (DCF value against price — the reference the model was calibrated to, not truth):
+
+| Setting | Median value/price − 1 | Median absolute gap |
+|---|---|---|
+| Voting off | −4.8% | 21.9% |
+| Growth votes with the revenue trend as a voter | −7.9% | 21.9% |
+| Growth votes, trend as reference only (adopted) | −4.8% | 21.9% |
+| + margin votes (adopted) | −4.8% | **20.4%** |
+
+As a voter the trend pulled growth toward the past wherever one panel covered the stock (Texas Instruments 17.7% →
+14.4%, UPS 3.4% → 2.1%) without narrowing gaps, so it is shown, not counted. The two panels agree closely on these
+names (MSFT 19.3% vs 19.2%), so growth voting mainly adds coverage and a visible check. Margin votes narrowed the gap
+on balance (Microsoft, Alphabet closer) but move some names a lot — Meta +34% → +67%, analysts expecting its margin to
+rise from 33% to 41%; ABBV +2% → +20% — the votes are listed in the margin source line on the DCF screen.
+
+Tests: `api/tests/test_dcf_votes.py` (6: weights, one panel one vote, outliers, small disagreements, no votes, FMP's
+margin on the reported basis); all 147 DCF tests pass.
