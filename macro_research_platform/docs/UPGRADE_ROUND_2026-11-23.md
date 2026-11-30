@@ -2443,3 +2443,32 @@ them until December. Two causes:
 
 Tests: `test_ml_native_fit.py` (+2: a completed fit with stale tasks does not block the month; a fit fingerprints every
 task before fitting any).
+
+## 74. Regime playbook — the new ML forecasts tested against the calls they sit beside (2026-11-30)
+
+The playbook quotes an ML forecast beside a call only when the forecast has out-of-sample skill (`engine.evidence`).
+The duration and commodity calls quoted the 10Y-yield and oil models, which have none, so nothing showed. The new
+skilled forecasts (§71) were tested as signals for the calls they relate to, using their walk-forward probabilities
+(each month's forecast from a model refitted only on earlier data), 3-month holding periods, 1990–2026:
+
+| Signal (ML forecast) | Rule | Per quarter | Always long | By decade (90s / 00s / 10s / 20s) |
+|---|---|---|---|---|
+| Fed cut within 6 months | long 10Y duration when P(cut) above its running mean | −17 bp | +56 bp | −106 / +100 / −87 / +23 |
+| CPI inflation higher in 3 months | long commodities (S&P GSCI) when P > 50%, else short | **+110 bp** | +67 bp | +173 / +242 / −30 / +242 (always long: +5 / +227 / −85 / +196) |
+| Industrial production lower in 6 months | out of equities when P > 50% | +215 bp | +219 bp | +306 / +17 / +248 / +314 (always long: +359 / −59 / +248 / +368); t 4.5 vs 3.9 |
+
+(10Y duration return ≈ −7 × yield change + carry over T-bills; overlapping windows, t-statistics scaled for the
+overlap. The yields model as a duration signal: +0.6 bp a quarter.)
+
+**Wired in** (`regime.ML_CALL_EVIDENCE`, `with_ml`):
+- **Commodity call** quotes the CPI forecast and its measured value: better than always long in each decade since 1990.
+- **Equity call** quotes the industrial-production forecast: about the same return with less exposure; it helped in
+  the 2000s.
+- **Key risks** gain "Fed path" with the cut probability, labelled as information and *not* a duration signal: predicting
+  cuts did not time bonds — they are priced.
+
+The calls themselves (the tilts) are unchanged; only the evidence beside them. Each line still appears only while its
+forecast has out-of-sample skill.
+
+Tests: `test_ml_new_inputs.py` (+1: a forecast without skill leaves the line unchanged; with skill it carries its
+measured value).

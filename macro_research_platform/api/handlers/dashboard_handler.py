@@ -16,7 +16,7 @@ from api.calculations import (
     calculate_sector_allocation
 )
 from api.calculations.signals import calculate_inflation_direction
-from api.calculations.regime import CALL_EVIDENCE, commodity_tilt, duration_tilt
+from api.calculations.regime import CALL_EVIDENCE, ML_CALL_EVIDENCE, commodity_tilt, duration_tilt, with_ml
 from api.calculations.models import estrella_mishkin_recession_prob
 from api.handlers.dashboard_sections import (
     load_section_inputs, build_momentum_veto, build_correlation_regime, build_debt_cycle,
@@ -624,10 +624,12 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
             f"Fed policy with {ten_yr:.2f}% 10Y yield" if ten_yr else "Fed policy uncertainty",
             f"VIX at {vix_level:.1f} ({'elevated' if vix_level and vix_level > 25 else 'normal'})" if vix_level else "Volatility risk",
             f"Yield curve (10Y–2Y) {'inverted' if yield_spread < 0 else 'flat' if yield_spread < 0.5 else 'normal' if yield_spread < 1.5 else 'steep'} ({yield_spread:+.2f}pp)"
-        ],
+        ] + ([with_ml("Fed path", _ml_ev('fed_cut_6m', 'chance of a Fed cut within 6 months'), "fed_cut")]
+             if _ml_ev('fed_cut_6m', '') else []),
         opportunities=[
-            f"{regime_chars.equity_bias.title()} equities in {regime_name}"
-            + (f" — {_ml_ev('spx_drawdown_6m', 'chance of a 10% S&P fall within 6 months')}" if _ml_ev('spx_drawdown_6m', '') else ""),
+            with_ml(f"{regime_chars.equity_bias.title()} equities in {regime_name}"
+                    + (f" — {_ml_ev('spx_drawdown_6m', 'chance of a 10% S&P fall within 6 months')}" if _ml_ev('spx_drawdown_6m', '') else ""),
+                    _ml_ev('indpro_down_6m', 'chance industrial production is lower in 6 months'), "equity"),
             f"{duration_tilt(regime_name, growth_score, carry_z).capitalize()} duration positioning"
             + (" (growth momentum " + ("strong" if growth_score > 0.6 else "weak" if growth_score < 0.4 else "middling")
                + (f", curve {'steeper' if carry_z > 0 else 'flatter'} than its 5-year norm; {CALL_EVIDENCE['duration']})"
@@ -637,7 +639,9 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
             f"{commodity_tilt(regime_name, inflation_direction).capitalize()} commodity exposure"
             + (" (inflation pressure " + ("rising" if inflation_direction > 0.55 else "falling" if inflation_direction < 0.45 else "flat")
                + f": breakevens and commodities, 3 months; {CALL_EVIDENCE['commodity']})" if inflation_direction is not None else "")
-            + (f" — {_ml_ev('oil_up_3m', 'chance oil is higher in 3 months')}" if _ml_ev('oil_up_3m', '') else ""),
+            + (f" — {_ml_ev('oil_up_3m', 'chance oil is higher in 3 months')}" if _ml_ev('oil_up_3m', '') else "")
+            + (f" — {_ml_ev('inflation_up_3m', 'chance CPI inflation is higher in 3 months')}; {ML_CALL_EVIDENCE['commodity']}"
+               if _ml_ev('inflation_up_3m', '') else ""),
         ],
         positioningGuidance=f"{regime_name}: {regime_chars.description}"
     )

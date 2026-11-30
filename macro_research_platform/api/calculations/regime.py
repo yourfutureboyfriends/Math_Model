@@ -304,6 +304,21 @@ CALL_EVIDENCE = {
 }
 
 
+# What the ML forecasts quoted beside a playbook call have been worth for that call (out-of-sample walk-forward
+# probabilities, 1990–2026, 3-month holding periods; measured Nov 2026 — docs/UPGRADE_ROUND_2026-11-23.md §74).
+ML_CALL_EVIDENCE = {
+    "commodity": "long commodities when above 50%: +43 bp a quarter over always long, better in each decade since 1990",
+    "equity": "out of equities when above 50%: about the same return as always long with less exposure; helped in the 2000s",
+    "fed_cut": "information, not a duration signal: going long duration on it lost 17 bp a quarter (cuts are priced)",
+}
+
+
+def with_ml(line: str, evidence: Optional[str], key: str) -> str:
+    """A playbook line with the ML forecast and what it has been worth for this call — unchanged when the forecast
+    has no out-of-sample skill (evidence is None)."""
+    return f"{line} — {evidence}; {ML_CALL_EVIDENCE[key]}" if evidence else line
+
+
 def get_regime_characteristics(regime: str) -> RegimeCharacteristics:
     """Get characteristics for a regime."""
     normalized = regime.lower().strip() if regime else "goldilocks"

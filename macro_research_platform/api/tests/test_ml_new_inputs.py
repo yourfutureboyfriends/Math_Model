@@ -45,3 +45,11 @@ def test_only_isolated_one_month_holes_are_filled():
     s = pd.Series([1.0, 2.0, np.nan, 4.0, np.nan, np.nan, 7.0, 8.0, np.nan], index=idx)
     out = F.fill_single_gaps(s)
     assert out.iloc[2] == 3.0 and out.iloc[4:6].isna().all() and np.isnan(out.iloc[8])
+
+
+def test_playbook_quotes_an_ml_forecast_only_with_skill_and_says_what_it_is_worth():
+    from api.calculations.regime import ML_CALL_EVIDENCE, with_ml
+    assert with_ml("Neutral equities", None, "equity") == "Neutral equities"          # no skill: line unchanged
+    line = with_ml("Neutral equities", "ML: chance industrial production is lower in 6 months 26%", "equity")
+    assert line.startswith("Neutral equities — ML: chance") and line.endswith(ML_CALL_EVIDENCE["equity"])
+    assert "not a duration signal" in ML_CALL_EVIDENCE["fed_cut"]
