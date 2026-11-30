@@ -65,6 +65,20 @@ def _fred_up(series_id: str, horizon: int, transform=None) -> Dict[str, int]:
             if np.isfinite(v) and np.isfinite(f)}
 
 
+def _fred_down(series_id: str, horizon: int) -> Dict[str, int]:
+    """1 if the series' monthly value is lower `horizon` months later."""
+    return {m: 1 - v for m, v in _fred_up(series_id, horizon).items()}
+
+
+def _fed_cut_6m() -> Dict[str, int]:
+    """1 if the monthly average fed funds rate six months later is at least 20bp lower."""
+    from api.ml.features import _fred_monthly
+    s = _fred_monthly("FEDFUNDS")
+    fut = s.shift(-6)
+    return {d.strftime("%Y-%m"): int(f <= v - 0.20) for d, v, f in zip(s.index, s.values, fut.values)
+            if np.isfinite(v) and np.isfinite(f)}
+
+
 TASKS: Dict[str, Task] = {t.name: t for t in [
     Task("recession_12m", "US recession within 12 months", "Will an NBER recession be under way at any point in the next 12 months?",
          "Recession risk on the desk; the headline model's challenger",
@@ -79,14 +93,29 @@ TASKS: Dict[str, Task] = {t.name: t for t in [
          target=lambda: _fred_up("GS10", 3)),
     Task("inflation_up_3m", "CPI inflation higher in 3 months", "Will year-on-year CPI inflation be higher in three months?",
          "The inflation axis and the commodity call",
-         ["cpi_yoy", "cpi_d3", "oil6", "usd6", "unemp_d6", "pay6", "y10_d3"], known_after=5,
-         target=lambda: _fred_up("CPIAUCSL", 3, lambda m: (m / m.shift(12) - 1) * 100)),
+         ["cpi_yoy", "cpi_d3", "oil6", "usd6", "unemp_d6", "pay6", "y10_d3", "cpi_base", "cpi_mom3"], known_after=5,
+         target=lambda: _fred_up("CPIAUCSL", 3, lambda m: (m / m.shift(12) - 1) * 100),
+         notes=["Base effects: whether y/y inflation rises is largely the latest monthly pace against the monthly changes "
+                "about to leave the 12-month window (cpi_mom3, cpi_base). Adding them lifted the logistic model's walk-forward "
+                "skill from +0.005 to +0.21 (Nov 2026)."]),
     Task("oil_up_3m", "Oil higher in 3 months", "Will WTI crude be higher in three months?",
          "The commodity call",
          ["oil6", "usd6", "cpi_d3", "pay6", "spx6", "ts"], known_after=4, target=lambda: _fred_up("WTISPLC", 3)),
     Task("unemployment_up_6m", "Unemployment higher in 6 months", "Will the unemployment rate be higher in six months?",
          "Labour-market turn; early recession warning",
          ["unemp_d6", "pay6", "ts", "ebp", "spx6", "sent_d6"], known_after=7, target=lambda: _fred_up("UNRATE", 6)),
+    Task("fed_cut_6m", "Fed cut within 6 months", "Will the fed funds rate be at least 20bp lower in six months?",
+         "Duration and front-end positioning; the policy leg of the regime playbook",
+         ["y2_ff_room", "cut_room", "unemp_d6", "ebp"], known_after=7, target=_fed_cut_6m,
+         notes=["Monthly average effective fed funds rate (FRED FEDFUNDS), 6 months ahead vs this month; 20bp so that drift "
+                "inside the target range does not count.",
+                "Inputs keep the zero floor in view: an inverted 2Y counts only when funds are above 0.5%. Four input sets "
+                "were compared on the walk-forward before this one was fixed (Nov 2026)."]),
+    Task("indpro_down_6m", "Industrial production lower in 6 months", "Will industrial production be lower in six months?",
+         "The growth leg of the regime call; cyclical exposure",
+         ["ts", "ntfs", "ebp", "pay6", "spx6", "sent_d6", "unemp_d6", "oil6"], known_after=8,
+         target=lambda: _fred_down("INDPRO", 6),
+         notes=["FRED INDPRO as revised today (not first-published values)."]),
 ]}
 
 

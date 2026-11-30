@@ -680,7 +680,10 @@ def compute(task: Task) -> Dict[str, Any]:
     sx_wf, _ = ri._cached(f"ml_{SX.VERSION}_{task.name}", lambda: SX.walk_forward(task, months_all, y_of, sx_data, sx_sec), ttl=BACKTEST_TTL)
     # one key for the walk-forward record: any change to the deep model, its data or the section engine invalidates it,
     # and history() reads exactly this key (stored on the result) rather than rebuilding its own
-    bt_key = f"ml_bt6_{D.fingerprint()}_{(joint or {}).get('data_digest','no_deep')[:16]}_{SX.VERSION}_{task.name}"
+    # the model-code fingerprint is part of the key: a change to the models or the walk-forward must not reuse a
+    # backtest the old code built (after the regime-switching seed fix, four tasks did until the cache expired)
+    bt_key = (f"ml_bt7_{model_definition_digest()[:12]}_{D.fingerprint()}_{(joint or {}).get('data_digest','no_deep')[:16]}"
+              f"_{SX.VERSION}_{task.name}")
     bt, bt_status = ri._cached(bt_key, lambda: walk_forward(task, rows, panel_keys_=pk, deep=deep_bt,
                                                                              sections=(sx_wf or {}).get("prob")), ttl=BACKTEST_TTL)
     C, P, y, T = _arrays(lab)

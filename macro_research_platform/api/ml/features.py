@@ -33,6 +33,10 @@ FEATURES: Dict[str, tuple] = {
     "oil6": ("Oil price, 6-month change", "%", "FRED WTISPLC"),
     "sent_d6": ("Consumer sentiment, 6-month change", "pts", "FRED UMCSENT"),
     "usd6": ("US dollar index, 6-month change", "%", "Yahoo DX-Y.NYB"),
+    "cpi_base": ("CPI base effect: price change about to leave the y/y window", "%", "FRED CPIAUCSL, months 9–11 ago"),
+    "cpi_mom3": ("CPI inflation, latest 3 months annualised", "%", "FRED CPIAUCSL"),
+    "cut_room": ("Room to cut: log(1 + fed funds)", "log", "FRED FEDFUNDS"),
+    "y2_ff_room": ("2Y yield below fed funds, when above 0.5%", "pp", "FRED GS2 − FEDFUNDS, 0 otherwise"),
 }
 
 # Text and news — numbers built from newspaper and press text (the 'text as data' sources central banks and macro
@@ -60,7 +64,18 @@ def _fred_monthly(series_id: str):
     from api.models_ml.recession_ensemble import _fred
     s = _fred().get_series(series_id).dropna()
     s.index = pd.to_datetime(s.index)
-    return s.resample("MS").mean()
+    return fill_single_gaps(s.resample("MS").mean())
+
+
+def fill_single_gaps(s):
+    """Interpolate isolated one-month holes inside a monthly series (October 2025 CPI and unemployment were never
+    published after the government shutdown); without this every y/y or 6-month change that spans the hole is
+    missing, and a task loses its latest forecast month. Longer runs of missing months are left alone."""
+    gap = s.isna()
+    single = gap & ~gap.shift(1, fill_value=True) & ~gap.shift(-1, fill_value=True)
+    if not single.any():
+        return s
+    return s.where(~single, s.interpolate(limit_area="inside"))
 
 
 def _yahoo_daily(symbol: str):
@@ -74,21 +89,43 @@ def _yahoo_daily(symbol: str):
     return c.dropna()
 
 
+def _base_effect(m):
+    """The month-on-month price changes that leave the y/y window over the next three months (log %, months 9–11
+    before the latest), indexed so that after the one-month publication lag they line up with the task's months."""
+    lg = np.log(m)
+    return (lg.shift(8) - lg.shift(11)) * 100
+
+
+def _fed_room(funds, two_year):
+    """2Y yield minus fed funds when it is negative and fed funds is above 0.5% (the market pricing cuts there is
+    room for); 0 otherwise — at the floor an inverted 2Y says nothing about a cut."""
+    gap = (two_year - funds).clip(upper=0)
+    return gap.where(funds > 0.5, 0.0)
+
+
+# key, FRED series (a tuple when the input needs two), transform
+FRED_JOBS: List[tuple] = [
+    ("y10", "GS10", lambda m: m), ("y10_d3", "GS10", lambda m: m.diff(3)), ("ff", "FEDFUNDS", lambda m: m),
+    ("cpi_yoy", "CPIAUCSL", lambda m: (m / m.shift(12) - 1) * 100),
+    ("cpi_d3", "CPIAUCSL", lambda m: ((m / m.shift(12) - 1) * 100).diff(3)),
+    ("unemp_d6", "UNRATE", lambda m: m.diff(6)), ("oil6", "WTISPLC", lambda m: np.log(m).diff(6) * 100),
+    ("sent_d6", "UMCSENT", lambda m: m.diff(6)),
+    ("cpi_base", "CPIAUCSL", _base_effect), ("cpi_mom3", "CPIAUCSL", lambda m: np.log(m).diff(3) * 400),
+    ("cut_room", "FEDFUNDS", lambda m: np.log1p(m.clip(lower=0))),
+    ("y2_ff_room", ("FEDFUNDS", "GS2"), _fed_room),
+]
+
+
 def _build_fred() -> Dict[str, Dict[str, float]]:
     out: Dict[str, Dict[str, float]] = {}
-    jobs: List[tuple] = [
-        ("y10", "GS10", lambda m: m), ("y10_d3", "GS10", lambda m: m.diff(3)), ("ff", "FEDFUNDS", lambda m: m),
-        ("cpi_yoy", "CPIAUCSL", lambda m: (m / m.shift(12) - 1) * 100),
-        ("cpi_d3", "CPIAUCSL", lambda m: ((m / m.shift(12) - 1) * 100).diff(3)),
-        ("unemp_d6", "UNRATE", lambda m: m.diff(6)), ("oil6", "WTISPLC", lambda m: np.log(m).diff(6) * 100),
-        ("sent_d6", "UMCSENT", lambda m: m.diff(6)),
-    ]
     cache: Dict[str, object] = {}
-    for key, sid, fn in jobs:
+    for key, sids, fn in FRED_JOBS:
         try:
-            if sid not in cache:
-                cache[sid] = _fred_monthly(sid)
-            out[key] = _known(fn(cache[sid]), 1)
+            for sid in (sids if isinstance(sids, tuple) else (sids,)):
+                if sid not in cache:
+                    cache[sid] = _fred_monthly(sid)
+            args = [cache[sid] for sid in (sids if isinstance(sids, tuple) else (sids,))]
+            out[key] = _known(fn(*args), 1)
         except Exception as e:                                         # noqa: BLE001 — absent feature, reported later
             logger.warning("[ml.features] %s (%s) unavailable: %s", key, sid, e)
     return out
@@ -152,6 +189,14 @@ def load() -> Dict[str, Dict[str, float]]:
             feats[k] = {r["month"]: r[k] for r in data["rows"] if r.get(k) is not None}
     for name, builder in (("ml_fred", _build_fred), ("ml_market", _build_market)):
         got, _ = ri._cached(name, builder)
+        if name == "ml_fred" and got is not None and not {k for k, _, _ in FRED_JOBS} <= set(got):
+            # an input added since the cache was written: rebuild now rather than report it missing until the refresh
+            try:
+                from api.handlers.macro_inputs import _disk_save
+                got = builder()
+                _disk_save(f"ri_{name}", {"data": got})
+            except Exception as e:                                     # noqa: BLE001 — keep what was cached
+                logger.warning("[ml.features] FRED input rebuild failed: %s", e)
         feats.update(got or {})
     return feats
 

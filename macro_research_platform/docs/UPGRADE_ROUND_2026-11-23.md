@@ -2371,3 +2371,40 @@ The live refit after §69 completed (all six tasks fresh); the speed-up applies 
 
 Tests: `test_ml_engine.py` (+2: the regime-switching fit ignores and preserves the global random state; walk-forward
 identical with 1 and 3 workers), `test_ml_native_fit.py` (+1: a later attempt skips tasks it already published).
+
+## 71. ML — CPI base effects, two new forecasting tasks, the October 2025 data hole (2026-11-30)
+
+Walk-forward skill vs the base rate (Brier skill; each yearly origin refitted on data known then, 1985/1990–2026):
+
+**CPI inflation higher in 3 months — improved.** Whether y/y inflation rises over the next three months is largely
+arithmetic: the latest monthly pace against the monthly changes about to leave the 12-month window. New inputs
+`cpi_base` (log change of CPI over the months 9–11 before the latest — what drops out) and `cpi_mom3` (latest 3 months,
+annualised). Logistic +0.005 → **+0.209**, factor model −0.004 → +0.203, model average +0.039 → +0.239; since 2013
+the logistic −0.06 → +0.09. (A single "gap" input scored +0.15; core-CPI gap added nothing.)
+
+**New task: Fed cut within 6 months** (`fed_cut_6m`: monthly average fed funds ≥20bp lower six months on). Inputs keep
+the zero floor in view — `y2_ff_room` (2Y yield minus fed funds when negative and funds above 0.5%, else 0),
+`cut_room` (log(1 + funds)), unemployment 6-month change, the excess bond premium. Logistic **+0.19** (AUROC 0.70),
+positive in each era (1985–99 +0.20, 2000–12 +0.22, 2013– +0.14); random forest +0.31 (AUROC 0.81); network +0.21. A
+plain set (2Y–funds, funds, unemployment) gave the logistic −0.29 — it could not see that cuts stop at zero. Four input
+sets were compared before this one was fixed, so its record is not entirely unsearched; the live record will tell.
+
+**New task: Industrial production lower in 6 months** (`indpro_down_6m`, FRED INDPRO as revised today): curve,
+credit, payrolls, equities, sentiment, unemployment, oil. Logistic **+0.17** (AUROC 0.76); by era +0.17 / +0.34 /
++0.03 — weak since 2013.
+
+**Tried, no gain — 10Y yield and oil** (still marked "not useful" on screen): policy-rate spread and its change,
+bill-rate momentum, CPI gap (yields −0.046 → −0.047 to −0.049); oil 1-month change and distance from its 12-month
+average (−0.014 → −0.015). Traded prices; no forecastable edge found in these inputs.
+
+**October 2025 hole.** CPI and unemployment for October 2025 were never published (government shutdown). Every y/y or
+6-month change spanning it was missing — the CPI task's latest forecast month had already slipped to September, and
+from next month every CPI-based input would have. `features.fill_single_gaps` interpolates isolated one-month holes
+inside a monthly FRED series (longer runs, e.g. 1977 sentiment, are left alone); used by the inputs and the targets.
+
+**Also.** The saved-backtest key now includes the model-code fingerprint (`ml_bt7_…`), so a code change cannot reuse a
+backtest built by the old code. The FRED input cache is rebuilt when an input has been added since it was written.
+New tasks appear on the ML page; the factor-discovery campaigns keep their six tasks.
+
+Tests: `api/tests/test_ml_new_inputs.py` (5: base effect window, floor-aware Fed input, task registration and horizons,
+the 20bp cut target, single-gap filling).

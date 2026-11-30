@@ -21,7 +21,7 @@ CONTRACT_VERSION = 'forecast-pairing-v1'
 
 # Prediction horizon per task, in months: the length of the outcome window the label describes.
 HORIZON = {'recession_12m': 12, 'spx_drawdown_6m': 6, 'yields_up_3m': 3, 'inflation_up_3m': 3,
-           'oil_up_3m': 3, 'unemployment_up_6m': 6}
+           'oil_up_3m': 3, 'unemployment_up_6m': 6, 'fed_cut_6m': 6, 'indpro_down_6m': 6}
 
 REASONS = {
     'missing_issue_time': 'No issue timestamp recorded',

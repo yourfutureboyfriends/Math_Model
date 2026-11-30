@@ -39,6 +39,8 @@ export const KNOWN_TASKS: { task: string; title: string }[] = [
   { task: 'inflation_up_3m', title: 'CPI inflation higher in 3 months' },
   { task: 'oil_up_3m', title: 'Oil higher in 3 months' },
   { task: 'unemployment_up_6m', title: 'Unemployment higher in 6 months' },
+  { task: 'fed_cut_6m', title: 'Fed cut within 6 months' },
+  { task: 'indpro_down_6m', title: 'Industrial production lower in 6 months' },
 ];
 
 export const ML_REQUEST_TIMEOUT_MS = 20_000;

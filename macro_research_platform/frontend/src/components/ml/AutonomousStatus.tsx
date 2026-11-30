@@ -6,7 +6,7 @@ import {useStreamedPayload} from '@/store/mlStreamStore';
 import { fixedDp } from '@/lib/format';
 import type { AutonomousStatusResponse } from '@/types/ml';
 const time=(value:unknown)=>value?new Date(value as string|number).toLocaleString():'Not yet recorded';
-const LABELS:Record<string,string>={recession_12m:'Recession',spx_drawdown_6m:'Equity drawdown',yields_up_3m:'Treasury yields',inflation_up_3m:'Inflation',oil_up_3m:'Oil',unemployment_up_6m:'Unemployment'};
+const LABELS:Record<string,string>={recession_12m:'Recession',spx_drawdown_6m:'Equity drawdown',yields_up_3m:'Treasury yields',inflation_up_3m:'Inflation',oil_up_3m:'Oil',unemployment_up_6m:'Unemployment',fed_cut_6m:'Fed cut',indpro_down_6m:'Industrial production'};
 /** A count the pipeline did not report is not a count of zero. Both of these come from
  *  source_replay_readiness, but only its readiness path reports the threshold — the trained-cohort
  *  path reports a count alone. 24 is that function's default argument, so supplying it here would
