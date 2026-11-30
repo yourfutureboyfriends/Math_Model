@@ -174,6 +174,28 @@ def test_a_later_attempt_of_the_same_job_skips_tasks_it_already_published(world)
     assert out['tasks'][0]['resumed'] is True and out['published'] == 2
 
 
+def test_completed_fit_with_tasks_still_not_fresh_does_not_block_the_month(world):
+    from api.ml import engine
+    first = engine.ensure_fit('scheduler', 'schedule')['job']
+    publish('recession_12m', 1.0, job=first['id'])
+    _end(first['id'], 'completed')                                  # finished, but only one task is fresh
+    again = engine.ensure_fit('scheduler', 'schedule')
+    assert again['created'] and 'recession_12m' not in again['job']['config']['tasks']
+    for n in engine.TASKS:
+        publish(n, 2.0, job=again['job']['id'])
+    _end(again['job']['id'], 'completed')                           # everything fresh: the slot is done
+    assert engine.ensure_fit('scheduler', 'schedule')['created'] is False
+
+
+def test_a_fit_fingerprints_every_task_before_fitting_any(world, monkeypatch):
+    from api.ml import engine, native_results as NR
+    seen = []
+    monkeypatch.setattr(NR, 'compatibility', lambda task: seen.append(task.name) or 'c')
+    monkeypatch.setattr(engine, 'fit_and_publish', lambda name, *a, **k: (seen.append('fit:' + name), {'task': name, 'outcome': 'published'})[1])
+    engine.job_native_fit({'tasks': 'recession_12m,spx_drawdown_6m'}, lambda *a: None, {'id': 'j', 'created_at': 1.0})
+    assert seen[:2] == ['recession_12m', 'spx_drawdown_6m'] and seen.index('fit:recession_12m') > 1
+
+
 def test_failed_automatic_fit_is_not_retried_automatically(world):
     from api.ml import engine
     first = engine.ensure_fit('scheduler', 'schedule')['job']

@@ -2428,3 +2428,18 @@ Note: published results carry a fingerprint of the ML source files, so the resta
 every task once (cold, ~15 minutes with these settings).
 
 Tests: `test_ml_engine.py` (+1: worker count by memory, cores and the explicit setting).
+
+## 73. ML fits — fingerprints taken when the code loads; a completed fit no longer blocks the month (2026-11-30)
+
+**Found after §72's restart.** Six tasks were "incompatible" under every version of the code, and nothing would refit
+them until December. Two causes:
+1. *Fingerprint read late.* A published result carries a fingerprint of the model source, read from disk with
+   `inspect.getsource` — lazily, when each task was published. `engine.py` was edited while the 19:00 fit ran, so the
+   later tasks fingerprinted shifted lines of the new file. Now `_MODEL_SOURCES` is taken once when `engine.py` is
+   imported (the file on disk is then the code loaded) and a fit job fingerprints all its tasks before fitting any.
+2. *A completed job held the slot.* §69 chained a new automatic key only past an *interrupted* job; the month's chain
+   ended at a *completed* one, so every trigger returned it. Now a completed job is chained past too when tasks it was
+   meant to cover are still not fresh (same bound: 3 a month); once everything is fresh the slot is done.
+
+Tests: `test_ml_native_fit.py` (+2: a completed fit with stale tasks does not block the month; a fit fingerprints every
+task before fitting any).

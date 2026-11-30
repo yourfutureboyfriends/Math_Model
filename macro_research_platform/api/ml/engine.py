@@ -84,12 +84,22 @@ def model_definition_digest() -> str:
     walk-forward and calibration code, the roster settings and MODEL_VERSION. Edits elsewhere in this module
     (provenance fields, API plumbing, comments) do not invalidate results."""
     import hashlib
-    import inspect
     parts = [MODEL_VERSION, repr((ROSTER, N_NETS, N_FACTORS, PANEL_START_BY, FFILL_MONTHS, ALPHA, MIN_LIVE_MONTHS))]
-    for obj in (Logit, BaggedNet, Factors, TunedNet, Model, _boost, _inner_split, _logloss, activity_composite,
-                regime_probabilities, regime_features, panel_keys, _carry, dataset, cutoff, _platt_series, _arrays, walk_forward):
-        parts.append(inspect.getsource(obj))
+    parts += _MODEL_SOURCES or _model_sources()
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+_MODEL_SOURCES: List[str] = []
+
+
+def _model_sources() -> List[str]:
+    """Source text of the model definitions. Taken once when this module is imported (bottom of the file), while the
+    file on disk is the code that was loaded: read later, after an edit, inspect returns shifted lines and the
+    fingerprint matches no version of the code (30 Nov 2026)."""
+    import inspect
+    return [inspect.getsource(obj) for obj in (Logit, BaggedNet, Factors, TunedNet, Model, _boost, _inner_split, _logloss,
+                                               activity_composite, regime_probabilities, regime_features, panel_keys, _carry,
+                                               dataset, cutoff, _platt_series, _arrays, walk_forward)]
 
 
 # ── models ────────────────────────────────────────────────────────────────────
@@ -895,6 +905,11 @@ def job_native_fit(config: Dict[str, Any], progress, job: Dict[str, Any]) -> Dic
     # job views give ISO timestamps; the generation orders publications by when the fit was requested
     generation = (datetime.fromisoformat(created).timestamp() if isinstance(created, str) else float(created or time.time()))
     from api.ml import native_results as NR
+    # Fingerprint every task's code now, at the start: the fingerprint reads the model source from disk, and computed
+    # lazily at each task's publish it picked up a file edited mid-run (30 Nov 2026: six results were published with a
+    # fingerprint no version of the code matches).
+    for name in names:
+        NR.compatibility(TASKS[name])
     out = []
     for i, name in enumerate(names):
         # A later attempt of this job (after its worker was lost) resumes: a task this job already published, still
@@ -933,17 +948,19 @@ AUTO_FIT_RETRIES = 3
 
 def _auto_fit_key(base: str, tasks: Optional[List[str]]) -> Tuple[str, Optional[List[str]]]:
     """The month's automatic-fit key. When the fit under it was interrupted (its worker lost — a restart, not an
-    error in the fit), the next automatic trigger chains a new key off that job, up to AUTO_FIT_RETRIES times a month,
-    and fits only the tasks not already fresh (the interrupted run may have published some). A failed fit is not
+    error in the fit), or completed while tasks are still not fresh, the next automatic trigger chains a new key off
+    that job, up to AUTO_FIT_RETRIES times a month, and fits only the tasks not already fresh. A failed fit is not
     retried automatically: the same error would recur; an operator refresh or next month's slot picks it up.
 
     Before this, the month's key named the interrupted job and every later trigger returned it: on 29 Nov 2026 two
-    restarts during a 30-minute fit left four of six tasks without a current forecast for the rest of the month."""
+    restarts during a 30-minute fit left four of six tasks without a current forecast for the rest of the month; on
+    30 Nov a completed fit whose results did not match the running code blocked the slot the same way."""
     from api.ml import jobs, native_results as NR
+    stale = [n for n in (tasks or TASKS) if NR.read(TASKS[n])["state"] != "fresh"]
     key, retried = base, False
     for _ in range(AUTO_FIT_RETRIES):
         job = jobs.find_by_key(key)
-        if not job or job["state"] != "interrupted":
+        if not job or not (job["state"] == "interrupted" or (job["state"] == "completed" and stale)):
             break
         key, retried = f"{base}:after:{job['id']}", True
     if retried and tasks is None:
@@ -1210,3 +1227,6 @@ def registry() -> Dict[str, Any]:
                            "live_months":len(model_counts.get((name,k),set()))})
     return {"stages": stages, "promotions": promos, "retrains": retrains, "recent_forecasts": recent,
             "deep_sequence_training":__import__("api.ml.deep",fromlist=["status"]).status(),"training": _fitting_tasks(), "models": {k: {"name": v[0], "what": v[1]} for k, v in MODEL_INFO.items()}}
+
+
+_MODEL_SOURCES = _model_sources()
