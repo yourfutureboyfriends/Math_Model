@@ -2085,3 +2085,34 @@ assessed the conflict on the screen (managed, review due in a year) and declined
 
 Tests: `api/tests/test_conflicts.py` (3: lifecycle and review limits, gift thresholds and the yearly total per
 counterparty, routes and visibility), `ConflictsSection.test.tsx` (2).
+
+## 61. Next stage — AIFMD Annex IV draft regulatory return (2026-11-30)
+
+A fund manager reports each fund to its regulator periodically (AIFMD art. 24 and Annex IV; in the UK through the
+FCA's RegData — annually for a small registered manager). Every input now exists on the platform; nothing assembled it.
+
+`api/annex_iv.py`, `api/routers/annex_iv.py`, screen **Governance → Regulatory Return** (PM and compliance only):
+- **Identification** — fund, base currency, period end, NAV, assets under management (gross value of positions).
+- **Instruments and exposures** — main instruments by asset class, the ten principal exposures and the five largest
+  concentrations, each as % of NAV.
+- **Geography** — % of NAV by Annex IV region (EEA, Europe non-EEA, North America, Asia-Pacific, Middle East, Africa,
+  South America), by listing exchange.
+- **Investors** — number, and the share held by the five largest (capital register).
+- **Liquidity** — the portfolio's share sellable in each Annex IV period (≤1 day, 2–7, 8–30, 31–90, 91–180, 181–365,
+  longer) at 20% of daily volume; the investors' share redeemable in each period under monthly dealing (all of it in
+  8–30 days).
+- **Leverage** — gross and commitment methods.
+- **Gaps** — everything the draft couldn't establish, listed for compliance: positions without an asset class or
+  volume, FX/indices outside the geography, and two standing caveats (no derivatives or netting modelled, so commitment
+  = gross; geography by listing, so ETFs need look-through).
+- **Workflow** — a live preview from today's data; the PM prepares a finished period (refused before it ends);
+  compliance approves it for filing (not the preparer; a note of what was checked is required) and it is frozen;
+  each prepared return downloads as JSON. The screen files nothing.
+
+Live data: the main fund is all cash (NAV 25,000, no positions or investors) — the preview shows that with the gaps.
+Checked on the isolated environment: preparing Q4 before it ends was refused; the PM prepared 2026-Q3 (NAV 10.0m,
+two US positions = 1.2% gross leverage, two investors, everything sellable within a day); compliance approved it on the
+screen. Found and fixed on the way: after approving, the open return still showed "draft" until the slow preview
+reloaded — it now shows the approval at once.
+
+Tests: `api/tests/test_annex_iv.py` (4), `RegulatoryReturnSection.test.tsx` (3).

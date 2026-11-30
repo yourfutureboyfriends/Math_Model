@@ -95,6 +95,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'capital-accounts': 'Investor Capital Accounts',
   'trade-errors': 'Trade Errors',
   'best-execution': 'Best Execution',
+  'regulatory-return': 'Regulatory Return',
   'pitch-review': 'Pitch Review',
   'pitch-scorecard': 'Pitch Scorecard',
   'post-mortems': 'Post-Mortems',

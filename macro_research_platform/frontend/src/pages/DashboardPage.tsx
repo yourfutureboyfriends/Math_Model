@@ -105,6 +105,7 @@ import {
   RegimeSection,
   RegimeTransitionSection,
   RegionalMacroSection,
+  RegulatoryReturnSection,
   RestrictedListSection,
   RiskAnalyticsSection,
   RiskIndicatorsSection,
@@ -904,6 +905,13 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Best Execution"><WhenNear label="Best Execution" ids={["best-execution"]}>
           <Suspense fallback={<SectionSkeleton />}>
             <BestExecutionSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+      <div className="terminal-section">
+        <ErrorBoundary sectionName="Regulatory Return"><WhenNear label="Regulatory Return" ids={["regulatory-return"]}>
+          <Suspense fallback={<SectionSkeleton />}>
+            <RegulatoryReturnSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

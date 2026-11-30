@@ -305,6 +305,9 @@ export const TradeErrorsSection = lazy(() =>
 export const BestExecutionSection = lazy(() =>
   import('./risk/BestExecutionSection').then(m => ({ default: m.BestExecutionSection }))
 );
+export const RegulatoryReturnSection = lazy(() =>
+  import('./risk/RegulatoryReturnSection').then(m => ({ default: m.RegulatoryReturnSection }))
+);
 export const PersonalTradingSection = lazy(() =>
   import('./risk/PersonalTradingSection').then(m => ({ default: m.PersonalTradingSection }))
 );

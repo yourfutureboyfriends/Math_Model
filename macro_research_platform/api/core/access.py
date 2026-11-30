@@ -44,6 +44,7 @@ SENSITIVE_READ_PREFIXES = (
     "/api/v1/pitches", "/api/v1/trading", "/api/v1/workflows",
     # investors' own statements, the trade-error log and best-execution reviews
     "/api/v1/investor", "/api/v1/trade-errors", "/api/v1/best-execution", "/api/v1/capital",
+    "/api/v1/regulatory",
 )
 # An investor (LP) login may reach only these (api/investor_portal.py) — every other API path is refused, reads
 # included, whatever the route itself would allow.
