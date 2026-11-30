@@ -11,7 +11,7 @@ export interface ColumnarSnapshot {
   types?: string[];
 }
 
-export interface SatelliteSweep { day: string; status: string; boxes_done: number; boxes: number; boxes_failed: number | null; grid_degrees: number; position_basis: string; source: string }
+export interface SatelliteSweep { day: string; status: string; /** days since the observation day */ age_days?: number | null; /** more than a week behind: refreshes are failing */ stale?: boolean; boxes_done: number; boxes: number; boxes_failed: number | null; grid_degrees: number; position_basis: string; source: string }
 /** GET /mkt/ship/world?layer=live — live AIS positions. */
 export interface ShipWorldResponse extends ColumnarSnapshot {
   types: string[];

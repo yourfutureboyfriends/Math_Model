@@ -2637,3 +2637,28 @@ Full backend suite after the fixes: 2748 passed, 0 failed (31 skipped).
 
 Tests: `api/tests/test_ml_label_source.py` (3: targets looked up at call time; never the retired fixed-name files;
 labels from the published result's backtest).
+
+## 81. Frozen-data audit — every cache read checked against what is still written (2026-11-30)
+
+§80 found research labels silently frozen for four weeks (a cache read by a name nothing writes any more). That class
+of bug raises no error, so every cache read was audited:
+
+- **Bare fixed-name reads** (no age limit, used as a primary source): `research_inputs.features` (curve, payrolls, EBP,
+  Baa, ML FRED and market features), `ri_ml_panel`, `ri_ml_context`, `ri_ml_text`, `ri_ml_extended`,
+  `model_asset_prices_v2`, `monthly_panel` — every file was refreshed today. Fine.
+- **Age-limited reads** (`_cached(…, ttl)`, FRED series with a 1-hour TTL): refetch when old; an older file is only a
+  fallback after a failed fetch. The 107 FRED series files over a week old are request variants nobody has asked for
+  lately, not frozen inputs.
+- **Superseded versions** (`ri_ml_bt`, `bt6`, `deep_v1`–`v4`, older section caches) and two orphaned files
+  (`portwatch_chokepoints_1100.json`, `worldmap_slow_v2.json`): nothing reads them; left in place (deletion is the
+  user's call).
+- **Found frozen: the satellite vessel-presence layer** (Global Fishing Watch). It rebuilds every 20 hours, but its
+  snapshot was for 30 Oct, built 3 Nov. Global Fishing Watch has paused the feature upstream (HTTP 404: "temporarily
+  unavailable because of infrastructure constraints and an upstream data dependency issue"); each refused rebuild left
+  the status "ready (from disk)" and logged nothing, while the ship map kept serving the month-old layer. Now a refused
+  refresh records the provider's reason ("refresh failed — …"), logs a warning and keeps the dated snapshot; the
+  satellite block carries `age_days` and `stale` (more than 7 days behind), and the ship map shows "(31 days old — not
+  refreshing)" in amber.
+
+Tests: `api/tests/test_presence_staleness.py` (2: age and threshold; a refused refresh keeps the snapshot and reports
+the provider's reason).

@@ -543,6 +543,7 @@ def _presence_build() -> None:
     url = f"{GFW}/4wings/report"
     # latest day with data: GFW's presence layer runs ~2–4 days behind
     day = None
+    refusal = None                       # the provider's own reason, when it answers but has nothing to give
     for back in (2, 3, 4, 5, 6, 7):
         d0 = date.today() - timedelta(days=back)
         probe = {"type": "Polygon", "coordinates": [[[103, 1], [104.5, 1], [104.5, 1.5], [103, 1.5], [103, 1]]]}    # Singapore Strait
@@ -553,10 +554,20 @@ def _presence_build() -> None:
             if r.ok and any(list(e.values())[0] for e in r.json().get("entries", [])):
                 day = d0
                 break
+            if not r.ok:
+                try:
+                    refusal = "; ".join(m.get("detail") or m.get("title") or "" for m in r.json().get("messages", [])) or f"HTTP {r.status_code}"
+                except Exception:                                      # noqa: BLE001
+                    refusal = f"HTTP {r.status_code}"
         except Exception as e:
             logger.info("[gfw] probe %s: %s", d0, e)
     if not day:
-        _presence["status"] = "GFW presence data unavailable"
+        # Keep the last snapshot (it is still dated by its observation day) but say why it isn't refreshing — before,
+        # a refused refresh left "ready (from disk)" and logged nothing: from 3 Nov 2026 the layer stayed on 30 Oct
+        # while Global Fishing Watch had paused the feature upstream.
+        reason = refusal or "no day with data in the last week"
+        _presence["status"] = f"refresh failed — {reason}"
+        logger.warning("[gfw] presence refresh failed: %s (keeping the snapshot for %s)", reason, _presence.get("day"))
         return
     boxes = [(lo, la) for la in range(-75, 90, 15) for lo in range(-180, 180, 15)]
     _presence.update(status="building", boxes=len(boxes), boxes_done=0, boxes_failed=0)
@@ -604,6 +615,17 @@ def _presence_build() -> None:
         logger.info("[gfw] presence: %d vessels for %s", len(latest), day)
     else:
         _presence["status"] = "no vessels returned"
+
+
+PRESENCE_STALE_DAYS = 7        # GFW runs 2–4 days behind; a week behind means refreshes are failing
+
+
+def presence_age_days(day: Optional[str], today: Optional[date] = None) -> Optional[int]:
+    """Days between the satellite layer's observation day and today."""
+    try:
+        return ((today or date.today()) - date.fromisoformat(str(day)[:10])).days
+    except (TypeError, ValueError):
+        return None
 
 
 def presence_start() -> None:
@@ -654,8 +676,10 @@ def world_vessels_json(layer: str = "all") -> bytes:
     if layer == "sat":
         def sat():
             rows = _sat_rows()
+            age = presence_age_days(_presence.get("day"))
             return json.dumps({"cols": WORLD_SHIP_COLS, "types": TYPE_CODES, "rows": rows, "built": _presence.get("built"),
-                               "satellite": {"day": _presence.get("day"), "status": _presence.get("status"), "boxes_done": _presence.get("boxes_done"),
+                               "satellite": {"day": _presence.get("day"), "status": _presence.get("status"), "age_days": age,
+                                             "stale": age is not None and age > PRESENCE_STALE_DAYS, "boxes_done": _presence.get("boxes_done"),
                                              "boxes": _presence.get("boxes"), "boxes_failed": _presence.get("boxes_failed"), "grid_degrees": 0.1, "position_basis": "provider cell centre, not a vessel fix", "source": "Global Fishing Watch AIS presence (satellite + terrestrial), "
                                                                                        "last available day, 0.1° grid"}}, separators=(",", ":")).encode()
         return _cached(f"ship:world:sat:{_presence.get('built')}", 300, sat)
