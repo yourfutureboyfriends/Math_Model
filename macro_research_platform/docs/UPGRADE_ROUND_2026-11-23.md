@@ -2143,3 +2143,28 @@ notification, then closed it.
 
 Tests: `api/tests/test_breaches.py` (3: validation and limit-event suggestions/linking, assess → notify → close with
 the flags, routes), `BreachesSection.test.tsx` (2).
+
+## 63. Next stage — compliance calendar (2026-11-30)
+
+The compliance records now live on ten screens, each with its own deadlines; nothing showed what is due across them.
+
+`api/compliance_calendar.py`, `GET /api/v1/compliance/calendar` (PM and compliance), screen **Governance → Compliance
+Calendar** (first in the group): every obligation and open item as **overdue**, **due** or **up to date**, most urgent
+first, each with its deadline and an "Open →" link to the screen where it is dealt with.
+- Breaches awaiting assessment (overdue after 5 business days), reportable ones not notified, remediation late.
+- Conflicts awaiting assessment, reviews overdue or due within 30 days, gifts awaiting approval.
+- Trade errors awaiting review, open over 30 days, money owed to the fund.
+- Best execution: the latest finished quarter not signed off (due 30 days after it ends).
+- Liquidity stress test: none recorded, or the last more than a year old.
+- Regulatory return: the latest finished year not approved (due 30 days after it ends).
+- Capital statements: the next month to issue (due 20 days after it ends).
+- Code of ethics: reports overdue or due, filed reports to review. Pricing: open exceptions.
+- Nothing is owed for a period before the fund's first NAV (Moriah's records start 26 Oct 2026, so the first Annex IV
+  return covers 2026, due 30 Jan 2027). In the paper phase the screen says the deadlines are a rehearsal.
+- Each source is read on its own: one that fails shows as an "error" line instead of hiding the others.
+
+Live data today: overdue — no liquidity stress test recorded; due — 4 code-of-ethics reports; everything else up to
+date. Checked on the isolated environment: overdue 2026-10 capital statements, a trade error awaiting review and the
+ethics reports listed; "Open →" took the PM to Investor Capital Accounts.
+
+Tests: `api/tests/test_compliance_calendar.py` (4), `ComplianceCalendarSection.test.tsx` (2).

@@ -22,6 +22,8 @@
   POST /api/v1/compliance/breaches/{id}/assess     compliance: severity, reportable or not and why, remediation and due date
   POST /api/v1/compliance/breaches/{id}/notify     compliance records the notification to the regulator
   POST /api/v1/compliance/breaches/{id}/close      compliance closes it once put right
+
+  GET  /api/v1/compliance/calendar                 every obligation across the registers: overdue, due, up to date
 """
 import asyncio
 from typing import Any, Dict, List, Optional
@@ -346,3 +348,12 @@ async def breach_close(request: Request, bid: int, body: NoteIn):
         _err(e)
     await _audit(u["username"], "breach_closed", f"Breach #{bid} closed", f"breach:{bid}")
     return b
+
+
+# ── compliance calendar (api/compliance_calendar.py) ───────────────────────────
+@router.get("/api/v1/compliance/calendar")
+async def compliance_calendar(request: Request):
+    """Every compliance obligation and open item across the registers: overdue, due, up to date (PM and compliance)."""
+    from api import compliance_calendar as cc
+    _user(request, {"pm", "risk"})
+    return await asyncio.wait_for(asyncio.to_thread(cc.calendar), timeout=90)

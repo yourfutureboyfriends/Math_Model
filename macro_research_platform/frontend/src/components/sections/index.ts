@@ -320,6 +320,9 @@ export const ConflictsSection = lazy(() =>
 export const BreachesSection = lazy(() =>
   import('./risk/BreachesSection').then(m => ({ default: m.BreachesSection }))
 );
+export const ComplianceCalendarSection = lazy(() =>
+  import('./risk/ComplianceCalendarSection').then(m => ({ default: m.ComplianceCalendarSection }))
+);
 export const ExpertCallsSection = lazy(() =>
   import('./risk/ExpertCallsSection').then(m => ({ default: m.ExpertCallsSection }))
 );
