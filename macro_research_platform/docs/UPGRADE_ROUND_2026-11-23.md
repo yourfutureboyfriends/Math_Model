@@ -2610,3 +2610,30 @@ month — mostly persistence plus a little — while the ML tasks forecast CPI a
 Blending dilutes the first with the second; regime skill drops on every axis and the tactical portfolio does no
 better (the growth-only 0.63 is within noise of 0.62). The ML forecasts stay where §74 put them — beside the
 playbook's calls.
+
+## 80. Test isolation — eight order-dependent failures fixed; a stale-label bug they were hiding (2026-11-30)
+
+Every full backend run reported eight failures that passed alone (seven `test_ml_lifecycle` / `test_ml_round3` tests
+and `test_telemetry_keeps_stages_without_symbols_or_query_data`), so a real regression could hide among them.
+
+**ML tests.** Narrowed to one predecessor, `test_ml_campaigns_retraining.py`. `factor_shadow` bound
+`research_inputs.targets` at import (`from … import targets as _targets`); a test in that file replaces
+`research_inputs.targets` with a stub, and when `factor_shadow` was first imported while the stub was in place it kept
+the stub for the rest of the process — later shadow-scoring tests got its canned labels and their own lookups never ran.
+`factor_shadow` now looks the function up at call time.
+
+**A production bug found on the way.** `research_inputs._labels` — the observed labels for shadow scoring and factor
+research — read fixed names `ri_ml_bt4_<task>` / `ri_ml_bt3_<task>`. The engine stopped writing those in early
+November (its backtest keys now carry the model fingerprint), so every lookup since returned labels frozen on 4 Nov
+(CPI task: last labelled month 2026-06); outcomes maturing later were not collected, and the new tasks had no saved
+labels at all. It now reads the walk-forward behind the currently published result (`backtest_key`, refitted monthly),
+else the task's own target — CPI labels now run to 2026-07 and will stay current.
+
+**Telemetry test.** The route store caps itself at 256 routes and files later ones under OTHER (intended: bounded
+memory); after the rest of the suite had used the slots the test's route was not listed under its own name. The test
+now starts from an empty route table.
+
+Full backend suite after the fixes: 2748 passed, 0 failed (31 skipped).
+
+Tests: `api/tests/test_ml_label_source.py` (3: targets looked up at call time; never the retired fixed-name files;
+labels from the published result's backtest).

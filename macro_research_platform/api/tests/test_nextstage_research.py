@@ -143,8 +143,11 @@ def test_http_stress_requires_finite_sensitivities(env):
     assert c.post('/api/v1/workflows/portfolio-stress',json={'base_currency':'USD','positions':[position(equity_beta=20)]}).status_code==422
 
 
-def test_telemetry_keeps_stages_without_symbols_or_query_data():
+def test_telemetry_keeps_stages_without_symbols_or_query_data(monkeypatch):
     from api.workflows import telemetry as t
+    # a fresh route table: the store caps itself at 256 routes and files later ones under OTHER, so after the rest of
+    # the suite has used the slots this route would not appear under its own name
+    monkeypatch.setattr(t, '_ROUTES', {})
     token=t.begin_request()
     with t.stage('yahoo_provider'):pass
     stages=t.end_request(token)

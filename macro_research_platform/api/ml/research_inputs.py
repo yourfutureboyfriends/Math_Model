@@ -14,11 +14,22 @@ def features():
 
 
 def _labels(task):
-    # These are observed labels persisted by the native walk-forward pipeline, not model predictions.
-    for version in ('4','3'):
-        data=(_disk_load('ri_ml_bt'+version+'_'+task.name) or {}).get('data',{}).get('history',{})
-        if data.get('months') and len(data['months'])==len(data.get('y',[])):
-            return {m:int(y) for m,y in zip(data['months'],data['y']) if y in (0,1)}
+    """Observed labels (not predictions) from the walk-forward behind the task's currently published result — the
+    record that result names (`backtest_key`), refitted monthly — else the task's own target.
+
+    It used to read fixed names `ri_ml_bt4_<task>` / `ri_ml_bt3_<task>`, which the engine stopped writing in early
+    November 2026 (its keys now carry the model fingerprint): every lookup since returned labels frozen on 4 Nov (the
+    CPI task's last labelled month 2026-06), so outcomes maturing later were never collected, and a test task named
+    like a leftover file could read it."""
+    try:
+        from api.ml import engine
+        published = engine.cached(task.name) if task.name in engine.TASKS else None
+        key = (published or {}).get('backtest_key')
+        data = (_disk_load('ri_' + key) or {}).get('data', {}).get('history', {}) if key else {}
+        if data.get('months') and len(data['months']) == len(data.get('y', [])):
+            return {m: int(y) for m, y in zip(data['months'], data['y']) if y in (0, 1)}
+    except Exception:                                                  # noqa: BLE001 — fall back to the target itself
+        pass
     return task.target()
 
 

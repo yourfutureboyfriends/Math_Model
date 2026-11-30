@@ -5,13 +5,15 @@ from pathlib import Path
 import math
 import numpy as np
 from api.ml import research_ledger as L
-from api.ml.research_inputs import targets as _targets
+from api.ml import research_inputs as _inputs
 
 
 def archived_targets(task):
     # Operational collection of outcomes for already-issued frozen forecasts. Restricted months are routed to the
     # campaign vault below, never to the public ledger.
-    return _targets(task,'collection')
+    # looked up at call time, not bound at import: a binding taken while a test (or a hot reload) had replaced
+    # research_inputs.targets kept the replacement for the rest of the process
+    return _inputs.targets(task,'collection')
 
 
 def number(month):
