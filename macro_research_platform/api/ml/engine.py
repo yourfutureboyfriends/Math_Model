@@ -273,7 +273,11 @@ def regime_probabilities(series: np.ndarray, train_end: int) -> Optional[np.ndar
     those parameters — each month's probability uses data up to that month only."""
     import warnings
     from statsmodels.tsa.regime_switching.markov_regression import MarkovRegression
+    # search_reps draws random starting values from numpy's global generator: unseeded, the same data gave different
+    # fits (and failures) from run to run. Seed it for this fit only and put the caller's state back.
+    state = np.random.get_state()
     try:
+        np.random.seed(0)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             res = MarkovRegression(series[:train_end], k_regimes=2, trend="c", switching_variance=True).fit(disp=False, search_reps=8)
@@ -286,6 +290,8 @@ def regime_probabilities(series: np.ndarray, train_end: int) -> Optional[np.ndar
     except Exception as e:                                       # noqa: BLE001 — the model is then skipped
         logger.warning("[ml] regime-switching fit failed: %s", e)
         return None
+    finally:
+        np.random.set_state(state)
 
 
 def regime_features(prob: np.ndarray) -> np.ndarray:
@@ -361,6 +367,47 @@ def _arrays(rows: List[Dict[str, Any]]) -> Tuple[np.ndarray, np.ndarray, np.ndar
             np.array([r.get("t", []) for r in rows], float))
 
 
+def _fit_origin(known_after: int, local: List[str], tr: List[Dict[str, Any]], te: List[Dict[str, Any]],
+                P_all: Optional[np.ndarray], panel_keys_: Optional[List[str]], pos: Dict[str, int]) -> Dict[str, List[float]]:
+    """One walk-forward origin: every local model fitted on `tr`, raw probabilities for `te`."""
+    y_tr = np.array([r["y"] for r in tr])
+    Ctr, Ptr, _, Ttr = _arrays(tr)
+    Cte, Pte, _, Tte = _arrays(te)
+    out: Dict[str, List[float]] = {}
+    for k in local:
+        if k == "regime_switch":
+            end = pos[tr[-1]["month"]] + 1
+            comp = activity_composite(P_all, panel_keys_ or [], end) if panel_keys_ else None
+            prob = regime_probabilities(comp[:pos[te[-1]["month"]] + 1], end) if comp is not None else None
+            if prob is None:
+                out[k] = [float(y_tr.mean())] * len(te)
+                continue
+            F = regime_features(prob)
+            m = Logit().fit(F[[pos[r["month"]] for r in tr]], y_tr)
+            out[k] = [float(v) for v in m.predict(F[[pos[r["month"]] for r in te]])]
+        else:
+            out[k] = [float(v) for v in Model(k, known_after).fit(Ctr, Ptr, y_tr, Ttr).predict(Cte, Pte, Tte)]
+    return out
+
+
+def walk_forward_workers(n_origins: int) -> int:
+    """Processes for the walk-forward origins: ML_WALK_FORWARD_WORKERS if set (1 = in this process), else up to 8,
+    leaving cores for the API."""
+    import os
+    env = os.environ.get("ML_WALK_FORWARD_WORKERS")
+    if env:
+        return max(1, int(env))
+    return max(1, min(8, (os.cpu_count() or 2) - 2, n_origins))
+
+
+def _parallel_origins(args: List[tuple]) -> List[Dict[str, List[float]]]:
+    n = walk_forward_workers(len(args))
+    if n <= 1 or len(args) <= 1:
+        return [_fit_origin(*a) for a in args]
+    from joblib import Parallel, delayed
+    return Parallel(n_jobs=n, backend="loky")(delayed(_fit_origin)(*a) for a in args)
+
+
 def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[str]] = None,
                  panel_keys_: Optional[List[str]] = None, deep: Optional[Dict[str, float]] = None,
                  sections: Optional[Dict[str, float]] = None) -> Optional[Dict[str, Any]]:
@@ -376,6 +423,7 @@ def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[s
     raw: Dict[str, List[float]] = {k: [] for k in roster}
     ys: List[int] = []
     tm: List[str] = []
+    origins = []
     for yr in range(max(task.start_year, int(months[0][:4]) + 12), int(months[-1][:4]) + 1):
         cut = cutoff(yr, task.known_after)
         tr = [r for r in lab if r["month"] < cut]
@@ -383,23 +431,16 @@ def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[s
         y_tr = np.array([r["y"] for r in tr])
         if not te or len(tr) < 120 or y_tr.sum() < 10 or (1 - y_tr).sum() < 10:
             continue
-        Ctr, Ptr, _, Ttr = _arrays(tr)
-        Cte, Pte, _, Tte = _arrays(te)
+        origins.append((tr, te))
+    local = [k for k in roster if k not in pre]
+    # Each yearly origin refits every local model on data before its own cutoff — independent of the other years — so
+    # the origins run in parallel and are assembled in year order. Same fits, same seeds (checked against the
+    # sequential run); a cold walk-forward was ~5 minutes a task, 86% of it the neural networks.
+    fitted = _parallel_origins([(task.known_after, local, tr, te, P_all if panel_keys_ else None, panel_keys_, pos)
+                                for tr, te in origins])
+    for (tr, te), out in zip(origins, fitted):
         for k in roster:
-            if k in pre:
-                raw[k] += [pre[k].get(r["month"], np.nan) for r in te]
-            elif k == "regime_switch":
-                end = pos[tr[-1]["month"]] + 1
-                comp = activity_composite(P_all, panel_keys_ or [], end) if panel_keys_ else None
-                prob = regime_probabilities(comp[:pos[te[-1]["month"]] + 1], end) if comp is not None else None
-                if prob is None:
-                    raw[k] += [float(y_tr.mean())] * len(te)
-                    continue
-                F = regime_features(prob)
-                m = Logit().fit(F[[pos[r["month"]] for r in tr]], y_tr)
-                raw[k] += list(m.predict(F[[pos[r["month"]] for r in te]]))
-            else:
-                raw[k] += list(Model(k, task.known_after).fit(Ctr, Ptr, y_tr, Ttr).predict(Cte, Pte, Tte))
+            raw[k] += [pre[k].get(r["month"], np.nan) for r in te] if k in pre else out[k]
         ys += [r["y"] for r in te]
         tm += [r["month"] for r in te]
     if len(tm) < 60:
@@ -835,8 +876,15 @@ def job_native_fit(config: Dict[str, Any], progress, job: Dict[str, Any]) -> Dic
     created = job.get("created_at")
     # job views give ISO timestamps; the generation orders publications by when the fit was requested
     generation = (datetime.fromisoformat(created).timestamp() if isinstance(created, str) else float(created or time.time()))
+    from api.ml import native_results as NR
     out = []
     for i, name in enumerate(names):
+        # A later attempt of this job (after its worker was lost) resumes: a task this job already published, still
+        # compatible and fresh, is not fitted again (on 29 Nov 2026 the second attempt restarted from the first task).
+        done = NR.read(TASKS[name])
+        if done["state"] == "fresh" and (done["meta"] or {}).get("job_id") == job["id"]:
+            out.append({"task": name, "outcome": "published", "resumed": True, "seconds": 0.0})
+            continue
         progress(f"fitting {name}", i / len(names), f"Fitting {name} ({i + 1} of {len(names)})")
         out.append(fit_and_publish(name, job["id"], generation, progress))
     failed = [r for r in out if r["outcome"] == "unavailable"]

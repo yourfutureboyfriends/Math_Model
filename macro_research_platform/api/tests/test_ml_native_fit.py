@@ -164,6 +164,16 @@ def test_interrupted_automatic_fit_is_retried_for_unfinished_tasks_a_bounded_num
     assert len(ids) == 1 + engine.AUTO_FIT_RETRIES and last['state'] == 'interrupted'       # then it stops
 
 
+def test_a_later_attempt_of_the_same_job_skips_tasks_it_already_published(world):
+    from api.ml import engine
+    job = {'id': 'jobA', 'created_at': 5.0}
+    publish('recession_12m', 5.0, job='jobA')                       # attempt 1 published this before its worker was lost
+    publish('spx_drawdown_6m', 4.0, job='older')                    # fresh, but from another job: refitted
+    out = engine.job_native_fit({'tasks': 'recession_12m,spx_drawdown_6m'}, lambda *a: None, job)
+    assert world['calls'] == ['spx_drawdown_6m']
+    assert out['tasks'][0]['resumed'] is True and out['published'] == 2
+
+
 def test_failed_automatic_fit_is_not_retried_automatically(world):
     from api.ml import engine
     first = engine.ensure_fit('scheduler', 'schedule')['job']

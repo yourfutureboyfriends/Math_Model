@@ -2343,3 +2343,31 @@ horizons; left out.
 Tests: `api/tests/test_ml_native_fit.py` (+2: an interrupted fit is retried for unfinished tasks, a bounded number of
 times; a failed fit is not). Seven `test_ml_lifecycle` / `test_ml_round3` tests fail only when run after the other ML
 files, on the previous commit too (they pass alone) — test isolation, unrelated to this change.
+
+## 70. ML fits — walk-forward origins in parallel, resumable attempts, a reproducible regime-switching model (2026-11-30)
+
+**Why.** The four tasks refitted after §69 took 6–8.5 minutes each (yields 506 s, inflation 405 s, oil 357 s). A
+full refit of all six is ~35 minutes, long enough to span a backend restart — which is how they went stale.
+
+**Where the time goes** (one cold walk-forward, oil, 314 s): the tuned neural network 157 s and the factor network
+114 s (86% between them), forest 20 s, boosting 7 s, logistic models <1 s — 42 yearly origins, each refitting every
+model.
+
+**Changes** (`api/ml/engine.py`):
+- **Origins in parallel.** Each yearly origin uses only data before its own cutoff and is independent of the others,
+  so `_fit_origin` runs them in a process pool (`ML_WALK_FORWARD_WORKERS`, default up to 8, leaving two cores) and the
+  results are assembled in year order. Checked on the real oil task: every forecast of every model identical to the
+  sequential run (max difference 0.0, same scores); 80–184 s vs 300–420 s on this machine depending on load.
+- **Regime-switching made reproducible.** `regime_probabilities` used `search_reps=8`, which draws random starting
+  values from numpy's global generator, unseeded — the same data gave different fits from run to run (in one run an
+  origin failed with "Steady-state probabilities could not be constructed", in another with "SVD did not converge",
+  falling back to the base rate). The search is now seeded for the fit and the caller's generator state restored.
+  This found the first parallel mismatch; with it fixed, parallel and sequential agree exactly.
+- **A job's later attempt resumes.** When a fit job's worker is lost and the job retries, tasks this job already
+  published (still compatible and fresh) are skipped instead of refitted — on 29 Nov the second attempt began again
+  from the first task.
+
+The live refit after §69 completed (all six tasks fresh); the speed-up applies from the next restart.
+
+Tests: `test_ml_engine.py` (+2: the regime-switching fit ignores and preserves the global random state; walk-forward
+identical with 1 and 3 workers), `test_ml_native_fit.py` (+1: a later attempt skips tasks it already published).

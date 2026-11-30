@@ -108,6 +108,32 @@ def test_regime_switching_finds_the_low_growth_state_in_real_time():
     assert F.shape == (360, 2) and F[2, 1] == 0.0
 
 
+def test_regime_switching_fit_does_not_depend_on_the_global_random_state():
+    rng = np.random.default_rng(5)
+    series = np.where(np.arange(300) % 90 < 15, rng.normal(-1.2, 0.9, 300), rng.normal(0.3, 0.6, 300))
+    np.random.seed(1)
+    a = E.regime_probabilities(series, 260)
+    after_a = np.random.random()
+    np.random.seed(999)
+    b = E.regime_probabilities(series, 260)
+    assert a is not None and np.array_equal(a, b)
+    np.random.seed(1)
+    E.regime_probabilities(series, 260)
+    assert np.random.random() == after_a                                # the caller's generator state is put back
+
+
+def test_walk_forward_is_the_same_in_parallel(monkeypatch):
+    months, feats, target = _feats()
+    task = _task(target)
+    rows = E.dataset(task, feats, _panel(months))["rows"]
+    roster = ["champion", "factor_logit", "boosting", "forest"]
+    monkeypatch.setenv("ML_WALK_FORWARD_WORKERS", "1")
+    one = E.walk_forward(task, rows, roster=roster)
+    monkeypatch.setenv("ML_WALK_FORWARD_WORKERS", "3")
+    three = E.walk_forward(task, rows, roster=roster)
+    assert one["history"] == three["history"] and one["overall"] == three["overall"]
+
+
 def test_deep_inputs_use_training_scalers_and_hide_unknown_answers():
     from api.ml import deep as D
     rng = np.random.default_rng(0)
