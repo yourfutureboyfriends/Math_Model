@@ -2541,3 +2541,26 @@ rise from 33% to 41%; ABBV +2% → +20% — the votes are listed in the margin s
 
 Tests: `api/tests/test_dcf_votes.py` (6: weights, one panel one vote, outliers, small disagreements, no votes, FMP's
 margin on the reported basis); all 147 DCF tests pass.
+
+## 77. DCF — street view: analysts' price targets voted across panels, beside the model (2026-11-30)
+
+The DCF screen showed one analyst target (Yahoo's mean, inside the price-path panel). Now a **Street view** line sits
+under the valuation (`votes.street_view`, response field `street`, `StreetView.tsx`):
+- **Target vote**: Yahoo's mean target (weight √analysts) and, for US listings, FMP's average of the targets set in the
+  last quarter (when at least five; its all-time consensus otherwise) — the same voting rules as §76.
+- **Range** (lowest and highest target across panels), Yahoo's rating and score (1 strong buy – 5 sell), FMP's
+  buy/hold/sell counts and the latest rating changes.
+- **Where the model sits**: its value against the voted target, and whether it is below, within or above the range.
+
+Free sources only: Benzinga's analyst-actions feed and FMP's per-analyst target news are not in the plans held; FMP's
+free plan is US-only, so other listings have Yahoo's panel alone. FMP's analyst view costs four requests per symbol
+(cached 6 hours) against the daily budget of 230.
+
+Live examples: MSFT — price 487, model 545, voted target 632 (Yahoo 636, 54 analysts; FMP last quarter 628, 39
+targets), model 14% below the target but within the 440–870 range, 68 buy / 15 hold / 0 sell. KO — model 68 against
+a target of 100 (below the lowest target). SAP.DE — model 139 against 244 (Yahoo only).
+
+Targets are 12-month views and the DCF is intrinsic value — the line is context, not a check of either.
+
+Tests: `test_dcf_votes.py` (+2: the target vote, range, rating mix and model position; Yahoo alone);
+`StreetView.test.tsx` (1).

@@ -118,3 +118,75 @@ def fmp_revenue_path(symbol: str, last_fy_end: Optional[str], last_fy_revenue: O
             m_two = fut[1]["ebitAvg"] / fut[1]["revenueAvg"]
             out.update(margin2=last_fy_margin + (m_two - m_then), margin2_fmp_basis=m_two, margin_basis_gap=m_then - last_fy_margin)
     return out
+
+
+def street_view(symbol: str, price: Optional[float], model_value: Optional[float]) -> Optional[Dict[str, Any]]:
+    """What analysts say about the price: their 12-month targets voted across panels — Yahoo's mean target (its
+    analyst count) and, for US listings, FMP's average of the targets set in the last quarter (current) or its
+    consensus — with the rating mix and recent rating changes, and where the model's value sits against them.
+
+    Price targets are a 12-month view and the DCF an intrinsic value: the comparison is context, not a check that one is
+    right. Free sources only: Benzinga's analyst actions and FMP's per-analyst targets need paid plans."""
+    import os
+    if os.environ.get("MACRO_TEST_OFFLINE"):
+        return None
+    info: Dict[str, Any] = {}
+    try:
+        import yfinance as yf
+        info = yf.Ticker(symbol).info or {}
+    except Exception:                                                  # noqa: BLE001
+        info = {}
+    fmp_view = None
+    try:
+        from api.providers import fmp
+        if fmp.available():
+            fmp_view = fmp.analyst_view(symbol)
+    except Exception:                                                  # noqa: BLE001 — non-US or budget: one fewer panel
+        fmp_view = None
+    return street_from(info, fmp_view, price, model_value)
+
+
+def street_from(info: Dict[str, Any], fmp_view: Optional[Dict[str, Any]], price: Optional[float],
+                model_value: Optional[float]) -> Optional[Dict[str, Any]]:
+    """street_view's arithmetic, from Yahoo's quote info and FMP's analyst view (either may be empty)."""
+    def num(x):
+        try:
+            x = float(x)
+            return x if math.isfinite(x) and x > 0 else None
+        except (TypeError, ValueError):
+            return None
+    votes = [vote("Yahoo mean target", num(info.get("targetMeanPrice")), analysts=num(info.get("numberOfAnalystOpinions")))]
+    lows, highs = [num(info.get("targetLowPrice"))], [num(info.get("targetHighPrice"))]
+    ratings = None
+    if fmp_view:
+        recent = next((t for t in fmp_view.get("target_trend") or [] if t.get("window") == "last quarter"), None)
+        tgt = fmp_view.get("target") or {}
+        if recent and (recent.get("count") or 0) >= 5 and num(recent.get("average")):
+            votes.append(vote("FMP targets set last quarter", num(recent["average"]), analysts=recent["count"]))
+        elif num(tgt.get("consensus")):
+            votes.append(vote("FMP target consensus", num(tgt["consensus"])))
+        lows.append(num(tgt.get("low")))
+        highs.append(num(tgt.get("high")))
+        c = fmp_view.get("consensus") or {}
+        if any(c.get(k) for k in ("strongBuy", "buy", "hold", "sell", "strongSell")):
+            ratings = {"buy": (c.get("strongBuy") or 0) + (c.get("buy") or 0), "hold": c.get("hold") or 0,
+                       "sell": (c.get("sell") or 0) + (c.get("strongSell") or 0), "label": c.get("label"), "source": "FMP"}
+    t = tally(votes)
+    if not t:
+        return None
+    target = t["consensus"]
+    lo = min((x for x in lows if x), default=None)
+    hi = max((x for x in highs if x), default=None)
+    out = {"target": round(target, 2), "votes": t["votes"], "agreement": t["agreement"],
+           "low": lo, "high": hi, "analysts": num(info.get("numberOfAnalystOpinions")),
+           "rating": info.get("recommendationKey"), "rating_mean": num(info.get("recommendationMean")),
+           "rating_mix": ratings,
+           "recent_changes": [g for g in (fmp_view or {}).get("grade_changes", [])[:5]],
+           "upside_to_target": round(target / price - 1, 4) if price else None,
+           "model_vs_target": round(model_value / target - 1, 4) if model_value else None,
+           "note": "Analysts' 12-month price targets, voted across panels; the model's value is intrinsic, not a 12-month "
+                   "target — context, not a check."}
+    if model_value and lo and hi:
+        out["model_position"] = ("below the lowest target" if model_value < lo else "above the highest target" if model_value > hi
+                                 else "within the analysts' range")
+    return out

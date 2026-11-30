@@ -476,6 +476,8 @@ interface DcfCommon {
   inputs: DcfInputs;
   market_implied_growth?: number | null;
   analyst_comparison?: { base: number | null; impact: {growth: number; margin: number} | null; growth_override: boolean; margin_override: boolean } | null;
+  /** Analysts' 12-month price targets voted across panels (Yahoo, FMP), with the rating mix and recent changes. */
+  street?: StreetView | null;
   market_implied_growth_bound?: 'below' | 'above' | null;
   market_implied_discount?: number | null;
   market_implied_roe?: number | null;
@@ -560,4 +562,12 @@ export interface DcfScenarioResult {
   /** The regional profile applied, if any. */
   profile: { profile: string; country_risk_premium: number; governance_risk_premium: number; reference_wacc_band?: [number, number]; basis: string; note?: string } | null;
   note: string;
+}
+
+export interface StreetVote { source: string; value: number; analysts: number | null; weight: number; note: string; kept: boolean }
+export interface StreetView {
+  target: number; votes: StreetVote[]; agreement: string; low: number | null; high: number | null; analysts: number | null;
+  rating: string | null; rating_mean: number | null; rating_mix: { buy: number; hold: number; sell: number; label: string | null; source: string } | null;
+  recent_changes: { date: string; firm: string; from: string; to: string; action: string }[];
+  upside_to_target: number | null; model_vs_target: number | null; model_position?: string; note: string;
 }

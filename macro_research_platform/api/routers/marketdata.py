@@ -506,7 +506,12 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
             comparison = None
     else:
         comparison = None
-    return {"analyst_comparison": comparison, "_scenario_inputs": base_inputs, "inputs": inp, "valuation": val, "sensitivity": sens, "market_implied_growth": implied, "market_implied_growth_bound": bound,
+    from api.marketdata import votes as _votes
+    try:
+        street = await _run(_votes.street_view, symbol, inp.get("price"), None if val.get("equity_negative") else val.get("per_share"))
+    except Exception:                                                  # noqa: BLE001 — context only
+        street = None
+    return {"analyst_comparison": comparison, "street": street, "_scenario_inputs": base_inputs, "inputs": inp, "valuation": val, "sensitivity": sens, "market_implied_growth": implied, "market_implied_growth_bound": bound,
             "market_implied_discount": implied_r, "model": "fcff", "ddm": ddm, "recommended": recommended,
             "method": ("Three-stage FCFF at WACC (Morningstar's structure): an explicit forecast, a fade stage whose length is set by "
                        "how persistently the firm has out-earned its cost of capital (its moat), and a perpetuity in which new investment "

@@ -44,3 +44,24 @@ def test_fmp_margin_is_put_on_the_reported_basis(monkeypatch):
     assert p["year1"] == pytest.approx(0.05) and p["year2"] == pytest.approx(110 / 105 - 1)
     assert p["margin2"] == pytest.approx(0.30 + (0.43 - 0.41), abs=1e-6)      # analysts' +2pt change on the reported 30%
     assert V.fmp_revenue_path("KO", "2025-12-31", 40.0, 0.30) is None          # 105 vs 40: another currency or basis
+
+
+def test_street_view_votes_targets_and_places_the_model():
+    info = {"targetMeanPrice": 636.18, "numberOfAnalystOpinions": 54, "targetLowPrice": 440, "targetHighPrice": 870,
+            "recommendationKey": "strong_buy", "recommendationMean": 1.34}
+    fmp_view = {"target": {"consensus": 617.36, "low": 440, "high": 750},
+                "target_trend": [{"window": "last quarter", "count": 39, "average": 628.03}],
+                "consensus": {"strongBuy": 10, "buy": 40, "hold": 4, "sell": 0, "strongSell": 0, "label": "Buy"},
+                "grade_changes": [{"date": "2026-11-20", "firm": "RBC Capital", "from": "Outperform", "to": "Outperform", "action": "maintain"}]}
+    s = V.street_from(info, fmp_view, 488.37, 545.35)
+    assert [v["source"] for v in s["votes"]] == ["Yahoo mean target", "FMP targets set last quarter"]
+    assert 628 < s["target"] < 636.2 and s["low"] == 440 and s["high"] == 870
+    assert s["rating_mix"] == {"buy": 50, "hold": 4, "sell": 0, "label": "Buy", "source": "FMP"}
+    assert s["model_position"] == "within the analysts' range" and s["model_vs_target"] < 0
+
+
+def test_street_view_without_fmp_uses_yahoo_alone():
+    s = V.street_from({"targetMeanPrice": 243.5, "numberOfAnalystOpinions": 27, "targetLowPrice": 198.8,
+                       "targetHighPrice": 290}, None, 192.36, 150.0)
+    assert s["agreement"] == "single source" and s["model_position"] == "below the lowest target"
+    assert V.street_from({}, None, 100.0, 90.0) is None

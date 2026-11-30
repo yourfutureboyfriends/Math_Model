@@ -1,4 +1,5 @@
 import { WorkflowOpinion } from '@/components/ml/WorkflowOpinion';
+import { StreetView } from './StreetView';
 import {AnalystScenarios,DevelopedMarketContext} from './AnalystScenarios';
 // Security function screens: ERN, ANR, HDS, DVD, OMON, RV, HP, BETA, DCF.
 import { useMemo, useRef, useState } from 'react';
@@ -888,6 +889,7 @@ export function DcfView({ symbol }: { symbol: string }) {
   return (
     <div className="space-y-3">
       {modelBar}
+      {data.street && <StreetView street={data.street} ccy={pccy} />}
       {data.analyst_comparison?.impact && <p className="text-xs text-text-secondary">
         {v.per_share != null && v.price != null && v.upside != null && v.upside < 0 &&
           `The selected case is ${fmtPrice(v.price - v.per_share)} ${pccy} per share below the quote. `}
