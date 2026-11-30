@@ -862,6 +862,29 @@ def _last_fit() -> Optional[Dict[str, Any]]:
     return _fits()[1]
 
 
+AUTO_FIT_RETRIES = 3
+
+
+def _auto_fit_key(base: str, tasks: Optional[List[str]]) -> Tuple[str, Optional[List[str]]]:
+    """The month's automatic-fit key. When the fit under it was interrupted (its worker lost — a restart, not an
+    error in the fit), the next automatic trigger chains a new key off that job, up to AUTO_FIT_RETRIES times a month,
+    and fits only the tasks not already fresh (the interrupted run may have published some). A failed fit is not
+    retried automatically: the same error would recur; an operator refresh or next month's slot picks it up.
+
+    Before this, the month's key named the interrupted job and every later trigger returned it: on 29 Nov 2026 two
+    restarts during a 30-minute fit left four of six tasks without a current forecast for the rest of the month."""
+    from api.ml import jobs, native_results as NR
+    key, retried = base, False
+    for _ in range(AUTO_FIT_RETRIES):
+        job = jobs.find_by_key(key)
+        if not job or job["state"] != "interrupted":
+            break
+        key, retried = f"{base}:after:{job['id']}", True
+    if retried and tasks is None:
+        tasks = [n for n in TASKS if NR.read(TASKS[n])["state"] != "fresh"] or None
+    return key, tasks
+
+
 def ensure_fit(owner: str = "system", source: str = "request", force: bool = False, idempotency_key: Optional[str] = None,
                tasks: Optional[List[str]] = None) -> Dict[str, Any]:
     """The one path that starts native fitting (page open, startup warm-up, schedule, operator refresh): a durable
@@ -878,11 +901,15 @@ def ensure_fit(owner: str = "system", source: str = "request", force: bool = Fal
         from api.ml import jobs as _jobs
         done = [x for x in _jobs.list_jobs(20, kind="native_fit") if x["state"] in _jobs.TERMINAL]
         last = done[0] if done else None
-        # Automatic fits (reads, startup): one per month and definition version — a failure is retried by the job's own
-        # attempt limit, the daily schedule or an operator, never by every page read. An operator refresh may follow
-        # any finished fit; concurrent identical refreshes resolve to the same key.
-        idempotency_key = (f"native_fit:refresh:after:{last['id'] if last else 'none'}" if force else
-                           f"native_fit:auto:{NR.month_now()}:" + L_digest([NR.compatibility(TASKS[n]) for n in TASKS]))
+        # Automatic fits (reads, startup, schedule): one per month and definition version. A failure is retried by the
+        # job's own attempt limit or an operator, never by every page read; an interrupted fit (worker lost) gets a
+        # bounded number of fresh slots (_auto_fit_key). An operator refresh may follow any finished fit; concurrent
+        # identical refreshes resolve to the same key.
+        if force:
+            idempotency_key = f"native_fit:refresh:after:{last['id'] if last else 'none'}"
+        else:
+            idempotency_key, tasks = _auto_fit_key(f"native_fit:auto:{NR.month_now()}:"
+                                                   + L_digest([NR.compatibility(TASKS[n]) for n in TASKS]), tasks)
     try:
         from api.ml import deep as D
         D.peek(start=True)               # the shared Torch model trains in its own subprocess; the native fit reads it later

@@ -256,6 +256,13 @@ def submit(kind, owner, config=None, idempotency_key=None, source='manual'):
     return {'created': True, 'job': view(row)}
 
 
+def find_by_key(idempotency_key):
+    """The job submitted under this idempotency key, or None."""
+    with connect() as c:
+        row = c.execute('SELECT * FROM jobs WHERE idempotency_key=?', (idempotency_key,)).fetchone()
+    return view(row) if row is not None else None
+
+
 def get(job_id, with_events=True):
     with connect() as c:
         row = c.execute('SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()

@@ -2317,3 +2317,29 @@ Today (60 days out, GDPNow 2.9%): **−0.1% to 3.9%, centre 1.9%** (was 1.3% to 
 
 Tests: `api/tests/test_nowcast_band.py` (+2: vintage rows against the advance estimate; the bias-adjusted band and its
 minimum sample), `NowcastSection.test.tsx` (2, new).
+
+## 69. ML forecasts — an interrupted monthly fit is retried for the tasks it didn't finish; recession-calibration ceiling tested (2026-11-30)
+
+**Found.** Four of the six ML tasks (10Y yield, CPI, oil, unemployment) had no current forecast ("incompatible": the
+model definition changed and they were never refitted). The month's automatic fit (29 Nov) published recession and
+drawdown, then lost its worker 18 minutes in — a backend restart — and its second attempt was lost 4 minutes later. Both
+attempts spent, it ended "interrupted". Every automatic trigger after that (page reads, the daily schedule, startup)
+used the same monthly key `native_fit:auto:<month>:<definition>`, and `jobs.submit` returns the job already under a
+key — so nothing would have refitted them until December, despite the code's note that the daily schedule retries.
+A full fit now takes 5–7 minutes a task (~35 minutes), long enough to span a restart.
+
+**Change.** `engine._auto_fit_key`: when the automatic fit under the month's key was *interrupted*, the next automatic
+trigger chains a new key off it (`…:after:<job id>`), up to `AUTO_FIT_RETRIES = 3` a month, and fits only the tasks not
+already fresh. A *failed* fit (an error in the fit) is not retried automatically. `jobs.find_by_key` added. Once the
+backend runs this code, the next read or the daily schedule refits the four stale tasks.
+
+**Tested, not adopted — a learned ceiling on the recession recalibration.** Readings of 70%+ were followed by recession
+about half the time. A third recalibration parameter (an upper asymptote, learned only from past forecasts) was scored
+on the same rolling-origin record: 12 months Brier skill 0.323 → 0.328, log loss 0.368 → 0.358; 18 months 0.296 → 0.319;
+but 6 months 0.260 → 0.237. The 70%+ readings were still followed by recession ~48% of the time — most of them are the
+2022–24 inverted curve, one episode no calibration learned from earlier history can anticipate. Not consistent across
+horizons; left out.
+
+Tests: `api/tests/test_ml_native_fit.py` (+2: an interrupted fit is retried for unfinished tasks, a bounded number of
+times; a failed fit is not). Seven `test_ml_lifecycle` / `test_ml_round3` tests fail only when run after the other ML
+files, on the previous commit too (they pass alone) — test isolation, unrelated to this change.

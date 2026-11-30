@@ -139,6 +139,39 @@ def test_failed_fit_is_visible_and_reads_do_not_resubmit_it(world):
     assert len(jobs_of()) == 1                                   # no retry storm from page reads
 
 
+def _end(job_id, state):
+    from api.ml import jobs
+    with jobs.connect() as c:
+        c.execute('UPDATE jobs SET state=?, finished_at=? WHERE id=?', (state, time.time(), job_id))
+
+
+def test_interrupted_automatic_fit_is_retried_for_unfinished_tasks_a_bounded_number_of_times(world):
+    from api.ml import engine
+    first = engine.ensure_fit('scheduler', 'schedule')['job']
+    publish('recession_12m', 1.0, job=first['id'])                 # the interrupted run had published one task
+    _end(first['id'], 'interrupted')
+    retry = engine.ensure_fit('scheduler', 'schedule')
+    assert retry['created'] and retry['job']['id'] != first['id']
+    assert retry['job']['idempotency_key'] == first['idempotency_key'] + ':after:' + first['id']
+    assert 'recession_12m' not in retry['job']['config']['tasks'] and 'yields_up_3m' in retry['job']['config']['tasks']
+    assert engine.ensure_fit('scheduler', 'schedule')['job']['id'] == retry['job']['id']   # same slot while it runs
+    ids = {first['id'], retry['job']['id']}
+    last = retry['job']
+    for _ in range(engine.AUTO_FIT_RETRIES):
+        _end(last['id'], 'interrupted')
+        last = engine.ensure_fit('scheduler', 'schedule')['job']
+        ids.add(last['id'])
+    assert len(ids) == 1 + engine.AUTO_FIT_RETRIES and last['state'] == 'interrupted'       # then it stops
+
+
+def test_failed_automatic_fit_is_not_retried_automatically(world):
+    from api.ml import engine
+    first = engine.ensure_fit('scheduler', 'schedule')['job']
+    _end(first['id'], 'failed')
+    again = engine.ensure_fit('scheduler', 'schedule')
+    assert again['created'] is False and again['job']['id'] == first['id']
+
+
 # ── concurrency ───────────────────────────────────────────────────────────────
 def test_concurrent_refresh_requests_start_one_fit(world):
     from api.ml import engine
