@@ -307,10 +307,19 @@ CALL_EVIDENCE = {
 # What the ML forecasts quoted beside a playbook call have been worth for that call (out-of-sample walk-forward
 # probabilities, 1990–2026, 3-month holding periods; measured Nov 2026 — docs/UPGRADE_ROUND_2026-11-23.md §74).
 ML_CALL_EVIDENCE = {
-    "commodity": "long commodities when above 50%: +43 bp a quarter over always long, better in each decade since 1990",
+    "commodity": ("as a commodity signal: +43 bp a quarter over always long 1990–2026, but no better than always long "
+                  "since 2004; combining it with the call above was not reliably better"),
     "equity": "out of equities when above 50%: about the same return as always long with less exposure; helped in the 2000s",
     "fed_cut": "information, not a duration signal: going long duration on it lost 17 bp a quarter (cuts are priced)",
 }
+
+
+def commodity_agreement(tilt: str, p_cpi_up: Optional[float]) -> Optional[str]:
+    """Whether the ML CPI forecast points the same way as the commodity call (above 50% = inflation up = overweight).
+    They agreed in 49% of months 2004–26, so a disagreement is common and is said, not hidden."""
+    if p_cpi_up is None or tilt not in ("overweight", "underweight"):
+        return None
+    return "agrees with the call" if (p_cpi_up > 0.5) == (tilt == "overweight") else "points the other way"
 
 
 def with_ml(line: str, evidence: Optional[str], key: str) -> str:

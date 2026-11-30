@@ -16,7 +16,7 @@ from api.calculations import (
     calculate_sector_allocation
 )
 from api.calculations.signals import calculate_inflation_direction
-from api.calculations.regime import CALL_EVIDENCE, ML_CALL_EVIDENCE, commodity_tilt, duration_tilt, with_ml
+from api.calculations.regime import CALL_EVIDENCE, ML_CALL_EVIDENCE, commodity_agreement, commodity_tilt, duration_tilt, with_ml
 from api.calculations.models import estrella_mishkin_recession_prob
 from api.handlers.dashboard_sections import (
     load_section_inputs, build_momentum_veto, build_correlation_regime, build_debt_cycle,
@@ -617,6 +617,13 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
         except Exception:                                              # noqa: BLE001 — optional evidence
             return None
 
+    def _ml_p(task: str) -> Optional[float]:
+        try:
+            from api.ml.engine import cached
+            return (cached(task) or {}).get("signal", {}).get("probability")
+        except Exception:                                              # noqa: BLE001 — optional
+            return None
+
     # Create regime playbook from characteristics
     playbook = RegimePlaybookData(
         summary=regime_chars.description,
@@ -640,7 +647,9 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
             + (" (inflation pressure " + ("rising" if inflation_direction > 0.55 else "falling" if inflation_direction < 0.45 else "flat")
                + f": breakevens and commodities, 3 months; {CALL_EVIDENCE['commodity']})" if inflation_direction is not None else "")
             + (f" — {_ml_ev('oil_up_3m', 'chance oil is higher in 3 months')}" if _ml_ev('oil_up_3m', '') else "")
-            + (f" — {_ml_ev('inflation_up_3m', 'chance CPI inflation is higher in 3 months')}; {ML_CALL_EVIDENCE['commodity']}"
+            + (f" — {_ml_ev('inflation_up_3m', 'chance CPI inflation is higher in 3 months')}"
+               + (f", {_agree}" if (_agree := commodity_agreement(commodity_tilt(regime_name, inflation_direction), _ml_p('inflation_up_3m'))) else "")
+               + f"; {ML_CALL_EVIDENCE['commodity']}"
                if _ml_ev('inflation_up_3m', '') else ""),
         ],
         positioningGuidance=f"{regime_name}: {regime_chars.description}"

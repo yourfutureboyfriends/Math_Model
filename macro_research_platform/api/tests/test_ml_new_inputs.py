@@ -53,3 +53,10 @@ def test_playbook_quotes_an_ml_forecast_only_with_skill_and_says_what_it_is_wort
     line = with_ml("Neutral equities", "ML: chance industrial production is lower in 6 months 26%", "equity")
     assert line.startswith("Neutral equities — ML: chance") and line.endswith(ML_CALL_EVIDENCE["equity"])
     assert "not a duration signal" in ML_CALL_EVIDENCE["fed_cut"]
+
+
+def test_commodity_line_says_when_the_cpi_forecast_disagrees():
+    from api.calculations.regime import commodity_agreement
+    assert commodity_agreement("underweight", 0.66) == "points the other way"
+    assert commodity_agreement("overweight", 0.66) == "agrees with the call"
+    assert commodity_agreement("neutral", 0.66) is None and commodity_agreement("underweight", None) is None

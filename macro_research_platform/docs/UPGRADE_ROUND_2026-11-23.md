@@ -2472,3 +2472,29 @@ forecast has out-of-sample skill.
 
 Tests: `test_ml_new_inputs.py` (+1: a forecast without skill leaves the line unchanged; with skill it carries its
 measured value).
+
+## 75. Commodity call vs the ML CPI forecast — compared head to head; §74's claim corrected (2026-11-30)
+
+After §74 the live playbook said "Underweight commodities (inflation pressure falling)" beside an ML forecast of a 66%
+chance that CPI inflation rises — the two pointing opposite ways. The call's own signal (10Y breakevens and the S&P
+GSCI over ~3 months, `calculate_inflation_direction`) was rebuilt month by month from 2003, when breakevens begin, and
+compared with the ML rule and combinations, on the same 3-month S&P GSCI returns (month-end to month-end):
+
+| Rule, 2003–2026 (274 months) | Per quarter | ~Sharpe | 2004–14 | 2015–26 | 2008 |
+|---|---|---|---|---|---|
+| Always long | +107 bp | 0.16 | +127 | +88 | −1546 |
+| Existing call (overweight >0.55, underweight <0.45) | +125 bp | 0.20 | +248 | −1 | +1001 |
+| ML CPI (long when P > 50%) | +106 bp | 0.16 | +184 | +26 | +1582 |
+| Both, only when they agree | +103 bp | 0.21 | +207 | −5 | +1362 |
+| Average of the two | +116 bp | 0.23 | +216 | +12 | +1291 |
+| ML breaks the call's neutral band, else average | +129 bp | 0.24 | +225 | +29 | +1221 |
+
+They agreed in 49% of months. Combinations were marginally better (Sharpe 0.20 → 0.24) — well within noise — so the
+call is unchanged.
+
+**Correction to §74.** "+43 bp a quarter over always long, better in each decade" holds for 1990–2026 (monthly
+averages); since 2004 the ML rule is no better than always long. The playbook now says so
+(`ML_CALL_EVIDENCE["commodity"]`), and when the forecast and the call disagree the line says "points the other way"
+(`commodity_agreement`) instead of leaving the reader to notice.
+
+Tests: `test_ml_new_inputs.py` (+1: agreement and disagreement wording).
