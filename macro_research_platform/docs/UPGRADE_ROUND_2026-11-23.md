@@ -2800,3 +2800,21 @@ and Comcast, because ROIC excludes goodwill and so flatters acquisitive firms �
 Not adopted. Coca-Cola's price implies perpetual growth of about 4.3% at its 6.7% cost of capital — above the
 economy's 4% ceiling: a pricing-power premium a general rule should not hand out. Follow-up if the three-stage method
 is to be used: a stricter moat test (ROIC including goodwill, or a higher bar) before it is trusted.
+
+## 89. DCF — moat test counts goodwill too (user's request after §88) (2026-12-01)
+
+The moat rating measured returns on capital excluding goodwill — right for the underlying business (Morningstar's
+practice), but it ignores advantages paid away in acquisitions: 41 of 59 US large caps rated wide. With goodwill
+counted (`_roic_history(include_goodwill=True)`, `roic_history_with_goodwill`), the separation is clear — Verizon +3.6
+points over its cost of capital, AT&T +2.3, Comcast +3.8, Linde +2.2, against Coca-Cola +13, Procter & Gamble +15,
+McDonald's +22, Microsoft +27. Now (`moat`): wide also needs a median spread of at least 5 points with goodwill
+(`MOAT_WIDE_WITH_GOODWILL`), else narrow; narrow needs a positive spread with goodwill, else none. The basis line says
+when goodwill decided it. Ratings over the 59: wide 37, narrow 14, none 8.
+
+Re-tested the three-stage method with the stricter test: still worse than two-stage (mean gap 37.0% vs 34.0%; Coca-Cola
+−38% vs −35%). Two reasons, neither the moat test: after the fade, three-stage has new investment earn only the cost of
+capital forever (two-stage keeps a return above it, so it values franchises higher), and its fade starts from returns
+excluding goodwill, which still flatters AT&T as a narrow moat (+71%). Two-stage stays the default; the moat rating is
+used only by the three-stage method.
+
+Tests: `api/tests/test_moat_goodwill.py` (3); all DCF tests pass (158).

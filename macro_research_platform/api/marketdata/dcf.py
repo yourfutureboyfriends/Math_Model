@@ -87,7 +87,8 @@ VALUATION_METHOD = "two_stage"   # default since 2026-11-28 (Damodaran: half tod
 EXPLICIT_YEARS = 10           # explicit research horizon; not fitted to current market prices
 # Fade length by moat. Morningstar: "one year (no moat) to 10–15 years or more (wide moat)"; a wide moat means excess
 # returns are more likely than not to last 20 years, narrow 10.
-MOAT_FADE_YEARS = {"wide": 20, "narrow": 10, "none": 1}   # Morningstar's moat horizons: ≥ 20 / ≥ 10 years
+MOAT_FADE_YEARS = {"wide": 20, "narrow": 10, "none": 1}
+MOAT_WIDE_WITH_GOODWILL = 0.05    # a wide moat's median spread over the cost of capital with goodwill counted (§89)   # Morningstar's moat horizons: ≥ 20 / ≥ 10 years
 GROWTH_FADE = "explicit"
 # After the consensus years, revenue growth decays toward the long-run rate with this half-life (years). High growth
 # rarely persists: Chan, Karceski & Lakonishok (2003) find little persistence beyond chance; Mauboussin's base rates
@@ -1053,6 +1054,7 @@ def _margin_assumptions(out: Dict[str, Any], hist: Dict[str, Any]) -> None:
     med = hist["median_margin"]
     out["margin_history"] = hist["margins"]
     out["roic_history"] = hist.get("roics") or []
+    out["roic_history_with_goodwill"] = hist.get("roics_with_goodwill") or []
     if m_now is not None and med is not None and med > 0 and m_now < 0.5 * med:
         out["margin_normalized"] = round(med, 4)
         out["margin_note"] = (f"TTM operating margin {m_now:.1%} is far below the {len(hist['margins'])}-year median {med:.1%} "
@@ -1123,7 +1125,9 @@ def _history(symbol: str) -> Dict[str, Any]:
                 out["revenue_span"] = f"{start:%Y-%m-%d} to {end:%Y-%m-%d}"
         ms = sorted(out["margins"][:3])
         out["median_margin"] = ms[len(ms) // 2] if ms else None
-        out["roics"] = _roic_history(inc, tk.balance_sheet)
+        bs_ = tk.balance_sheet
+        out["roics"] = _roic_history(inc, bs_)
+        out["roics_with_goodwill"] = _roic_history(inc, bs_, include_goodwill=True)
         for c in list(inc.columns)[:3]:                       # effective tax: provision ÷ pre-tax income, by year
             pt = _f(inc.loc["Pretax Income", c]) if "Pretax Income" in inc.index else None
             tp = _f(inc.loc["Tax Provision", c]) if "Tax Provision" in inc.index else None
@@ -1134,7 +1138,7 @@ def _history(symbol: str) -> Dict[str, Any]:
     return out
 
 
-def _roic_history(inc, bs) -> List[float]:
+def _roic_history(inc, bs, include_goodwill: bool = False) -> List[float]:
     """After-tax return on invested capital excluding goodwill and acquired intangibles, per fiscal year (newest first):
     operating income × (1 − tax rate) ÷ (Yahoo's invested capital − cash and short-term investments − goodwill and other
     intangibles). Excluding goodwill measures the underlying business, not the premium paid for acquisitions (McKinsey,
@@ -1155,7 +1159,7 @@ def _roic_history(inc, bs) -> List[float]:
         ic = (ic or 0) - (cash if cash == cash and cash else 0)
         gw_row = next((r for r in ("Goodwill And Other Intangible Assets", "Goodwill") if r in bs.index), None)
         gw = _f(bs.loc[gw_row, cols[0]]) if gw_row else None
-        if gw and gw == gw and ic - gw > 0.1 * ic:              # keep a meaningful operating capital base
+        if not include_goodwill and gw and gw == gw and ic - gw > 0.1 * ic:   # keep a meaningful operating capital base
             ic -= gw
         if ic > 0:
             t = tr if tr is not None and tr == tr and 0 <= tr < 0.5 else 0.21
@@ -1295,8 +1299,21 @@ def moat(inp: Dict[str, Any], r: float) -> Dict[str, Any]:
     capped = rating == "wide" and inp.get("cyclical")
     if capped:
         rating = "narrow"
+    # The returns above exclude goodwill (the underlying business). An advantage the firm paid away in acquisitions
+    # isn't one its owners keep: with goodwill counted, a wide moat must still clear the cost of capital by
+    # MOAT_WIDE_WITH_GOODWILL and a narrow one must clear it at all. Without this 41 of 59 US large caps rated wide —
+    # Verizon, AT&T and Comcast among them (+2 to +4 points over their cost of capital once goodwill counts) (§89).
+    gw = [v for v in (inp.get("roic_history_with_goodwill") or []) if v is not None and v == v]
+    gw_note = ""
+    if len(gw) >= 3:
+        gws = sorted(v - r for v in gw)
+        gmed = gws[len(gws) // 2] if len(gws) % 2 else 0.5 * (gws[len(gws) // 2 - 1] + gws[len(gws) // 2])
+        if rating == "wide" and gmed < MOAT_WIDE_WITH_GOODWILL:
+            rating, gw_note = "narrow", f" — narrow: {gmed:+.1%} over the cost of capital once goodwill counts"
+        elif rating == "narrow" and gmed <= 0:
+            rating, gw_note = "none", f" — none: {gmed:+.1%} over the cost of capital once goodwill counts"
     basis = (f"ROIC above the cost of capital ({r:.1%}) in {above:.0%} of {len(vals)} years, median spread {med:+.1%}"
-             + (" — capped at narrow: cyclical returns" if capped else ""))
+             + (" — capped at narrow: cyclical returns" if capped else "") + gw_note)
     return {"rating": rating, "fade_years": MOAT_FADE_YEARS[rating], "median_spread": round(med, 4), "share_above": round(above, 2),
             "years": len(vals), "basis": basis}
 
