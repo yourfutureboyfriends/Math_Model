@@ -2783,3 +2783,20 @@ unchanged at 4.0%, +7%. Across 59 US large caps the mean gap to price falls from
 
 Tests: `api/tests/test_terminal_ceiling.py` (2: slow growers held at their growth or inflation, fast ones still fade
 to the ceiling; the switch); all DCF tests pass.
+
+## 88. DCF — moat-aware three-stage vs two-stage: tested, two-stage stays the default (2026-12-01)
+
+After §87 staples sat further below price (Coca-Cola −35%, Colgate −49%). The selectable three-stage method lets a firm
+that has persistently out-earned its cost of capital keep doing so for a moat-length fade (wide 20 years, narrow 10)
+before converging. Same 59 US large caps:
+
+| Method | Median value/price | Median gap | Mean gap | Staples | Communication | Health |
+|---|---|---|---|---|---|---|
+| Two-stage (default) | −7.5% | 29.8% | **34.0%** | −32% | +48% | +10% |
+| Three-stage with moat | −9.6% | 30.0% | 37.6% | −35% | +61% | −5% |
+
+Worse overall and no help to staples. The moat test is generous: 41 of the 59 rate "wide", including Verizon, AT&T
+and Comcast, because ROIC excludes goodwill and so flatters acquisitive firms — long fades go to the wrong companies.
+Not adopted. Coca-Cola's price implies perpetual growth of about 4.3% at its 6.7% cost of capital — above the
+economy's 4% ceiling: a pricing-power premium a general rule should not hand out. Follow-up if the three-stage method
+is to be used: a stricter moat test (ROIC including goodwill, or a higher bar) before it is trusted.
