@@ -6,7 +6,10 @@ import { type Page, expect, test } from '@playwright/test';
 // restore the signed-in session (sessionStorage) before every page load
 test.beforeEach(async ({ page }) => {
   const session = JSON.parse(readFileSync('./e2e/.auth/session.json', 'utf8')) as Record<string, string>;
+  // Init scripts run in every frame, including sandboxed ones (the factsheet preview is a sandbox="" iframe, with no
+  // storage): restore the session in the top-level page only, or the script itself throws an uncaught error there.
   await page.addInitScript((s: Record<string, string>) => {
+    if (window !== window.top) return;
     for (const [k, v] of Object.entries(s)) window.sessionStorage.setItem(k, v);
   }, session);
 });

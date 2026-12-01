@@ -2707,3 +2707,10 @@ unit tests 1,058 passed in 195 files (2 skipped). The project's lint script (`np
 warnings) failed on three files it could not parse — the Playwright end-to-end tests (`e2e/global-setup.ts`,
 `e2e/smoke.e2e.ts`) and `playwright.config.ts` — because the lint TypeScript project (`tsconfig.eslint.json`) did not
 include them. Added; they lint clean and `npm run lint` now passes. The build's own type check is unchanged.
+
+End-to-end smoke (Playwright, isolated copy on its own ports with a generated test account): first run 47 passed,
+1 failed (factsheet, both attempts), 2 flaky (capital accounts, trade errors) — all on the "no uncaught error" check:
+"Failed to read the 'sessionStorage' property … sandboxed". The test restores the sign-in with an init script, which
+Playwright runs in every frame, including the factsheet preview — a `sandbox=""` iframe (correctly: no scripts, no
+storage). The script now runs in the top-level page only. Second and third runs: the three 3/3, then all 50 passed
+with no retries.
