@@ -856,6 +856,16 @@ async def lifespan(app: FastAPI):
         from api.ml.valuation_shadow import collect as collect_valuation_observations
         _scheduler.add_job(collect_valuation_observations, CronTrigger(day_of_week="mon-fri", hour=22, minute=15, timezone="UTC"),
                            id="valuation_shadow_capture", replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=_grace_to_midnight(22, 15))
+        def _revisions_record():
+            from api.marketdata import revisions_record as _rr
+            try:
+                _rr.collect()
+            except Exception as e:                                        # noqa: BLE001
+                logger.warning("[revisions] record failed: %s", e)
+        # analysts' estimate revisions, one row per symbol after the US close: a record to test them on (§93)
+        _scheduler.add_job(_revisions_record, CronTrigger(day_of_week="mon-fri", hour=22, minute=25, timezone="UTC"),
+                           id="revisions_record", replace_existing=True, max_instances=1, coalesce=True,
+                           misfire_grace_time=_grace_to_midnight(22, 25))
         from api.workflows.monitor import run_due as _research_monitor_due
         _scheduler.add_job(func=_research_monitor_due,trigger="interval",minutes=1,id="research_monitor",replace_existing=True,max_instances=1,coalesce=True)
 

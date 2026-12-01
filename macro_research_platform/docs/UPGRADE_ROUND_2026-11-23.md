@@ -2869,3 +2869,20 @@ Live: Microsoft rising (next-year EPS +2.9% over 90 days; 25 analysts up, 3 down
 (+1.0%; 14 up, 5 down); Coca-Cola stable (+0.2%; 10 up, 12 down).
 
 Tests: `test_dcf_votes.py` (+1: rising, falling, split analysts read as stable, no data); `StreetView.test.tsx`.
+
+## 93. A prospective record of estimate revisions (2026-12-01)
+
+§92 shows which way analysts are revising, but there is no history to test whether that predicts returns for these
+stocks — Yahoo publishes only today's revisions and no free source archives them. Following the platform's pattern for
+such gaps (the valuation shadow capture), `api/marketdata/revisions_record.py` starts the record now:
+- **collect** — weekdays at 22:25 UTC (after the US close, catch-up window to 23:55): for each symbol in the universe
+  (`REVISIONS_UNIVERSE`, default the 63 US large caps of §85), one row with the revision direction, next year's EPS
+  consensus and its 30/90-day changes, the breadth of revisions and the closing price
+  (`data/processed/revisions_record.sqlite`, one row per day and symbol; a symbol already recorded that day is not
+  fetched again).
+- **score** — for each capture day whose 91-day forward return has matured, the average return of rising and of
+  falling names against that day's universe median; shown once 20 such days exist (first possible around April 2027).
+  `GET /api/v1/mkt/revisions/record` reports the history collected and, later, the comparison.
+
+Tests: `api/tests/test_revisions_record.py` (2: one row per symbol per day, failures skipped; scoring waits for
+matured returns, then compares with the median). The scheduler grace guard covers the new job.

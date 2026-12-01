@@ -245,6 +245,14 @@ async def mkt_beta(symbol: str, benchmark: Optional[str] = None, period: str = Q
     return await _run(security.beta, symbol, benchmark, period, freq)
 
 
+@router.get("/api/v1/mkt/revisions/record")
+async def mkt_revisions_record():
+    """The prospective record of analysts' estimate revisions (api/marketdata/revisions_record.py): how much history
+    has been captured and, once forward returns have matured, rising and falling names against the universe median."""
+    from api.marketdata import revisions_record
+    return await _run(revisions_record.score)
+
+
 @router.get("/api/v1/mkt/dcf/{symbol}")
 async def mkt_dcf(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, le=2.0), years: Optional[int] = Query(None, ge=3, le=30),
                   terminal_growth: Optional[float] = Query(None, ge=-0.05, le=0.15), target_margin: Optional[float] = Query(None, ge=-1.0, le=0.9),
