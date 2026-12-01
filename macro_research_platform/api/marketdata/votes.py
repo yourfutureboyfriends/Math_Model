@@ -135,9 +135,15 @@ def street_view(symbol: str, price: Optional[float], model_value: Optional[float
     if os.environ.get("MACRO_TEST_OFFLINE"):
         return None
     info: Dict[str, Any] = {}
+    rev = None
     try:
         import yfinance as yf
-        info = yf.Ticker(symbol).info or {}
+        tk = yf.Ticker(symbol)
+        info = tk.info or {}
+        try:
+            rev = revisions(_frame_dict(tk.eps_trend), _frame_dict(tk.eps_revisions))
+        except Exception:                                              # noqa: BLE001 — revisions are optional
+            rev = None
     except Exception:                                                  # noqa: BLE001
         info = {}
     fmp_view = None
@@ -147,7 +153,10 @@ def street_view(symbol: str, price: Optional[float], model_value: Optional[float
             fmp_view = fmp.analyst_view(symbol)
     except Exception:                                                  # noqa: BLE001 — non-US or budget: one fewer panel
         fmp_view = None
-    return street_from(info, fmp_view, price, model_value)
+    out = street_from(info, fmp_view, price, model_value)
+    if out is not None and rev is not None:
+        out["revisions"] = rev
+    return out
 
 
 def street_from(info: Dict[str, Any], fmp_view: Optional[Dict[str, Any]], price: Optional[float],
@@ -194,3 +203,49 @@ def street_from(info: Dict[str, Any], fmp_view: Optional[Dict[str, Any]], price:
         out["model_position"] = ("below the lowest target" if model_value < lo else "above the highest target" if model_value > hi
                                  else "within the analysts' range")
     return out
+
+
+REVISION_MOVE = 0.01      # a 90-day move in the EPS consensus of at least 1% …
+REVISION_BREADTH = 0.2    # … with at least 20% more analysts revising that way than the other, over 30 days
+
+
+def revisions(trend: Optional[Dict[str, Dict[str, Any]]], counts: Optional[Dict[str, Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
+    """Which way analysts are moving their EPS forecasts — this fiscal year ('0y') and next ('+1y'): the change in the
+    consensus over 30 and 90 days and the breadth of revisions over 30 days ((up − down) ÷ (up + down)). Rising when
+    next year's consensus is up at least REVISION_MOVE over 90 days and breadth is at least REVISION_BREADTH, falling
+    in the mirror case, else stable. `trend` / `counts` are Yahoo's eps_trend / eps_revisions as {period: {column: v}}."""
+    def num(x):
+        try:
+            x = float(x)
+            return x if math.isfinite(x) else None
+        except (TypeError, ValueError):
+            return None
+    out: Dict[str, Any] = {}
+    for period, label in (("0y", "this_year"), ("+1y", "next_year")):
+        t = (trend or {}).get(period) or {}
+        c = (counts or {}).get(period) or {}
+        cur, d30, d90 = num(t.get("current")), num(t.get("30daysAgo")), num(t.get("90daysAgo"))
+        up, down = num(c.get("upLast30days")), num(c.get("downLast30days"))
+        row = {"eps": cur,
+               "change_30d": round(cur / d30 - 1, 4) if cur is not None and d30 not in (None, 0) else None,
+               "change_90d": round(cur / d90 - 1, 4) if cur is not None and d90 not in (None, 0) else None,
+               "up_30d": up, "down_30d": down,
+               "breadth_30d": round((up - down) / (up + down), 3) if up is not None and down is not None and up + down > 0 else None}
+        if any(v is not None for v in row.values()):
+            out[label] = row
+    if not out:
+        return None
+    nxt = out.get("next_year") or out.get("this_year")
+    ch, br = nxt.get("change_90d"), nxt.get("breadth_30d")
+    out["direction"] = ("rising" if ch is not None and br is not None and ch >= REVISION_MOVE and br >= REVISION_BREADTH else
+                        "falling" if ch is not None and br is not None and ch <= -REVISION_MOVE and br <= -REVISION_BREADTH else "stable")
+    out["basis"] = ("next fiscal year's EPS consensus over 90 days and the balance of upward and downward revisions over 30 days"
+                    if out.get("next_year") else "this fiscal year's EPS consensus (no next-year figures)")
+    return out
+
+
+def _frame_dict(df) -> Optional[Dict[str, Dict[str, Any]]]:
+    try:
+        return None if df is None or df.empty else {str(i): {str(k): v for k, v in row.items()} for i, row in df.iterrows()}
+    except Exception:                                                  # noqa: BLE001
+        return None

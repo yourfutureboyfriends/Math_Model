@@ -2855,3 +2855,17 @@ recession ensemble, pandas timestamps), four Quant Lab corpus tests that fail ev
 suggestion window at 400 days (`date.today()` reads `time.time()`, which was also shifted — double).
 
 All three files pass today, 120 and 400 days ahead.
+
+## 92. DCF street view — analysts' estimate revisions (2026-12-01)
+
+Which way analysts are moving their forecasts is among the better-documented signals in equity research (revisions
+momentum), often more telling than the forecast's level. Yahoo publishes it free for US and non-US listings: the EPS
+consensus now against 7/30/60/90 days ago, and how many analysts revised up or down. `votes.revisions` adds to the
+street view, for this fiscal year and next: the consensus change over 30 and 90 days, the breadth of revisions over 30
+days ((up − down) ÷ (up + down)), and a direction — **rising** when next year's consensus is up ≥1% over 90 days with
+breadth ≥0.2, **falling** in the mirror case, else **stable**. Shown in green / red on the DCF screen.
+
+Live: Microsoft rising (next-year EPS +2.9% over 90 days; 25 analysts up, 3 down in 30 days); SAP rising, marginally
+(+1.0%; 14 up, 5 down); Coca-Cola stable (+0.2%; 10 up, 12 down).
+
+Tests: `test_dcf_votes.py` (+1: rising, falling, split analysts read as stable, no data); `StreetView.test.tsx`.

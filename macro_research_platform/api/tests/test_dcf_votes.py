@@ -72,3 +72,18 @@ def test_price_votes_are_judged_relative_to_their_level():
     assert t["agreement"] == "strong" and t["spread"] < 0.01                     # 1.3% apart: strong, not "weak"
     t = V.tally([V.vote("a", 100, weight=1), V.vote("b", 101, weight=1), V.vote("c", 160, weight=1)], relative=True)
     assert [v["kept"] for v in t["votes"]] == [True, True, False]
+
+
+def test_estimate_revisions_direction_and_breadth():
+    trend = {"0y": {"current": 20.08, "30daysAgo": 19.76, "90daysAgo": 19.75},
+             "+1y": {"current": 24.26, "30daysAgo": 23.70, "90daysAgo": 23.57}}
+    counts = {"0y": {"upLast30days": 25, "downLast30days": 3}, "+1y": {"upLast30days": 25, "downLast30days": 3}}
+    r = V.revisions(trend, counts)
+    assert r["direction"] == "rising" and r["next_year"]["breadth_30d"] == round(22 / 28, 3)
+    assert r["next_year"]["change_90d"] == round(24.26 / 23.57 - 1, 4)
+    falling = V.revisions({"+1y": {"current": 9.0, "30daysAgo": 9.5, "90daysAgo": 10.0}},
+                          {"+1y": {"upLast30days": 1, "downLast30days": 9}})
+    assert falling["direction"] == "falling"
+    mixed = V.revisions({"+1y": {"current": 10.3, "90daysAgo": 10.0}}, {"+1y": {"upLast30days": 5, "downLast30days": 5}})
+    assert mixed["direction"] == "stable"                                # moved up, but analysts split evenly
+    assert V.revisions(None, None) is None

@@ -1,10 +1,13 @@
 /** Analysts' price targets voted across panels, beside the model's value (votes.street_view). Context, not a check. */
 import type { StreetView as Street } from '@/types/markets/valuation';
 import { fixedDp } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { fmtPct, fmtPrice } from './shared.lib';
 
 export function StreetView({ street, ccy }: { street: Street; ccy: string }) {
   const mix = street.rating_mix;
+  const rev = street.revisions;
+  const revRow = rev?.next_year ?? rev?.this_year;
   return (
     <div className="text-xs text-text-secondary border border-border-subtle p-2" data-testid="street-view">
       <div>
@@ -22,6 +25,10 @@ export function StreetView({ street, ccy }: { street: Street; ccy: string }) {
       </div>
       {street.recent_changes.length > 0 && <div className="text-2xs text-text-tertiary">
         Recent: {street.recent_changes.slice(0, 3).map((g) => `${g.date} ${g.firm} ${g.action} ${g.to}`).join(' · ')}
+      </div>}
+      {rev && revRow && <div className={cn('text-2xs', rev.direction === 'rising' ? 'text-green' : rev.direction === 'falling' ? 'text-red' : 'text-text-tertiary')}>
+        Estimate revisions: {rev.direction} — {rev.next_year ? 'next' : 'this'} year's EPS consensus {fmtPct(revRow.change_90d ?? null, 1)} over 90 days ({fmtPct(revRow.change_30d ?? null, 1)} over 30)
+        {revRow.up_30d != null && revRow.down_30d != null && `, ${revRow.up_30d} analysts up / ${revRow.down_30d} down in 30 days`}
       </div>}
       <div className="text-2xs text-text-tertiary">{street.note}</div>
     </div>

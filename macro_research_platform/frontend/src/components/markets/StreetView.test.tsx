@@ -15,6 +15,7 @@ const street: Street = {
           { source: 'FMP targets set last quarter', value: 628.03, analysts: 39, weight: 6.24, note: '', kept: true }],
   recent_changes: [{ date: '2026-11-20', firm: 'RBC Capital', from: 'Outperform', to: 'Outperform', action: 'maintain' }],
   upside_to_target: 0.294, model_vs_target: -0.137, model_position: 'within the analysts\' range', note: 'context, not a check',
+  revisions: { direction: 'rising', basis: 'x', next_year: { eps: 24.26, change_30d: 0.0234, change_90d: 0.0291, up_30d: 25, down_30d: 3, breadth_30d: 0.786 } },
 };
 
 describe('StreetView', () => {
@@ -29,5 +30,7 @@ describe('StreetView', () => {
     expect(t).toContain('50 buy / 4 hold / 0 sell');
     expect(t).toContain("within the analysts' range");
     expect(t).toContain('RBC Capital');
+    expect(t).toContain('Estimate revisions: rising');
+    expect(t).toContain('25 analysts up / 3 down');
   });
 });

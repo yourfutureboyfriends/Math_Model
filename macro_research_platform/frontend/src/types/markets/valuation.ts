@@ -570,4 +570,8 @@ export interface StreetView {
   rating: string | null; rating_mean: number | null; rating_mix: { buy: number; hold: number; sell: number; label: string | null; source: string } | null;
   recent_changes: { date: string; firm: string; from: string; to: string; action: string }[];
   upside_to_target: number | null; model_vs_target: number | null; model_position?: string; note: string;
+  /** Which way analysts are moving their EPS forecasts (Yahoo's EPS trend and revision counts). */
+  revisions?: StreetRevisions;
 }
+export interface RevisionRow { eps: number | null; change_30d: number | null; change_90d: number | null; up_30d: number | null; down_30d: number | null; breadth_30d: number | null }
+export interface StreetRevisions { this_year?: RevisionRow; next_year?: RevisionRow; direction: 'rising' | 'falling' | 'stable'; basis: string }
