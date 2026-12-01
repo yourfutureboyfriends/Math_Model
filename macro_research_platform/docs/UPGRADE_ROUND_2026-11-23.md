@@ -2699,3 +2699,11 @@ added without one.
 
 Tests: `api/tests/test_scheduler_grace.py` (2: every calendar job declares a window; post-close windows end before
 midnight UTC). The app-loading test files pass (135).
+
+## 84. Frontend — full check (2026-12-01)
+
+Full frontend run after this round's screen changes (nowcast, ML page, DCF street view, ship map): type check clean;
+unit tests 1,058 passed in 195 files (2 skipped). The project's lint script (`npm run lint`: whole folder, zero
+warnings) failed on three files it could not parse — the Playwright end-to-end tests (`e2e/global-setup.ts`,
+`e2e/smoke.e2e.ts`) and `playwright.config.ts` — because the lint TypeScript project (`tsconfig.eslint.json`) did not
+include them. Added; they lint clean and `npm run lint` now passes. The build's own type check is unchanged.
