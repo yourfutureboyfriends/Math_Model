@@ -88,9 +88,15 @@ TASKS: Dict[str, Task] = {t.name: t for t in [
          "Equity risk sizing and the desk's drawdown warning",
          ["spx6", "spx_vol3", "ts", "ebp", "baa", "ff", "unemp_d6", "sent_d6"], known_after=7, target=_spx_fall_6m),
     Task("yields_up_3m", "10Y yield higher in 3 months", "Will the 10-year Treasury yield be higher in three months?",
-         "The playbook's duration call (short duration if likely)",
+         "The playbook's duration call (short duration if likely) — quoted there only while it shows out-of-sample skill",
          ["y10_d3", "ts", "ff", "cpi_yoy", "cpi_d3", "unemp_d6", "spx6", "usd6"], known_after=4,
-         target=lambda: _fred_up("GS10", 3)),
+         target=lambda: _fred_up("GS10", 3),
+         notes=["No stable predictor found (Dec 2026): after 1985 the inputs rank 3-month moves in the 10Y yield at about "
+                "0.43–0.53 AUROC per era (yield momentum and CPI change fell to 0.35 in 2000–12 alone); the strong links "
+                "are from 1977–84 and point the other way, so a fit on the "
+                "full history learns them and scores below 0.5. Post-1985 training, a 15-year window and policy-pricing "
+                "inputs (2Y − fed funds, near-term forward spread) were tested and none beat the base rate. Read the "
+                "probability as a coin flip."]),
     Task("inflation_up_3m", "CPI inflation higher in 3 months", "Will year-on-year CPI inflation be higher in three months?",
          "The inflation axis and the commodity call",
          ["cpi_yoy", "cpi_d3", "oil6", "usd6", "unemp_d6", "pay6", "y10_d3", "cpi_base", "cpi_mom3"], known_after=5,

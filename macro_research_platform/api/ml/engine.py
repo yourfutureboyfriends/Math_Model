@@ -1037,7 +1037,9 @@ def cached(name: str) -> Optional[Dict[str, Any]]:
     r = NR.read(task)
     if r["data"] is None or not r["data"].get("available"):
         return None
-    return _autonomous_result(_serve({**r["data"], "freshness": {"state": r["state"], **(r["meta"] or {})}}))
+    # notes are read from the task definition, not the fit: they explain the task and change without a refit
+    return _autonomous_result(_serve({**r["data"], "notes": list(task.notes),
+                                      "freshness": {"state": r["state"], **(r["meta"] or {})}}))
 
 
 def run(name: str, force: bool = False) -> Dict[str, Any]:

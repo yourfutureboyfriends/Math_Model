@@ -2929,3 +2929,37 @@ server's event loop (which would stall every request, not just one), the isolate
 endpoint was probed every 0.5 s: 186 healthy answers, one slow (3.5 s, the very first), none other over 1 s. The loop is
 not blocked. The slow first valuation is contention — cold caches (Damodaran spreadsheets parsed, SEC filings loaded)
 while the warm-up jobs compete for CPU and network — not a defect. No change.
+
+## 98. ML — the 10-year yield task: why it has no skill, tested fixes, none adopted (2026-12-01)
+
+`yields_up_3m` (is the 10Y yield higher in 3 months?) is the weakest task: champion AUROC 0.435 out of sample, skill
+−4.6% against the base rate, below 0.5 in every era. The playbook already leaves it out (an ML line is quoted only when
+the served model has positive skill), so nothing misleading reached the desk, but the ML page showed a bare 48%.
+
+Each input's ranking power (raw AUROC, input value as the score) by era, 10Y target:
+
+| Input | 1977–84 | 1985–99 | 2000–12 | 2013–26 |
+|---|---|---|---|---|
+| 2Y − fed funds | 0.36 | 0.45 | 0.48 | 0.49 |
+| 10Y–3M slope | 0.38 | 0.49 | 0.50 | 0.44 |
+| Near-term forward spread | 0.34 | 0.46 | 0.49 | 0.48 |
+| 10Y 3-month change | 0.53 | 0.51 | 0.35 | 0.46 |
+| CPI 3-month change | 0.45 | 0.52 | 0.36 | 0.48 |
+
+After 1985 nothing ranks the 10Y's 3-month direction usefully; the strong relationships are the Volcker years' and run
+the other way, so a fit on the full history learns them. Momentum's hit rate swings by decade (36% in the 2000s, 52–56%
+in others) — no stable reversal either. Tested in a walk-forward logistic model (expanding window, labels known before
+each test year, scored 1995–2026): post-1985 training only, a 15-year rolling window, and adding 2Y − fed funds and the
+near-term forward spread. None beat the base rate in all three decades; the best overall was +1% Brier skill
+(10Y − fed funds alone), within noise.
+
+The 2-year yield is different: the market's own policy pricing has become informative (2Y − fed funds 0.44 → 0.48 →
+0.59 → 0.66 by era; slope 0.67 since 2013) — but the relationship strengthened over time, so walk-forward fits trained
+on earlier years got its sign wrong and still scored below 0.5. Not added as a task; the `fed_cut_6m` task already
+covers the front end with skill (+19%).
+
+Changes: the task carries a note saying this and to read its probability as a coin flip; its "used for" says it is
+quoted in the duration call only while it shows skill. Notes are now served from the task definition (`engine.cached`),
+not the fit, so they appear without a refit; the model fingerprint is unchanged.
+
+Tests: `api/tests/test_ml_task_notes.py` (2); ML engine and label tests pass (17).
