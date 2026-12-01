@@ -125,7 +125,10 @@ def _fill(key: str, fn: Callable[[], Any]) -> Any:
 # while a fresh one builds in the background. Kept up to PERSIST_MAX old.
 # screens that take 25–110 s cold: kept on disk so a restart serves the last copy at once and refreshes behind
 PERSIST_PREFIXES = ("imap:", "ins:breadth", "ins:impm:", "ins:uoa", "ins:risk", "edge:", "flow:etf", "bw:", "wcrs:", "overview",
-                    "worldmap", "ecfc:", "fxca", "swap:", "macro:fcig:")
+                    "worldmap", "ecfc:", "fxca", "swap:", "macro:fcig:",
+                    # government curves (~7 s cold: the ECB alone ~7 s) — the first non-US DCF after each restart waited on
+                    # them for its risk-free rate; the DCF street view (~1 s) (§96)
+                    "gc:", "street:")
 PERSIST_DIR = Path(__file__).resolve().parents[2] / "data" / "processed" / "screen_cache"
 PERSIST_MAX = 3 * 86400
 

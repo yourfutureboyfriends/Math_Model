@@ -2909,3 +2909,15 @@ within one Ticker, so the repeats aren't avoided this way. Reverted — not wort
 also deadlocked: a text replacement rewrote the helper's own `yf.Ticker` line into a call to itself under its lock;
 caught with a watchdog stack dump before anything was committed.) First-request time stays dominated by sequential
 fetching; §94's caching of the street view is the gain kept.
+
+## 96. Non-US DCFs after a restart — government curves kept on disk (2026-12-01)
+
+A euro-listed DCF (ASML) took 11.4 s cold against ~3 s for a US one. 7.4 s of it was the risk-free rate: for a
+non-dollar currency `dcf.risk_free` reads the 10-year from `curves()`, which builds every issuer's curve (US,
+Bundesbank, ECB ~6.9 s, Bank of England, Japan, …). It is cached three hours in memory, but `gc:` was not among the
+cache keys kept on disk (`core.PERSIST_PREFIXES`), so after every restart — and the server restarts often — the first
+non-US DCF (and the government-curves screen) waited for the full rebuild. Added `gc:` (and `street:`): a restart now
+serves the saved curves at once, marked stale, and refreshes behind. Measured: a fresh process built ASML's inputs in
+3.2 s with the saved curves, against 7.3 s without.
+
+Correction to §94: it said the street-view cache was kept on disk; `street:` was not a persisted prefix until now.

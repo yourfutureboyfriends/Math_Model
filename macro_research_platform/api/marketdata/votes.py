@@ -131,7 +131,7 @@ _INFO_KEYS = ("targetMeanPrice", "targetMedianPrice", "targetLowPrice", "targetH
 
 def street_raw(symbol: str) -> Dict[str, Any]:
     """The street view's raw inputs — Yahoo's target and rating fields, FMP's analyst view (US) and the estimate
-    revisions — cached STREET_TTL (core._cached: on disk, served while it refreshes). Fetched once per symbol per
+    revisions — cached STREET_TTL (core._cached, kept on disk across restarts since §96, served while it refreshes). Fetched once per symbol per
     quarter-hour instead of on every DCF request (it added ~0.6–1.5 s to each, §94)."""
     import os
     if os.environ.get("MACRO_TEST_OFFLINE"):
