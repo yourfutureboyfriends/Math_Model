@@ -2831,3 +2831,27 @@ None of the four failures was in this round's changes:
   running)", "the container never started"): Docker Desktop pauses itself when idle and the Mac sleeps. A fixture now
   re-checks Docker right before each live test and skips with that reason instead of failing. (Not re-run live:
   Docker is stopped now.)
+
+## 91. Time-bomb sweep — tests that fail once a fixed date passes (2026-12-01)
+
+§90's test broke when the month turned. To find others, the backend suite was run with the clock moved ahead, using a
+diagnostic pytest plugin (kept outside the repo) that swaps `date` / `datetime` in the platform's own modules for
+subclasses running N days ahead (a global swap crashes pandas' compiled code). 120 days ahead: 26 failures. Each was
+classified by re-running with a zero-day shift and by reading where its "now" comes from:
+
+**Real — fixed** (the test asserted against a fixed date the calendar overtakes):
+- `test_breaches::test_assess_notify_close` — flags read the real "today": the remediation due 2026-12-15 shows
+  overdue from 16 Dec, and the late-assessment check used a fixed 20 Dec that a breach recorded "now" overtakes
+  (~12 Dec). Flag checks now use a fixed day or a date relative to the recording.
+- `test_holdings_calendar::test_earnings_move_picks_the_expiries_around_the_report` — option expiries hard-coded;
+  expiries already past are skipped, so it broke on **4 Dec 2026**. Dates now relative to today.
+- `test_trade_errors::test_routes` — an error dated 2026-11-20 counted in "this year"; it would drop out on
+  **1 Jan 2027**. The error is now dated today.
+
+**Artefacts of the diagnostic, not defects** (left as they are): tests that read the real clock once at import
+(`TODAY = date.today()`, `NOW = datetime.now()` — earnings preview, ML serving and promotion, fund separation), or
+compare with a clock the plugin can't move (the JWT library in session expiry, file modification times for the saved
+recession ensemble, pandas timestamps), four Quant Lab corpus tests that fail even with a zero shift, and the breach
+suggestion window at 400 days (`date.today()` reads `time.time()`, which was also shifted — double).
+
+All three files pass today, 120 and 400 days ahead.

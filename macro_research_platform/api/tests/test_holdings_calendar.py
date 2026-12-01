@@ -2,7 +2,7 @@
 of a report, money at stake, ex-dividend cash (a short pays), pitch catalysts in the window, macro events, ordering and
 the holdings without an earnings date — offline."""
 import math
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -21,11 +21,13 @@ def test_event_move_from_two_expiries():
 
 
 def test_earnings_move_picks_the_expiries_around_the_report(monkeypatch):
-    chains = {None: {"expirations": ["2026-11-27", "2026-12-04", "2026-12-11", "2026-12-18"]},
-              "2026-12-04": {"atm_iv": 0.45, "days": 9}, "2026-12-11": {"atm_iv": 0.70, "days": 16}}
+    # dates relative to today: expiries already past are skipped, so fixed dates expired on 4 Dec 2026 (§91)
+    d = lambda n: (date.today() + timedelta(days=n)).isoformat()      # noqa: E731
+    chains = {None: {"expirations": [d(-5), d(9), d(16), d(23)]},
+              d(9): {"atm_iv": 0.45, "days": 9}, d(16): {"atm_iv": 0.70, "days": 16}}
     monkeypatch.setattr(hc, "_chain", lambda s, e=None: chains[e])
-    m = hc.earnings_move("NVDA", "2026-12-09")
-    assert m["expiries"] == ["2026-12-04", "2026-12-11"]
+    m = hc.earnings_move("NVDA", d(14))
+    assert m["expiries"] == [d(9), d(16)]
     assert m["move"] == pytest.approx(math.sqrt((0.49 * 16 - 0.2025 * 9) / 365))
 
 

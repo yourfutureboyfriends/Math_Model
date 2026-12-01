@@ -82,7 +82,8 @@ def test_late_and_overdue(fund_db, monkeypatch):
 def test_routes(env):                                                              # noqa: F811
     c, _ = env
     te._ready.clear()
-    r = c["analyst"].post("/api/v1/trade-errors", json={"trade_date": "2026-11-20", "kind": "wrong_book", "cause": "human",
+    # today, not a fixed date: "this year" counts would drop a 2026 error from January 2027 (§91)
+    r = c["analyst"].post("/api/v1/trade-errors", json={"trade_date": date.today().isoformat(), "kind": "wrong_book", "cause": "human",
                                                         "description": "Booked to Macro instead of Trend", "cost": 0})
     assert r.status_code == 200
     eid = r.json()["id"]

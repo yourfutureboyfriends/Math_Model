@@ -2,7 +2,7 @@
 assesses severity, reportability and remediation (never the recorder) → a reportable breach is notified before it can
 close; unrecorded hard-limit breaches are suggested; late assessment, overdue remediation and un-notified reportable
 breaches are flagged."""
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -54,17 +54,18 @@ def test_assess_notify_close(fund_db):
         br.close(b["id"], "cco", "done")
     b = br.assess(b["id"], "cco", "significant", True, "Breach of the fund's investment restrictions affecting investors (SUP 15.3)",
                   "Sell the position; add the instrument check to pre-trade", "2026-12-15")
-    assert b["flags"] == ["reportable: notify the regulator"]
+    assert br.get(b["id"], today=date(2026, 11, 20))["flags"] == ["reportable: notify the regulator"]   # a fixed day, not the clock
     with pytest.raises(ValueError, match="record the notification"):
         br.close(b["id"], "cco", "sold")
     with pytest.raises(ValueError, match="before the breach was found"):
         br.notify(b["id"], "cco", "2026-11-11", "FCA-123")
     b = br.notify(b["id"], "cco", "2026-11-13", "FCA Connect ref 123")
-    assert b["flags"] == [] and b["notified_on"] == "2026-11-13"
+    assert br.get(b["id"], today=date(2026, 11, 20))["flags"] == [] and b["notified_on"] == "2026-11-13"
     assert br.get(b["id"], today=date(2026, 12, 20))["flags"] == ["remediation overdue (due 2026-12-15)"]
     assert br.close(b["id"], "cco", "Sold 14 Nov; pre-trade now checks the approved list")["status"] == "closed"
     minor = br.record("pm1", "internal_policy", "Late attestation", "Annual attestation filed 3 days late", "2026-02-03", "2026-02-03")
-    assert br.get(minor["id"], today=date(2026, 12, 20))["flags"] == ["not assessed within 5 business days"]
+    # two weeks after it was recorded (recorded now), not a fixed day that the recording date overtakes
+    assert br.get(minor["id"], today=date.today() + timedelta(days=14))["flags"] == ["not assessed within 5 business days"]
     br.assess(minor["id"], "cco", "minor", False, "Internal policy only; no client impact", "Reminder set", "2026-12-31")
     assert br.close(minor["id"], "cco", "Reminder in place")["status"] == "closed"         # not reportable: no notification needed
     s = br.overview(today=date(2026, 12, 20))["summary"]
