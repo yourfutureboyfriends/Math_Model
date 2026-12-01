@@ -2959,7 +2959,10 @@ on earlier years got its sign wrong and still scored below 0.5. Not added as a t
 covers the front end with skill (+19%).
 
 Changes: the task carries a note saying this and to read its probability as a coin flip; its "used for" says it is
-quoted in the duration call only while it shows skill. Notes are now served from the task definition (`engine.cached`),
-not the fit, so they appear without a refit; the model fingerprint is unchanged.
+quoted in the duration call only while it shows skill. The text lives in `api/ml/task_text.py` and is applied when
+results are served (`engine.cached`, `engine.summary`). It first went into `tasks.py` — but `native_results` hashes
+that whole file into each result's compatibility key, so the edit made all eight published results "incompatible"
+(unserved until refitted), seen right after the restart. `tasks.py` was restored byte for byte and all eight read fresh
+again; descriptive text now sits outside the hashed files, and a test guards that.
 
 Tests: `api/tests/test_ml_task_notes.py` (2); ML engine and label tests pass (17).

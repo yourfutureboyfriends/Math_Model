@@ -1037,8 +1037,9 @@ def cached(name: str) -> Optional[Dict[str, Any]]:
     r = NR.read(task)
     if r["data"] is None or not r["data"].get("available"):
         return None
-    # notes are read from the task definition, not the fit: they explain the task and change without a refit
-    return _autonomous_result(_serve({**r["data"], "notes": list(task.notes),
+    # notes and "used for" are read when serving, not from the fit: they explain the task and change without a refit
+    from api.ml import task_text as TT
+    return _autonomous_result(_serve({**r["data"], "notes": TT.notes(task), "used_for": TT.used_for(task),
                                       "freshness": {"state": r["state"], **(r["meta"] or {})}}))
 
 
@@ -1124,11 +1125,11 @@ def summary() -> List[Dict[str, Any]]:
                "training_since": datetime.fromisoformat(since).timestamp() if since else None}   # epoch seconds for the UI
         if not d:
             st = task_state(name, fits)
-            out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": False,
+            out.append({"task": name, "title": task.title, "question": task.question, "used_for": __import__("api.ml.task_text", fromlist=["used_for"]).used_for(task), "ready": False,
                         "headline": ref, "state": st["result"], "fit": st["fit"], **fit})
             continue
         bt = d.get("backtest") or {}
-        out.append({"task": name, "title": task.title, "question": task.question, "used_for": task.used_for, "ready": True,
+        out.append({"task": name, "title": task.title, "question": task.question, "used_for": __import__("api.ml.task_text", fromlist=["used_for"]).used_for(task), "ready": True,
                     "headline": ref, "signal": d["signal"], "network_probability": d["network"]["probability"],
                     "network_range": d["network"]["range"], "champion_probability": d["champion"]["probability"],
                     "models": {k: {"name": v["name"], "probability": v["probability"],
