@@ -598,6 +598,24 @@ def live_record(task: Task, target: Optional[Dict[str, int]] = None) -> Dict[str
     return out
 
 
+def previous_forecast(task: str, model: str, month: str, probability: Optional[float] = None) -> Optional[Dict[str, Any]]:
+    """The latest forecast logged for an earlier month by the same model key, and the change to `probability` (in
+    percentage points). Logged forecasts are never rewritten, so this is what the page said then — the change includes
+    any refit or model change in between, not only new data. Versioned deep models have no stable key: None."""
+    if model in ("deep_sequence", "average"):
+        return None
+    _init()
+    with _conn() as c:
+        r = c.execute("SELECT month, probability, logged_at FROM ml_forecasts WHERE task = ? AND model = ? AND month < ?"
+                      " ORDER BY month DESC LIMIT 1", (task, model, month)).fetchone()
+    if not r:
+        return None
+    out = {"month": r["month"], "probability": round(float(r["probability"]), 4), "logged_at": r["logged_at"]}
+    if probability is not None:
+        out["change_pp"] = round((probability - float(r["probability"])) * 100, 1)
+    return out
+
+
 def promoted(task: str) -> Optional[Dict[str, Any]]:
     _init()
     with _conn() as c:
@@ -1108,6 +1126,15 @@ def headline_reference(name: str) -> Optional[Dict[str, Any]]:
             "relation": "This task's models are challengers to the headline; the dashboard keeps the headline until one is promoted."}
 
 
+def _previous_safe(name: str, d: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    try:
+        s = d.get("signal") or {}
+        return previous_forecast(name, s.get("model") or "champion", d["month"], s.get("probability"))
+    except Exception as e:                                             # noqa: BLE001 — context only; the list still loads
+        logger.warning("[ml] previous forecast for %s unavailable: %s", name, e)
+        return None
+
+
 def summary() -> List[Dict[str, Any]]:
     """Every task's signal and each model's reading, without the network weights. Never fits."""
     out = []
@@ -1137,6 +1164,7 @@ def summary() -> List[Dict[str, Any]]:
                     "best_by_record": d.get("best_by_record"), "overall": bt.get("overall"),
                     "promotion": d["promotion"]["status"], "data_ok": d["data_checks"]["ok"], "flags": d["data_checks"]["flags"],
                     "month": d["month"], "base_rate": d.get("positive_share"), "as_of": d.get("as_of_inputs"),
+                    "previous": _previous_safe(name, d),
                     "state": d["freshness"]["state"], "freshness": d["freshness"], **fit})
     return out
 

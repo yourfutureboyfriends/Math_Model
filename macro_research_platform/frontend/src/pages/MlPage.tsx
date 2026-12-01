@@ -148,6 +148,10 @@ function Overview({ tasks }: { tasks: TaskRow[] | undefined }) {
       // frontend when the server has not answered — an invented definition is worse than none.
       <span className="text-text-primary" title={[c.row.original.question, ...(c.row.original.notes ?? [])].filter(Boolean).join(' ') || undefined}>{c.getValue()}</span>) },
     { header: 'Signal', accessorFn: (r) => r.signal?.probability, meta: { numeric: true }, cell: (c) => <b>{c.getValue() == null ? '—' : pct(c.getValue())}</b> },
+    { header: 'Since last month', id: 'change', accessorFn: (r) => r.previous?.change_pp, meta: { numeric: true, title: "Change from this model's forecast logged for the previous month (includes any refit or model change since)" },
+      cell: (c) => { const p = c.row.original.previous; const v = c.getValue() as number | undefined;
+        return v == null || !p ? <span className="text-text-tertiary">—</span>
+          : <span title={`${pct(p.probability)} for ${p.month}, logged ${p.logged_at.slice(0, 10)}`} className={Math.abs(v) >= 10 ? 'text-text-primary font-semibold' : 'text-text-secondary'}>{v > 0 ? '▲ +' : v < 0 ? '▼ ' : ''}{fixedDp(v, 1)} pts</span>; } },
     { header: 'Model', accessorFn: (r) => r.signal?.model, cell: (c) => c.getValue() ? (c.getValue() === 'autonomous_tft'
       ? <Hint text="Promoted by automated evidence gates without a PM or risk approval"><span className="ml-pill" data-tone="warn">{short(c.getValue())} · no sign-off</span></Hint>
       : <span className="ml-pill" data-tone="prod">{short(c.getValue())}</span>) : <span className="text-text-tertiary">training…</span> },

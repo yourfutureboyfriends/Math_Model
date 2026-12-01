@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {MlPage} from './MlPage';
 import {mlQueryClient} from '@/components/ml/api';
+import {setMlTab} from '@/components/ml/mlShared';
 
 const QUESTION='Will an NBER recession be under way at any point in the next 12 months?';
 const NOTE='Answer known 12 months later plus the NBER announcement lag.';
@@ -170,4 +171,16 @@ it('opens new audit pages without requesting model training details',async()=>{
  act(()=>tab('Decision thresholds').click());await settle();expect(host.textContent).toContain('Eligible months');expect(host.textContent).toContain('exploratory tuning');
  act(()=>tab('Architecture & operations').click());await settle();expect(host.textContent).toContain('Inspection boundaries');
  expect((fetch as ReturnType<typeof vi.fn>).mock.calls.some(c=>c[0]==='/api/v1/ml/tasks/recession_12m')).toBe(false);
+});
+
+it('shows the change from last month\'s logged forecast, and a dash when there is none',async()=>{
+ seed(true);
+ routes['/api/v1/ml/tasks']={tasks:[{...summary(true),previous:{month:'2026-10',probability:0.06,logged_at:'2026-10-02T09:00:00+00:00',change_pp:12}},
+  {...summary(true),task:'housing_down_6m',title:'Housing starts lower in 6 months',previous:null}]};
+ act(()=>setMlTab('overview'));await mount();
+ const text=host.textContent??'';
+ expect(text).toContain('Since last month');
+ expect(text).toContain('▲ +12.0 pts');
+ const cell=[...host.querySelectorAll('td span')].find((s)=>s.textContent==='▲ +12.0 pts');
+ expect(cell?.getAttribute('title')).toBe('6.0% for 2026-10, logged 2026-10-02');
 });

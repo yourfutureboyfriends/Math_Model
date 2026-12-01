@@ -42,6 +42,8 @@ export interface MlTaskSummary {
   month?: string;
   base_rate?: number;
   as_of?: string;
+  /** The same model's forecast logged for the latest earlier month; the change includes any refit in between. */
+  previous?: { month: string; probability: number; logged_at: string; change_pp?: number } | null;
 }
 export interface MlTasksResponse { tasks: MlTaskSummary[] }
 /** A task as listed before the summaries load: just its name, or the full summary. */

@@ -3040,3 +3040,23 @@ every era positive). Not part of the fingerprinted model code, so it never trigg
 
 Tests: `api/tests/test_ml_input_screen.py` (3: a planted signal found in every era and noise not; the known-answer
 cut-off; raw AUROC direction).
+
+## 102. ML — drawdown inputs screened (none adopted); "since last month" on every forecast (2026-12-01)
+
+**S&P 500 drawdown (`spx_drawdown_6m`, +5%).** Screened with `input_screen` (§101): eight input sets from the existing
+inputs, from volatility alone to all ten. None is positive in every era; the closest (volatility, excess bond premium,
+slope: +8.9% overall, +5% and +19% in the first two eras) is −3% since 2013, and the excess bond premium alone is
++14% overall almost entirely from 2000–12 (2008). Not worth a nine-task refit. With free inputs the tasks look near their
+ceiling; the remaining gap is the post-2013 era, where most inputs lose power.
+
+**Since last month.** Each task on the ML overview now shows the change from the same model's forecast logged for the
+previous month (`engine.previous_forecast`, `previous` on `/ml/tasks`; hover gives last month's value and when it was
+logged). Logged forecasts are never rewritten, so this is what the page said then; the change includes any refit or
+model change in between — CPI-up's +15.6 points since November is partly the base-effect inputs added on 30 Nov (§70s).
+Today: recession +0.6, S&P fall +2.5, yields 0.0, CPI up +15.6, oil +2.9, unemployment +1.8, Fed cut and industrial
+production 0.0 (first logged 30 Nov); housing has no earlier month yet. Versioned deep models have no stable key and
+show no change.
+
+Tests: `api/tests/test_ml_previous.py` (latest earlier month, same model, sign; none earlier; deep models excluded);
+`MlPage.test.tsx` (+1: the column, arrow and hover). Lint, type check, ML frontend tests (103) and engine tests pass.
+No model code changed: no refit.
