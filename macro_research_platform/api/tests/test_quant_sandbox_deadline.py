@@ -26,6 +26,14 @@ def _docker_ok():
 pytestmark = pytest.mark.skipif(not _docker_ok(), reason="needs Docker")
 
 
+@pytest.fixture(autouse=True)
+def docker_now():
+    """Docker checked again right before each test: it can be up at collection and paused (Docker Desktop's resource
+    saver) or asleep with the Mac by the time a test runs — then the test is skipped, not failed."""
+    if not _docker_ok():
+        pytest.skip("Docker stopped before this test ran")
+
+
 def _panel(symbols, start=None, end=None, **_):
     idx = pd.bdate_range("2019-01-01", "2021-12-31")
     syms = list(dict.fromkeys(symbols))

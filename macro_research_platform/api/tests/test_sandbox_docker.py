@@ -82,8 +82,16 @@ def _synthetic_prepare(code, head, costs, light, tmp, say, cancelled=lambda: Fal
     return {"cpu": 240, "tickers": n, "days": 300}
 
 
+@pytest.fixture
+def docker_now():
+    """Docker checked again right before a live test: the import-time check can pass and Docker Desktop then pause
+    (resource saver) or the Mac sleep before the test runs — that is an unavailable environment, not a failure."""
+    if not sandbox.docker_status(refresh=True)["docker"]:
+        pytest.skip("Docker stopped before this test ran")
+
+
 @pytest.mark.skipif(not sandbox.docker_status(refresh=True)["docker"], reason="Docker or the sandbox image is not available")
-def test_container_run_matches_the_process_sandbox(monkeypatch):
+def test_container_run_matches_the_process_sandbox(monkeypatch, docker_now):
     monkeypatch.setattr(sandbox, "_prepare", _fake_prepare)
     in_container = sandbox.run(CODE, light=True)
     assert in_container["provenance"]["isolation"].startswith("docker container")
@@ -97,7 +105,7 @@ def test_container_run_matches_the_process_sandbox(monkeypatch):
 
 @pytest.mark.skipif(not sandbox.docker_status(refresh=True)["docker"] or "xgboost" not in sandbox.lean_modules(),
                     reason="Docker, the sandbox image or the LEAN image is not available")
-def test_ctypes_libraries_run_in_the_container_but_strategy_code_cannot_reach_ctypes(monkeypatch):
+def test_ctypes_libraries_run_in_the_container_but_strategy_code_cannot_reach_ctypes(monkeypatch, docker_now):
     """xgboost / TA-Lib call C code through ctypes: allowed for libraries inside the container (QuantConnect's
     environment); strategy code still cannot import or name ctypes."""
     monkeypatch.setattr(sandbox, "_prepare", _synthetic_prepare)

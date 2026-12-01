@@ -2818,3 +2818,16 @@ excluding goodwill, which still flatters AT&T as a narrow moat (+71%). Two-stage
 used only by the three-stage method.
 
 Tests: `api/tests/test_moat_goodwill.py` (3); all DCF tests pass (158).
+
+## 90. Regression pass after §82–89 — two kinds of test fragility fixed (2026-12-01)
+
+Full backend suite: 4 failed, 2,754 passed (34 skipped); PyTorch group 68 passed; frontend unit tests 1,058 passed.
+None of the four failures was in this round's changes:
+- `test_ml_platform_upgrades::test_retry_resumes_and_duplicate_trials_are_skipped` — a calendar time bomb. Factor
+  discovery deliberately rotates its batch order by a hash of the month and the factor name; the test hard-coded
+  November's order (`['a', 'b']`) and failed from 1 December (`['b', 'a']`). It now compares the set.
+- Three Docker sandbox tests (`test_sandbox_docker` ×2, `test_quant_sandbox_deadline` ×1) — Docker was up when the
+  tests were collected (their skip check runs at import) and gone when they ran ("process sandbox (Docker is not
+  running)", "the container never started"): Docker Desktop pauses itself when idle and the Mac sleeps. A fixture now
+  re-checks Docker right before each live test and skips with that reason instead of failing. (Not re-run live:
+  Docker is stopped now.)

@@ -414,7 +414,8 @@ def test_retry_resumes_and_duplicate_trials_are_skipped(ledger, monkeypatch, tmp
     calls = []
     D = _discovery_world(monkeypatch, tmp_path, calls)
     first = D.run('job1')
-    assert calls == [['a', 'b']] and first['run_id'] == 'job1'
+    # the batch order rotates by month (a hash of the month and the factor): compare as a set, not November's order
+    assert len(calls) == 1 and sorted(calls[0]) == ['a', 'b'] and first['run_id'] == 'job1'
     # The job retries after the report was written but before it was acknowledged: no new evidence.
     assert D.run('job1')['run_id'] == 'job1' and len(calls) == 1
     assert len(L.events('evaluation')) == 2
