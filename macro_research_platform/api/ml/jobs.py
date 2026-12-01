@@ -512,6 +512,16 @@ class Supervisor:
     def tick(self):
         self.last_tick = now()
         _write_heartbeat(self)
+        # Renew our own live children before recovering expired leases. After the machine sleeps, every lease has
+        # lapsed by the wall clock, but our worker is only suspended, not lost: recovering first killed it (1 Dec 2026,
+        # the 07:00 monthly ML fit, twice, during the Mac's overnight sleep). A child that has really died is still
+        # caught by _watch below.
+        for job_id, child in list(self.children.items()):
+            if child['proc'].poll() is None and not child['killed']:
+                try:
+                    heartbeat(job_id, self.worker)
+                except Exception:                                       # noqa: BLE001 — recovery decides below
+                    pass
         recover()
         # Schedules and incidents ride on the same supervisor, about once a minute.
         if self.schedules and now() - getattr(self, '_ops_at', 0) >= 60:

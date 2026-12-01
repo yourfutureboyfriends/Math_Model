@@ -196,3 +196,17 @@ def test_memory_budget_stops_the_job_and_records_why(root):
     done = wait(job['id'], jobs.TERMINAL, timeout=40, sup=sup)
     assert done['state'] == 'failed' and 'Memory budget exceeded' in done['error']
     assert not sup.children
+
+
+def test_a_sleep_does_not_kill_the_supervisors_own_live_worker(root):
+    """1 Dec 2026: the machine slept with a fit running; on waking every lease had lapsed by the wall clock and the
+    supervisor's recovery killed its own suspended (healthy) worker before renewing it."""
+    sup = jobs.Supervisor(poll=0.1)
+    job = jobs.submit('test_sleep', 'alice', {'seconds': 30})['job']
+    wait(job['id'], ('running',), sup=sup)
+    with jobs.connect() as c:                                   # what a 15-minute sleep looks like to the lease
+        c.execute('UPDATE jobs SET lease_until=? WHERE id=?', (time.time() - 900, job['id']))
+    sup.tick()
+    assert jobs.get(job['id'])['state'] == 'running' and jobs.get(job['id'])['attempts'] == 1
+    jobs.cancel(job['id'], 'alice')
+    wait(job['id'], jobs.TERMINAL, sup=sup)

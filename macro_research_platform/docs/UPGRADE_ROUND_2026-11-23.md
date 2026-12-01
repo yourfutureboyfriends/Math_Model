@@ -2662,3 +2662,22 @@ of bug raises no error, so every cache read was audited:
 
 Tests: `api/tests/test_presence_staleness.py` (2: age and threshold; a refused refresh keeps the snapshot and reports
 the provider's reason).
+
+## 82. Month roll-over (1 Dec) — the monthly ML fit was killed by the Mac's sleep; fixed (2026-12-01)
+
+**Checked on the first of the month.**
+- *ML monthly refit.* The 07:00 scheduled fit was "interrupted — worker lost after 2 attempts" with no restart. The
+  backend log has ~1,000-second gaps all night and the power log shows the Mac in sleep with dark wakes every 15–18
+  minutes: the fit started at 07:08 during one, the machine slept again, and at the next wake the job supervisor
+  ran `recover()` first — every lease had lapsed by the wall clock, so it killed its own suspended, healthy worker —
+  twice. §69's retry restarted it at the 09:44 restart for the unfinished tasks; it completed at 09:59 (8 tasks,
+  88–141 s each, nothing lost). Forecasts are unchanged from November (no new monthly data yet).
+- *Macro model*: still on October data (November's month-end data not in yet) — expected.
+- *Compliance calendar*: unchanged — liquidity stress test overdue (none recorded), four ethics reports due; nothing
+  new falls due on 1 December.
+
+**Fix** (`jobs.Supervisor.tick`): renew the lease of each live child this supervisor owns *before* recovering
+expired leases. A worker suspended by sleep survives; one that has really died is still caught by `_watch`; the
+invariant that only the supervisor (never the worker) extends a lease is kept.
+
+Tests: `test_ml_jobs.py` (+1: a 15-minute lapse of the lease does not kill the supervisor's own live worker).
