@@ -2899,3 +2899,13 @@ Change: `votes.street_raw` caches the street view's raw data for 15 minutes (`ST
 served while it refreshes), `street_view` computes from it, and the DCF route starts that fetch as soon as the request
 arrives, alongside the valuation. Measured on the same warmed stock (ADP, three requests each): 1.59–1.66 s on the
 old code, 0.98–1.08 s on the new (−37%).
+
+## 95. DCF inputs — one shared yfinance Ticker per symbol: tested, no gain, reverted (2026-12-01)
+
+Counting the network calls of one `inputs()` (3M): Yahoo's statements endpoint 5 times plus 4 revenue lookups, the
+company summary and quote twice each — every helper builds its own `yf.Ticker`. A shared Ticker per symbol (10-minute
+memo) gave identical inputs but no speed-up (3M 3.17 s vs 3.03 s): yfinance refetches statements per property even
+within one Ticker, so the repeats aren't avoided this way. Reverted — not worth the extra code. (The first version
+also deadlocked: a text replacement rewrote the helper's own `yf.Ticker` line into a call to itself under its lock;
+caught with a watchdog stack dump before anything was committed.) First-request time stays dominated by sequential
+fetching; §94's caching of the street view is the gain kept.
