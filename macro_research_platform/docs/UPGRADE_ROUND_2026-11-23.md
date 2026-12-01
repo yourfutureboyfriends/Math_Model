@@ -2921,3 +2921,11 @@ serves the saved curves at once, marked stale, and refreshes behind. Measured: a
 3.2 s with the saved curves, against 7.3 s without.
 
 Correction to §94: it said the street-view cache was kept on disk; `street:` was not a persisted prefix until now.
+
+## 97. Responsiveness during startup — measured, no change (2026-12-01)
+
+After §96's restart the first DCF (Siemens) took 29 s; later ones 2.2–2.5 s. To see whether startup work blocks the
+server's event loop (which would stall every request, not just one), the isolated server was started while its health
+endpoint was probed every 0.5 s: 186 healthy answers, one slow (3.5 s, the very first), none other over 1 s. The loop is
+not blocked. The slow first valuation is contention — cold caches (Damodaran spreadsheets parsed, SEC filings loaded)
+while the warm-up jobs compete for CPU and network — not a defect. No change.
