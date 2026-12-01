@@ -2681,3 +2681,21 @@ expired leases. A worker suspended by sleep survives; one that has really died i
 invariant that only the supervisor (never the worker) extends a lease is kept.
 
 Tests: `test_ml_jobs.py` (+1: a 15-minute lapse of the lease does not kill the supervisor's own live worker).
+
+## 83. Scheduled jobs survive the Mac's sleep — grace windows per job (2026-12-01)
+
+**Found.** Overnight the Mac sleeps and wakes for a moment every 15–18 minutes. The scheduler's default grace for a
+missed run is 10 minutes, so a daily job whose time fell during sleep was usually skipped for the whole day. Missed in
+the last week alone: stock-split application (06:05) on 27, 29, 30 Nov and 1 Dec; fund reconciliation (06:30);
+the sanctions-list refresh (05:40); the post-close refresh, stock ideas, valuation shadow, auto-book and macro-trader
+paper runs (21:15–22:35); the morning ML shadow scoring and retrain checks. Interval jobs (every 15 or 60 minutes)
+just run at their next slot and are unaffected.
+
+**Change** (`api/main.py`): every calendar job now declares its own window — morning data jobs (`MORNING_GRACE`, 12
+hours), post-close jobs until 23:55 UTC (`_grace_to_midnight`: still the same trading day's close and date — London is
+on UTC in winter), monthly jobs 3 days (`MONTHLY_GRACE`). Jobs that already had suitable windows (backup, ML monthly
+fit, recession challenger, ops audit, data top-ups, monthly packs) keep them. A guard test fails if a calendar job is
+added without one.
+
+Tests: `api/tests/test_scheduler_grace.py` (2: every calendar job declares a window; post-close windows end before
+midnight UTC). The app-loading test files pass (135).

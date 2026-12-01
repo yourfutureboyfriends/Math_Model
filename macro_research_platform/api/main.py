@@ -331,6 +331,19 @@ _DASHBOARD_CACHE_LOCK = threading.Lock()
 # FIXED: R-01 - APScheduler for automated data pipeline
 # A job that misses its time by up to 10 minutes (slow start-up, a sleeping laptop) still runs, once (coalesce). The
 # 1-second default silently skipped the run-now start-up jobs whenever start-up took longer.
+# A daily job whose time passes while the Mac sleeps is run on waking only within its grace window; the default (10
+# minutes) skipped most of them for the day — the machine wakes for a moment every 15–18 minutes overnight. Morning
+# data jobs may run up to 12 hours late; post-close jobs until 23:55 UTC (still the same trading day's close, never
+# tomorrow's date); monthly jobs up to 3 days (docs/UPGRADE_ROUND_2026-11-23.md §83).
+MORNING_GRACE = 12 * 3600
+MONTHLY_GRACE = 3 * 24 * 3600
+
+
+def _grace_to_midnight(hour: int, minute: int) -> int:
+    """Seconds from a job's scheduled UTC time to 23:55 UTC the same day."""
+    return max(600, (23 * 3600 + 55 * 60) - (hour * 3600 + minute * 60))
+
+
 _scheduler = AsyncIOScheduler(timezone="UTC", job_defaults={"misfire_grace_time": 600, "coalesce": True})
 # Strong references to long-running startup tasks (asyncio keeps only weak ones, so an
 # unreferenced warm loop can be garbage-collected and silently stop).
@@ -468,8 +481,7 @@ async def lifespan(app: FastAPI):
             func=lambda: run_daily_pipeline(_served_dashboard_cache(), _DASHBOARD_CACHE_LOCK),
             trigger=CronTrigger(hour=6, minute=0),
             id="daily_pipeline_06utc",
-            replace_existing=True,
-        )
+            replace_existing=True, misfire_grace_time=MORNING_GRACE)
         logger.info("[STARTUP] Scheduled daily_pipeline_06utc at 06:00 UTC")
 
         # Once after the US close. The CSV is monthly, so re-running the ~36-request
@@ -478,8 +490,7 @@ async def lifespan(app: FastAPI):
             func=lambda: run_daily_pipeline(_served_dashboard_cache(), _DASHBOARD_CACHE_LOCK),
             trigger=CronTrigger(day_of_week="mon-fri", hour=21, minute=15),
             id="post_close_refresh",
-            replace_existing=True,
-        )
+            replace_existing=True, misfire_grace_time=_grace_to_midnight(21, 15))
         logger.info("[STARTUP] Scheduled post_close_refresh at 21:15 UTC weekdays")
 
         # Daily NAV snapshot (the fund's track record) after the US close.
@@ -500,8 +511,7 @@ async def lifespan(app: FastAPI):
             func=take_nav_snapshot,
             trigger=CronTrigger(day_of_week="mon-fri", hour=21, minute=30),
             id="daily_nav_snapshot",
-            replace_existing=True,
-        )
+            replace_existing=True, misfire_grace_time=_grace_to_midnight(21, 30))
         logger.info("[STARTUP] Scheduled daily_nav_snapshot at 21:30 UTC weekdays")
 
         # The cron only fires while the server is up: when it starts after today's close and today's NAV is missing,
@@ -541,7 +551,7 @@ async def lifespan(app: FastAPI):
                 finally:
                     _funds.CURRENT.reset(tok)
         _scheduler.add_job(func=_apply_splits, trigger=CronTrigger(hour=6, minute=5), id="apply_splits",
-                           replace_existing=True)
+                           replace_existing=True, misfire_grace_time=MORNING_GRACE)
         _scheduler.add_job(func=_apply_splits, trigger="date", id="apply_splits_startup", replace_existing=True)
 
         # Massive (Polygon) store of daily bars for every US stock: backfill two years once (resumable, ~1¾ h at the
@@ -610,7 +620,7 @@ async def lifespan(app: FastAPI):
                 finally:
                     _funds.CURRENT.reset(tok)
         _scheduler.add_job(func=_reconcile_funds, trigger=CronTrigger(day_of_week="mon-fri", hour=6, minute=30),
-                           id="governance_reconcile", replace_existing=True)
+                           id="governance_reconcile", replace_existing=True, misfire_grace_time=MORNING_GRACE)
 
         # After the US close: score the earnings calls whose companies have reported, and remind analysts of
         # post-mortems overdue (api/earnings_preview.auto_score, api/post_mortems.remind_overdue), fund by fund.
@@ -640,7 +650,7 @@ async def lifespan(app: FastAPI):
                 finally:
                     _funds.CURRENT.reset(tok)
         _scheduler.add_job(func=_research_follow_ups, trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=45),
-                           id="research_follow_ups", replace_existing=True, max_instances=1, coalesce=True)
+                           id="research_follow_ups", replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=_grace_to_midnight(22, 45))
 
         # OFAC's sanctions lists (api/sanctions.py): daily, and at startup when none is loaded or the copy is over a day old
         def _sanctions_refresh():
@@ -651,7 +661,7 @@ async def lifespan(app: FastAPI):
             except Exception as e:                                    # noqa: BLE001 — the previous lists stay
                 logger.warning("[sanctions] refresh failed (previous lists kept): %s", e)
         _scheduler.add_job(func=_sanctions_refresh, trigger=CronTrigger(hour=5, minute=40), id="sanctions_refresh",
-                           replace_existing=True, max_instances=1, coalesce=True)
+                           replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=MORNING_GRACE)
         try:
             from api import sanctions as _sx0
             _st = _sx0.status()
@@ -728,7 +738,7 @@ async def lifespan(app: FastAPI):
                            id='ml_autonomous_daily',replace_existing=True,max_instances=1,coalesce=True)
         from api.ml.factor_discovery import request as _discover_factors
         _scheduler.add_job(func=_discover_factors, trigger=CronTrigger(day=3,hour=7,minute=30),
-                           id='ml_factor_discovery',replace_existing=True,max_instances=1,coalesce=True)
+                           id='ml_factor_discovery',replace_existing=True,max_instances=1,coalesce=True, misfire_grace_time=MONTHLY_GRACE)
         def _retrain_check():
             # Daily, after the shadow update: submits one idempotent retraining check to the durable queue.
             from api.ml import jobs as _jobs
@@ -753,9 +763,9 @@ async def lifespan(app: FastAPI):
         _scheduler.add_job(func=_quant_sandbox_reconcile, trigger="interval", minutes=2, id="quant_sandbox_reconcile",
                            replace_existing=True, max_instances=1, coalesce=True)
         _scheduler.add_job(func=_retrain_check, trigger=CronTrigger(hour=9, minute=0), id='ml_retrain_check',
-                           replace_existing=True, max_instances=1, coalesce=True)
+                           replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=MORNING_GRACE)
         _scheduler.add_job(func=_discover_factors,kwargs={'shadow_only':True},trigger=CronTrigger(hour=8,minute=30),
-                           id='ml_factor_shadow',replace_existing=True,max_instances=1,coalesce=True)
+                           id='ml_factor_shadow',replace_existing=True,max_instances=1,coalesce=True, misfire_grace_time=MORNING_GRACE)
         def _knowledge_scan():
             from api.models_ml import knowledge_scanner as _ks
             r = _ks.screen()
@@ -799,8 +809,7 @@ async def lifespan(app: FastAPI):
             func=_ideas_build,
             trigger=CronTrigger(day_of_week="mon-fri", hour=21, minute=45),
             id="stock_ideas_post_close",
-            replace_existing=True,
-        )
+            replace_existing=True, misfire_grace_time=_grace_to_midnight(21, 45))
         logger.info("[STARTUP] Scheduled stock_ideas_post_close at 21:45 UTC weekdays")
 
         # Auto (paper) book: one trading cycle after the ideas rebuild (fills pending orders
@@ -810,8 +819,7 @@ async def lifespan(app: FastAPI):
             func=_auto_run,
             trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=20),
             id="auto_book_run",
-            replace_existing=True,
-        )
+            replace_existing=True, misfire_grace_time=_grace_to_midnight(22, 20))
         logger.info("[STARTUP] Scheduled auto_book_run at 22:20 UTC weekdays")
 
         # Macro Trader (paper): fills yesterday's orders at the open, marks to the close and
@@ -821,8 +829,7 @@ async def lifespan(app: FastAPI):
             func=_macro_run,
             trigger=CronTrigger(day_of_week="mon-fri", hour=22, minute=35),
             id="macro_trader_run",
-            replace_existing=True,
-        )
+            replace_existing=True, misfire_grace_time=_grace_to_midnight(22, 35))
         logger.info("[STARTUP] Scheduled macro_trader_run at 22:35 UTC weekdays")
 
         # Markets price alerts: evaluated every 5 minutes for all users.
@@ -848,7 +855,7 @@ async def lifespan(app: FastAPI):
                            replace_existing=True, max_instances=1, coalesce=True)
         from api.ml.valuation_shadow import collect as collect_valuation_observations
         _scheduler.add_job(collect_valuation_observations, CronTrigger(day_of_week="mon-fri", hour=22, minute=15, timezone="UTC"),
-                           id="valuation_shadow_capture", replace_existing=True, max_instances=1, coalesce=True)
+                           id="valuation_shadow_capture", replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=_grace_to_midnight(22, 15))
         from api.workflows.monitor import run_due as _research_monitor_due
         _scheduler.add_job(func=_research_monitor_due,trigger="interval",minutes=1,id="research_monitor",replace_existing=True,max_instances=1,coalesce=True)
 
