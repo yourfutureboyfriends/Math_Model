@@ -150,6 +150,11 @@ def _build_market() -> Dict[str, Dict[str, float]]:
         out["usd6"] = _known(np.log(usd).diff(6) * 100, 1)
     except Exception as e:                                             # noqa: BLE001
         logger.warning("[ml.features] dollar index unavailable: %s", e)
+    out = {k: v for k, v in out.items() if v}
+    if not out:
+        # cached as a success, an empty build hid the S&P and dollar inputs from seven tasks for a day (1 Dec 2026);
+        # raising lets the cache keep the last good copy and retry on the next read
+        raise RuntimeError("no market inputs could be built (Yahoo unavailable)")
     return out
 
 

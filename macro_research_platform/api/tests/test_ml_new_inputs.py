@@ -77,3 +77,23 @@ def test_mortgage_inputs():
     d6 = {k: fn for k, _, fn in F.FRED_JOBS}["mort_d6"](m)
     gap = {k: fn for k, _, fn in F.FRED_JOBS}["mort_gap"](m)
     assert round(d6.iloc[-1], 2) == 1.0 and round(gap.iloc[36], 3) == round(6.5 - (35 * 6.0 + 6.5) / 36, 3)
+
+
+def test_a_cache_stamped_in_the_future_is_not_fresh(tmp_path, monkeypatch):
+    import json, time
+    from api.handlers import macro_inputs as MI
+    monkeypatch.setattr(MI, "_DISK_DIR", tmp_path)
+    (tmp_path / "x.json").write_text(json.dumps({"saved_at": time.time() + 86400 * 120, "data": {"a": {}}}))
+    (tmp_path / "y.json").write_text(json.dumps({"saved_at": time.time() - 60, "data": {"a": {}}}))
+    assert MI._disk_load("x", max_age=3600) is None            # dated four months ahead: expired, refreshed on read
+    assert MI._disk_load("x") is not None                      # still available as a stale fallback
+    assert MI._disk_load("y", max_age=3600) is not None
+
+
+def test_an_empty_market_build_is_not_cached(monkeypatch):
+    import pytest
+    def fail(symbol):
+        raise ConnectionError("rate limited")
+    monkeypatch.setattr(F, "_yahoo_daily", fail)
+    with pytest.raises(RuntimeError):
+        F._build_market()
