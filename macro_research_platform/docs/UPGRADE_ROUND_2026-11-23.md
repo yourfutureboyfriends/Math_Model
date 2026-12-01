@@ -3016,3 +3016,27 @@ skill, so not quoted.
 
 Tests: `test_ml_new_inputs.py` (+2). Lesson for the clock-shift plugin: it must not write shared caches — run it
 against a temporary data directory.
+
+## 101. ML — three candidates screened, none adopted; the screen becomes a tool (2026-12-01)
+
+Same walk-forward protocol as §98–99 (logistic, expanding window, answers known before each test year; Brier skill
+against the training base rate; eras 1985–99 / 2000–12 / 2013–26).
+
+| Candidate | Best set | Overall AUROC / skill | Every era positive? | Verdict |
+|---|---|---|---|---|
+| New task: Baa–10Y spread ≥ 25bp wider in 6 months (base rate 24%) | EBP, volatility, S&P, slope, spread gap | 0.54 / −5% | no | no skill — not added |
+| New task: S&P 500 12-month price return beats T-bills (base rate 77%) | excess CAPE yield, credit, slope | 0.38–0.50 / −2% to −22% | no | no skill — not added |
+| Initial jobless claims (FRED ICSA; 3- and 6-month change, rise from 12-month low) in unemployment, recession, industrial production | current inputs + claims | ±1 point; recession +2.6 (still −90% since 2013) | no | adds nothing payrolls and unemployment don't already carry |
+
+The valuation result is the familiar one: the excess CAPE yield scored 0.05 AUROC in 2000–12 (cheap before 2008, dear
+before 2013–21's gains) — 12-month equity timing from valuation fails out of sample. Each would also have refitted all
+nine tasks (§99), so screening first matters.
+
+**`api/ml/input_screen.py`** — the screen as a reusable, tested tool: `walk_forward` (leak-free: a month trains only
+once its answer plus a month's publication lag is before the test year), `raw_auroc` (each input's own ranking power
+per era, exposing sign flips), and a command line:
+`python -m api.ml.input_screen housing_down_6m mort_d6 "mort_d6,mort_gap,ts,sent_d6"` (reproduces §99: 0.652 / +7.8%,
+every era positive). Not part of the fingerprinted model code, so it never triggers a refit.
+
+Tests: `api/tests/test_ml_input_screen.py` (3: a planted signal found in every era and noise not; the known-answer
+cut-off; raw AUROC direction).
