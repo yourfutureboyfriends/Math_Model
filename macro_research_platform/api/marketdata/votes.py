@@ -124,38 +124,59 @@ def fmp_revenue_path(symbol: str, last_fy_end: Optional[str], last_fy_revenue: O
     return out
 
 
-def street_view(symbol: str, price: Optional[float], model_value: Optional[float]) -> Optional[Dict[str, Any]]:
+STREET_TTL = 900            # analyst targets, ratings and revisions don't move within minutes
+_INFO_KEYS = ("targetMeanPrice", "targetMedianPrice", "targetLowPrice", "targetHighPrice", "numberOfAnalystOpinions",
+              "recommendationKey", "recommendationMean")
+
+
+def street_raw(symbol: str) -> Dict[str, Any]:
+    """The street view's raw inputs — Yahoo's target and rating fields, FMP's analyst view (US) and the estimate
+    revisions — cached STREET_TTL (core._cached: on disk, served while it refreshes). Fetched once per symbol per
+    quarter-hour instead of on every DCF request (it added ~0.6–1.5 s to each, §94)."""
+    import os
+    if os.environ.get("MACRO_TEST_OFFLINE"):
+        return {}
+    from api.marketdata.core import _cached
+
+    def fetch():
+        info: Dict[str, Any] = {}
+        rev = None
+        try:
+            import yfinance as yf
+            tk = yf.Ticker(symbol)
+            full = tk.info or {}
+            info = {k: full.get(k) for k in _INFO_KEYS}
+            try:
+                rev = revisions(_frame_dict(tk.eps_trend), _frame_dict(tk.eps_revisions))
+            except Exception:                                          # noqa: BLE001 — revisions are optional
+                rev = None
+        except Exception:                                              # noqa: BLE001
+            info = {}
+        fmp_view = None
+        try:
+            from api.providers import fmp
+            if fmp.available():
+                fmp_view = fmp.analyst_view(symbol)
+        except Exception:                                              # noqa: BLE001 — non-US or budget: one fewer panel
+            fmp_view = None
+        return {"info": info, "fmp": fmp_view, "revisions": rev}
+    return _cached(f"street:{symbol.upper()}", STREET_TTL, fetch) or {}
+
+
+def street_view(symbol: str, price: Optional[float], model_value: Optional[float],
+                raw: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """What analysts say about the price: their 12-month targets voted across panels — Yahoo's mean target (its
     analyst count) and, for US listings, FMP's average of the targets set in the last quarter (current) or its
-    consensus — with the rating mix and recent rating changes, and where the model's value sits against them.
+    consensus — with the rating mix, recent rating changes and estimate revisions, and where the model's value sits.
 
     Price targets are a 12-month view and the DCF an intrinsic value: the comparison is context, not a check that one is
     right. Free sources only: Benzinga's analyst actions and FMP's per-analyst targets need paid plans."""
-    import os
-    if os.environ.get("MACRO_TEST_OFFLINE"):
+    raw = raw if raw is not None else street_raw(symbol)
+    if not raw:
         return None
-    info: Dict[str, Any] = {}
-    rev = None
-    try:
-        import yfinance as yf
-        tk = yf.Ticker(symbol)
-        info = tk.info or {}
-        try:
-            rev = revisions(_frame_dict(tk.eps_trend), _frame_dict(tk.eps_revisions))
-        except Exception:                                              # noqa: BLE001 — revisions are optional
-            rev = None
-    except Exception:                                                  # noqa: BLE001
-        info = {}
-    fmp_view = None
-    try:
-        from api.providers import fmp
-        if fmp.available():
-            fmp_view = fmp.analyst_view(symbol)
-    except Exception:                                                  # noqa: BLE001 — non-US or budget: one fewer panel
-        fmp_view = None
-    out = street_from(info, fmp_view, price, model_value)
-    if out is not None and rev is not None:
-        out["revisions"] = rev
+    out = street_from(raw.get("info") or {}, raw.get("fmp"), price, model_value)
+    if out is not None and raw.get("revisions") is not None:
+        out["revisions"] = raw["revisions"]
     return out
 
 

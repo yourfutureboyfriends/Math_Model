@@ -2886,3 +2886,16 @@ such gaps (the valuation shadow capture), `api/marketdata/revisions_record.py` s
 
 Tests: `api/tests/test_revisions_record.py` (2: one row per symbol per day, failures skipped; scoring waits for
 matured returns, then compares with the median). The scheduler grace guard covers the new job.
+
+## 94. DCF screen speed — the street view cached and fetched alongside the valuation (2026-12-01)
+
+Timing after §76–93 added analyst data: uncached DCF requests 6–18 s, repeats 2.7 s. In a fresh process the inputs
+step takes ~3.7 s across a dozen sequential fetches of 0.25–1.4 s each (Yahoo, rate-limited; SEC filings; FMP; the
+risk-free rate; Damodaran tables; statement history) and the valuation arithmetic is instant. Parallelising the inputs
+would be an invasive refactor of ordered code; left. The street view (Yahoo targets and ratings, FMP's analyst view,
+estimate revisions) ran last, after everything else, and was never cached.
+
+Change: `votes.street_raw` caches the street view's raw data for 15 minutes (`STREET_TTL`, core cache: on disk,
+served while it refreshes), `street_view` computes from it, and the DCF route starts that fetch as soon as the request
+arrives, alongside the valuation. Measured on the same warmed stock (ADP, three requests each): 1.59–1.66 s on the
+old code, 0.98–1.08 s on the new (−37%).

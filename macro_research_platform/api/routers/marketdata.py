@@ -368,6 +368,9 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
     model for banks and insurers; a dividend discount model for dividend payers (and as the fallback where
     a DCF can't be built). Reverse DCF and sensitivity grids for all three."""
     from api.marketdata import dcf
+    from api.marketdata import votes as _votes
+    # the street view's raw data (targets, ratings, revisions) is fetched alongside the valuation, not after it (§94)
+    street_task = asyncio.create_task(_run(_votes.street_raw, symbol))
     if base_record:
         from api.workflows.model_archive import read_record
         try:
@@ -514,9 +517,9 @@ async def _dcf_core(symbol: str, growth: Optional[float] = Query(None, ge=-0.5, 
             comparison = None
     else:
         comparison = None
-    from api.marketdata import votes as _votes
     try:
-        street = await _run(_votes.street_view, symbol, inp.get("price"), None if val.get("equity_negative") else val.get("per_share"))
+        street = _votes.street_view(symbol, inp.get("price"), None if val.get("equity_negative") else val.get("per_share"),
+                                    raw=await street_task)
     except Exception:                                                  # noqa: BLE001 — context only
         street = None
     return {"analyst_comparison": comparison, "street": street, "_scenario_inputs": base_inputs, "inputs": inp, "valuation": val, "sensitivity": sens, "market_implied_growth": implied, "market_implied_growth_bound": bound,
