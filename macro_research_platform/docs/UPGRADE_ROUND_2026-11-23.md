@@ -2749,3 +2749,21 @@ The utilities' cash-flow values fall further (Duke −12% → −27%) — not th
 
 Tests: `api/tests/test_synthetic_rating.py` (3: rating and spread by firm size; risk-free + spread with the cap; a
 one-off year rated on normalised profit); all 153 DCF tests pass.
+
+## 86. DCF — terminal growth as a target or a ceiling: tested, left as is (2026-12-01)
+
+After §85 Verizon still sat 85% above price. Its revenue growth path rises from 1.9% (consensus) to 4.0% over the ten
+years (AT&T from 0% to 4%): growth fades *toward* the long-run rate, so the US's 4% nominal growth acts as a target —
+a slow grower is credited with an acceleration nobody forecasts. Tested: 4% stays the ceiling, but a firm expected to
+grow more slowly is held at its own years-2–3 growth (never below long-run inflation, 2.25% for the dollar).
+
+| Rule (59 non-utility US large caps) | Median value/price | Median gap | Mean gap |
+|---|---|---|---|
+| Fade up to 4% (current) | −5.5% | 29.4% | 37.1% |
+| 4% a ceiling; slow growers held | −7.5% | 29.8% | **34.0%** |
+
+Names the model overvalues come closer (Comcast +131% → +88%, Verizon +85% → +48%, AT&T +90% → +59%, Bristol-Myers
++117% → +61%, Pfizer +28% → +6%, Honeywell +24% → +4%); names it already undervalues go further (Colgate −32% → −49%,
+McDonald's +7% → −23%, Lowe's −5% → −25%, Home Depot −32% → −40%). The market pays staples and large retailers for
+long-run growth beyond the near-term consensus and does not pay telecoms or big pharma for it — a judgement about
+pricing power one rule can't make. Left as is; the user's call.
