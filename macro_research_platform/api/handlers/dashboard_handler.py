@@ -632,7 +632,9 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
             f"VIX at {vix_level:.1f} ({'elevated' if vix_level and vix_level > 25 else 'normal'})" if vix_level else "Volatility risk",
             f"Yield curve (10Y–2Y) {'inverted' if yield_spread < 0 else 'flat' if yield_spread < 0.5 else 'normal' if yield_spread < 1.5 else 'steep'} ({yield_spread:+.2f}pp)"
         ] + ([with_ml("Fed path", _ml_ev('fed_cut_6m', 'chance of a Fed cut within 6 months'), "fed_cut")]
-             if _ml_ev('fed_cut_6m', '') else []),
+             if _ml_ev('fed_cut_6m', '') else [])
+          + ([f"Housing — {_ml_ev('housing_down_6m', 'chance housing starts are lower in 6 months')}"]
+             if _ml_ev('housing_down_6m', '') else []),
         opportunities=[
             with_ml(f"{regime_chars.equity_bias.title()} equities in {regime_name}"
                     + (f" — {_ml_ev('spx_drawdown_6m', 'chance of a 10% S&P fall within 6 months')}" if _ml_ev('spx_drawdown_6m', '') else ""),

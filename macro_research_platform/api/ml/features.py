@@ -37,6 +37,8 @@ FEATURES: Dict[str, tuple] = {
     "cpi_mom3": ("CPI inflation, latest 3 months annualised", "%", "FRED CPIAUCSL"),
     "cut_room": ("Room to cut: log(1 + fed funds)", "log", "FRED FEDFUNDS"),
     "y2_ff_room": ("2Y yield below fed funds, when above 0.5%", "pp", "FRED GS2 − FEDFUNDS, 0 otherwise"),
+    "mort_d6": ("30-year mortgage rate, 6-month change", "pp", "FRED MORTGAGE30US (Freddie Mac), monthly average"),
+    "mort_gap": ("30-year mortgage rate against its 3-year average", "pp", "FRED MORTGAGE30US, monthly average"),
 }
 
 # Text and news — numbers built from newspaper and press text (the 'text as data' sources central banks and macro
@@ -113,6 +115,8 @@ FRED_JOBS: List[tuple] = [
     ("cpi_base", "CPIAUCSL", _base_effect), ("cpi_mom3", "CPIAUCSL", lambda m: np.log(m).diff(3) * 400),
     ("cut_room", "FEDFUNDS", lambda m: np.log1p(m.clip(lower=0))),
     ("y2_ff_room", ("FEDFUNDS", "GS2"), _fed_room),
+    ("mort_d6", "MORTGAGE30US", lambda m: m.diff(6)),
+    ("mort_gap", "MORTGAGE30US", lambda m: m - m.rolling(36).mean()),
 ]
 
 

@@ -41,6 +41,7 @@ export const KNOWN_TASKS: { task: string; title: string }[] = [
   { task: 'unemployment_up_6m', title: 'Unemployment higher in 6 months' },
   { task: 'fed_cut_6m', title: 'Fed cut within 6 months' },
   { task: 'indpro_down_6m', title: 'Industrial production lower in 6 months' },
+  { task: 'housing_down_6m', title: 'Housing starts lower in 6 months' },
 ];
 
 export const ML_REQUEST_TIMEOUT_MS = 20_000;

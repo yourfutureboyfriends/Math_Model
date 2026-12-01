@@ -423,7 +423,7 @@ def record(series, run_id, today=None):
 def target_contract(task):
     """Label definition: origin, horizon, outcome interval, earliest maturity and revision policy."""
     horizon = {'recession_12m': 12, 'spx_drawdown_6m': 6, 'yields_up_3m': 3, 'inflation_up_3m': 3,
-               'oil_up_3m': 3, 'unemployment_up_6m': 6, 'fed_cut_6m': 6, 'indpro_down_6m': 6}.get(task.name)
+               'oil_up_3m': 3, 'unemployment_up_6m': 6, 'fed_cut_6m': 6, 'indpro_down_6m': 6, 'housing_down_6m': 6}.get(task.name)
     return {'task': task.name, 'question': getattr(task, 'question', None),
             'origin': 'calendar month M (the forecast month); inputs are those labelled at or before the forecast cutoff',
             'horizon_months': horizon,

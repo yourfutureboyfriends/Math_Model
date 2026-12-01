@@ -6,7 +6,7 @@ import type { ChartTheme } from '@/components/charts/EChart.lib';
 type FlowEdge = { coords: [number, number][]; strength: number; color: string; tip: string };
 /** Compact, measured state flow. Edges summarize stages, not individual neural weights. */
 export const MODULE_NAMES:Record<string,string>={financial_stress:'Financial stress',credit_cycle:'Credit cycle',liquidity:'Liquidity',expectations:'Rate expectations',global_trade:'Global trade',labour_housing:'Labour & housing',rates_credit:'Rates & credit',real_economy:'Real economy',market_prices:'Market prices',macro_factors:'Macro factors',news:'News',other_core:'Other inputs'};
-export const TASK_NAMES:Record<string,string>={recession_12m:'Recession',spx_drawdown_6m:'Equity drawdown',yields_up_3m:'Treasury yields',inflation_up_3m:'Inflation',oil_up_3m:'Oil',unemployment_up_6m:'Unemployment',fed_cut_6m:'Fed cut',indpro_down_6m:'Industrial production'};
+export const TASK_NAMES:Record<string,string>={recession_12m:'Recession',spx_drawdown_6m:'Equity drawdown',yields_up_3m:'Treasury yields',inflation_up_3m:'Inflation',oil_up_3m:'Oil',unemployment_up_6m:'Unemployment',fed_cut_6m:'Fed cut',indpro_down_6m:'Industrial production',housing_down_6m:'Housing starts'};
 const f=(v:number)=>Number.isFinite(v)?fixedDp(v, 2):'—';
 export const flowY=(i:number,n:number)=>n<2?50:14+72*i/(n-1);
 export const flowPoint=(x:number,y:number):[number,number]=>[x,50+(y-50)*(1-.15*x/100)];

@@ -25,7 +25,7 @@ def test_fed_room_ignores_inversions_at_the_floor():
 def test_new_tasks_are_registered_with_their_horizons():
     from api.ml.data_contracts import target_contract
     from api.ml.forecast_contract import HORIZON
-    for name in ("fed_cut_6m", "indpro_down_6m"):
+    for name in ("fed_cut_6m", "indpro_down_6m", "housing_down_6m"):
         t = T.TASKS[name]
         assert HORIZON[name] == 6 and target_contract(t)["horizon_months"] == 6 and t.known_after > 6
         assert all(k in F.FEATURES for k in t.features)
@@ -60,3 +60,20 @@ def test_commodity_line_says_when_the_cpi_forecast_disagrees():
     assert commodity_agreement("underweight", 0.66) == "points the other way"
     assert commodity_agreement("overweight", 0.66) == "agrees with the call"
     assert commodity_agreement("neutral", 0.66) is None and commodity_agreement("underweight", None) is None
+
+
+def test_housing_target_compares_three_month_averages(monkeypatch):
+    idx = pd.date_range("2000-01-01", periods=12, freq="MS")
+    s = pd.Series([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.7, 1.6, 1.0, 1.0], index=idx)
+    monkeypatch.setattr(F, "_fred_monthly", lambda sid: s)
+    y = T._housing_down_6m()
+    # Mar 2000's 3-month average (1.0) against Sep's (Jul–Sep: 0.9) → lower; Apr (1.0) against Oct's (1.1) → not
+    assert y == {"2000-03": 1, "2000-04": 0, "2000-05": 0, "2000-06": 0}
+
+
+def test_mortgage_inputs():
+    idx = pd.date_range("2000-01-01", periods=40, freq="MS")
+    m = pd.Series(np.r_[np.full(36, 6.0), [6.5, 7.0, 7.0, 7.0]], index=idx)
+    d6 = {k: fn for k, _, fn in F.FRED_JOBS}["mort_d6"](m)
+    gap = {k: fn for k, _, fn in F.FRED_JOBS}["mort_gap"](m)
+    assert round(d6.iloc[-1], 2) == 1.0 and round(gap.iloc[36], 3) == round(6.5 - (35 * 6.0 + 6.5) / 36, 3)

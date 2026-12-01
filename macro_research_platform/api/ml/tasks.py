@@ -70,6 +70,15 @@ def _fred_down(series_id: str, horizon: int) -> Dict[str, int]:
     return {m: 1 - v for m, v in _fred_up(series_id, horizon).items()}
 
 
+def _housing_down_6m() -> Dict[str, int]:
+    """1 if the 3-month average of housing starts is lower six months later (one month is too noisy to call)."""
+    from api.ml.features import _fred_monthly
+    s = _fred_monthly("HOUST").rolling(3).mean()
+    fut = s.shift(-6)
+    return {d.strftime("%Y-%m"): int(f < v) for d, v, f in zip(s.index, s.values, fut.values)
+            if np.isfinite(v) and np.isfinite(f)}
+
+
 def _fed_cut_6m() -> Dict[str, int]:
     """1 if the monthly average fed funds rate six months later is at least 20bp lower."""
     from api.ml.features import _fred_monthly
@@ -116,6 +125,14 @@ TASKS: Dict[str, Task] = {t.name: t for t in [
          ["ts", "ntfs", "ebp", "pay6", "spx6", "sent_d6", "unemp_d6", "oil6"], known_after=8,
          target=lambda: _fred_down("INDPRO", 6),
          notes=["FRED INDPRO as revised today (not first-published values)."]),
+    Task("housing_down_6m", "Housing starts lower in 6 months",
+         "Will housing starts (3-month average) be lower in six months?",
+         "Housing and rate-sensitive cyclical exposure; the growth leg of the regime call",
+         ["mort_d6", "mort_gap", "ts", "sent_d6"], known_after=8, target=_housing_down_6m,
+         notes=["Inputs chosen on a walk-forward test (Dec 2026): the 6-month change in the 30-year mortgage rate alone "
+                "ranked downturns at 0.62–0.67 AUROC in each era since 1985; with its 3-year gap, the curve and "
+                "sentiment, 0.65 overall and above the base rate in every era; the engine's walk-forward champion scored "
+                "+9% skill against the base rate (+16%, +9%, +3% by era). FRED HOUST as revised today."]),
 ]}
 
 

@@ -2966,3 +2966,35 @@ that whole file into each result's compatibility key, so the edit made all eight
 again; descriptive text now sits outside the hashed files, and a test guards that.
 
 Tests: `api/tests/test_ml_task_notes.py` (2); ML engine and label tests pass (17).
+
+## 99. ML — oil inputs tested (none adopted); a new task: housing starts lower in 6 months (2026-12-01)
+
+**Oil (`oil_up_3m`, skill −1%).** The same walk-forward test as §98 (logistic, expanding window, scored 1995–2026) on
+new free inputs: Kilian's global real activity index (FRED IGREA, level and 6-month change), the 12- and 1-month oil
+change, the real oil price against its 5-year average, industrial production, and US commercial crude stocks against
+their 5-year seasonal norm (EIA weekly, 1982–). Only the 6-month change in IGREA ranked above 0.5 in all three decades
+(0.52 / 0.63 / 0.61) for +1% Brier skill overall, negative in 2005–14; and IGREA is heavily revised (corrected in 2018),
+so its history is not what was known at the time. Inventories helped in 2005–14 only. Not adopted; oil stays a no-skill
+task, quoted nowhere.
+
+**New task `housing_down_6m`** — will the 3-month average of housing starts (FRED HOUST) be lower in six months?
+Theory: mortgage rates drive both permits and starts. Single inputs, by era since 1985 (AUROC):
+
+| Input | 1985–99 | 2000–12 | 2013–26 | Brier skill |
+|---|---|---|---|---|
+| 30Y mortgage rate, 6-month change | 0.62 | 0.62 | 0.67 | +6.5% |
+| Mortgage rate against 3-year average | 0.48 | 0.77 | 0.62 | +0.8% |
+| 10Y–3M slope | 0.56 | 0.68 | 0.54 | +0.6% |
+| Permits against starts | 0.41 | 0.28 | 0.48 | −1.6% |
+
+Inputs: `mort_d6`, `mort_gap` (new, FRED MORTGAGE30US monthly average, one month's publication lag), `ts`, `sent_d6`;
+`known_after=8`. The engine's full walk-forward (all models, ~2 minutes): champion AUROC 0.62, skill **+9.1%** against the
+base rate (+15.5% / +8.7% / +2.9% by era), the factor network +12%. Today: 54% that starts are lower in six months
+(mortgage rates up over six months, coefficient +0.79). It appears on the ML page and, while it keeps skill, in the
+playbook's key risks ("Housing — ML: …").
+
+Cost: `tasks.py` and `features.py` are part of every result's compatibility key, so after the next restart all nine
+tasks refit (about 2 minutes a task) before they are served again.
+
+Tests: `test_ml_new_inputs.py` (+2: the 3-month-average target, the mortgage inputs; registration covers the new task);
+ML, playbook and dashboard tests pass (124); frontend ML tests (102) and type check pass.
