@@ -2998,3 +2998,21 @@ tasks refit (about 2 minutes a task) before they are served again.
 
 Tests: `test_ml_new_inputs.py` (+2: the 3-month-average target, the mortgage inputs; registration covers the new task);
 ML, playbook and dashboard tests pass (124); frontend ML tests (102) and type check pass.
+
+## 100. A cache dated March 2027 — market inputs empty since the time-bomb sweep (2026-12-01)
+
+The refit after §99 published only two tasks; the other seven reported "inputs unavailable: spx6, usd6". The cached
+market inputs (`fred_cache/ri_ml_market.json`) held empty series stamped 31 March 2027: the §91 sweep ran the suite
+under a shifted clock, a build in that run cached an empty result with the shifted time, and a stamp in the future
+reads as fresh forever. The earlier fits that day had run before it, so forecasts were still served — until the next
+refit. A scan of every JSON cache under `data/` found no other future stamp.
+
+Fixes: `macro_inputs._disk_load` treats a stamp more than 5 minutes ahead as expired (still usable as a stale
+fallback); `features._build_market` drops empty series and raises when nothing could be built, so a failed Yahoo fetch
+keeps the last good copy instead of caching nothing. The cache was rebuilt (S&P from 1927, dollar from 1971), the
+backend restarted and all nine tasks refitted and served (fresh): recession 7.9%, S&P fall 24%, CPI up 66%,
+unemployment up 21.5%, Fed cut 29%, industrial production down 26%, housing starts down 54%; yields and oil without
+skill, so not quoted.
+
+Tests: `test_ml_new_inputs.py` (+2). Lesson for the clock-shift plugin: it must not write shared caches — run it
+against a temporary data directory.
