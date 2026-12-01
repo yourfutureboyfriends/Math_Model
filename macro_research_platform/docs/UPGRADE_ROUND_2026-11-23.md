@@ -3079,3 +3079,29 @@ The source monitor showed 11 ok, 2 stale, 1 failing; the backend log a 404 at ea
 Monitor now: 13 ok, 1 stale (AAII), 0 failing. Run with notifications off.
 
 Tests: `api/tests/test_source_monitor_windows.py` (2); Fed-watch tests pass (25).
+
+## 104. The test suite can no longer write to the live data folder (2026-12-01)
+
+§100's cache dated 2027 came from a test run writing into `data/`. About 55 modules keep caches, stores and snapshots
+there, and the conftest redirected only four. Rather than patch paths one by one, `api/tests/_data_guard.py` installs a
+Python audit hook (PEP 578) before anything is imported: every file opened for writing, every rename/replace/remove and
+every SQLite connection whose target is under `data/` is refused with `PermissionError` and listed at the end of the run
+(`MACRO_TEST_DATA_GUARD=report` allows and lists; `off` disables; `MACRO_TEST_DATA_GUARD_REPORT=<file>` writes JSON).
+
+A first full run in report mode found 36 operations from 5 tests:
+
+| Test | What it did to live data | Fix |
+|---|---|---|
+| `test_quant_api` (4 tests) | wrote and **removed** paper-trader state `quant/trader/<id>.json` — the test database's id 1 missed the live deployments (3–13) by luck | `trader.DISK` → tmp |
+| `test_fund_separation_e2e` | counted calls against the real FMP daily budget (`fmp/usage.json`) | `fmp._DIR`, `_USAGE` → tmp |
+| `test_ml_lifecycle_routes` | opened all 27 live ML backup databases | `ml.backup.DEFAULT_DEST` → tmp |
+| `test_macro_extras_contract` | wrote an ML input cache to `fred_cache`, took the factor-research worker lock, opened the autonomous registry | `ML_RESEARCH_ROOT` → tmp by default; `autonomous.ROOT` → tmp |
+
+Not patched: `api.ml.institutional` (it imports torch, whose OpenMP runtime crashes LightGBM in the same process — a
+first attempt did and segfaulted the parallel walk-forward test).
+
+Result with the guard blocking: backend suite 2,773 passed, 37 skipped, **nothing blocked**; torch group 68 passed. A new
+module that writes under `data/` from a test now fails loudly instead of changing what the platform serves.
+
+Tests: `api/tests/test_data_guard.py` (3: writes, databases and renames under `data/` refused; reads, tmp and in-memory
+databases allowed; path resolution).

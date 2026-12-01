@@ -7,6 +7,13 @@ without a key. Set MACRO_LIVE_FRED=1 to run them against the real API.
 import os
 import tempfile
 
+# Installed first, before anything imports a module that touches data/ at import time (api/tests/_data_guard.py).
+from api.tests import _data_guard
+_data_guard.install()
+# ML research stores (jobs, published results, ledgers) resolve through ML_RESEARCH_ROOT at import: a throwaway
+# folder unless a test or the caller sets one (the default is the live data/processed/factor_research).
+os.environ.setdefault("ML_RESEARCH_ROOT", tempfile.mkdtemp(prefix="macro_test_ml_research_"))
+
 if os.environ.get("MACRO_LIVE_FRED") != "1":
     os.environ["FRED_API_KEY"] = ""
 
@@ -73,6 +80,21 @@ def _isolated_dashboard_snapshot(tmp_path_factory):
     mp.setattr(me, "_SNAPSHOT_DIR", tmp_path_factory.mktemp("model_snapshot"))
     from api.marketdata import core as mcore                    # screens' saved copies (survive restarts)
     mp.setattr(mcore, "PERSIST_DIR", tmp_path_factory.mktemp("screen_cache"))
+    # found by the live-data guard (api/tests/_data_guard.py, 1 Dec 2026): deploy/stop tests wrote and removed
+    # paper-trader state files by deployment id (a collision with a live id would overwrite it), provider calls
+    # counted against the real FMP daily budget, and the ML operations page opened every live backup database
+    from api.quant import trader as qtrader
+    mp.setattr(qtrader, "DISK", tmp_path_factory.mktemp("quant_trader"))
+    from api.providers import fmp as _fmp
+    _fmp_dir = tmp_path_factory.mktemp("fmp")
+    mp.setattr(_fmp, "_DIR", _fmp_dir)
+    mp.setattr(_fmp, "_USAGE", _fmp_dir / "usage.json")
+    # api.ml.autonomous only: api.ml.institutional imports torch, whose OpenMP runtime crashes LightGBM in this
+    # process (see pytest_collection_finish)
+    from api.ml import autonomous as _auto
+    mp.setattr(_auto, "ROOT", tmp_path_factory.mktemp("ml_autonomous").resolve())
+    from api.ml import backup as _mlbackup
+    mp.setattr(_mlbackup, "DEFAULT_DEST", tmp_path_factory.mktemp("ml_backups"))
     from api.providers import crypto_live as cl                 # no live exchange prices over mocked quotes
     mp.setattr(cl, "price", lambda coin: {})
     mp.setattr(cl, "prices", lambda: {"coins": {}, "source": None})
@@ -107,3 +129,16 @@ def pytest_collection_finish(session):
             returncode=4,
         )
 
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    lines = _data_guard.summary_lines()
+    report = os.environ.get("MACRO_TEST_DATA_GUARD_REPORT")
+    if report:
+        import json
+        with _data_guard.paused():
+            with open(report, "w") as f:
+                json.dump([{"op": op, "path": rel, "tests": sorted(t)} for (op, rel), t in _data_guard.attempts.items()], f, indent=1)
+    if lines:
+        terminalreporter.section("live data folder guard")
+        for line in lines:
+            terminalreporter.write_line(line)
