@@ -2755,7 +2755,7 @@ one-off year rated on normalised profit); all 153 DCF tests pass.
 After §85 Verizon still sat 85% above price. Its revenue growth path rises from 1.9% (consensus) to 4.0% over the ten
 years (AT&T from 0% to 4%): growth fades *toward* the long-run rate, so the US's 4% nominal growth acts as a target —
 a slow grower is credited with an acceleration nobody forecasts. Tested: 4% stays the ceiling, but a firm expected to
-grow more slowly is held at its own years-2–3 growth (never below long-run inflation, 2.25% for the dollar).
+grow more slowly is held at its own years-2–3 growth (never below long-run inflation, 2.3% for the dollar).
 
 | Rule (59 non-utility US large caps) | Median value/price | Median gap | Mean gap |
 |---|---|---|---|
@@ -2767,3 +2767,19 @@ Names the model overvalues come closer (Comcast +131% → +88%, Verizon +85% →
 McDonald's +7% → −23%, Lowe's −5% → −25%, Home Depot −32% → −40%). The market pays staples and large retailers for
 long-run growth beyond the near-term consensus and does not pay telecoms or big pharma for it — a judgement about
 pricing power one rule can't make. Left as is; the user's call.
+
+## 87. DCF — the economy's growth rate is a ceiling, not a target (adopted, user's choice) (2026-12-01)
+
+The user chose the §86 ceiling rule. `dcf.fcff_terminal_growth` (switch `TERMINAL_CEILING_FOR_SLOW_GROWERS`): the
+cash-flow model's perpetual growth is the economy's long-run nominal rate (`default_terminal_growth`, 4% for the
+dollar) unless the firm's consensus growth for years 2–3 is lower — then that growth, never below the currency's
+long-run inflation (`LT_INFLATION`, 2.3% for the dollar). Where a firm has no forecast at all, and in the dividend
+model, the economy's rate is used as before. The Excel export and the market-implied solvers read the terminal growth
+the valuation decides, so they follow.
+
+Live: Verizon terminal 2.3% (was 4.0%), value +48% against price (+85%); Coca-Cola 3.69%, −35% (−32%); Microsoft
+unchanged at 4.0%, +7%. Across 59 US large caps the mean gap to price falls from 37.1% to 34.0% (median 29.4% →
+29.8%) — see §86 for which names move which way.
+
+Tests: `api/tests/test_terminal_ceiling.py` (2: slow growers held at their growth or inflation, fast ones still fade
+to the ceiling; the switch); all DCF tests pass.

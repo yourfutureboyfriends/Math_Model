@@ -1456,7 +1456,7 @@ def value(inp: Dict[str, Any], growth: Optional[float] = None, terminal_growth: 
     rf = inp.get("risk_free") if inp.get("risk_free") is not None else 0.04
     g0 = inp["growth"] if growth is None else growth                     # years 2–3 (or 1–3 when set by hand)
     g1 = (inp.get("growth_y1", g0) if growth is None else growth)
-    gT = terminal_growth if terminal_growth is not None else default_terminal_growth(inp)
+    gT = terminal_growth if terminal_growth is not None else fcff_terminal_growth(inp)
     hg = min(HIGH_GROWTH_YEARS, years - 1)
     # Stable-growth cost of capital (Damodaran): a mature firm's beta drifts toward the market's,
     # so the terminal beta is bounded to 0.8–1.2, and the rate moves linearly from today's WACC
@@ -1747,6 +1747,26 @@ def default_terminal_growth(inp: Dict[str, Any]) -> float:
         if cap is not None:
             return min(rf, cap)
     return rf
+
+
+TERMINAL_CEILING_FOR_SLOW_GROWERS = True   # the user's choice, 1 Dec 2026 (docs/UPGRADE_ROUND_2026-11-23.md §86–87)
+
+
+def fcff_terminal_growth(inp: Dict[str, Any]) -> float:
+    """Perpetual growth for the cash-flow model. The economy's long-run nominal growth (default_terminal_growth) is a
+    ceiling, not a target: a firm whose consensus growth for years 2–3 is below it is held at that growth, never below
+    the currency's long-run inflation (flat in real terms), instead of being faded up to the economy's rate — Verizon's
+    path rose from 1.9% to 4.0% and AT&T's from 0% to 4%, an acceleration nobody forecast.
+
+    Measured on 59 US large caps: mean gap to price 37.1% → 34.0%; slow growers the model overvalued came closer
+    (Verizon +85% → +48%, Comcast +131% → +88%), but staples and large retailers it already undervalued went further
+    (Colgate −32% → −49%, McDonald's +7% → −23%)."""
+    base = default_terminal_growth(inp)
+    g = inp.get("growth")
+    if not TERMINAL_CEILING_FOR_SLOW_GROWERS or g is None or g >= base:
+        return base
+    infl = LT_INFLATION.get(inp.get("currency") or "USD", LT_INFLATION["USD"])
+    return max(min(infl, base), min(base, g))
 
 
 def implied_discount(inp: Dict[str, Any], **kw) -> Optional[float]:
