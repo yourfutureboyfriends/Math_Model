@@ -317,3 +317,62 @@ def country_tax(country: Optional[str]) -> Dict[str, Any]:
     key=country.strip().lower();key=aliases.get(key,key);key=aliases.get(key,key);row=hit[1].get(key)
     if row:result.update(row,available=True)
     return result
+
+
+# ── Synthetic rating: interest coverage → rating → default spread (ratings.xls, updated each January) ──────────────
+# Damodaran's published table, January 2026 values, used when the file can't be read.
+RATINGS_FALLBACK = {
+    "large": [(-1e9, "D2/D", .19), (.2, "C2/C", .16), (.65, "Ca2/CC", .1261), (.8, "Caa/CCC", .0885), (1.25, "B3/B-", .0509),
+              (1.5, "B2/B", .0321), (1.75, "B1/B+", .0275), (2, "Ba2/BB", .0184), (2.25, "Ba1/BB+", .0138), (2.5, "Baa2/BBB", .0111),
+              (3, "A3/A-", .0089), (4.25, "A2/A", .0078), (5.5, "A1/A+", .007), (6.5, "Aa2/AA", .0055), (8.5, "Aaa/AAA", .004)],
+    "small": [(-1e9, "D2/D", .19), (.5, "C2/C", .16), (.8, "Ca2/CC", .1261), (1.25, "Caa/CCC", .0885), (1.5, "B3/B-", .0509),
+              (2, "B2/B", .0321), (2.5, "B1/B+", .0275), (3, "Ba2/BB", .0184), (3.5, "Ba1/BB+", .0138), (4, "Baa2/BBB", .0111),
+              (4.5, "A3/A-", .0089), (6, "A2/A", .0078), (7.5, "A1/A+", .007), (9.5, "Aa2/AA", .0055), (12.5, "Aaa/AAA", .004)],
+}
+LARGE_FIRM_USD = 5e9          # Damodaran: the large-firm table for non-financial firms worth more than $5bn
+
+
+def _ratings_tables() -> Dict[str, Any]:
+    key = "ratings_tables"
+    if key in _mem and time.time() - _mem[key][0] < 86400:
+        return _mem[key][1]
+    out = {"tables": RATINGS_FALLBACK, "source": "Damodaran synthetic-rating table, January 2026 (built-in copy)"}
+    p = _download("ratings.xls", "https://pages.stern.nyu.edu/~adamodar/pc/ratings.xls", 30 * 86400)
+    if p:
+        try:
+            import pandas as pd
+            df = pd.read_excel(p, sheet_name=0, header=None)
+            heads = [i for i in range(len(df)) if str(df.iloc[i, 0]).strip() == ">" or str(df.iloc[i, 0]).strip().lower() == "greater than"]
+
+            def block(start):
+                rows = []
+                for i in range(start + 1, min(start + 20, len(df))):
+                    lo, rating, spread = df.iloc[i, 0], df.iloc[i, 2], df.iloc[i, 3]
+                    if not isinstance(rating, str) or "/" not in rating:
+                        break
+                    rows.append((float(lo), rating.strip(), float(spread)))
+                return rows
+            if len(heads) >= 2:
+                large, small = block(heads[0]), block(heads[1])
+                if len(large) >= 10 and len(small) >= 10:
+                    out = {"tables": {"large": large, "small": small},
+                           "source": "Damodaran synthetic-rating table (ratings.xls, " + time.strftime("%b %Y", time.gmtime(p.stat().st_mtime)) + ")"}
+        except Exception as e:                                         # noqa: BLE001 — the built-in copy stands
+            logger.warning("[damodaran] ratings.xls unreadable (%s) — using the built-in table", e)
+    _mem[key] = (time.time(), out)
+    return out
+
+
+def synthetic_rating(coverage: Optional[float], market_cap_usd: Optional[float]) -> Optional[Dict[str, Any]]:
+    """The rating and default spread Damodaran's table gives an interest-coverage ratio (EBIT ÷ interest), using the
+    large-firm table above $5bn of market value. None when coverage is unknown."""
+    if coverage is None or coverage != coverage:
+        return None
+    t = _ratings_tables()
+    size = "large" if (market_cap_usd or 0) >= LARGE_FIRM_USD else "small"
+    rows = sorted(t["tables"][size], key=lambda r: r[0])
+    rating, spread = rows[0][1], rows[0][2]
+    for lo, r, s in rows:
+        if coverage >= lo:
+            rating, spread = r, s
+    return {"rating": rating, "spread": spread, "coverage": round(coverage, 2), "table": size, "source": t["source"]}

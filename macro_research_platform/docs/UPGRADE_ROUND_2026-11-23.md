@@ -2714,3 +2714,38 @@ End-to-end smoke (Playwright, isolated copy on its own ports with a generated te
 Playwright runs in every frame, including the factsheet preview — a `sandbox=""` iframe (correctly: no scripts, no
 storage). The script now runs in the top-level page only. Second and third runs: the three 3/3, then all 50 passed
 with no retries.
+
+## 85. DCF by sector — cost of debt from a synthetic rating (2026-12-01)
+
+**Sector check** (63 US large caps; DCF value against price and against Yahoo's mean analyst target): overall median
+−6% against price, −16% against targets, but sectors sit far apart — Communication +60% (telecoms +118% to +159%),
+Health +22%, Staples −22%, Consumer discretionary −20%, Utilities −32%, Materials −48% (n=4). The causes differ:
+- **Telecoms** (Comcast, Verizon, AT&T): discount rates of 5.4–5.7%. Part of it was the **cost of debt**: interest
+  paid ÷ debt is the coupon on old bonds (Verizon 4.6%, AT&T 4.7%), which hit the risk-free floor — every company
+  was borrowing at the risk-free rate in the model, however indebted. The rest is their low bottom-up betas.
+- **Utilities**: heavy capex at returns (4–5.7%) at or below their cost of capital; the cash-flow model reads ten years
+  of that as value destroyed. Utilities already show the **dividend model** by default; it scatters too (−50% to
+  +14%) — no clean signal; left.
+- **Staples and retail** (KO, CL, HD −31%): high returns fading to 13–23% on new investment, 4% terminal growth.
+  A judgement about how long franchises keep their returns, not a defect; left.
+
+**Change** (`KD_METHOD = "synthetic_rating"`, `dcf._synthetic_cost_of_debt`, `damodaran.synthetic_rating`):
+pre-tax cost of debt = risk-free + the default spread of the rating the firm's interest coverage (EBIT ÷ interest)
+implies — Damodaran's synthetic rating, from his `ratings.xls` (large-firm table above $5bn, smaller-firm table
+below; January 2026 spreads AAA +0.40% … A− +0.89% … BBB +1.11% … D +19%; a built-in copy if the file can't be read),
+capped at risk-free + 6% as before. Coverage uses normalised operating profit when the margin rules replaced a one-off
+year (Air Products: 0.2% trailing margin after a charge would have rated it B; normalised it is AAA). The rating and
+spread appear in the cost-of-debt source line. `KD_METHOD = "historical"` restores interest ÷ debt.
+
+**Measured** (same 63 names; utilities excluded from the overall figures since the dividend model is their default):
+
+| | Median value/price | Median absolute gap | Mean absolute gap | Telecoms mean gap |
+|---|---|---|---|---|
+| Interest ÷ debt (before) | −5.3% | 29.4% | 38.8% | 136% |
+| Synthetic rating (adopted) | −5.5% | 29.4% | **37.2%** | **102%** |
+
+Verizon +118% → +85%, AT&T +130% → +90%, Comcast +159% → +131%, Oracle +137% → +120%; Microsoft +7% (AAA, coverage 51×).
+The utilities' cash-flow values fall further (Duke −12% → −27%) — not their default model.
+
+Tests: `api/tests/test_synthetic_rating.py` (3: rating and spread by firm size; risk-free + spread with the cap; a
+one-off year rated on normalised profit); all 153 DCF tests pass.

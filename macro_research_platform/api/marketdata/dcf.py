@@ -371,10 +371,15 @@ def inputs(symbol: str) -> Dict[str, Any]:
     if reference['available']:
         out['tax_marginal']=reference['rate'];out['tax_marginal_source']=reference['source']
     else:out['tax_marginal_source']='Fallback research assumption: country marginal tax reference unavailable' 
-    # Pre-tax cost of debt: interest ÷ debt, bounded to [rf, rf + 6%]; else rf + 1.5%
+    # Pre-tax cost of debt. KD_METHOD "synthetic_rating" (Damodaran): today's marginal borrowing rate — the risk-free
+    # rate plus the default spread of the rating the firm's interest coverage implies. "historical": interest paid ÷
+    # debt, which is the coupon on old bonds (Verizon 4.6%, AT&T 4.7% — the risk-free floor) rather than what
+    # borrowing costs now. Both bounded to [rf, rf + 6%]; rf + 1.5% without interest data.
     debt, intr = out.get("debt"), out.get("interest_expense")
     kd = intr / debt if debt and intr and debt > 0 else None
     out["cost_of_debt"] = round(min(rf + 0.06, max(rf, kd)), 4) if kd is not None else round(rf + 0.015, 4)
+    out["cost_of_debt_source"] = "interest expense ÷ debt" if kd is not None else "risk-free + 1.5% (no interest data)"
+    # (the synthetic rating is applied in _synthetic_cost_of_debt, once the margin rules have normalised a one-off year)
     # Sales-to-capital: revenue ÷ invested capital (book equity + debt − cash), bounded
     rev, eq = out.get("revenue"), out.get("equity_book")
     ic = (eq or 0) + (debt or 0) - (out.get("cash") or 0) if eq is not None else None
@@ -910,6 +915,8 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
     _margin_assumptions(out, hist)
     if VOTE_MARGIN:
         _vote_margin(out, hist, fmp_path)
+    if KD_METHOD == "synthetic_rating":
+        _synthetic_cost_of_debt(out)
     if out.get("growth_step_change") and not deep_cyclical_peak(out):
         # A large expected change outside a cyclical peak is usually a corporate event (a spin-off, a merger) that
         # the current balance sheet and share count don't reflect yet: the estimates are not used (as before).
@@ -957,6 +964,8 @@ def _market_inputs(symbol: str, info: Dict[str, Any], out: Dict[str, Any]) -> No
 
 
 
+KD_METHOD = "synthetic_rating"      # cost of debt: "synthetic_rating" (Damodaran) or "historical" (interest ÷ debt) — §85
+
 # Voting on inputs (api/marketdata/votes.py): independent estimates of the same number each vote; the DCF uses the
 # weighted mean of those kept. Measured on US large caps before adoption — docs/UPGRADE_ROUND_2026-11-23.md §76.
 VOTE_GROWTH = True
@@ -1003,6 +1012,28 @@ def _vote_margin(out, hist, fmp_path):
         out["margin_votes"] = t
         out["target_margin_default"] = round(t["consensus"], 4)
         out["target_margin_source"] = "voted target margin — " + _votes_summary({"margin": t})
+
+
+def _synthetic_cost_of_debt(out) -> None:
+    """Cost of debt = risk-free + the default spread of the rating the firm's interest coverage implies (Damodaran's
+    synthetic rating). Coverage uses normalised operating profit when the margin rules replaced a one-off year (Air
+    Products: a 0.2% trailing margin after an impairment would have rated it B)."""
+    from api.providers import damodaran
+    intr, rf = out.get("interest_expense"), out.get("risk_free")
+    if not intr or intr <= 0 or rf is None or out.get("ebit") is None:
+        return
+    ebit = out["ebit"]
+    if out.get("margin_normalized") and out.get("revenue"):
+        ebit = out["revenue"] * out["margin_normalized"]
+    mcap_usd = to_usd(out["market_cap"], out.get("price_currency") or out.get("currency") or "USD") if out.get("market_cap") else None
+    sr = damodaran.synthetic_rating(ebit / intr, mcap_usd)
+    if not sr:
+        return
+    out["synthetic_rating"] = sr
+    out["cost_of_debt"] = round(min(rf + 0.06, rf + sr["spread"]), 4)
+    out["cost_of_debt_source"] = (f"risk-free + {sr['spread']:.2%} default spread for a synthetic {sr['rating']} rating (interest "
+                                  f"coverage {sr['coverage']:.1f}×{' on normalised operating profit' if out.get('margin_normalized') else ''}, "
+                                  f"{sr['table']}-firm table; {sr['source']})")
 
 
 def _votes_summary(groups) -> str:
