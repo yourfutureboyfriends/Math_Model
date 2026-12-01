@@ -3060,3 +3060,22 @@ show no change.
 Tests: `api/tests/test_ml_previous.py` (latest earlier month, same model, sign; none earlier; deep models excluded);
 `MlPage.test.tsx` (+1: the column, arrow and hover). Lint, type check, ML frontend tests (103) and engine tests pass.
 No model code changed: no refit.
+
+## 103. Data reliability — three false alarms and a 404 on every refresh (2026-12-01)
+
+The source monitor showed 11 ok, 2 stale, 1 failing; the backend log a 404 at each Fed-watch refresh.
+
+- **Yahoo prices "failing" since 09:48** — the check read SPY bars since the 1st of the month; on 1 December none was
+  stored yet, so it found no observation (it would do this on the first day of every month). It now looks back ten
+  days: latest 30 Nov, ok.
+- **Fed zero-coupon curve "stale"** — our copy (fetched 10:18) ended 20 Nov; the Fed posted 27 Nov later in the day. The
+  curve is published weekly about a week in arrears, so 11–13 days is a normal age before an update; the allowance is
+  now 14 days (was 10). The cache refreshes daily and will pick up 27 Nov.
+- **AAII "stale"** — genuine: the download works and the survey file itself ends 19 Nov (Thanksgiving week). Left
+  flagged.
+- **Fed funds futures 404** — the Fed-watch page asked Yahoo for 16 contract months; Yahoo lists 15 (ZQZ26–ZQG28 quote,
+  ZQH28 "not found"). Now 15 (`extras.ZQ_MONTHS`); meetings up to February 2028 are still covered.
+
+Monitor now: 13 ok, 1 stale (AAII), 0 failing. Run with notifications off.
+
+Tests: `api/tests/test_source_monitor_windows.py` (2); Fed-watch tests pass (25).

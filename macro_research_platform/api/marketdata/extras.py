@@ -54,6 +54,7 @@ def _sec_get(url: str, timeout: int = 30):
 
 
 # ── WIRP ─────────────────────────────────────────────────────────────────────
+ZQ_MONTHS = 15
 MONTH_CODES = "FGHJKMNQUVXZ"
 
 
@@ -97,7 +98,9 @@ def wirp() -> Dict[str, Any]:
             h = _fred(sid, years=1)
             return h[max(h)] if h else None
         today = date.today()
-        months = [(today.year + (today.month - 1 + i) // 12, (today.month - 1 + i) % 12 + 1) for i in range(0, 16)]
+        # Yahoo lists fed funds futures 15 months out (checked Dec 2026: ZQZ26–ZQG28 quote, ZQH28 is "not found");
+        # asking for a 16th logged a 404 error on every refresh
+        months = [(today.year + (today.month - 1 + i) // 12, (today.month - 1 + i) % 12 + 1) for i in range(0, ZQ_MONTHS)]
         syms = {f"ZQ{MONTH_CODES[m - 1]}{str(y)[2:]}.CBT": (y, m) for y, m in months}
         df = yf.download(list(syms), period="5d", progress=False, group_by="ticker", auto_adjust=False)
         implied: Dict[Tuple[int, int], float] = {}

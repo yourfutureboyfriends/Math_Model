@@ -15,7 +15,7 @@ import json
 import logging
 import threading
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -46,7 +46,9 @@ def _fred_latest() -> Dict[str, Any]:
 
 def _yahoo_latest() -> Dict[str, Any]:
     from api.quant import data as qdata
-    pan, missing = qdata.panel(["SPY"], start=(date.today().replace(day=1)).isoformat())
+    # the last ten days, not "since the 1st": on the first day(s) of a month that window held no bar yet and the
+    # check reported Yahoo failing (1 Dec 2026)
+    pan, missing = qdata.panel(["SPY"], start=(date.today() - timedelta(days=10)).isoformat())
     idx = pan["close"].index if pan else []
     return {"latest": str(idx[-1].date()) if len(idx) else None, "missing": missing}
 
@@ -65,7 +67,9 @@ def _sources() -> List[Dict[str, Any]]:
         {"name": "Federal Reserve — excess bond premium", "feeds": "credit stress (Research → credit)", "max_age": 75,
          "fetch": ri._fetch_ebp, "latest": lambda v: _d(v[-1][0]) if v else None},
         {"name": "Federal Reserve — GSW zero-coupon curve (NTFS)", "feeds": "near-term forward spread, recession probit",
-         "max_age": 10, "fetch": ri.ntfs_block, "latest": lambda v: v.get("as_of") if v.get("available") else None},
+         # the Fed posts the curve weekly about a week in arrears, so a copy is up to 11 days old just before an update
+         # (13 over a holiday week); 10 flagged the 20 Nov copy stale on 1 Dec while 27 Nov was being posted
+         "max_age": 14, "fetch": ri.ntfs_block, "latest": lambda v: v.get("as_of") if v.get("available") else None},
         {"name": "Caldara–Iacoviello geopolitical risk (daily)", "feeds": "Risk Indicators → geopolitical risk",
          "max_age": 8, "fetch": freedata.gpr_daily, "latest": lambda v: (v.get("dates") or [None])[-1]},
         {"name": "Shiller CAPE (ie_data.xls)", "feeds": "Valuation → CAPE", "max_age": 160,
