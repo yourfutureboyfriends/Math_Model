@@ -128,7 +128,9 @@ PERSIST_PREFIXES = ("imap:", "ins:breadth", "ins:impm:", "ins:uoa", "ins:risk", 
                     "worldmap", "ecfc:", "fxca", "swap:", "macro:fcig:",
                     # government curves (~7 s cold: the ECB alone ~7 s) — the first non-US DCF after each restart waited on
                     # them for its risk-free rate; the DCF street view (~1 s) (§96)
-                    "gc:", "street:")
+                    "gc:", "street:",
+                    # the IMF PortWatch trade calendar: 30-150 s to build (§113)
+                    "tracking:trade")
 PERSIST_DIR = Path(__file__).resolve().parents[2] / "data" / "processed" / "screen_cache"
 PERSIST_MAX = 3 * 86400
 
@@ -168,9 +170,13 @@ def _disk_save(key: str, val: Any) -> None:
         logger.debug("[cache] could not save %s: %s", key, e)
 
 
-def _cached(key: str, ttl: float, fn: Callable[[], Any]) -> Any:
+def _cached(key: str, ttl: float, fn: Callable[[], Any], swr_window: Optional[float] = None) -> Any:
     """TTL cache with single-flight: concurrent misses for one key (several launchpad windows on
-    the same data) wait for a single upstream fetch instead of each calling the provider."""
+    the same data) wait for a single upstream fetch instead of each calling the provider.
+
+    `swr_window`: how old a copy may be served (marked stale) while it refreshes in the background. By default only
+    caches of SWR_MIN_TTL or more do this; a short-TTL screen that should never make a reader wait for a rebuild can
+    opt in (the market overview, §113)."""
     with _lock:
         hit = _cache.get(key)
     if hit is None and (disk := _disk_load(key)) is not None:
@@ -185,7 +191,8 @@ def _cached(key: str, ttl: float, fn: Callable[[], Any]) -> Any:
         if hit and time.time() - hit[0] < ttl:
             count('market_cache.hit')
             return hit[1]
-        swr = bool(hit) and ttl >= SWR_MIN_TTL and time.time() - hit[0] < SWR_FACTOR * ttl
+        window = swr_window if swr_window is not None else (SWR_FACTOR * ttl if ttl >= SWR_MIN_TTL else 0)
+        swr = bool(hit) and time.time() - hit[0] < window
     if swr:
         count('market_cache.stale_served')
         _refresh_later(key, fn)
@@ -1000,7 +1007,9 @@ def overview() -> Dict[str, Any]:
             groups.append({"group": g, "rows": rows,
                            "is_yield": g == "Rates & volatility"})
         return {"groups": groups, "as_of": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "source": "Yahoo Finance"}
-    base = _cached("overview", 120, fetch)
+    # quotes refresh every 2 minutes; a reader arriving later gets the last board at once (marked stale, up to 15
+    # minutes old) while it refreshes — a blocking rebuild took 35 s when Yahoo was slow (2 Dec 2026)
+    base = _cached("overview", 120, fetch, swr_window=900)
     try:                                                     # live crypto on top of the cached board, without mutating it
         groups = [{**g, "rows": [dict(r) for r in g["rows"]]} for g in base.get("groups", [])]
         src = crypto_overlay([r for g in groups for r in g["rows"]])

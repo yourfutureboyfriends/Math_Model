@@ -447,6 +447,8 @@ async def lifespan(app: FastAPI):
                          bridgewater.debt_cycles, bridgewater.world_order, insights.vol, insights.risk, insights.breadth,
                          # 8–22 s cold on first open
                          _tracking.chokepoints, lambda: _corp2.actions_calendar(14), _monitors.money_markets,
+                         # IMF PortWatch trade calendar: 30-150 s (§113)
+                         __import__("api.marketdata.tracking_trade", fromlist=["port_trade"]).port_trade,
                          lambda: _monitors.heatmap("US", 300), _countries.world_data, _corporate.deals,
                          # 25–60 s cold: FX carry, world map, policy rates and the Bloomberg-standard screens
                          fixed_income.fx_carry, _monitors.world_map_markets, _bbg.world_bonds, _bbg.world_valuations,

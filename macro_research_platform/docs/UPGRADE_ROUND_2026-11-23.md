@@ -3285,3 +3285,22 @@ Warnings: 62 → 6 (third-party: numpy's divide-by-zero inside a backtest test's
 deprecation). Full backend suite: 2,809 passed.
 
 Tests: `test_cache_reinforcement.py` (+1: the old and the new yfinance behaviour, and an empty answer is a failure).
+
+## 113. Audit — endpoint speed: every parameter-free GET timed on the live server (2026-12-02)
+
+The request-timing summary (`/api/v1/workflows/performance`) is admin-only, so the 457 parameter-free GET routes that
+read rather than act were requested once each, serially, on :8000: 234 answered, 213 need a sign-in. 22 took over 2 s
+and 4 timed out (20 s) — but a second request answered in under 0.1 s for nearly all: cold first builds, which the
+startup warm-up exists for. Three were real:
+
+| Endpoint | Cause | Fix |
+|---|---|---|
+| `/mkt/overview` (markets board) | a 2-minute cache, and stale-while-refresh applied only to caches of 5 minutes or more, so any reader arriving after 2 minutes waited for a rebuild — 1.3–2.4 s normally, 35 s while Yahoo was slow | `core._cached(..., swr_window=)`: the overview serves its last board (marked stale, up to 15 minutes old) at once and refreshes behind it |
+| `/mkt/tracking/trade` (port trade calendar) | IMF PortWatch's ArcGIS service takes 10–55 s per query (31 s just to count the rows); 20 s a page and 65 s in all meant the first page never finished, nothing was cached, and the panel **never loaded** (502) | 60 s a page, 150 s in all, route 180 s; warmed at startup with the other slow sources; kept on disk (`tracking:trade`) across restarts |
+| `/mkt/actions`, `/mkt/exth` (424) | the Benzinga key's plan excludes these endpoints — a plan limit, said so in the message | none: Nasdaq's free movers list ignores the session (regular-session movers during the day) and has no market caps, so a fallback would show a mislabelled list of penny stocks and warrants |
+
+Also seen: `/mkt/bond` asks for a free FINRA account (configuration), Futu positions answer 503 while OpenD is not
+running (expected). No route answered 5xx otherwise.
+
+Tests: `test_cache_reinforcement.py` (+1: a short-TTL cache with a window serves stale and refreshes behind; without,
+it rebuilds), `test_source_monitor_windows.py` (+1).

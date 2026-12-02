@@ -76,3 +76,9 @@ def test_gdelt_allows_its_slow_handshake(monkeypatch):
     CC.news("english")
     connect, read = seen["timeout"]
     assert connect >= 30 and read >= 20
+
+
+def test_portwatch_trade_calendar_allows_the_slow_service():
+    from api.marketdata import core, tracking_trade as T
+    assert T.PW_PAGE_TIMEOUT_S >= 45 and T.PW_DEADLINE_S >= 120       # a query took 31 s just to count rows
+    assert any("tracking:trade-calendar".startswith(p) for p in core.PERSIST_PREFIXES)

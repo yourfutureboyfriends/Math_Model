@@ -52,20 +52,26 @@ def summarize(rows,partial=False):
             'comparison':'Same-length window ending 364 days earlier; modelled cargo estimates, not customs-cleared trade or manifests.'}
 
 
+PW_PAGE_TIMEOUT_S=60
+PW_DEADLINE_S=150
+
+
 def port_trade():
     def load():
         today=date.today();recent=(today-timedelta(days=110)).isoformat();ly0=(today-timedelta(days=414)).isoformat();ly1=(today-timedelta(days=354)).isoformat()
         names=' OR '.join("portname LIKE '"+p.replace("'","''")+"%'" for p in PORTS)
         where=f"({names}) AND (date >= '{recent}' OR (date >= '{ly0}' AND date <= '{ly1}'))"
         rows=[];partial=False
-        deadline=time.monotonic()+65
+        # IMF PortWatch's ArcGIS service takes 10-55 s per query (2 Dec 2026: 31 s just to count the rows); with 20 s a
+        # page and 65 s in all the first page never finished, nothing was cached and the panel never loaded (§113)
+        deadline=time.monotonic()+PW_DEADLINE_S
         for page in range(8):
             remaining=deadline-time.monotonic()
             if remaining<1:
                 partial=True
                 break
             j=_get(f'{PW}/Daily_Ports_Data/FeatureServer/0/query',params={'f':'json','where':where,'outFields':'date,portname,country,portcalls,import,export',
-                  'orderByFields':'date,portname','resultOffset':page*2000,'resultRecordCount':2000},timeout=min(20,remaining)).json()
+                  'orderByFields':'date,portname','resultOffset':page*2000,'resultRecordCount':2000},timeout=min(PW_PAGE_TIMEOUT_S,remaining)).json()
             if j.get('error'):raise Upstream('PortWatch trade data unavailable')
             batch=[f.get('attributes',{}) for f in j.get('features',[])];rows+=batch
             partial=bool(j.get('exceededTransferLimit'))

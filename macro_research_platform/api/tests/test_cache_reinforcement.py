@@ -112,3 +112,18 @@ def test_yahoo_history_survives_the_removal_of_raise_errors():
     assert _history(New(False), {"period": "1mo"})["Close"].iloc[0] == 2.0
     with pytest.raises(ValueError):
         _history(New(True), {"period": "1mo"})
+
+
+def test_short_ttl_cache_can_serve_stale_while_refreshing(monkeypatch):
+    import time
+    from api.marketdata import core
+    refreshed = []
+    monkeypatch.setattr(core, "_refresh_later", lambda key, fn: refreshed.append(key))
+    monkeypatch.setattr(core, "_disk_load", lambda key: None)
+    monkeypatch.setattr(core, "_disk_save", lambda key, val: None)
+    core._cache["t:swr"] = (time.time() - 300, {"v": 1})            # 5 minutes old, TTL 2 minutes
+    out = core._cached("t:swr", 120, lambda: {"v": 2}, swr_window=900)
+    assert out["v"] == 1 and out["stale"] and refreshed == ["t:swr"]   # served at once, refreshed behind
+    core._cache["t:block"] = (time.time() - 300, {"v": 1})
+    assert core._cached("t:block", 120, lambda: {"v": 2})["v"] == 2      # default: a short TTL still rebuilds
+    core._cache.pop("t:swr", None); core._cache.pop("t:block", None)

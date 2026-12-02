@@ -1988,7 +1988,7 @@ async def tracking_benchmark():
 @router.get("/api/v1/mkt/tracking/trade")
 async def tracking_trade_context():
     from api.marketdata.tracking_trade import port_trade
-    return await _run(port_trade,timeout=90)
+    return await _run(port_trade,timeout=180)           # PortWatch is slow (§113); warmed at startup, cached 6 h
 
 
 @router.post("/api/v1/mkt/dcf-scenarios")
