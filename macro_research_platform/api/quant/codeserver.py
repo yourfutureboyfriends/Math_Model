@@ -373,6 +373,88 @@ def input_hashes(data: codelab.Data) -> Dict[str, Any]:
     return out
 
 
+HOURLY_WARM_DAYS = 45                   # history before START for hourly lookbacks (~270 US-session bars)
+
+
+def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, account: str = "USD") -> codelab.Data:
+    """Hourly bars for a strategy (QuantConnect's Resolution.Hour): Yahoo 60-minute bars, cached a day, within Yahoo's
+    ~2-year window. US listings sit in LEAN's hourly slots (10:00 … 15:00 New York, each bar seen only once closed, the
+    last ending at the 16:00 close — the same bars real LEAN gets, api/quant/leanrun.py); crypto trades every hour.
+    Times are New York, naive. Decisions at each bar's close fill at the next bar's open, as on daily data. Interest,
+    financing and borrow accrue once a day (codelab.Data.day_weight).
+
+    Scope of this first version: a USD account with US-listed stocks/ETFs and crypto. FX pairs and futures (built from
+    daily data with roll correction) and other listings (needing intraday currency conversion) are refused with a
+    message rather than approximated silently."""
+    from api.quant import futures as fut_mod
+    from api.quant import instruments as inst_mod
+    from api.quant import rates
+    from api.quant.leanrun import HOUR_WINDOW_DAYS, _yahoo_hourly, equity_hour_slots
+    if inst_mod.account_currency(account) != "USD":
+        raise ValueError("Hourly mode runs in a USD account for now (intraday currency conversion is not built).")
+    syms, bad = qdata.clean_symbols(list(universe))
+    if bad:
+        raise ValueError(f"Invalid ticker(s): {', '.join(bad[:5])}")
+    if not syms or len(syms) > 50:
+        raise ValueError("Hourly mode takes 1–50 tickers.")
+    check_tradable(syms)
+    other = [x for x in syms if fx_pair(x) or fut_mod.is_future(x)]
+    if other:
+        raise ValueError(f"{', '.join(other[:5])}: FX pairs and futures run on daily bars only for now.")
+    inst = inst_mod.meta(syms)
+    foreign = [x for x in syms if inst[x].get("asset_class") != "crypto" and inst[x].get("country") != "US"]
+    if foreign:
+        raise ValueError(f"{', '.join(foreign[:5])}: hourly mode covers US listings and crypto (USD) for now.")
+    earliest = pd.Timestamp.today().normalize() - pd.Timedelta(days=HOUR_WINDOW_DAYS - HOURLY_WARM_DAYS)
+    t0 = pd.Timestamp(start)
+    if t0 < earliest:
+        raise ValueError(f"Yahoo keeps about two years of hourly bars: start on or after {earliest.date()}.")
+    t1 = pd.Timestamp(end) + pd.Timedelta(days=1) if end else pd.Timestamp.today().normalize() + pd.Timedelta(days=1)
+    warm = t0 - pd.Timedelta(days=HOURLY_WARM_DAYS)
+    frames, missing = {}, []
+    for x in syms:
+        raw = _yahoo_hourly(x, warm)
+        if raw is None or raw.empty:
+            missing.append(x)
+            continue
+        if inst[x].get("asset_class") == "crypto":
+            f = raw.copy()
+            f.index = f.index.tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
+            if f.index.duplicated().any():          # the hour repeated when daylight saving ends: one bar for it
+                g = f.groupby(level=0)
+                f = pd.DataFrame({"open": g["open"].first(), "high": g["high"].max(), "low": g["low"].min(),
+                                  "close": g["close"].last(), "volume": g["volume"].sum()})
+        else:
+            f = equity_hour_slots(raw)
+        frames[x] = f[(f.index >= warm) & (f.index < t1)]
+    if missing:
+        raise ValueError(f"No hourly bars for: {', '.join(missing[:8])}")
+    idx = pd.DatetimeIndex(sorted(set().union(*[set(f.index) for f in frames.values()])))
+    get = lambda col: pd.DataFrame({x: f[col].reindex(idx) for x, f in frames.items()}, index=idx)[syms]
+    close, open_, high, low, vol = (get(c) for c in ("close", "open", "high", "low", "volume"))
+    close, open_ = close.where(close > 0), open_.where(open_ > 0)
+    observed = close.notna()
+    rv = close.to_numpy(float)
+    have = np.isfinite(rv)
+    last_pos = np.where(have.any(axis=0), len(rv) - 1 - np.argmax(have[::-1], axis=0), len(rv))
+    mv = pd.DataFrame(rv).ffill().to_numpy().copy()
+    mv[np.arange(len(rv))[:, None] > last_pos[None, :]] = np.nan
+    marks = pd.DataFrame(mv, index=idx, columns=syms)
+    days = idx.normalize()
+    by_day = rates.daily(days.unique(), "USD")                              # a day's rate; Data weights it to one bar a day
+    rf = pd.Series(by_day.reindex(days).to_numpy(), index=idx)
+    per_day = observed.groupby(idx.normalize()).sum().replace(0, np.nan).median()
+    prov = {"resolution": "hour", "source": "Yahoo Finance 60-minute bars (adjusted; cached a day)",
+            "window": f"Yahoo keeps ~{HOUR_WINDOW_DAYS} days of hourly history",
+            "sessions": "US listings in LEAN's hourly slots 10:00–15:00 New York (the 15:00 bar closes at 16:00); "
+                        "crypto every hour", "bars": int(len(idx)), "warm_up_days": HOURLY_WARM_DAYS,
+            "bars_per_day": {x: (None if pd.isna(v) else round(float(v), 1)) for x, v in per_day.items()},
+            "accrual": "interest, financing and borrow once a day, on the first bar of each date",
+            "lookbacks": "indicator and history lengths count hourly bars"}
+    return codelab.Data(marks, open_, high, low, vol, rf=rf, observed=observed, provenance=prov, instruments=inst,
+                        account_currency="USD")
+
+
 def _futures_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str, raw: Dict[str, pd.DataFrame],
                          proxy: Optional[Dict[str, pd.DataFrame]]) -> Dict[str, Any]:
     """Continuous front-month futures as collateralised total-return instruments (api/quant/futures.py): daily return =

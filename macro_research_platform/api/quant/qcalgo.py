@@ -61,7 +61,8 @@ class _Enum:
 
 
 class Resolution(_Enum):
-    """LEAN's data resolutions. Only DAILY is simulated; finer resolutions run on daily bars (reported)."""
+    """LEAN's data resolutions. DAILY and HOUR are simulated (HOUR on Yahoo 60-minute bars, ~2 years); MINUTE, SECOND and
+    TICK run on hourly bars (reported)."""
     TICK, SECOND, MINUTE, HOUR, DAILY = "tick", "second", "minute", "hour", "daily"
     Tick, Second, Minute, Hour, Daily = TICK, SECOND, MINUTE, HOUR, DAILY
 
@@ -926,9 +927,12 @@ class DateRule:
 
 
 class TimeRule:
-    """When in the session a scheduled event runs (reported; daily runs fire at the close decision)."""
-    def __init__(self, name: str):
+    """When in the session a scheduled event runs. Daily data: at the close decision. Hourly data: on the first bar of
+    the day that ends at or after `at` (minutes after midnight, New York) — a bar labelled 10:00 ends at 11:00; None =
+    every bar ("every interval")."""
+    def __init__(self, name: str, at: Optional[float] = 0.0):
         self.name = name
+        self.at = at
 
 
 class DateRules:
@@ -994,32 +998,57 @@ class TimeRules:
         self._a = algo
 
     def at(self, hour: int = 0, minute: int = 0, *a, **k) -> TimeRule:
-        """A clock time (runs at the session's close decision on daily data)."""
-        return TimeRule(f"at {hour:02d}:{minute:02d}")
+        """A clock time, New York (daily data: the session's close decision)."""
+        return TimeRule(f"at {hour:02d}:{minute:02d}", hour * 60 + minute)
 
     def after_market_open(self, symbol=None, minutes_after_open: float = 0, *a, **k) -> TimeRule:
-        """Minutes after the open (runs at the close decision on daily data)."""
-        return TimeRule(f"{minutes_after_open} min after the open")
+        """Minutes after the 9:30 open (daily data: the close decision)."""
+        return TimeRule(f"{minutes_after_open} min after the open", 9 * 60 + 30 + float(minutes_after_open))
 
     def before_market_close(self, symbol=None, minutes_before_close: float = 0, *a, **k) -> TimeRule:
-        """Minutes before the close."""
-        return TimeRule(f"{minutes_before_close} min before the close")
+        """Minutes before the 16:00 close."""
+        return TimeRule(f"{minutes_before_close} min before the close", 16 * 60 - float(minutes_before_close))
 
     def every(self, interval=None) -> TimeRule:
-        """Every interval (once per session on daily data)."""
-        return TimeRule("every interval")
+        """Every interval (hourly data: every bar; daily data: once per session)."""
+        return TimeRule("every interval", None)
 
     @property
     def midnight(self) -> TimeRule:
         """Midnight."""
-        return TimeRule("midnight")
+        return TimeRule("midnight", 0.0)
 
     @property
     def noon(self) -> TimeRule:
         """Noon."""
-        return TimeRule("noon")
+        return TimeRule("noon", 12 * 60.0)
 
     At, AfterMarketOpen, BeforeMarketClose, Every = at, after_market_open, before_market_close, every
+
+
+def _intraday_events(events, idx: pd.DatetimeIndex, i: int) -> List[Callable]:
+    """Hourly data: date rules decide the day (over the dates, not the bars); a time rule fires on the first bar of that
+    day ending at or after its time (bar label + 1 hour), or on the day's last bar if none does; 'every interval' fires
+    on every bar."""
+    t = idx[i]
+    day = t.normalize()
+    days = idx.normalize().unique()
+    di = int(days.get_loc(day))
+    today = idx[(idx >= day) & (idx < day + pd.Timedelta(days=1))]
+    ends = (today.hour * 60 + today.minute + 60).to_numpy()
+    out = []
+    for dr, tr, cb in events:
+        if not dr._fn(day, days, di):
+            continue
+        at = getattr(tr, "at", 0.0)
+        if at is None:
+            out.append(cb)
+            continue
+        hit = np.nonzero(ends >= at)[0]
+        k = int(hit[0]) if len(hit) else len(today) - 1
+        if today[k] == t:
+            out.append(cb)
+    return out
 
 
 class Schedule:
@@ -1033,7 +1062,7 @@ class Schedule:
         if not callable(callback):
             raise ValueError("schedule.on(date_rule, time_rule, callback): the callback must be a method or function.")
         self.events.append((date_rule, time_rule, callback))
-        if time_rule.name not in ("midnight",):
+        if time_rule.name not in ("midnight",) and not getattr(self._a, "_ql_intraday", False):
             self._a._ql_approx.add(f"schedule: '{time_rule.name}' runs at the session's close decision (daily data)")
 
     On = on
@@ -2096,8 +2125,8 @@ class QCAlgorithm:
     def add_equity(self, ticker: str, resolution: str = Resolution.DAILY, *a, **k) -> Security:
         """Subscribe to a US equity or ETF; returns its Security."""
         t = _sym(ticker)
-        if resolution not in (Resolution.DAILY, None):
-            self._ql_approx.add(f"add_equity('{t}', {resolution}): runs on daily bars")
+        if resolution in (Resolution.MINUTE, Resolution.SECOND, Resolution.TICK):
+            self._ql_approx.add(f"add_equity('{t}', {resolution}): runs on hourly bars")
         return self._ql_add(t, resolution)
 
     def add_forex(self, ticker: str, resolution: str = Resolution.DAILY, *a, **k) -> Security:
@@ -2784,6 +2813,7 @@ def adapter(cls, header: Dict[str, Any]) -> Callable:
             st["ctx"] = ctx
         if "algo" not in st:
             algo = cls()
+            algo._ql_intraday = bool(getattr(d, "intraday", False))       # hourly data: schedules keep their clock times
             algo._ql_ctx = ctx
             algo._ql_params = dict(params)
             algo._ql_capital = ctx.capital
@@ -2824,9 +2854,12 @@ def adapter(cls, header: Dict[str, Any]) -> Callable:
         update_indicators(algo, d, i)
         select(algo, d, i, ctx)
         idx = d.close.index
-        for dr, tr, cb in algo.schedule.events:
-            if dr._fn(idx[i], idx, i):
-                cb()
+        if getattr(d, "intraday", False):
+            fire = _intraday_events(algo.schedule.events, idx, i)
+        else:
+            fire = [cb for dr, tr, cb in algo.schedule.events if dr._fn(idx[i], idx, i)]
+        for cb in fire:
+            cb()
         bars = {t: b for t in algo.securities.keys() if (b := bar_of(d, t, i)) is not None}
         for name, sec in algo._ql_custom.items():                        # custom data: sessions with a fresh row
             cf = getattr(d, "custom", {}).get(name)
@@ -2872,9 +2905,9 @@ APPROXIMATED = {
     "set_security_initializer": "ignored — the Code Lab's cost and fill models apply",
     "set_brokerage_model": "commission model mapped to the Code Lab's broker presets where known; otherwise defaults",
     "set_data_normalization_mode": "prices are split- and dividend-adjusted (total return); raw prices are not used",
-    "Resolution.MINUTE": "built-in layer: daily bars; real LEAN (Run): hourly bars inside the ~2-year free window, else daily",
-    "Resolution.HOUR": "built-in layer: daily bars; real LEAN (Run): Yahoo hourly bars inside the ~2-year free window, else daily",
-    "Resolution.SECOND": "runs on daily bars", "Resolution.TICK": "runs on daily bars",
+    "Resolution.MINUTE": "runs on hourly bars (Yahoo 60-minute, ~2-year window)",
+    "Resolution.HOUR": "Yahoo 60-minute bars in LEAN's hourly slots, ~2-year window; US listings and crypto in a USD account",
+    "Resolution.SECOND": "runs on hourly bars", "Resolution.TICK": "runs on hourly bars",
     "dollar_volume": "selection by daily dollar volume of point-in-time S&P 500 members",
     "asset_classification": "today's sector as a Morningstar sector code for every date (no free sector history; "
                             "industry codes are NaN)",
@@ -2982,7 +3015,9 @@ def _read_call(m: str, args: List[Any], n, h: Dict[str, Any], note) -> None:
     if t not in h["universe"]:
         h["universe"].append(t)
     if len(args) > 1 and args[1] not in (None, Resolution.DAILY):
-        note("approximated", n.lineno, f"{m} resolution {args[1]}", "runs on daily bars")
+        h.setdefault("resolutions", []).append(args[1])
+        if args[1] in (Resolution.MINUTE, Resolution.SECOND, Resolution.TICK):
+            note("approximated", n.lineno, f"{m} resolution {args[1]}", "runs on hourly bars (free data: Yahoo 60-minute)")
 
 
 def static_header(code: str) -> Dict[str, Any]:
@@ -3123,6 +3158,8 @@ def static_header(code: str) -> Dict[str, Any]:
             h["universe"] = [h.get("benchmark") or "SPY"]          # custom data only: the benchmark sets the calendar
         else:                                                      # built in code (a variable, a model): run it to see
             note("unsupported", init.lineno, "universe", "no ticker is readable without running initialize()", discover=True)
+    # any finer-than-daily subscription runs the whole algorithm on hourly bars (Resolution.Hour; built-in layer, §115)
+    h["resolution"] = "hour" if h.get("resolutions") else "daily"
     h["report"] = sorted(rep, key=lambda r: ({"unsupported": 0, "check": 1, "approximated": 2}.get(r["level"], 3), r["line"] or 0))
     h["api_version"] = API_VERSION
     return h

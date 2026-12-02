@@ -165,7 +165,7 @@ def check(code: str, uploads_required: bool = True) -> Dict[str, Any]:
             if qc is not None and name != "PARAMS":
                 continue                  # a QuantConnect file: module variables are the user's, the header is the algorithm's
             if name in ("UNIVERSE", "START", "PARAMS", "BENCHMARK", "HOLDOUT", "TRADABLE_UNIVERSE", "ACCOUNT_CALENDAR",
-                        "ACCOUNT_CURRENCY", "FX_HEDGE", "OPTIONS", "FUNDAMENTALS", "CUSTOM_DATA"):
+                        "ACCOUNT_CURRENCY", "FX_HEDGE", "OPTIONS", "FUNDAMENTALS", "CUSTOM_DATA", "RESOLUTION"):
                 if qc is not None and name == "PARAMS":
                     try:
                         v = ast.literal_eval(node.value)
@@ -241,8 +241,14 @@ def check(code: str, uploads_required: bool = True) -> Dict[str, Any]:
         n *= len(v)
     if n > MAX_COMBOS:
         raise SandboxError(f"PARAMS has {n} combinations — keep it to {MAX_COMBOS} or fewer.")
+    resolution = str((qc or {}).get("resolution") or header.get("RESOLUTION") or "daily").lower()
+    if resolution not in ("daily", "hour"):
+        raise SandboxError('RESOLUTION must be "daily" or "hour".')
+    if resolution == "hour" and (header.get("TRADABLE_UNIVERSE") or opts or funds or header.get("FX_HEDGE")):
+        raise SandboxError("Hourly mode takes an explicit UNIVERSE of US listings and crypto (no server universes, "
+                           "options, fundamentals or FX hedge yet).")
     return {"universe": [str(u).upper() for u in uni], "start": str(header.get("START") or "2005-01-01")[:10],
-            "params": params, "benchmark": str(header.get("BENCHMARK") or "SPY").upper(),
+            "resolution": resolution, "params": params, "benchmark": str(header.get("BENCHMARK") or "SPY").upper(),
             "holdout": str(header["HOLDOUT"])[:10] if header.get("HOLDOUT") else None,
             "tradable": tradable_spec(tradable), "account": account, "runtime": runtime,
             "fx_hedge": float(hedge) if hedge is not None else None, "options": opts, "fundamentals": funds,
@@ -591,6 +597,10 @@ def _prepare(code: str, head: Dict[str, Any], costs: Optional[Dict[str, float]],
                                                  f"{len(names)} names — retrospective / survivor-selected (names that failed "
                                                  "or were delisted earlier are absent)")
         cpu = TIMEOUT_S * (4 if len(universe) <= 1000 else 12)        # a 3,000-name global cross-section takes longer
+    elif head.get("resolution") == "hour":
+        say(f"Loading hourly bars for {len(head['universe'])} tickers (Yahoo 60-minute, cached a day)…")
+        data = codeserver.load_hourly(head["universe"], head["start"], (head.get("qc") or {}).get("end"), head["account"])
+        cpu = TIMEOUT_S * 4
     else:
         big = len(head["universe"]) > codelab.UNIVERSE_LIMIT
         if big:

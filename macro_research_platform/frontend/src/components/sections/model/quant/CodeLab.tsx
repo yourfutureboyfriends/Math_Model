@@ -418,7 +418,8 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   // parameter set is several times faster natively than in the browser)
   const combos = (chk: CodeCheck | null) => Object.values(chk?.params ?? {}).reduce((n: number, v) => n * (Array.isArray(v) ? v.length : 1), 1);
   // server: a named universe, a long list, a parameter grid, or libraries the browser does not carry (torch, arch …)
-  const onServer = (chk: CodeCheck | null): chk is CodeCheck => !!(chk?.ok && (chk.tradable || (chk.universe?.length ?? 0) > UNIVERSE_LIMIT || (chk.mode === 'event' && combos(chk) > 1) || chk.runtime === 'full'));
+  // hourly bars are loaded on the server only (the browser's data endpoint serves daily bars)
+  const onServer = (chk: CodeCheck | null): chk is CodeCheck => !!(chk?.ok && (chk.tradable || (chk.universe?.length ?? 0) > UNIVERSE_LIMIT || (chk.mode === 'event' && combos(chk) > 1) || chk.runtime === 'full' || chk.resolution === 'hour'));
 
   // FX hedge: the code's FX_HEDGE unless overridden here (null = follow the code)
   const [hedge, setHedge] = useState<number | null>(null);

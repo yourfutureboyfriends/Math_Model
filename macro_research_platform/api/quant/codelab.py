@@ -144,6 +144,16 @@ class Data:
         self.volume = volume.reindex(index=idx, columns=close.columns)
         self.rf_known = (rf is not None) if rf_known is None else bool(rf_known)
         self.rf = rf.reindex(idx).ffill().fillna(0.0) if rf is not None else pd.Series(0.0, index=idx)
+        # Intraday bars (hourly mode): interest, financing and borrow accrue once a day, on the first bar of each date,
+        # and the cash rate per bar is that day's rate there and 0 elsewhere — so a day of bars earns one day's rate and
+        # excess returns subtract it once. Daily data: weight 1 on every bar (unchanged).
+        self.intraday = bool(len(idx) > 1 and (idx != idx.normalize()).any())
+        if self.intraday:
+            dates = idx.normalize()
+            self.day_weight = np.r_[True, dates[1:] != dates[:-1]].astype(float)
+            self.rf = self.rf * self.day_weight
+        else:
+            self.day_weight = np.ones(len(idx))
         self.vix = vix.reindex(idx).ffill() if vix is not None else pd.Series(np.nan, index=idx)
         self.tickers = list(close.columns)
         self.provenance = dict(provenance or {})
@@ -710,6 +720,7 @@ def backtest(weights: Optional[pd.DataFrame], data: Data, costs: Optional[Dict[s
     adv = dollar_volume(close, data.volume).to_numpy()
     usd_unit = data.usd_per_unit.to_numpy(float)
     rf = data.rf.to_numpy(float)
+    DW = np.asarray(getattr(data, "day_weight", np.ones(len(rf))), float)      # 1 = a day's accrual on this bar
     T, N = M.shape
     # A missing tail is not evidence of delisting; future observations must not change history.
     listing_events = data.provenance.get("delisting_events", {})
@@ -1124,16 +1135,17 @@ def backtest(weights: Optional[pd.DataFrame], data: Data, costs: Optional[Dict[s
             opt_notional[t] = float(np.nansum(np.abs(mv) * np.nan_to_num(NOTL[t])))
         # 5) one trading day of interest on cash and borrow on shorts
         rf_d = rf[t] if np.isfinite(rf[t]) else 0.0
-        fin = cash * (rf_d - cfg["cash_spread"] / TRADING_DAYS) if cash >= 0 else cash * (rf_d + cfg["financing_spread"] / TRADING_DAYS)
-        spread_part = (cash * cfg["financing_spread"] / TRADING_DAYS if cash < 0 else -cash * cfg["cash_spread"] / TRADING_DAYS)
+        dw = DW[t]
+        fin = cash * (rf_d - dw * cfg["cash_spread"] / TRADING_DAYS) if cash >= 0 else cash * (rf_d + dw * cfg["financing_spread"] / TRADING_DAYS)
+        spread_part = dw * (cash * cfg["financing_spread"] / TRADING_DAYS if cash < 0 else -cash * cfg["cash_spread"] / TRADING_DAYS)
         if cfg["borrow_tiers"] and short_mv > 0:
             # hard-to-borrow: thinly traded names cost more to borrow (tiers by average daily traded value in USD)
             a_usd = np.nan_to_num(adv[t]) * (usd_unit[t] if np.isfinite(usd_unit[t]) else 1.0)
             fee_y = np.maximum(cfg["borrow_fee"], np.where(a_usd >= 1e8, 0.0, np.where(a_usd >= 2e7, 0.0075,
                                                                                   np.where(a_usd >= 5e6, 0.02, 0.05))))
-            bor = float((short_vec * fee_y).sum()) / TRADING_DAYS
+            bor = dw * float((short_vec * fee_y).sum()) / TRADING_DAYS
         else:
-            bor = short_mv * cfg["borrow_fee"] / TRADING_DAYS
+            bor = dw * short_mv * cfg["borrow_fee"] / TRADING_DAYS
         cash += fin - bor
         # 6) FX hedge: forwards on yesterday's closing exposure per currency, settled daily — the hedged share of
         # each currency's move is given back and the interest differential (account − foreign) is earned or paid
@@ -1145,7 +1157,7 @@ def backtest(weights: Optional[pd.DataFrame], data: Data, costs: Optional[Dict[s
             ok = np.isfinite(fxr) & np.isfinite(HRF[t]) & (e != 0)
             h = cfg["fx_hedge"]
             hpl = float(np.sum(np.where(ok, h * e * (-np.nan_to_num(fxr) + rf_d - np.nan_to_num(HRF[t])), 0.0))
-                        - h * np.sum(np.where(ok, np.abs(e), 0.0)) * cfg["fx_hedge_cost_bps"] / 1e4 / TRADING_DAYS)
+                        - dw * h * np.sum(np.where(ok, np.abs(e), 0.0)) * cfg["fx_hedge_cost_bps"] / 1e4 / TRADING_DAYS)
             cash += hpl
         if mark_prev_close is not None and len(glabels):
             with np.errstate(divide="ignore", invalid="ignore"):
@@ -1694,6 +1706,7 @@ def load_strategy(code: str, namespace: Optional[Dict[str, Any]] = None) -> Dict
             "holdout": str(holdout)[:10] if holdout else None,
             "code_hash": hashlib.sha256(code.encode()).hexdigest()[:16],
             "qc": qc, "end": (qc or {}).get("end"),
+            "resolution": str((qc or {}).get("resolution") or ns.get("RESOLUTION") or "daily").lower(),
             "custom": _custom_spec(ns.get("CUSTOM_DATA"), qc)}
 
 

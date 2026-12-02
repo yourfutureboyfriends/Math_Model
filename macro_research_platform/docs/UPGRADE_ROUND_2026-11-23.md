@@ -3345,3 +3345,24 @@ contracts, per-contract maintenance margin, no stock-borrow charge when short.
 Tests: `api/tests/test_futures.py` (5: names, roll correction in and out of the window, static reading, no borrow when
 short, an algorithm trading `mapped`); `test_qcalgo.py` / `test_research_grade.py` updated (futures accepted; an unknown
 future and option chains still refused); Quant Lab suites (qcalgo, codelab, codeserver, research grade): 245 passed.
+
+## 115. Quant Lab — hourly bars (QuantConnect's Resolution.Hour) in the built-in layer (2026-12-02, in progress)
+
+`codeserver.load_hourly`: Yahoo 60-minute bars (cached a day, ~2-year window) in LEAN's hourly slots (US listings
+10:00–15:00 New York, the last ending at the 16:00 close; crypto every hour, the repeated hour at the end of daylight
+saving merged). Scope: USD account, US listings and crypto; FX pairs, futures, other listings, server universes,
+options and fundamentals are refused with a message. The engine accrues interest, financing and borrow once a day on
+intraday data (`Data.day_weight`; the cash rate per bar is the day's rate on the first bar of each date), statistics
+annualise at the observed bar count (≈1,512 a year). Routing: `RESOLUTION = "hour"` (Code Lab) or any
+`Resolution.HOUR`/`MINUTE` subscription (QuantConnect style; minute and finer run on hourly bars, reported); hourly
+runs go to the server. Scheduled events keep their clock time on hourly data: date rules over days, a time rule on
+the first bar ending at or after its time (before_market_close(30) → the 15:00 bar; at(12, 0) → the 11:00 bar).
+
+Live: an hourly EMA-crossover on SPY, Mar–Nov 2026: 931 bars, 13 trades; noon and pre-close events fired once a day
+(156 / 155 of 156 days).
+
+Open items: the first date of an hourly run accrues one more day of interest than the daily engine (0.02% in the test,
+tolerated there); the pre-close event missed one day of 156; hourly FX, futures and non-US listings; contract-quantity
+futures orders; not yet exercised in the browser.
+
+Tests: `api/tests/test_hourly.py` (5); Quant Lab suites pass (70 in the touched files).

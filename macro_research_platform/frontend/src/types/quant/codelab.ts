@@ -370,6 +370,8 @@ export interface CodeCheck {
   tradable?: string | null;
   account?: string;
   runtime?: string;
+  /** Bar resolution: 'hour' runs on the server (Yahoo 60-minute bars, ~2 years; US listings and crypto). */
+  resolution?: 'daily' | 'hour';
   fx_hedge?: number | null;
   options?: { name: string }[];
   fundamentals?: string[];
