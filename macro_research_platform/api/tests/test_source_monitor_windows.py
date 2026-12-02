@@ -22,3 +22,36 @@ def test_yahoo_check_looks_back_ten_days_not_to_the_first(monkeypatch):
 def test_gsw_curve_allows_its_weekly_publication_lag():
     gsw = next(s for s in S._sources() if "GSW" in s["name"])
     assert gsw["max_age"] >= 13
+
+
+def test_treasury_curve_tries_the_archive_then_the_old_export(monkeypatch):
+    from api.marketdata import curves as C
+    seen = []
+
+    class R:
+        def __init__(self, text):
+            self.text = text
+
+    def get(url, **kw):
+        seen.append(url)
+        if "rate-archives" in url:
+            raise RuntimeError("404")
+        return R('Date,"10 Yr"\n12/01/2026,5.06\n')
+    monkeypatch.setattr(C, "_get", get)
+    assert C.treasury_par_curve_csv(2026).startswith("Date")
+    assert "par-yield-curve-rates-2026.csv" in seen[0] and "daily-treasury-rates.csv/2026" in seen[1]
+
+
+def test_treasury_curve_rejects_an_html_page(monkeypatch):
+    import pytest
+    from api.marketdata import curves as C
+
+    class R:
+        text = "<!doctype html><title>404 Page not found</title>"
+    monkeypatch.setattr(C, "_get", lambda url, **kw: R())
+    with pytest.raises(ValueError):
+        C.treasury_par_curve_csv(2026)
+
+
+def test_treasury_is_monitored():
+    assert any(s["name"].startswith("US Treasury — daily par yield curve") for s in S._sources())

@@ -35,14 +35,37 @@ def _get(url: str, **kw):
     return r
 
 
+TREASURY_ARCHIVE = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+                    "daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv")
+TREASURY_LEGACY = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
+                   "daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv")
+
+
+def treasury_par_curve_csv(year: int) -> str:
+    """One year of Treasury's daily par yield curve as CSV (Date, "1 Mo" … "30 Yr").
+
+    Treasury rebuilt its rates pages in late 2026: the old `daily-treasury-rates.csv/{year}/all?…` export answers 404
+    (every refresh logged it on 1–2 Dec 2026) and the data now comes as yearly archive files. The archive is tried
+    first, then the old address, in case either moves again."""
+    last: Exception | None = None
+    for url in (TREASURY_ARCHIVE, TREASURY_LEGACY):
+        try:
+            txt = _get(url.format(year=year)).text
+            if txt.lstrip().startswith("Date"):
+                return txt
+            last = ValueError(f"not a Treasury CSV: {url.format(year=year)}")
+        except Exception as e:                                         # noqa: BLE001 — try the next address
+            last = e
+    raise last or ValueError("Treasury par curve unavailable")
+
+
 def _us() -> Hist:
     out: Hist = {}
     cols = {"1 Mo": 1 / 12, "2 Mo": 2 / 12, "3 Mo": 0.25, "4 Mo": 4 / 12, "6 Mo": 0.5, "1 Yr": 1, "2 Yr": 2, "3 Yr": 3, "5 Yr": 5,
             "7 Yr": 7, "10 Yr": 10, "20 Yr": 20, "30 Yr": 30}
     y = date.today().year
     for yr in (y, y - 1) if date.today().month <= 2 else (y,):
-        txt = _get(f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{yr}/all",
-                   params={"type": "daily_treasury_yield_curve", "field_tdr_date_value": yr, "_format": "csv"}).text
+        txt = treasury_par_curve_csv(yr)
         for row in csv.DictReader(io.StringIO(txt)):
             d = datetime.strptime(row["Date"], "%m/%d/%Y").date().isoformat()
             out[d] = {t: float(row[c]) for c, t in cols.items() if row.get(c) not in (None, "", "N/A")}

@@ -279,11 +279,8 @@ def treasury_10y() -> Optional[Obs]:
     y = date.today().year
     out: Optional[Obs] = None
     for year in (y, y - 1):                                          # early January: this year's file may be empty
-        r = requests.get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
-                         f"{year}/all?type=daily_treasury_yield_curve&field_tdr_date_value={year}&page&_format=csv",
-                         headers=UA, timeout=30)
-        r.raise_for_status()
-        rows = [x for x in csv.DictReader(io.StringIO(r.text)) if (x.get("10 Yr") or "").strip()]
+        from api.marketdata.curves import treasury_par_curve_csv
+        rows = [x for x in csv.DictReader(io.StringIO(treasury_par_curve_csv(year))) if (x.get("10 Yr") or "").strip()]
         if rows:
             last = max(rows, key=lambda x: datetime.strptime(x["Date"], "%m/%d/%Y"))
             out = datetime.strptime(last["Date"], "%m/%d/%Y").date().isoformat(), float(last["10 Yr"])

@@ -3173,3 +3173,27 @@ plain text). It is gitignored and readable only by the user (`-rw-------`); dele
 
 Tests: `api/tests/test_storage.py` (levels, largest stores, the daily warning), `StoragePanel.test.tsx`; scheduler
 grace guard and job-run tests pass.
+
+## 107. Audit — a night of server logs: Treasury moved its yield-curve file (2026-12-02)
+
+The overnight log (1 Dec 22:31 – 2 Dec 11:10) grouped into recurring warnings and errors:
+
+| Pattern | Cause | Action |
+|---|---|---|
+| ~450 Yahoo "possibly delisted" (even ^GSPC, ^VIX) and ~75 FRED "max retries" | all between 09:00 and 11:00 on 2 Dec, both providers at once — this machine's network | none: last good copies served, as designed |
+| FRED batch "N of M series not back within 15 s" (15) | each right after the Mac woke (~every 75 min overnight) | none: last good copies served |
+| Interval jobs "missed by 11–16 min" | the Mac asleep | none: the next interval runs |
+| AIS websocket reconnects (~hourly) | the stream's keepalive | none |
+| GFW presence refused | provider's own outage (§ tracking) | already shown as stale |
+| **`[gc] US: 404` on every refresh since 1 Dec 18:58** | **Treasury rebuilt its rates pages: `daily-treasury-rates.csv/{year}/all?…` now 404s; the data moved to yearly archive files** | **fixed** |
+| SQLite "disk I/O error" / "unable to open database file" (3, at 23:19) | my own debugging run of §104: ML engine tests with `ML_RESEARCH_ROOT` pointed at the live research folder in report mode, whose parallel workers crashed | all 34 live databases pass `PRAGMA integrity_check`; the guard's default (block) prevents a repeat |
+
+**Treasury.** `curves.treasury_par_curve_csv(year)` reads the new archive
+(`…/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-{year}.csv`, same columns plus a 1.5-month
+tenor), falling back to the old export, and refuses an HTML page. Both users switched: the government-curve screen
+(`curves._us`, also the DCF's US risk-free rate) and the data layer's 10-year fallback (`data_layer.treasury_10y`).
+Live: 229 days of 2026, latest 1 Dec, 10Y 5.06%. Between 18:58 on 1 Dec and this fix the US curve was served from the
+copy saved before the change (§96 keeps it on disk). The source monitor now fetches the file itself ("US Treasury —
+daily par yield curve", normal lag 5 days), so the next move shows as failing instead of in the log.
+
+Tests: `test_source_monitor_windows.py` (+3: archive first then the old export; an HTML page refused; monitored).

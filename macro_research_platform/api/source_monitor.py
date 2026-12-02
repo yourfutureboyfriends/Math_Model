@@ -59,11 +59,25 @@ def _sec_latest() -> Dict[str, Any]:
     return {"latest": date.today().isoformat() if m else None, "tickers": len(m or {})}
 
 
+def _treasury_latest() -> Dict[str, Any]:
+    import csv
+    import io
+    from api.marketdata.curves import treasury_par_curve_csv
+    rows = list(csv.DictReader(io.StringIO(treasury_par_curve_csv(date.today().year))))
+    if not rows and date.today().month == 1:                       # early January: this year's file may be empty
+        rows = list(csv.DictReader(io.StringIO(treasury_par_curve_csv(date.today().year - 1))))
+    dates = [datetime.strptime(r["Date"], "%m/%d/%Y").date() for r in rows if r.get("Date")]
+    return {"latest": max(dates).isoformat() if dates else None}
+
+
 def _sources() -> List[Dict[str, Any]]:
     """name, what it feeds, how to fetch it, how to read its latest observation, its normal lag (days)."""
     from api.marketdata import freedata, fixed_income, extras
     from api import research_indicators as ri, cot, econ_calendar
     return [
+        # Treasury moved this file on 1 Dec 2026 (old export → 404); fetched directly so the next move shows here
+        {"name": "US Treasury — daily par yield curve", "feeds": "US government curve, DCF risk-free rate, 10Y fallback",
+         "max_age": 5, "fetch": _treasury_latest, "latest": lambda v: v.get("latest")},
         {"name": "Federal Reserve — excess bond premium", "feeds": "credit stress (Research → credit)", "max_age": 75,
          "fetch": ri._fetch_ebp, "latest": lambda v: _d(v[-1][0]) if v else None},
         {"name": "Federal Reserve — GSW zero-coupon curve (NTFS)", "feeds": "near-term forward spread, recession probit",
