@@ -41,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -180,7 +181,7 @@ class MomentumValidator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     date,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     sector,
                     formation_period,
                     momentum_score,
@@ -397,7 +398,7 @@ class MomentumValidator:
                   if sharpe_comparison else None)
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "formation_periods": results,
             "sharpe_comparison": sharpe_comparison,
             "recommended_formation": winner,
@@ -471,7 +472,7 @@ class MomentumValidator:
         )
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "formation_period": formation_period,
             "sectors": results,
             "ranking_by_hit_rate": [{"sector": s, "hit_rate": hr} for s, hr in ranked[:5]],
@@ -544,7 +545,7 @@ class MomentumValidator:
         crash_frequency = crash_periods / total_periods if total_periods > 0 else 0
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "formation_period": formation_period,
             "observations": total_periods,
             "crash_threshold": drawdown_threshold,
@@ -591,7 +592,7 @@ class MomentumValidator:
         # unavailable — this used to return random "factor betas" and a random R².
         returns = df_valid["realized_return"].astype(float)
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "formation_period": formation_period,
             "observations": len(df_valid),
             "available": False,
@@ -608,7 +609,7 @@ class MomentumValidator:
             Dict with recommendations
         """
         recommendations = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "formation_comparison": None,
             "sector_analysis": None,
             "crash_analysis": None,

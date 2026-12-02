@@ -15,6 +15,7 @@ import statistics
 from typing import Dict, List, Optional, Any
 
 from api.repository.market_repository import market_repository
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ class PriceService:
         Simple check - not exact for holidays.
         """
         from datetime import datetime
-        now = datetime.utcnow()
+        now = utcnow()
 
         # Convert to approximate US Eastern
         # UTC is 4-5 hours ahead of ET depending on DST

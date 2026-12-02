@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 from api.celery_app import app
 from lightgbm import LGBMClassifier
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ def generate_all_signals(self) -> Dict[str, Any]:
     Runs every 30 minutes
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "signals_generated": [],
         "errors": [],
     }
@@ -99,7 +100,7 @@ def generate_signal_with_ci(signal_type: str) -> Dict[str, Any]:
     return {
         "id": str(uuid.uuid4()),
         "type": signal_type,
-        "timestamp": datetime.utcnow(),
+        "timestamp": utcnow(),
         "value": value,
         "direction": direction,
         "confidence_level": "unrated",
@@ -126,7 +127,7 @@ def publish_signal_events(signals: List[Dict[str, Any]]):
         for signal in signals:
             event = {
                 "type": "signal_update",
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": utcnow().isoformat(),
                 "data": signal,
             }
             r.publish("signal_events", json.dumps(event))
@@ -144,7 +145,7 @@ def classify_regime(self) -> Dict[str, Any]:
     Runs hourly
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "regime": None,
         "probabilities": {},
     }
@@ -189,7 +190,7 @@ def publish_regime_event(regime_data: Dict[str, Any]):
 
         event = {
             "type": "regime_update",
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "data": regime_data,
         }
         r.publish("regime_events", json.dumps(event))
@@ -205,7 +206,7 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
     Runs daily (Phase 13B)
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "current_regime": None,
         "transition_probabilities": {},
     }
@@ -309,7 +310,7 @@ def snapshot_portfolio() -> Dict[str, Any]:
     Runs every 5 minutes during market hours
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "snapshots_created": 0,
     }
 

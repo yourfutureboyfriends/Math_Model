@@ -3250,3 +3250,22 @@ now lists every sidebar section (the hand-kept ones first, with their priorities
 
 Tests: `PersonalTradingSection.test.tsx`, `CodeOfEthicsSection.test.tsx` (the signed-in role is mocked; a member
 never asks for the queue); risk-section tests (61), layout tests, type check and lint pass.
+
+## 111. The open list, worked through (user's request "fix them all") (2026-12-02)
+
+| Item | Done |
+|---|---|
+| `datetime.utcnow()` (deprecated, scheduled for removal; most of the suite's 644 warnings) — 196 calls in 29 modules | replaced by `api/core/clock.utcnow()`, which returns the same naive UTC time, so stored strings and naive comparisons are unchanged |
+| 9 type errors in test files under `tsconfig.eslint.json` | 8 were `Array.at` (ES2022) against the app's ES2020 library — the lint config now uses ES2022 (tests run in Node); production code is still checked against ES2020. 1 was a basket test fixture missing the `1d` window the type gained since — added. 0 errors |
+| The oil forecast (no skill) had no note | note and "used for" as for the 10Y yield (`task_text.py`; not hashed, no refit; all nine still fresh) |
+| `backups/env.20261027-212039.bak` (a copy of `.env` with keys), three orphan files, 52 retired backtest caches (`ml_bt3`–`ml_bt6`; the engine reads `ml_bt7`) | moved to `~/.Trash/macro_platform_cleanup_2026-12-02/` (restorable), nothing referenced them |
+| First DCF after a restart slow | measured in a fresh process: first valuation 3.2 s, then 2.2–2.4 s — a warm-up would save ~1 s. The 29 s of §97 is the first minutes' contention between startup jobs; a warm-up valuation then would add to it. Not added |
+| The browser suite takes hours for 91 screens | `npm run e2e:markets` (28), `e2e:trading` (22), `e2e:dashboard` (41), `e2e:audit`; `make test-e2e AREA=…` (the target the Playwright config already referred to did not exist) |
+| SEC company-facts cache never evicted | the daily storage check removes facts files unused for 180 days (re-downloaded on demand); none qualify today — every one was used in the last two months |
+
+Not fixable here: the AAII survey (aaii.com refuses automated downloads; the platform's manual entry is the route —
+bypassing a bot check is not), Global Fishing Watch presence (the provider's outage), the S&P drawdown model's weakness
+since 2013 and the DCF's sector biases (both researched in §86–89 and §102 without a rule that held; they need new
+information, not a code fix).
+
+Tests: `test_ml_task_notes.py` (+1), `test_storage.py` (+1); full backend suite, frontend type checks and lint.

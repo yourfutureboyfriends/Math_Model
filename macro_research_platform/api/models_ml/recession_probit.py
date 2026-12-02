@@ -29,6 +29,7 @@ from statsmodels.discrete.discrete_model import Probit
 from fredapi import Fred
 import os, logging
 from datetime import datetime
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +173,7 @@ class RecessionProbitModel:
         )
 
         self.fitted       = True
-        self.last_trained = datetime.utcnow().isoformat()
+        self.last_trained = utcnow().isoformat()
 
         coefs = self.result.params
         self.fit_stats = {

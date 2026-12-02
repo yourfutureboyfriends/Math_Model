@@ -77,8 +77,35 @@ def status(top: int = 12) -> Dict[str, Any]:
             "stores": [{**r, "mb": round(r["bytes"] / 2**20, 1)} for r in stores]}
 
 
+SEC_FACTS = ROOT / "data" / "processed" / "sec" / "facts"
+SEC_FACTS_MAX_AGE_DAYS = 180
+
+
+def prune_sec_facts(folder: Path = None, max_age_days: int = SEC_FACTS_MAX_AGE_DAYS) -> Dict[str, Any]:
+    """Drop SEC company-facts files (~3.8 MB each) not rewritten for `max_age_days`. An entry is rewritten whenever it
+    is used after its 3-day TTL, so an old file is a company nobody has looked at since; it is downloaded again if
+    asked for. The cache had no eviction (§106); on 2 Dec 2026 every file had been used within two months."""
+    folder = folder or SEC_FACTS
+    cutoff = time.time() - max_age_days * 86400
+    removed, freed = 0, 0
+    if folder.exists():
+        for f in folder.glob("*.json"):
+            try:
+                st = f.stat()
+                if st.st_mtime < cutoff:
+                    f.unlink()
+                    removed += 1
+                    freed += st.st_size
+            except OSError:
+                continue
+    if removed:
+        logger.info("[storage] SEC facts: %d files unused for %d days removed (%.0f MB)", removed, max_age_days, freed / 2**20)
+    return {"removed": removed, "freed_mb": round(freed / 2**20, 1)}
+
+
 def check() -> Dict[str, Any]:
-    """Daily job: log a warning when free space is low (shows on Scheduled jobs)."""
+    """Daily job: age out unused SEC facts, then log a warning when free space is low (shows on Scheduled jobs)."""
+    prune_sec_facts()
     s = status()
     if s["level"] != "ok":
         logger.warning("[storage] %s: %.1f GB free of %.0f GB (warning below %.0f GB); platform data %.1f GB",

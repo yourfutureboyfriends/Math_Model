@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, Optional, List
 from dataclasses import dataclass
+from api.core.clock import utcnow
 
 # Setup logging
 logger = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ class ScheduledReport:
 
     def _calculate_next_run(self):
         """Calculate next run time based on schedule."""
-        now = datetime.utcnow()
+        now = utcnow()
         hour, minute = map(int, self.schedule_time.split(':'))
         next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if next_run <= now:
@@ -77,11 +78,11 @@ class ScheduledReport:
         """Check if report should run now."""
         if self.next_run is None:
             return False
-        return datetime.utcnow() >= self.next_run
+        return utcnow() >= self.next_run
 
     def mark_run(self):
         """Mark report as run and calculate next run."""
-        self.last_run = datetime.utcnow()
+        self.last_run = utcnow()
         self._calculate_next_run()
 
 
@@ -143,7 +144,7 @@ class ReportScheduler:
                         report.mark_run()
 
                 # Cleanup old reports daily
-                if datetime.utcnow().hour == 3:  # 3 AM UTC cleanup
+                if utcnow().hour == 3:  # 3 AM UTC cleanup
                     self._cleanup_old_reports()
 
             except Exception as e:
@@ -168,7 +169,7 @@ class ReportScheduler:
             logger.error(f"[Scheduler] Unknown report type: {report_type}")
             return None
 
-        now = datetime.utcnow()
+        now = utcnow()
         date_str = now.strftime("%Y-%m-%d")
         time_str = now.strftime("%H%M")
 
@@ -215,7 +216,7 @@ class ReportScheduler:
     def _cleanup_old_reports(self):
         """Purge reports older than RETENTION_DAYS."""
         try:
-            cutoff = datetime.utcnow() - timedelta(days=RETENTION_DAYS)
+            cutoff = utcnow() - timedelta(days=RETENTION_DAYS)
             count = 0
 
             for file in self.reports_dir.iterdir():
@@ -250,7 +251,7 @@ class ReportScheduler:
             List of report metadata dictionaries
         """
         try:
-            cutoff = datetime.utcnow() - timedelta(days=days)
+            cutoff = utcnow() - timedelta(days=days)
             reports = []
 
             for file in self.reports_dir.glob("*.json"):

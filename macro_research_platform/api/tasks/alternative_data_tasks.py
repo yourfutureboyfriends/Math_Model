@@ -11,6 +11,7 @@ from typing import Dict, Any, Optional, List
 
 import requests
 from api.celery_app import app
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +41,7 @@ def fetch_google_trends(self, keywords: Optional[List[str]] = None) -> Dict[str,
         ]
 
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "keywords_fetched": [],
         "errors": [],
     }
@@ -68,7 +69,7 @@ def fetch_google_trends(self, keywords: Optional[List[str]] = None) -> Dict[str,
                         "value": float(latest_value),
                         "z_score": float(z_score),
                         "trend": "increasing" if z_score > 1 else "decreasing" if z_score < -1 else "stable",
-                        "timestamp": datetime.utcnow().isoformat(),
+                        "timestamp": utcnow().isoformat(),
                     }
 
                     store_alternative_signal("google_trends", signal_data)
@@ -104,7 +105,7 @@ def fetch_jolts_data(self) -> Dict[str, Any]:
         return {"status": "skipped", "reason": "No BLS_API_KEY"}
 
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "series_fetched": [],
         "errors": [],
     }
@@ -151,7 +152,7 @@ def fetch_jolts_data(self) -> Dict[str, Any]:
                             "value": float(latest['value']),
                             "year": latest['year'],
                             "period": latest['period'],
-                            "timestamp": datetime.utcnow().isoformat(),
+                            "timestamp": utcnow().isoformat(),
                         }
 
                         store_alternative_signal("jolts", value_data)
@@ -175,7 +176,7 @@ def fetch_credit_card_spending(self) -> Dict[str, Any]:
     Requires access to services like Affinity Solutions, Second Measure, or similar
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "status": "not_implemented",
     }
 

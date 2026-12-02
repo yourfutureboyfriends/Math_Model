@@ -31,6 +31,7 @@ from api.services.portfolio_validation import portfolio_validator
 from api.services.momentum_validation import momentum_validator
 from api.services.nowcast_validation import nowcast_validator
 from api.services.production_monitoring import production_monitor
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ async def health_data() -> Dict[str, Any]:
 
     return {
         "status": "degraded" if stale_prices or missing_critical else "healthy",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "sources": {
             "market_prices": {
                 "last_update": market_meta.get("last_update"),
@@ -115,7 +116,7 @@ async def health_providers() -> Dict[str, Any]:
 
     return {
         "status": "healthy" if overall_healthy else "degraded",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "providers": providers,
         "healthy_count": sum(1 for p in providers if p["success"]),
         "total_count": len(providers),
@@ -146,7 +147,7 @@ async def health_cache() -> Dict[str, Any]:
         # (api/repository/macro_repository.py:79) returns a count and a timestamp and no
         # freshness signal, so grading it would mean inventing a TTL nothing configures.
         "status": "healthy" if is_fresh and not stale_entries else "degraded",
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "caches": {
             "market_prices": {
                 "keys": market_meta.get("symbol_count", 0),
@@ -184,7 +185,7 @@ async def health_overall() -> Dict[str, Any]:
 
     return {
         "status": overall,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "checks": {
             "data": data_health.get("status"),
             "providers": provider_health.get("status"),
@@ -252,7 +253,7 @@ async def diagnostics_pipeline() -> Dict[str, Any]:
     }
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "architecture": architecture,
         "providers": provider_status,
         "repositories": {
@@ -280,7 +281,7 @@ async def diagnostics_metrics() -> Dict[str, Any]:
     changes = market_repository.get_changes()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "prices": prices,
         # Change since the previous 60s price refresh (0 when the market is closed) —
         # not the daily change shown in the terminal.
@@ -315,7 +316,7 @@ async def forecasts_history(
     )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(history),
         "filters": {"model": model, "horizon": horizon},
         "forecasts": history,
@@ -337,14 +338,14 @@ async def forecasts_accuracy(
     if model:
         metrics = forecast_tracker.get_model_accuracy(model)
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "model": model,
             "metrics": metrics.to_dict(),
         }
 
     summary = forecast_tracker.get_accuracy_summary()
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "models": summary,
         "count": len(summary),
     }
@@ -366,7 +367,7 @@ async def forecasts_regime_comparison(
     """
     comparison = forecast_tracker.get_regime_comparison(start_date, end_date)
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date_range": {"start": start_date, "end": end_date},
         "comparison": comparison,
     }
@@ -390,7 +391,7 @@ async def forecasts_unrealized(
     )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(unrealized),
         "filters": {"model": model, "before_date": before_date},
         "forecasts": unrealized,
@@ -419,7 +420,7 @@ async def update_forecast_realized(
         raise HTTPException(status_code=404, detail=f"Forecast {forecast_id} not found")
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "forecast_id": forecast_id,
         "realized_value": realized_value,
         "realized_class": realized_class,
@@ -440,7 +441,7 @@ async def regime_arbitration_rule() -> Dict[str, Any]:
     This is the single source of truth for method selection.
     """
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "arbitration_rule": regime_validator.get_arbitration_rule(),
     }
 
@@ -475,7 +476,7 @@ async def regime_optimize_threshold(
 
     # For now, return the optimization structure without full historical data
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "note": "Threshold optimization requires historical macro data",
         "tested_thresholds": thresholds,
         "optimization_metric": metric,
@@ -504,7 +505,7 @@ async def regime_compare_methods(
     Returns agreement rate, persistence metrics, and transition matrices.
     """
     comparison = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "threshold_tested": threshold or regime_validator.get_optimal_threshold() or 0.10,
         "note": "Full comparison requires historical macro data",
         "arbitration_rule": regime_validator.get_arbitration_rule(),
@@ -543,7 +544,7 @@ async def regime_select_method(
     )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "selection": result,
         "parameters": {
             "hmm_available": hmm_available,
@@ -573,7 +574,7 @@ async def regime_persistence_metrics(
 
     if not history:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "note": "No regime forecast history available",
             "metrics": None,
         }
@@ -583,7 +584,7 @@ async def regime_persistence_metrics(
 
     if len(regimes) < 6:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "note": f"Insufficient history ({len(regimes)} records)",
             "metrics": None,
         }
@@ -594,7 +595,7 @@ async def regime_persistence_metrics(
     choppiness = regime_validator.count_excessive_switches(regimes, min_persistence=2)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "sample_size": len(regimes),
         "persistence": [p.to_dict() for p in persistence],
         "transitions": transitions.to_dict() if not transitions.empty else None,
@@ -626,7 +627,7 @@ async def regime_validate_current() -> Dict[str, Any]:
 
     if not history:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "valid": False,
             "warnings": ["No forecast history available"],
         }
@@ -637,7 +638,7 @@ async def regime_validate_current() -> Dict[str, Any]:
     validation = regime_validator.validate_current_classification(regimes, lookback=12)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **validation,
     }
 
@@ -663,7 +664,7 @@ async def signal_layer_metrics(
             raise HTTPException(status_code=400, detail="layer_id must be 1-8")
         metrics = signal_validator.compute_layer_metrics(layer_id)
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "layer_id": layer_id,
             "metrics": metrics.to_dict() if metrics else None,
         }
@@ -671,7 +672,7 @@ async def signal_layer_metrics(
     # All layers
     all_metrics = signal_validator.compute_all_layer_metrics()
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "layers": [m.to_dict() for m in all_metrics],
         "count": len(all_metrics),
     }
@@ -704,7 +705,7 @@ async def signal_dead_layers(
             })
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "threshold": threshold,
         "dead_layer_count": len(dead_layers),
         "dead_layers": details,
@@ -726,7 +727,7 @@ async def signal_calibration_recommendations() -> Dict[str, Any]:
     """
     recommendations = signal_validator.get_calibration_recommendations()
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **recommendations,
     }
 
@@ -742,7 +743,7 @@ async def signal_bayesian_weights() -> Dict[str, Any]:
     weights = signal_validator.get_bayesian_weights()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "weights": weights,
         "method": "hit_rate_based",
         "note": "Use these weights in BayesianSignalAggregator.set_layer_reliability()",
@@ -766,13 +767,13 @@ async def signal_override_analysis(
         analysis = signal_validator.analyze_override_performance(override_name)
         if not analysis:
             return {
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": utcnow().isoformat(),
                 "override_name": override_name,
                 "note": "Insufficient data for analysis",
             }
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "override": analysis.to_dict(),
         }
 
@@ -784,7 +785,7 @@ async def signal_override_analysis(
             overrides[name] = analysis.to_dict()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "overrides": overrides,
         "count": len(overrides),
     }
@@ -822,7 +823,7 @@ async def signal_log_stack(
     )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "log_id": log_id,
         "status": "logged",
     }
@@ -852,7 +853,7 @@ async def signal_update_returns(
         )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date": date,
         "market_return_1m": market_return_1m,
         "status": "updated",
@@ -881,7 +882,7 @@ async def signal_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -890,7 +891,7 @@ async def signal_history(
     records = df.to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "columns": list(df.columns),
         "history": records,
@@ -923,14 +924,14 @@ async def conviction_buckets(
 
     if not buckets:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "horizon": horizon,
             "note": "Insufficient data for conviction bucket analysis",
             "buckets": [],
         }
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "horizon": horizon,
         "buckets": [b.to_dict() for b in buckets],
         "interpretation": "Higher conviction should correlate with better outcomes",
@@ -957,7 +958,7 @@ async def conviction_monotonicity_test(
     result = conviction_calibrator.test_monotonicity(horizon)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "test": "monotonicity",
         **result,
     }
@@ -985,7 +986,7 @@ async def conviction_component_analysis(
     analysis = conviction_calibrator.compute_component_importance(horizon)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -1005,7 +1006,7 @@ async def conviction_calibration_recommendations() -> Dict[str, Any]:
     recommendations = conviction_calibrator.get_calibration_recommendations()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **recommendations,
     }
 
@@ -1028,7 +1029,7 @@ async def conviction_risk_budget_calibration(
     calibration = conviction_calibrator.compute_risk_budget_calibration(horizon)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **calibration,
     }
 
@@ -1073,7 +1074,7 @@ async def conviction_log(
         conviction_calibrator.update_realized_return(date, realized_return, forecast_horizon)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "log_id": log_id,
         "status": "logged",
         "realized_return_updated": realized_return is not None,
@@ -1105,7 +1106,7 @@ async def conviction_update_return(
         )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date": date,
         "realized_return": realized_return,
         "horizon": horizon,
@@ -1139,7 +1140,7 @@ async def conviction_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -1148,7 +1149,7 @@ async def conviction_history(
     records = (df.tail(limit) if limit and limit > 0 else df).to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "history": records,
     }
@@ -1176,12 +1177,12 @@ async def recession_component_metrics(
         metrics = recession_validator.compute_component_metrics(component, horizon)
         if not metrics:
             return {
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": utcnow().isoformat(),
                 "component": component,
                 "note": "Insufficient data for metrics",
             }
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "component": component,
             "metrics": metrics.to_dict(),
         }
@@ -1189,7 +1190,7 @@ async def recession_component_metrics(
     # All components
     all_metrics = recession_validator.compute_all_component_metrics(horizon)
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "horizon": horizon,
         "components": {k: v.to_dict() for k, v in all_metrics.items()},
     }
@@ -1212,7 +1213,7 @@ async def recession_threshold_analysis(
     results = recession_validator.analyze_threshold_performance(component, horizon)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "component": component,
         "horizon": horizon,
         "thresholds": results,
@@ -1237,7 +1238,7 @@ async def recession_blend_optimization(
     result = recession_validator.optimize_blend_weights(horizon)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "horizon": horizon,
         "current_weights": result.current_weights,
         "optimal_weights": result.optimal_weights,
@@ -1265,7 +1266,7 @@ async def recession_false_positive_analysis(
     analysis = recession_validator.analyze_false_positives(component, horizon, threshold)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -1287,7 +1288,7 @@ async def recession_lead_times(
     analysis = recession_validator.analyze_lead_times(component, horizon)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -1308,7 +1309,7 @@ async def recession_calibration_recommendations() -> Dict[str, Any]:
     recommendations = recession_validator.get_calibration_recommendations()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **recommendations,
     }
 
@@ -1344,7 +1345,7 @@ async def recession_log_forecast(
         recession_validator.update_realized_outcome(date, horizon, realized_recession)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "log_id": log_id,
         "status": "logged",
         "realized_updated": realized_recession is not None,
@@ -1386,7 +1387,7 @@ async def recession_update_outcome(
         )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date": date,
         "horizon": horizon,
         "realized_recession": realized_recession,
@@ -1416,7 +1417,7 @@ async def recession_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -1426,7 +1427,7 @@ async def recession_history(
     records = df.to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "columns": list(df.columns),
         "history": records,
@@ -1467,13 +1468,13 @@ async def expected_returns_sector_metrics(
         if not metrics:
             return {
                 "available": False,
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": utcnow().isoformat(),
                 "sector": sector,
                 "reason": _NO_SCORED_OBSERVATIONS,
             }
         return {
             "available": metrics.n_evaluated > 0,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "sector": sector,
             "metrics": metrics.to_dict(),
             **({} if metrics.n_evaluated else {"reason": _NO_SCORED_OBSERVATIONS}),
@@ -1484,7 +1485,7 @@ async def expected_returns_sector_metrics(
     evaluated = sum(m.n_evaluated for m in all_metrics.values())
     out: Dict[str, Any] = {
         "available": evaluated > 0,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "sectors": {k: v.to_dict() for k, v in all_metrics.items()},
         "count": len(all_metrics),
         # Logged rows against scored ones: 476 and 0 today. The gap is the finding.
@@ -1511,7 +1512,7 @@ async def expected_returns_error_decomposition() -> Dict[str, Any]:
     decomposition = expected_returns_validator.analyze_error_decomposition()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **decomposition,
     }
 
@@ -1527,7 +1528,7 @@ async def expected_returns_regime_analysis() -> Dict[str, Any]:
     analysis = expected_returns_validator.analyze_by_regime()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "regimes": analysis,
     }
 
@@ -1547,7 +1548,7 @@ async def expected_returns_calibration_recommendations() -> Dict[str, Any]:
     recommendations = expected_returns_validator.get_calibration_recommendations()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **recommendations,
     }
 
@@ -1584,7 +1585,7 @@ async def expected_returns_log_forecast(
     )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "log_id": log_id,
         "status": "logged",
     }
@@ -1619,7 +1620,7 @@ async def expected_returns_update_realized(
         )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date": date,
         "sector": sector,
         "realized_return": realized_return,
@@ -1649,7 +1650,7 @@ async def expected_returns_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -1659,7 +1660,7 @@ async def expected_returns_history(
     records = df.to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "columns": list(df.columns),
         "history": records,
@@ -1687,7 +1688,7 @@ async def portfolio_method_comparison() -> Dict[str, Any]:
     comparison = portfolio_validator.compare_methods()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **comparison,
     }
 
@@ -1718,13 +1719,13 @@ async def portfolio_method_metrics(
 
     if not metrics:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "method": method,
             "note": "Insufficient data for metrics",
         }
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "method": method,
         "metrics": metrics.to_dict(),
     }
@@ -1751,7 +1752,7 @@ async def portfolio_turnover_analysis(
     analysis = portfolio_validator.analyze_turnover(method)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -1779,7 +1780,7 @@ async def portfolio_drawdown_analysis(
     analysis = portfolio_validator.analyze_drawdowns(method, threshold)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -1805,7 +1806,7 @@ async def portfolio_factor_exposure(
     analysis = portfolio_validator.analyze_factor_exposure(method)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -1826,7 +1827,7 @@ async def portfolio_calibration_recommendations() -> Dict[str, Any]:
     recommendations = portfolio_validator.get_calibration_recommendations()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **recommendations,
     }
 
@@ -1861,7 +1862,7 @@ async def portfolio_log_allocation(
         )
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "log_id": log_id,
             "status": "logged",
         }
@@ -1909,7 +1910,7 @@ async def portfolio_update_performance(
     net_return = portfolio_return - base_cost
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date": date,
         "method": method,
         "gross_return": portfolio_return,
@@ -1941,7 +1942,7 @@ async def portfolio_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -1951,7 +1952,7 @@ async def portfolio_history(
     records = df.to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "columns": list(df.columns),
         "history": records,
@@ -1976,7 +1977,7 @@ async def momentum_formation_comparison() -> Dict[str, Any]:
     comparison = momentum_validator.compare_formation_periods()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **comparison,
     }
 
@@ -2007,13 +2008,13 @@ async def momentum_formation_metrics(
 
     if not metrics:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "formation_period": formation_period,
             "note": "Insufficient data for metrics",
         }
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "formation_period": formation_period,
         "metrics": metrics.to_dict(),
     }
@@ -2041,7 +2042,7 @@ async def momentum_sector_analysis(
     analysis = momentum_validator.analyze_sector_momentum(formation_period)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -2069,7 +2070,7 @@ async def momentum_crash_analysis(
     analysis = momentum_validator.analyze_momentum_crashes(formation_period, threshold)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -2098,7 +2099,7 @@ async def momentum_carhart_factors(
     analysis = momentum_validator.carhart_four_factor_analysis(formation_period)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -2119,7 +2120,7 @@ async def momentum_calibration_recommendations() -> Dict[str, Any]:
     recommendations = momentum_validator.get_calibration_recommendations()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **recommendations,
     }
 
@@ -2157,7 +2158,7 @@ async def momentum_log_signal(
         )
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "log_id": log_id,
             "status": "logged",
         }
@@ -2198,7 +2199,7 @@ async def momentum_update_return(
         )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date": date,
         "sector": sector,
         "formation_period": formation_period,
@@ -2233,7 +2234,7 @@ async def momentum_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -2243,7 +2244,7 @@ async def momentum_history(
     records = df.to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "columns": list(df.columns),
         "history": records,
@@ -2274,13 +2275,13 @@ async def nowcast_variable_metrics(
 
     if not metrics:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "variable": variable,
             "note": "Insufficient data for metrics",
         }
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "variable": variable,
         "metrics": metrics.to_dict(),
     }
@@ -2302,7 +2303,7 @@ async def nowcast_realtime_vs_revised(
     comparison = nowcast_validator.compare_realtime_vs_revised(variable)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **comparison,
     }
 
@@ -2322,7 +2323,7 @@ async def nowcast_vintage_analysis(
     analysis = nowcast_validator.analyze_vintage_performance(variable)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **analysis,
     }
 
@@ -2342,7 +2343,7 @@ async def nowcast_revision_impact(
     impact = nowcast_validator.quantify_revision_impact(variable)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **impact,
     }
 
@@ -2363,7 +2364,7 @@ async def nowcast_calibration_recommendations() -> Dict[str, Any]:
     recommendations = nowcast_validator.get_calibration_recommendations()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **recommendations,
     }
 
@@ -2400,7 +2401,7 @@ async def nowcast_log(
     )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "log_id": log_id,
         "status": "logged",
     }
@@ -2438,7 +2439,7 @@ async def nowcast_update_realized(
         )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "date": date,
         "variable": variable,
         "realized_value": realized_value,
@@ -2468,7 +2469,7 @@ async def nowcast_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -2478,7 +2479,7 @@ async def nowcast_history(
     records = df.to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "columns": list(df.columns),
         "history": records,
@@ -2506,7 +2507,7 @@ async def monitoring_realtime_accuracy(
     metrics = production_monitor.compute_realtime_accuracy(model, window_hours)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **metrics,
     }
 
@@ -2530,7 +2531,7 @@ async def monitoring_drift_detection(
     reports = production_monitor.detect_input_drift(model, baseline_hours, current_hours)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "model": model,
         "baseline_hours": baseline_hours,
         "current_hours": current_hours,
@@ -2564,7 +2565,7 @@ async def monitoring_alerts(
         alerts = [a for a in alerts if a.severity == severity]
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "window_hours": window_hours,
         "alert_count": len(alerts),
         "critical_count": len([a for a in alerts if a.severity == "critical"]),
@@ -2593,7 +2594,7 @@ async def monitoring_model_health(
     health = production_monitor.get_model_health(window_hours)
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **health,
     }
 
@@ -2612,7 +2613,7 @@ async def monitoring_dashboard_metrics() -> Dict[str, Any]:
     metrics = production_monitor.export_dashboard_metrics()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **metrics,
     }
 
@@ -2631,7 +2632,7 @@ async def monitoring_summary() -> Dict[str, Any]:
     summary = production_monitor.get_monitoring_summary()
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         **summary,
     }
 
@@ -2665,7 +2666,7 @@ async def monitoring_log_prediction(
     )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "log_id": log_id,
         "status": "logged",
     }
@@ -2700,7 +2701,7 @@ async def monitoring_update_realized(
         )
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "prediction_id": prediction_id,
         "status": "updated",
     }
@@ -2726,7 +2727,7 @@ async def monitoring_history(
 
     if df.empty:
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "count": 0,
             "history": [],
         }
@@ -2736,7 +2737,7 @@ async def monitoring_history(
     records = df.to_dict('records')
 
     return {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "count": len(records),
         "columns": list(df.columns),
         "history": records,

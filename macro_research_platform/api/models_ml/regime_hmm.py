@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 from hmmlearn import hmm
 from sklearn.preprocessing import StandardScaler
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -192,7 +193,7 @@ class MacroRegimeHMM:
             'inflation': {self.inflation.up_state: 'rising', 1 - self.inflation.up_state: 'falling'},
         }
         self.fitted = True
-        self.last_trained = datetime.utcnow().isoformat()
+        self.last_trained = utcnow().isoformat()
         self._train_df = df
         self.fit_stats = {
             'log_likelihood': round(ll, 4),

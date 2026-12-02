@@ -15,6 +15,7 @@ def _setup(monkeypatch, tmp_path, free_gb):
     monkeypatch.setattr(S, "WATCHED", (a,))
     monkeypatch.setattr(S, "ROOT", tmp_path)
     monkeypatch.setattr(S, "_sizes", {"at": 0.0, "rows": None})
+    monkeypatch.setattr(S, "SEC_FACTS", tmp_path / "no_sec")
     monkeypatch.setattr(S.shutil, "disk_usage", lambda p: DU(100 * 2**30, (100 - free_gb) * 2**30, free_gb * 2**30))
 
 
@@ -38,3 +39,14 @@ def test_daily_check_warns_when_low(monkeypatch, tmp_path, caplog):
     with caplog.at_level(logging.INFO, logger="api.storage"):
         S.check()
     assert not any(r.levelno >= logging.WARNING for r in caplog.records)
+
+
+def test_sec_facts_unused_for_months_are_removed(tmp_path):
+    import os
+    import time
+    old, new = tmp_path / "old.json", tmp_path / "new.json"
+    old.write_text("{}"); new.write_text("{}")
+    t = time.time() - 200 * 86400
+    os.utime(old, (t, t))
+    out = S.prune_sec_facts(tmp_path, 180)
+    assert out["removed"] == 1 and not old.exists() and new.exists()

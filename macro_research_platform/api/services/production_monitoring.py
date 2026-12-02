@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -182,7 +183,7 @@ class ProductionMonitor:
                         inputs, latency_ms, metadata
                     ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """, (
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     model,
                     json.dumps(prediction) if isinstance(prediction, (dict, list)) else str(prediction),
                     confidence,
@@ -259,7 +260,7 @@ class ProductionMonitor:
         """
         try:
             with get_db() as conn:
-                cutoff = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
+                cutoff = (utcnow() - timedelta(hours=hours)).isoformat()
 
                 query = """
                     SELECT * FROM production_predictions
@@ -328,7 +329,7 @@ class ProductionMonitor:
             "rmse": round(np.sqrt((errors ** 2).mean()), 4),
             "max_error": round(errors.abs().max(), 4),
             "accuracy": round(1 - (errors.abs() > 0.5).mean(), 4) if len(errors) > 0 else None,
-            "last_updated": datetime.utcnow().isoformat()
+            "last_updated": utcnow().isoformat()
         }
 
     def detect_input_drift(
@@ -351,8 +352,8 @@ class ProductionMonitor:
         try:
             with get_db() as conn:
                 # Get baseline data
-                baseline_cutoff = (datetime.utcnow() - timedelta(hours=baseline_hours)).isoformat()
-                current_cutoff = (datetime.utcnow() - timedelta(hours=current_hours)).isoformat()
+                baseline_cutoff = (utcnow() - timedelta(hours=baseline_hours)).isoformat()
+                current_cutoff = (utcnow() - timedelta(hours=current_hours)).isoformat()
 
                 cursor = conn.cursor()
                 cursor.execute("""
@@ -457,7 +458,7 @@ class ProductionMonitor:
                     alert_type="low_volume",
                     severity="warning",
                     message=f"{model}: Low prediction volume ({len(df)} in {window_hours}h)",
-                    timestamp=datetime.utcnow().isoformat(),
+                    timestamp=utcnow().isoformat(),
                     metric_value=len(df),
                     threshold=self.thresholds["prediction_volume"]
                 ))
@@ -469,7 +470,7 @@ class ProductionMonitor:
                     alert_type="high_latency",
                     severity="critical" if avg_latency > self.thresholds["latency_ms"] * 2 else "warning",
                     message=f"{model}: High latency ({avg_latency:.0f}ms)",
-                    timestamp=datetime.utcnow().isoformat(),
+                    timestamp=utcnow().isoformat(),
                     metric_value=round(avg_latency, 2),
                     threshold=self.thresholds["latency_ms"]
                 ))
@@ -483,7 +484,7 @@ class ProductionMonitor:
                         alert_type="high_error_rate",
                         severity="critical" if error_rate > 0.20 else "warning",
                         message=f"{model}: High error rate ({error_rate:.1%})",
-                        timestamp=datetime.utcnow().isoformat(),
+                        timestamp=utcnow().isoformat(),
                         metric_value=round(error_rate, 4),
                         threshold=self.thresholds["error_rate"]
                     ))
@@ -496,7 +497,7 @@ class ProductionMonitor:
                         alert_type="input_drift",
                         severity=report.severity,
                         message=f"{model}: Drift detected in {report.variable} (score: {report.drift_score:.2f})",
-                        timestamp=datetime.utcnow().isoformat(),
+                        timestamp=utcnow().isoformat(),
                         metric_value=report.drift_score,
                         threshold=self.thresholds["drift_score"]
                     ))
@@ -535,7 +536,7 @@ class ProductionMonitor:
 
             # Calculate metrics
             last_pred = df.iloc[0]["prediction"] if len(df) > 0 else None
-            last_hour = df[df["timestamp"] > (datetime.utcnow() - timedelta(hours=1)).isoformat()]
+            last_hour = df[df["timestamp"] > (utcnow() - timedelta(hours=1)).isoformat()]
             pred_count = len(last_hour)
             avg_latency = df["latency_ms"].mean() if "latency_ms" in df.columns else 0
 
@@ -577,7 +578,7 @@ class ProductionMonitor:
             overall_status = "healthy"
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "window_hours": window_hours,
             "overall_status": overall_status,
             "models": health_status,
@@ -598,7 +599,7 @@ class ProductionMonitor:
 
         # Format for dashboard
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "system_status": health["overall_status"],
             "active_alerts": len([a for a in alerts if a.severity in ["warning", "critical"]]),
             "critical_alerts": len([a for a in alerts if a.severity == "critical"]),
@@ -632,7 +633,7 @@ class ProductionMonitor:
             Comprehensive monitoring summary
         """
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "thresholds": self.thresholds,
             "model_health": self.get_model_health(),
             "active_alerts": [a.to_dict() for a in self.check_alert_thresholds()],

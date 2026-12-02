@@ -21,3 +21,10 @@ def test_cached_result_carries_current_task_notes(monkeypatch):
 def test_descriptive_text_does_not_change_the_compatibility_hash():
     from api.ml import native_results as NR
     assert "api/ml/task_text.py" not in NR.CODE      # editing a note must not unserve every task
+
+
+def test_both_no_skill_tasks_carry_a_note():
+    for name in ("yields_up_3m", "oil_up_3m"):
+        notes = TT.notes(TASKS[name])
+        assert any("No stable predictor" in n and "coin flip" in n for n in notes), name
+        assert "only while it shows" in TT.used_for(TASKS[name])

@@ -41,6 +41,7 @@ import json
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -163,7 +164,7 @@ class ConvictionCalibrator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     date,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     conviction_score,
                     components.get('regime_confidence'),
                     components.get('recession_agreement'),
@@ -541,7 +542,7 @@ class ConvictionCalibrator:
             Dict with specific recommendations for improving conviction calibration
         """
         recommendations = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "monotonicity_tests": {},
             "component_analysis": {},
             "general_recommendations": [],

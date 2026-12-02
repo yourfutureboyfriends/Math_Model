@@ -15,9 +15,15 @@ NOTES: Dict[str, List[str]] = {
         "from 1977–84 and point the other way, so a fit on the full history learns them and scores below 0.5. "
         "Post-1985 training, a 15-year window and policy-pricing inputs (2Y − fed funds, near-term forward spread) were "
         "tested and none beat the base rate. Read the probability as a coin flip."],
+    "oil_up_3m": [
+        "No stable predictor found (Dec 2026): global activity (Kilian's index), US crude stocks against their 5-year "
+        "seasonal norm, the real oil price against its 5-year average and recent oil momentum were tested; only the "
+        "activity index's 6-month change ranked above 0.5 in all three decades, for about +1% skill, and that index is "
+        "heavily revised. Read the probability as a coin flip."],
 }
 
 USED_FOR: Dict[str, str] = {
+    "oil_up_3m": "The commodity call — quoted there only while it shows out-of-sample skill",
     "yields_up_3m": "The playbook's duration call (short duration if likely) — quoted there only while it shows "
                     "out-of-sample skill",
 }

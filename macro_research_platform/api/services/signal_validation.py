@@ -41,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -213,7 +214,7 @@ class SignalValidator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     date,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     layers.get(1, {}).get('value'),
                     layers.get(1, {}).get('confidence'),
                     layers.get(2, {}).get('value'),
@@ -565,7 +566,7 @@ class SignalValidator:
             Dict with recommendations for layers and overrides
         """
         recommendations = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "layer_recommendations": [],
             "override_recommendations": [],
             "dead_layers": [],

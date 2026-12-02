@@ -13,6 +13,7 @@ from datetime import datetime
 from api.providers.yahoo_provider import YahooFinanceProvider
 from api.normalization.prices import calculate_price_changes
 from api.validation.prices import validate_price_batch, check_stale_prices
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,7 @@ class MarketRepository:
         """
         if self._last_update is None:
             return False
-        age = (datetime.utcnow() - self._last_update).total_seconds()
+        age = (utcnow() - self._last_update).total_seconds()
         return age < (self._cache_ttl if max_age_seconds is None else max_age_seconds)
 
     def get_last_update(self) -> Optional[datetime]:
@@ -127,7 +128,7 @@ class MarketRepository:
 
         # Update cache
         self._cache.update(valid_prices)
-        self._last_update = datetime.utcnow()
+        self._last_update = utcnow()
 
         # Calculate changes
         current_prices = self.get_all_prices()

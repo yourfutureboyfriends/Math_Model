@@ -11,6 +11,7 @@ import logging
 import os
 from typing import Any, Dict
 from datetime import datetime
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -39,9 +40,9 @@ def get_cache_status() -> Dict[str, Any]:
 
         last_update = market_repository.get_last_update()
         prices = market_repository.get_all_prices()
-        # get_last_update() stamps datetime.utcnow(); grading that against local time
+        # get_last_update() stamps utcnow(); grading that against local time
         # would misreport the age by the whole UTC offset.
-        age = (datetime.utcnow() - last_update).total_seconds() if last_update else None
+        age = (utcnow() - last_update).total_seconds() if last_update else None
         return {
             "valid": market_repository.is_fresh() and bool(prices),
             "refreshed": last_update is not None,

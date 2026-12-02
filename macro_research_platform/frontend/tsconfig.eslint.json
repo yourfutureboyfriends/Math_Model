@@ -5,6 +5,9 @@
 // tests and their config are included for the same reason (`npm run lint` failed to parse all three).
 {
   "extends": "./tsconfig.json",
+  // tests run in Node, which has ES2022 (Array.prototype.at, used by several tests); production code is still checked
+  // against tsconfig.json's ES2020 library by the build
+  "compilerOptions": { "lib": ["ES2022", "DOM", "DOM.Iterable"] },
   "include": ["src", "vitest.config.ts", "e2e", "playwright.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

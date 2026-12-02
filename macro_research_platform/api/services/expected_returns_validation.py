@@ -44,6 +44,7 @@ import numpy as np
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -194,7 +195,7 @@ class ExpectedReturnsValidator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     date,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     sector,
                     expected_return,
                     components.get("earnings_yield"),
@@ -510,7 +511,7 @@ class ExpectedReturnsValidator:
             Dict with recommendations
         """
         recommendations = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "sector_metrics": {},
             "error_decomposition": None,
             "regime_analysis": None,

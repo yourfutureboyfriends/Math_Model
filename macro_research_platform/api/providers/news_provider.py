@@ -9,6 +9,7 @@ import logging
 from typing import List, Optional
 from dataclasses import dataclass
 from datetime import datetime
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +201,7 @@ class NewsProvider:
         from datetime import timedelta
         with ThreadPoolExecutor(max_workers=len(self.feeds) or 1) as pool:
             results = list(pool.map(self.fetch_feed, self.feeds.keys()))
-        cutoff = datetime.utcnow() - timedelta(days=self.MAX_AGE_DAYS)
+        cutoff = utcnow() - timedelta(days=self.MAX_AGE_DAYS)
         seen = set()
         for feed_name, result in zip(self.feeds.keys(), results):
             if result.success:

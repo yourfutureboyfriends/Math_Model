@@ -7,6 +7,7 @@ Stores normalized FRED macro series.
 import logging
 from typing import Dict, Optional, Any, List
 from datetime import datetime
+from api.core.clock import utcnow
 
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ class MacroRepository:
         if len(self._history[name]) > 1000:
             self._history[name] = self._history[name][-1000:]
 
-        self._last_update = datetime.utcnow()
+        self._last_update = utcnow()
 
     def get_all_metrics(self) -> Dict[str, float]:
         """Get all current metric values."""

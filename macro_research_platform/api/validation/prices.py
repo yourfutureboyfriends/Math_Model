@@ -6,6 +6,7 @@ import logging
 import math
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timedelta
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,7 @@ def check_stale_prices(
         List of stale symbols.
     """
     stale = []
-    cutoff = datetime.utcnow() - timedelta(minutes=max_age_minutes)
+    cutoff = utcnow() - timedelta(minutes=max_age_minutes)
 
     for symbol, data in prices.items():
         ts_str = data.get("timestamp")

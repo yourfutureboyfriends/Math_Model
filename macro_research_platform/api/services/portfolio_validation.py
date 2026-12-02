@@ -47,6 +47,7 @@ import numpy as np
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -185,7 +186,7 @@ class PortfolioValidator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     date,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     method,
                     regime,
                     json.dumps(weights),
@@ -431,7 +432,7 @@ class PortfolioValidator:
         ranked = sorted(sharpes.items(), key=lambda x: x[1], reverse=True)
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "methods": results,
             "sharpe_ranking": [{"method": m, "sharpe_ratio": s} for m, s in ranked],
             "best_method": ranked[0][0] if ranked else None
@@ -621,7 +622,7 @@ class PortfolioValidator:
             Dict with recommendations
         """
         recommendations = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "method_comparison": None,
             "turnover_analysis": {},
             "drawdown_analysis": {},

@@ -13,7 +13,7 @@ const saved = { id: 7, name: 'Asia tech', owner: 'pm', note: 'idea book', create
 const result: BasketResult = {
   definition: saved.definition as BasketResult['definition'], start: '2023-11-24', as_of: '2026-11-24', level: 131.5, period: '3y',
   stats: { total_return: 0.315, annual_return: 0.096, annual_vol: 0.24, max_drawdown: -0.21, return_to_vol: 0.4, beta: 1.1, correlation: 0.8, tracking_error: 0.12, benchmark_return: 0.2, excess_return: 0.115 },
-  windows: { '1m': -0.02, '3m': 0.05, ytd: 0.1, '1y': 0.12, period: 0.315 },
+  windows: { '1d': 0.004, '1m': -0.02, '3m': 0.05, ytd: 0.1, '1y': 0.12, period: 0.315 },
   members: [
     { symbol: '0700.HK', currency: 'HKD', currency_assumed: false, target_weight: 0.5, current_weight: 0.45, return: 0.2, contribution: 0.1, contribution_3m: 0.01, risk_contribution: 0.4, last_price: 341.6, since: '2023-11-24' },
     { symbol: '005930.KS', currency: 'KRW', currency_assumed: false, target_weight: 0.5, current_weight: 0.55, return: 0.43, contribution: 0.215, contribution_3m: 0.04, risk_contribution: 0.6, last_price: 70000, since: '2023-11-24' }],

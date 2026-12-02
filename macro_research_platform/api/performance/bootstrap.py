@@ -10,6 +10,7 @@ import sqlite3
 import logging
 from datetime import datetime
 from pathlib import Path
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +164,7 @@ def bootstrap_signal_performance_from_backtest():
                      correct_signals, avg_confidence, calibration_error, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                datetime.utcnow().isoformat(),
+                utcnow().isoformat(),
                 sp_module,
                 '1m',  # Default window
                 accuracy,
@@ -189,7 +190,7 @@ def bootstrap_signal_performance_from_backtest():
                      correct_signals, avg_confidence, calibration_error, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                datetime.utcnow().isoformat(),
+                utcnow().isoformat(),
                 module,
                 '1m',
                 0.0, 0.0, 0.0, 0.0,

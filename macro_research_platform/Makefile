@@ -3,7 +3,7 @@
 # Quick commands for development and production operations
 # ═══════════════════════════════════════════════════════════════════════════════
 
-.PHONY: help install data test test-backend test-torch test-network test-frontend test-live run export clean start stop restart logs backup update shell db status ps rebuild
+.PHONY: help install data test test-backend test-torch test-e2e test-network test-frontend test-live run export clean start stop restart logs backup update shell db status ps rebuild
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Development Commands (Local)
@@ -71,6 +71,12 @@ test-backend:
 test-torch:
 	$(PYTHON) scripts/check_test_env.py torch
 	MACRO_TEST_OFFLINE=1 MACRO_TEST_TORCH=1 $(PYTEST) $(TORCH_TESTS)
+
+# Browser smoke tests against an isolated copy (its own ports, database and generated password; never the live app).
+# The whole suite is ~90 screens and takes a long time; AREA=markets|trading|dashboard runs one part
+# (e.g. `make test-e2e AREA=trading`). E2E_AUDIT=1 also records console errors and 4xx/5xx answers (frontend/e2e/.audit).
+test-e2e:
+	cd frontend && npm run -s e2e$(if $(AREA),:$(AREA),)
 
 # Tests marked `network`: live Yahoo / FRED / SEC reads and real LEAN runs in Docker (slow; minutes each).
 test-network:

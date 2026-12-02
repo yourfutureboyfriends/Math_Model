@@ -41,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -186,7 +187,7 @@ class NowcastValidator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     date,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     variable,
                     nowcast_value,
                     vintage,
@@ -457,7 +458,7 @@ class NowcastValidator:
                 }
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             **results
         }
 
@@ -503,7 +504,7 @@ class NowcastValidator:
         best_vintage = min(vintage_metrics.items(), key=lambda x: x[1]["rmse"]) if vintage_metrics else None
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "variable": variable,
             "vintages_analyzed": len(vintage_metrics),
             "vintage_metrics": vintage_metrics,
@@ -538,7 +539,7 @@ class NowcastValidator:
         errors = df_valid["absolute_error"].astype(float)
 
         return {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "variable": variable,
             "observations": len(df_valid),
             "revision_impact_stats": {
@@ -560,7 +561,7 @@ class NowcastValidator:
             Dict with recommendations
         """
         recommendations = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "variable_metrics": {},
             "vintage_comparison": {},
             "revision_impact": None,

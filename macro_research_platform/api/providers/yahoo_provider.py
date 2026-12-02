@@ -9,6 +9,7 @@ import logging
 from typing import Dict, Optional, Any, List
 from dataclasses import dataclass
 from datetime import datetime
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +151,7 @@ class YahooFinanceProvider:
 
             # Process results
             results: Dict[str, PriceRecord] = {}
-            timestamp = datetime.utcnow()
+            timestamp = utcnow()
 
             for canonical, yf_sym in self.SYMBOL_MAP.items():
                 if canonical not in symbols:

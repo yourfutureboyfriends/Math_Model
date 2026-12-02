@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from api.marketdata.core import Upstream, _cached
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 STORE = Path(__file__).resolve().parents[2] / "data" / "processed" / "ecst" / "events.json"
@@ -90,7 +91,7 @@ def _snapshot() -> List[Dict[str, Any]]:
         store = _load()
         for e in events:
             key = f"{e.get('country')}|{e.get('title')}|{e.get('date')}"
-            rec = store.get(key, {"first_seen": datetime.utcnow().isoformat(timespec="seconds")})
+            rec = store.get(key, {"first_seen": utcnow().isoformat(timespec="seconds")})
             rec.update({"country": e.get("country"), "title": e.get("title"), "date": e.get("date"), "impact": e.get("impact"),
                         "previous": e.get("previous") or rec.get("previous")})
             if e.get("forecast"):
@@ -145,7 +146,7 @@ def calendar(days_back: int = 7, countries: Optional[List[str]] = None, min_impa
     ALFRED) and the surprise (actual − forecast)."""
     _snapshot()
     rank = {"Holiday": -1, "Non-Economic": -1, "Low": 0, "Medium": 1, "High": 2}
-    cutoff = (datetime.utcnow() - timedelta(days=days_back)).date().isoformat()
+    cutoff = (utcnow() - timedelta(days=days_back)).date().isoformat()
     from api.marketdata import econ_actuals
     rows, found = [], {}
     with _lock:

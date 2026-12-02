@@ -29,6 +29,7 @@ from api.normalization.macro_series import normalize_macro_value
 from api.repository.market_repository import market_repository
 from api.repository.macro_repository import macro_repository
 from api.data_contracts import CONTRACTS
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +104,7 @@ class RefreshCoordinator:
         """
         symbols = symbols or self.DEFAULT_SYMBOLS
         status = ProviderStatus(name="yahoo_finance", state=ProviderState.NOT_RUN)
-        status.last_attempt = datetime.utcnow()
+        status.last_attempt = utcnow()
 
         try:
             # Fetch from provider
@@ -135,7 +136,7 @@ class RefreshCoordinator:
                 status.state = ProviderState.PARTIAL
             else:
                 status.state = ProviderState.SUCCESS
-                status.last_success = datetime.utcnow()
+                status.last_success = utcnow()
                 status.is_stale = False
 
         except Exception as e:
@@ -158,7 +159,7 @@ class RefreshCoordinator:
         """
         metrics = metrics or self.DEFAULT_METRICS
         status = ProviderStatus(name="fred", state=ProviderState.NOT_RUN)
-        status.last_attempt = datetime.utcnow()
+        status.last_attempt = utcnow()
 
         try:
             total_fetched = 0
@@ -207,7 +208,7 @@ class RefreshCoordinator:
                 status.error_message = "; ".join(errors[:3])
             else:
                 status.state = ProviderState.SUCCESS
-                status.last_success = datetime.utcnow()
+                status.last_success = utcnow()
                 status.is_stale = False
 
         except Exception as e:
@@ -227,7 +228,7 @@ class RefreshCoordinator:
         """
         result = RefreshResult(
             success=True,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             provider_statuses={},
             errors=[]
         )

@@ -44,6 +44,7 @@ import numpy as np
 import pandas as pd
 
 from database.db import get_db, register_schema
+from api.core.clock import utcnow
 
 # Declared at import so reads work before the first write (fresh DB → empty table, not
 # "no such table"); see database.db.register_schema.
@@ -166,7 +167,7 @@ class RecessionValidator:
                         SET recorded_at = ?, logistic_prob = ?, probit_prob = ?, sahm_prob = ?,
                             blended_prob = ?, metadata = ?
                         WHERE id = ?
-                    """, (datetime.utcnow().isoformat(), components.get('logistic'),
+                    """, (utcnow().isoformat(), components.get('logistic'),
                           components.get('probit'), components.get('sahm'), blended_probability,
                           json.dumps(metadata) if metadata else None, existing[0]))
                     conn.commit()
@@ -181,7 +182,7 @@ class RecessionValidator:
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
                     date,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     horizon,
                     components.get('logistic'),
                     components.get('probit'),
@@ -691,7 +692,7 @@ class RecessionValidator:
             Dict with specific recommendations
         """
         recommendations = {
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "component_metrics": {},
             "blend_optimization": None,
             "false_positive_analysis": {},

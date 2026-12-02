@@ -45,6 +45,7 @@ from database.db import (
     get_forecasts_without_realized,
     compute_forecast_accuracy,
 )
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -177,7 +178,7 @@ class ForecastTracker:
         Returns:
             Forecast ID
         """
-        today = datetime.utcnow().strftime("%Y-%m-%d")
+        today = utcnow().strftime("%Y-%m-%d")
         model_name = self.REGIME_THRESHOLD if method == "threshold" else self.REGIME_HMM
 
         params = model_params or {}
@@ -508,7 +509,7 @@ class ForecastTracker:
                     WHERE id = ?
                 """, (
                     realized_regime,
-                    datetime.utcnow().isoformat(),
+                    utcnow().isoformat(),
                     directional_hit,
                     forecast_id
                 ))
