@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { errorMessage } from '@/lib/errors';
+import { useAuth } from '@/context/AuthContext.lib';
 
 type Req = { id: number; username: string; symbol: string; side: 'BUY' | 'SELL'; quantity: number; account: string | null; reason: string | null;
   requested_at: string; status: 'pending' | 'approved' | 'denied'; flags: string[]; compliance_flags?: string[]; decided_by: string | null;
@@ -31,10 +32,14 @@ export function PersonalTradingSection() {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const { user } = useAuth();
+  const isCompliance = user?.role === 'risk' || user?.role === 'admin';
   const load = useCallback(async () => {
     try { setMine((await apiCall<{ requests: Req[] }>('/api/v1/compliance/personal/mine')).requests); } catch (e) { setErr(errorMessage(e)); }
-    try { setQueue((await apiCall<{ requests: Req[] }>('/api/v1/compliance/personal/queue')).requests); } catch { setQueue(null); }   // compliance only
-  }, []);
+    // compliance only (risk or admin): other roles are refused with 403, which every visit logged in the browser console
+    if (!isCompliance) { setQueue(null); return; }
+    try { setQueue((await apiCall<{ requests: Req[] }>('/api/v1/compliance/personal/queue')).requests); } catch { setQueue(null); }
+  }, [isCompliance]);
   useEffect(() => { void load(); }, [load]);
   const run = async (fn: () => Promise<string>) => {
     setBusy(true); setErr(null); setMsg(null);

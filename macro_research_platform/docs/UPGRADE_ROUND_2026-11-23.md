@@ -3226,3 +3226,27 @@ with its real parameters, keys and headers (no paid calls: CompliAPI's usage cou
 | **EIA weekly petroleum** | a cold query took 55 s (then 0.8 s) against a 60 s timeout: now 90 s |
 
 Tests: `test_source_monitor_windows.py` (+1: GDELT's timeouts allow its handshake).
+
+## 110. Audit — the screens in a browser: 40 dashboard sections added to the smoke test (2026-12-02)
+
+The Playwright smoke test (isolated copy: own ports, throwaway database, a generated test password) covered 50 screens
+(Markets, Security, Trading governance) and failed only on an uncaught exception or a "failed to load" panel. Added:
+
+- **40 more dashboard sections** across the three areas (28 Macro, 9 Trading, 3 Quant). Each opens its area and clicks
+  its sidebar entry, as a reader does: a section outside the account's focus workspace is hidden until opened, and one
+  from another area is not on that area's page. (A first run that only went to the address failed 12 sections for
+  those two reasons — the test's fault, not the sections'.)
+- **An audit mode** (`E2E_AUDIT=1`): every console error and every API answer of 403/404/5xx on each screen, recorded
+  without failing the test (`e2e/.audit/*.json` — outside `e2e/.results`, which Playwright empties each run).
+
+Results: all 91 screens render. **No API answered 5xx.** The only console errors were 403s on five Trading screens:
+the personal-trading and code-of-ethics panels asked for the compliance queue and the ethics overview (risk/admin only)
+for every role and ignored the refusal — a "Forbidden" error in the console on each visit for anyone else. They now
+ask only for risk or admin (`useAuth`); re-run: no console errors, no 4xx/5xx.
+
+**Command palette.** It searched a hand-kept list of 53 sections, 67 behind the sidebar's 117 (`navigation.ts`). It
+now lists every sidebar section (the hand-kept ones first, with their priorities); names still come from
+`PANEL_LABELS`, so palette and sidebar agree.
+
+Tests: `PersonalTradingSection.test.tsx`, `CodeOfEthicsSection.test.tsx` (the signed-in role is mocked; a member
+never asks for the queue); risk-section tests (61), layout tests, type check and lint pass.

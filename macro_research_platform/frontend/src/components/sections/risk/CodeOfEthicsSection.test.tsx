@@ -1,6 +1,10 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+// the signed-in role: the compliance overview is requested only for risk/admin (§110)
+const auth = vi.hoisted(() => ({ role: 'pm' }));
+vi.mock('@/context/AuthContext.lib', () => ({ useAuth: () => ({ user: { username: 'ana', role: auth.role } }) }));
 import { CodeOfEthicsSection } from './CodeOfEthicsSection';
 import { ExpertCallsSection } from './ExpertCallsSection';
 import { parseHoldings, parseTransactions, txLine } from './Ethics.lib';

@@ -1,6 +1,10 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+// the signed-in role: compliance-only data is requested only for risk/admin (§110)
+const auth = vi.hoisted(() => ({ role: 'pm' }));
+vi.mock('@/context/AuthContext.lib', () => ({ useAuth: () => ({ user: { username: 'ana', role: auth.role } }) }));
 import { PersonalTradingSection } from './PersonalTradingSection';
 import { SanctionsBox } from './SanctionsBox';
 
@@ -8,6 +12,7 @@ let host: HTMLDivElement, root: ReturnType<typeof createRoot>;
 const calls: [string, string, unknown][] = [];
 let replies: Record<string, [number, unknown]> = {};
 beforeEach(() => {
+  auth.role = 'pm';
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); calls.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (u: string, o?: RequestInit) => {
     calls.push([u, o?.method ?? 'GET', o?.body ? JSON.parse(String(o.body)) : null]);
@@ -36,6 +41,7 @@ it('a member asks and sees their requests, not the queue or the watch list', asy
   await flush();
   expect(host.textContent).toContain('the fund holds the name (300)');
   expect(host.textContent).not.toContain('Compliance queue');
+  expect(calls.some(([u]) => u.startsWith('/api/v1/compliance/personal/queue'))).toBe(false);   // not even asked
   type('input[aria-label="Symbol"]', 'xom'); type('input[aria-label="Quantity"]', '10');
   await act(async () => { btn('Ask').click(); });
   await flush();
@@ -44,6 +50,7 @@ it('a member asks and sees their requests, not the queue or the watch list', asy
 });
 
 it('compliance sees the flags, the watch list and decides', async () => {
+  auth.role = 'risk';
   const pending = { ...REQ, username: 'bob', compliance_flags: ["on the fund's watch list"] };
   replies = { '/api/v1/compliance/personal/mine': [200, { requests: [] }], '/api/v1/compliance/personal/queue': [200, { requests: [pending] }],
     '/api/v1/compliance/personal/3/decide': [200, { ...pending, status: 'approved' }] };

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { errorMessage } from '@/lib/errors';
+import { useAuth } from '@/context/AuthContext.lib';
 import { type Obligation, type Report, type Tx, parseHoldings, parseTransactions, txLine } from './Ethics.lib';
 
 const input = 'bg-surface-1 border border-border px-2 py-1 text-xs';
@@ -24,10 +25,14 @@ export function CodeOfEthicsSection() {
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
+  const isCompliance = user?.role === 'risk' || user?.role === 'admin';
   const load = useCallback(async () => {
     try { setMine(await apiCall('/api/v1/compliance/ethics/mine')); } catch (e) { setErr(errorMessage(e)); }
-    try { setOv(await apiCall<Overview>('/api/v1/compliance/ethics/overview')); } catch { setOv(null); }   // compliance only
-  }, []);
+    // compliance only (risk or admin): other roles are refused with 403, which every visit logged in the browser console
+    if (!isCompliance) { setOv(null); return; }
+    try { setOv(await apiCall<Overview>('/api/v1/compliance/ethics/overview')); } catch { setOv(null); }
+  }, [isCompliance]);
   useEffect(() => { void load(); }, [load]);
   const run = async (fn: () => Promise<string>) => {
     setBusy(true); setErr(null); setMsg(null);

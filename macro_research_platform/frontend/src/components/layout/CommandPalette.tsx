@@ -1,5 +1,6 @@
 // Command Palette — keyboard-driven navigation with per-session favorites and recent history.
 
+import { navigation } from '@/lib/navigation';
 import { panelLabel } from '@/lib/panels';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Clock, CornerDownLeft, Search, Star, Target, TrendingUp, Zap } from 'lucide-react';
@@ -28,7 +29,7 @@ interface CommandPaletteProps {
   currentRegime?: string;
 }
 
-const sections = [
+const PRIORITISED = [
   // Morning & Overview
   { id: 'morning-brief', label: 'Morning Brief', priority: 'high' },
   { id: 'master-signal', label: 'Master Signal', priority: 'high' },
@@ -96,6 +97,14 @@ const sections = [
   { id: 'portfolio-positions', label: 'Positions', priority: 'high' },
   { id: 'trade-workflow', label: 'Trade Workflow', priority: 'medium' },
   { id: 'system-audit', label: 'Audit & Compliance', priority: 'low' },
+];
+// Every sidebar section is searchable: the list above (ordered, with priorities) was kept by hand and had fallen
+// 67 sections behind navigation.ts; the rest follow at low priority, names from PANEL_LABELS (§110).
+const sections = [
+  ...PRIORITISED,
+  ...navigation.flatMap((s) => s.items)
+    .filter((item, i, all) => !PRIORITISED.some((p) => p.id === item.id) && all.findIndex((x) => x.id === item.id) === i)
+    .map((item) => ({ id: item.id, label: item.label, priority: 'low' })),
 ];
 
 /**
