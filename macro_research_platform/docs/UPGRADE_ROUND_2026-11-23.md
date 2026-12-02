@@ -3149,3 +3149,27 @@ saved recession ensemble (`test_macro_model` was writing it).
 Tests: `test_cache_reinforcement.py` (stamp ages; hollow; empty build not saved, good copy served, empty copy rebuilt;
 a future-dated universe refetched, a current one served; records in the daily backup), `test_job_runs.py` (3),
 `test_data_guard.py` (+Path, +read-only), `ScheduledJobs.test.tsx`.
+
+## 106. Audit — storage growth and an early disk-space warning (2026-12-02)
+
+The volume is 93% used (65 GB free of 933 GB); the platform's own data is 6.7 GB. Growth by store (files written in
+the last 7 days; most are rewrites of the same files, not new data):
+
+| Store | Size | Bounded by |
+|---|---|---|
+| `sec/facts` (SEC company facts, ~3.8 MB a company) | 3.3 GB | companies looked at: 5 new in 30 days (~20 MB/month); no eviction — re-downloading costs more than the space |
+| `quant` (Quant Lab data, results) | 1.5 GB | rewrites; slow |
+| `backups/auto` (daily app and fund databases + records, §105) | 0.6 GB | 14 days kept |
+| `data/backups/ml` (ML research state, ~135 MB a night) | 0.4 GB | `prune(keep=7)` after each nightly backup |
+| `ml_autonomous`, `factor_research` | 0.35 GB | versions and ledgers; slow |
+
+No store is close to a problem; the risk is the disk as a whole, and the only check was `/api/ready` failing below
+500 MB — too late to act. `api/storage.py`: free space against a warning (10 GB) and critical (2 GB) level and the
+largest stores (sizes cached an hour; 0.2 s to compute); a daily job (`storage_check`, 05:40 UTC) logs a warning when
+space is low, so it appears on **Scheduled jobs** (§105); `GET /api/v1/system/storage`; System health → **Storage**.
+
+Found on the way, left for the owner: `backups/env.20261027-212039.bak` is a copy of `.env` from 27 Oct (provider keys in
+plain text). It is gitignored and readable only by the user (`-rw-------`); deleting it is the owner's call.
+
+Tests: `api/tests/test_storage.py` (levels, largest stores, the daily warning), `StoragePanel.test.tsx`; scheduler
+grace guard and job-run tests pass.

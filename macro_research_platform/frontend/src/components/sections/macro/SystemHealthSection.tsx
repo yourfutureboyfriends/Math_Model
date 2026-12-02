@@ -3,7 +3,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import type { JobRunsResponse, OpsMonitorResponse, SourceMonitorResponse, UsageSummaryResponse } from '@/types/macro';
+import type { JobRunsResponse, OpsMonitorResponse, SourceMonitorResponse, StorageResponse, UsageSummaryResponse } from '@/types/macro';
+import { fixedDp } from '@/lib/format';
 
 /** A 5-minute quote's freshness, per instrument, under sources.quote_freshness. */
 interface QuoteFreshness { status: string; age_min?: number | null; open_now?: boolean; behind_market_min?: number; last_bar?: string; detail?: string }
@@ -185,6 +186,7 @@ export function SystemHealthSection() {
         </div>
       </div>
       <ScheduledJobs />
+      <StoragePanel />
       <OpsIncidents />
       <ScreenUsage />
     </section>
@@ -231,6 +233,30 @@ export function ScheduledJobs() {
               </tr>))}
           </tbody>
         </table></div>)}
+    </div>
+  );
+}
+
+/** Free disk space against the warning thresholds, and the platform's largest stores (api/storage.py). */
+export function StoragePanel() {
+  const [d, setD] = useState<StorageResponse | null>(null);
+  useEffect(() => {
+    fetch('/api/v1/system/storage').then((r) => (r.ok ? r.json() : null)).then((v) => v && setD(v)).catch(() => {});
+  }, []);
+  if (!d) return null;
+  const tone = d.level === 'ok' ? 'text-green' : d.level === 'critical' ? 'text-red' : 'text-amber';
+  return (
+    <div className="border border-border bg-surface-1 p-3 mt-3">
+      <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Storage</div>
+      <div className="text-xs text-text-secondary mb-1">
+        <span className={`mr-3 font-mono uppercase ${tone}`}>{d.level}</span>
+        <span className="mr-3 font-mono">{d.free_gb} GB free of {d.total_gb} GB ({d.used_pct}% used)</span>
+        <span className="mr-3 font-mono text-text-tertiary">platform data {d.platform_gb} GB</span>
+        <span className="text-2xs text-text-tertiary">warns below {d.warn_below_gb} GB</span>
+      </div>
+      <div className="text-2xs text-text-tertiary font-mono">
+        {d.stores.slice(0, 8).map((s) => <span key={s.path} className="mr-3">{s.path.replace(/^data\/processed\//, '')} {s.mb >= 1024 ? `${fixedDp(s.mb / 1024, 1)} GB` : `${Math.round(s.mb)} MB`}</span>)}
+      </div>
     </div>
   );
 }

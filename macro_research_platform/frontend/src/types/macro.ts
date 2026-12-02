@@ -290,3 +290,11 @@ export interface JobRun {
   messages?: string[];
 }
 export interface JobRunsResponse { jobs: JobRun[]; summary: { ok: number; warned: number; error: number; not_run_yet: number }; checked_at: string }
+
+/** GET /api/v1/system/storage — free disk space and the platform's largest stores (api/storage.py). */
+export interface StorageResponse {
+  level: 'ok' | 'low' | 'critical';
+  free_gb: number; total_gb: number; used_pct: number; platform_gb: number;
+  warn_below_gb: number; critical_below_gb: number;
+  stores: { path: string; bytes: number; mb: number }[];
+}

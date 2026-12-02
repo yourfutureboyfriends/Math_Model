@@ -869,6 +869,10 @@ async def lifespan(app: FastAPI):
         _scheduler.add_job(_revisions_record, CronTrigger(day_of_week="mon-fri", hour=22, minute=25, timezone="UTC"),
                            id="revisions_record", replace_existing=True, max_instances=1, coalesce=True,
                            misfire_grace_time=_grace_to_midnight(22, 25))
+        # disk space: an early warning (the readiness probe fails only below 500 MB); shows on Scheduled jobs (§106)
+        from api import storage as _storage
+        _scheduler.add_job(_storage.check, CronTrigger(hour=5, minute=40, timezone="UTC"), id="storage_check",
+                           replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=MORNING_GRACE)
         from api.workflows.monitor import run_due as _research_monitor_due
         _scheduler.add_job(func=_research_monitor_due,trigger="interval",minutes=1,id="research_monitor",replace_existing=True,max_instances=1,coalesce=True)
 

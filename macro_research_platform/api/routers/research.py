@@ -154,6 +154,14 @@ def _provider_registry():
     return _PROVIDER_REGISTRY
 
 
+@router.get("/api/v1/system/storage")
+async def system_storage():
+    """Free disk space against the warning thresholds and the platform's largest stores (api/storage.py). Read-only."""
+    import asyncio
+    from api import storage
+    return await asyncio.to_thread(storage.status)
+
+
 @router.get("/api/v1/system/jobs")
 async def system_jobs():
     """Each scheduled job's last run (when, how long, ok / warned / error and the messages) and next run
