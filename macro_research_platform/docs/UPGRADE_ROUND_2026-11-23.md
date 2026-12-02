@@ -3197,3 +3197,15 @@ copy saved before the change (§96 keeps it on disk). The source monitor now fet
 daily par yield curve", normal lag 5 days), so the next move shows as failing instead of in the log.
 
 Tests: `test_source_monitor_windows.py` (+3: archive first then the old export; an HTML page refused; monitored).
+
+## 108. Audit — every fixed data address requested once: no other moved source (2026-12-02)
+
+After Treasury moved its yield-curve file (§107), every hard-coded https address in the backend (321) was reduced to the
+79 that fetch data (files and APIs; references, placeholders and keyed APIs left out) and each requested once with a
+1 KB range: 53 answered 200/206. The other 26 were all expected for a bare request — POST-only or parameter-only APIs
+(BLS, Eurostat, OECD, BIS, Statistics Canada, Bank of Japan, Deribit, CoinGecko, company registries), a key required
+(EIA, CompliAPI's 402 without the key), a header required (SEC wants a contact in the user agent, which its client
+sends; Digitraffic wants gzip), GDELT rate-limiting, and FRED's graph export without a series. PortWatch's "302" is a
+redirect to the IMF's ArcGIS hub, which serves the CSV (refreshed 10:38 today). `federalreserve.gov/feed.xml` (404) is
+only a test fixture. The source monitor (§103, §107) now watches the Treasury file; the rest are covered by it or by
+their screens' own errors. No code change.
