@@ -11,6 +11,7 @@ from datetime import datetime
 import pytest
 
 from api.services.conviction_calibration import conviction_calibrator as v
+from api.core.clock import utcnow
 
 _COMPONENTS = {
     "regime_confidence": 0.5, "recession_agreement": 0.5, "signal_dispersion": 0.5,
@@ -41,7 +42,7 @@ def test_backfilled_rows_are_excluded_by_default():
 
 
 def test_a_conviction_logged_on_its_own_day_is_kept():
-    today = datetime.utcnow().strftime("%Y-%m-%d")
+    today = utcnow().strftime("%Y-%m-%d")
     _log(today)
     df = v.get_conviction_history()
     assert len(df) == 1
@@ -49,7 +50,7 @@ def test_a_conviction_logged_on_its_own_day_is_kept():
 
 
 def test_genuine_and_backfilled_are_separated_not_all_or_nothing():
-    today = datetime.utcnow().strftime("%Y-%m-%d")
+    today = utcnow().strftime("%Y-%m-%d")
     _log("2024-01-15")
     _log(today)
     assert len(v.get_conviction_history(genuine_only=False)) == 2
@@ -66,7 +67,7 @@ def test_no_statistics_are_published_from_backfilled_rows_alone():
 
 
 def test_date_range_filters_still_apply_on_top_of_the_genuine_rule():
-    today = datetime.utcnow().strftime("%Y-%m-%d")
+    today = utcnow().strftime("%Y-%m-%d")
     _log(today)
     assert len(v.get_conviction_history(start_date=today)) == 1
     assert v.get_conviction_history(start_date="2030-01-01").empty

@@ -14,6 +14,7 @@ import pytest
 import api.diagnostics as diag
 from api.normalization.prices import normalize_prices
 from api.providers.yahoo_provider import PriceRecord
+from api.core.clock import utcnow
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +29,7 @@ def repo(monkeypatch):
 
 def _fill(repo, symbols=("SPY", "QQQ"), age_seconds=0):
     """Cache prices through the real normalize -> validate -> store path."""
-    stamped = datetime.utcnow() - timedelta(seconds=age_seconds)
+    stamped = utcnow() - timedelta(seconds=age_seconds)
     records = {s: PriceRecord(symbol=s, price=100.0 + i, timestamp=stamped)
                for i, s in enumerate(symbols)}
     errors = repo.update_prices(normalize_prices(records))
@@ -59,7 +60,7 @@ def test_a_cache_that_was_never_filled_is_degraded():
 
 def test_a_stale_cache_is_degraded_even_though_it_holds_prices(repo, monkeypatch):
     _fill(repo)
-    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(minutes=10))
+    monkeypatch.setattr(repo, "_last_update", utcnow() - timedelta(minutes=10))
     out = _cache_status()
     assert out["status"] == "degraded"
     assert out["caches"]["market_prices"]["keys"] == 2, "the prices are still there"
@@ -78,7 +79,7 @@ def test_stale_entries_degrade_a_cache_that_refreshed_on_time(repo):
 
 def test_the_overall_rollup_carries_the_cache_leg(repo, monkeypatch):
     _fill(repo)
-    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(minutes=10))
+    monkeypatch.setattr(repo, "_last_update", utcnow() - timedelta(minutes=10))
 
     async def healthy():
         return {"status": "healthy"}

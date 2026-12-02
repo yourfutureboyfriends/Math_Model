@@ -91,3 +91,24 @@ def test_daily_backup_includes_platform_records(tmp_path, monkeypatch):
     assert db["integrity_ok"] is True
     day = next(p for p in (tmp_path / "out").iterdir() if p.is_dir())
     assert (day / "records" / "fedwatch" / "2026-12-01.json").exists()
+
+
+def test_yahoo_history_survives_the_removal_of_raise_errors():
+    import pandas as pd
+    import pytest
+    from api.marketdata.core import _history
+
+    class Old:                                   # still accepts raise_errors
+        def history(self, raise_errors=False, **kw):
+            return pd.DataFrame({"Close": [1.0]})
+
+    class New:                                   # argument removed; failure = empty frame
+        def __init__(self, empty): self.empty = empty
+        def history(self, **kw):
+            if "raise_errors" in kw:
+                raise TypeError("history() got an unexpected keyword argument 'raise_errors'")
+            return pd.DataFrame() if self.empty else pd.DataFrame({"Close": [2.0]})
+    assert _history(Old(), {"period": "1mo"})["Close"].iloc[0] == 1.0
+    assert _history(New(False), {"period": "1mo"})["Close"].iloc[0] == 2.0
+    with pytest.raises(ValueError):
+        _history(New(True), {"period": "1mo"})

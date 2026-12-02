@@ -10,6 +10,7 @@ import pytest
 
 from api.normalization.prices import normalize_prices
 from api.providers.yahoo_provider import PriceRecord
+from api.core.clock import utcnow
 
 
 @pytest.fixture
@@ -23,7 +24,7 @@ def repo(monkeypatch):
 
 
 def _fill(repo):
-    stamped = datetime.utcnow()
+    stamped = utcnow()
     errors = repo.update_prices(normalize_prices(
         {"SPY": PriceRecord(symbol="SPY", price=100.0, timestamp=stamped)}))
     assert not errors, errors
@@ -35,7 +36,7 @@ def test_an_unfilled_cache_is_never_fresh(repo):
 
 def test_is_fresh_grades_against_the_configured_ttl(repo, monkeypatch):
     _fill(repo)
-    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(seconds=300))
+    monkeypatch.setattr(repo, "_last_update", utcnow() - timedelta(seconds=300))
 
     monkeypatch.setattr(repo, "_cache_ttl", 600)
     assert repo.is_fresh() is True, "300s old is inside a 600s TTL"
@@ -49,7 +50,7 @@ def test_is_fresh_grades_against_the_configured_ttl(repo, monkeypatch):
 
 def test_an_explicit_max_age_still_overrides_the_configured_ttl(repo, monkeypatch):
     _fill(repo)
-    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(seconds=300))
+    monkeypatch.setattr(repo, "_last_update", utcnow() - timedelta(seconds=300))
     monkeypatch.setattr(repo, "_cache_ttl", 120)
     assert repo.is_fresh(max_age_seconds=600) is True
     assert repo.is_fresh(60) is False

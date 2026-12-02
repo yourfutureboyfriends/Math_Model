@@ -20,6 +20,7 @@ import pytest
 
 from api.services import runtime_status as rs
 from api.services.refresh_coordinator import ProviderState, ProviderStatus
+from api.core.clock import utcnow
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +48,7 @@ def _fill(repo, symbols=("SPY", "QQQ"), age_seconds=0):
     from api.normalization.prices import normalize_prices
     from api.providers.yahoo_provider import PriceRecord
 
-    stamped = datetime.utcnow() - timedelta(seconds=age_seconds)
+    stamped = utcnow() - timedelta(seconds=age_seconds)
     records = {s: PriceRecord(symbol=s, price=100.0 + i, timestamp=stamped)
                for i, s in enumerate(symbols)}
     errors = repo.update_prices(normalize_prices(records))
@@ -202,7 +203,7 @@ def test_cache_status_reads_the_repository_the_coordinator_fills(repo):
 
 def test_a_stale_cache_reports_invalid_and_counts_the_stale_symbols(repo, monkeypatch):
     _fill(repo, age_seconds=600)
-    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(minutes=10))
+    monkeypatch.setattr(repo, "_last_update", utcnow() - timedelta(minutes=10))
     status = rs.get_cache_status()
     assert status["refreshed"] is True
     assert status["valid"] is False, "is_fresh() grades at 120s; ten minutes is stale"
@@ -213,7 +214,7 @@ def test_a_stale_cache_reports_invalid_and_counts_the_stale_symbols(repo, monkey
 def test_a_fresh_cache_holding_no_prices_is_not_valid(repo):
     """A refresh in which every price failed validation stamps the time and stores
     nothing. Calling that valid would report an empty cache as healthy."""
-    repo._last_update = datetime.utcnow()
+    repo._last_update = utcnow()
     status = rs.get_cache_status()
     assert status["refreshed"] is True
     assert status["valid"] is False
@@ -222,7 +223,7 @@ def test_a_fresh_cache_holding_no_prices_is_not_valid(repo):
 
 def test_system_health_degrades_on_a_stale_cache(repo, monkeypatch):
     _fill(repo)
-    monkeypatch.setattr(repo, "_last_update", datetime.utcnow() - timedelta(minutes=10))
+    monkeypatch.setattr(repo, "_last_update", utcnow() - timedelta(minutes=10))
     monkeypatch.setattr(rs, "get_data_freshness_status", lambda: {"valid": True})
     monkeypatch.setattr(rs, "get_provider_status",
                         lambda: {"refreshed": True, "healthy": True, "providers": {}})

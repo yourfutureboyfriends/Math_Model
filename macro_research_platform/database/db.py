@@ -9,6 +9,8 @@ import logging
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+
+from api.core.clock import utcnow
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Generator
 
@@ -411,7 +413,7 @@ def insert_regime(
              inflation_score, liquidity_score, risk_score, raw_data)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            datetime.utcnow().isoformat(),
+            utcnow().isoformat(),
             date_label,
             regime,
             confidence,
@@ -473,7 +475,7 @@ def insert_signal(
              ensemble_score, risk_budget)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            datetime.utcnow().isoformat(),
+            utcnow().isoformat(),
             period_label,
             growth,
             inflation,
@@ -546,7 +548,7 @@ def insert_alert(
             (created_at, severity, category, title, message, action, acknowledged, dismissed)
             VALUES (?, ?, ?, ?, ?, ?, 0, 0)
         """, (
-            datetime.utcnow().isoformat(),
+            utcnow().isoformat(),
             severity,
             category,
             title,
@@ -579,7 +581,7 @@ def get_alert_history(
     """Get alert history with optional severity filter."""
     with get_db() as conn:
         cursor = conn.cursor()
-        since = (datetime.utcnow() - timedelta(days=days)).isoformat()
+        since = (utcnow() - timedelta(days=days)).isoformat()
 
         if severity and severity != 'all':
             cursor.execute("""
@@ -649,7 +651,7 @@ def insert_prediction(
             (recorded_at, predicted_regime, ensemble_score, model_signals, correct)
             VALUES (?, ?, ?, ?, NULL)
         """, (
-            datetime.utcnow().isoformat(),
+            utcnow().isoformat(),
             predicted_regime,
             ensemble_score,
             json.dumps(model_signals) if model_signals else None
@@ -799,7 +801,7 @@ def get_portfolio_history(months: int = 12) -> List[Dict[str, Any]]:
     """Get portfolio snapshots for drawdown charts."""
     with get_db() as conn:
         cursor = conn.cursor()
-        since = (datetime.utcnow() - timedelta(days=months * 30)).isoformat()
+        since = (utcnow() - timedelta(days=months * 30)).isoformat()
         cursor.execute("""
             SELECT * FROM portfolio_snapshots
             WHERE snapshot_date > ?
@@ -838,7 +840,7 @@ def save_model_weights(w_out: List[List[float]], trained_steps: int = 0) -> bool
                 w_out = excluded.w_out,
                 trained_steps = excluded.trained_steps
         """, (
-            datetime.utcnow().isoformat(),
+            utcnow().isoformat(),
             json.dumps(w_out),
             trained_steps
         ))
@@ -888,7 +890,7 @@ def log_fetch(
                 (fetched_at, source, series_key, success, error_message, response_time_ms)
                 VALUES (?, ?, ?, ?, ?, ?)
             """, (
-                datetime.utcnow().isoformat(),
+                utcnow().isoformat(),
                 source,
                 series_key,
                 1 if success else 0,
@@ -921,7 +923,7 @@ def get_fetch_audit(hours: int = 24) -> List[Dict[str, Any]]:
     """Get fetch audit log."""
     with get_db() as conn:
         cursor = conn.cursor()
-        since = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
+        since = (utcnow() - timedelta(hours=hours)).isoformat()
         cursor.execute("""
             SELECT * FROM data_fetch_log
             WHERE fetched_at > ?
@@ -935,7 +937,7 @@ def get_fetch_summary(hours: int = 24) -> Dict[str, Any]:
     """Get summary statistics for data fetches."""
     with get_db() as conn:
         cursor = conn.cursor()
-        since = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
+        since = (utcnow() - timedelta(hours=hours)).isoformat()
 
         cursor.execute("""
             SELECT
@@ -966,7 +968,7 @@ def get_fetch_stats_by_source(hours: int = 24) -> List[Dict[str, Any]]:
     """Get fetch statistics grouped by source."""
     with get_db() as conn:
         cursor = conn.cursor()
-        since = (datetime.utcnow() - timedelta(hours=hours)).isoformat()
+        since = (utcnow() - timedelta(hours=hours)).isoformat()
         cursor.execute("""
             SELECT
                 source,
@@ -1016,7 +1018,7 @@ def insert_forecast(
     Returns:
         The new forecast ID
     """
-    now = datetime.utcnow()
+    now = utcnow()
     params_json = json.dumps(model_params) if model_params else None
     features_json = json.dumps(features_used) if features_used else None
     with get_db() as conn:
@@ -1126,7 +1128,7 @@ def update_forecast_realized(
         """, (
             realized_value,
             realized_class,
-            datetime.utcnow().isoformat(),
+            utcnow().isoformat(),
             forecast_error,
             absolute_error,
             squared_error,

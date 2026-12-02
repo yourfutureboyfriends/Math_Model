@@ -3269,3 +3269,19 @@ since 2013 and the DCF's sector biases (both researched in §86–89 and §102 w
 information, not a code fix).
 
 Tests: `test_ml_task_notes.py` (+1), `test_storage.py` (+1); full backend suite, frontend type checks and lint.
+
+## 112. The remaining test warnings, read as bugs (2026-12-02)
+
+After §111 the suite showed 62 warnings. Two were future breakages, the rest noise:
+
+- **yfinance `raise_errors`** (`core.py`, the single path almost every Yahoo price takes): deprecated in yfinance 1.3
+  for a global switch that would change every other yfinance caller. When the argument is removed the call raises
+  `TypeError`, which the surrounding `except` turned into an empty result — every price silently missing. `_history`
+  tries the argument and, if it is refused, calls without it and treats an empty frame as the failure. Live SPY: 5 rows.
+- **`datetime.utcnow()` outside `api/`**: `database/db.py` (13 calls, production code) and 6 test files (16) — now
+  `api/core/clock.utcnow()` like the rest (§111).
+
+Warnings: 62 → 6 (third-party: numpy's divide-by-zero inside a backtest test's NaN handling, a pandas internal
+deprecation). Full backend suite: 2,809 passed.
+
+Tests: `test_cache_reinforcement.py` (+1: the old and the new yfinance behaviour, and an empty answer is a failure).

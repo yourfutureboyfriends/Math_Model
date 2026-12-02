@@ -349,10 +349,10 @@ def _download_nolock(tickers, start=None, end=None, actions=False, threads=True,
         _TL.bulk = bulk
         t0 = time.perf_counter()
         try:
-            d = yf.Ticker(t, session=session).history(
+            d = _history(yf.Ticker(t, session=session), dict(
                 period=period if period is not None else period_default, interval=interval, start=start, end=end,
                 prepost=prepost, actions=actions, auto_adjust=auto_adjust, back_adjust=back_adjust, repair=repair,
-                rounding=rounding, keepna=keepna, timeout=timeout, raise_errors=True)
+                rounding=rounding, keepna=keepna, timeout=timeout))
             data_layer.record("yahoo", True, (time.perf_counter() - t0) * 1000)
         except Exception as e:
             logger.debug("[yf] %s: %s", t, e)
@@ -479,6 +479,21 @@ def yahoo_reset_session(min_interval: float = 120.0) -> bool:
     _YH_RESET.update(at=time.time(), count=_YH_RESET["count"] + 1)
     logger.warning("[yahoo] every symbol came back empty — started a fresh Yahoo session (#%d)", _YH_RESET["count"])
     return True
+
+
+def _history(ticker, kw):
+    """Ticker.history that raises on failure. yfinance 1.3 deprecates `raise_errors=True` (for a global setting that
+    would change every other caller); once the argument is removed the call would raise TypeError, which the caller's
+    `except` turned into an empty result for every symbol. Without the argument an empty frame is the failure (§112)."""
+    try:
+        return ticker.history(**kw, raise_errors=True)
+    except TypeError as e:
+        if "raise_errors" not in str(e):
+            raise
+    d = ticker.history(**kw)
+    if d is None or d.empty:
+        raise ValueError("no price data returned")
+    return d
 
 
 def yahoo_download(symbols, **kw):

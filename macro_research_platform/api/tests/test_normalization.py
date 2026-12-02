@@ -14,6 +14,7 @@ from api.providers.yahoo_provider import PriceRecord
 from api.normalization.prices import normalize_price, calculate_price_changes
 from api.normalization.fx import normalize_fx_rate, invert_fx_rate
 from api.normalization.macro_series import normalize_macro_value
+from api.core.clock import utcnow
 
 
 class TestPriceNormalization:
@@ -42,7 +43,7 @@ class TestPriceNormalization:
         record = PriceRecord(
             symbol="SPX",
             price=float("nan"),
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             currency="USD",
             source="yfinance"
         )
@@ -55,7 +56,7 @@ class TestPriceNormalization:
         record = PriceRecord(
             symbol="SPX",
             price=0.0,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             currency="USD",
             source="yfinance"
         )

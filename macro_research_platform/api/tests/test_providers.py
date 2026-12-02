@@ -12,6 +12,7 @@ from datetime import datetime
 
 from api.providers.yahoo_provider import YahooFinanceProvider, PriceRecord
 from api.providers.fred_provider import FREDProvider, FREDObservation
+from api.core.clock import utcnow
 
 
 class TestYahooFinanceProvider:
@@ -41,7 +42,7 @@ class TestYahooFinanceProvider:
         record = PriceRecord(
             symbol="SPX",
             price=4500.0,
-            timestamp=datetime.utcnow(),
+            timestamp=utcnow(),
             currency="USD",
             source="yfinance"
         )
