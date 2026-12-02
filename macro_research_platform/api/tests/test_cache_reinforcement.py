@@ -1,0 +1,93 @@
+"""Caches must not trust a stamp from the future or save an empty build as a success (audit, 2 Dec 2026)."""
+import json
+import time
+
+import pytest
+
+from api import research_indicators as ri
+from api.core.freshness import stamp_age
+from api.handlers import macro_inputs as MI
+
+
+def test_stamp_age():
+    now = 1_000_000.0
+    assert stamp_age(now - 60, now) == 60
+    assert stamp_age(now + 60, now) == 0                 # small clock skew is tolerated
+    assert stamp_age(now + 86400 * 120, now) == float("inf")
+    assert stamp_age(None, now) == float("inf") and stamp_age("x", now) == float("inf")
+
+
+@pytest.mark.parametrize("v,expected", [(None, True), ({}, True), ([], True), ({"a": {}, "b": []}, True),
+                                        ({"a": {"2020-01": 1.0}, "b": {}}, False), ([1], False), ({"n": 0}, False)])
+def test_hollow(v, expected):
+    assert ri.hollow(v) is expected
+
+
+@pytest.fixture
+def disk(tmp_path, monkeypatch):
+    monkeypatch.setattr(MI, "_DISK_DIR", tmp_path)
+    return tmp_path
+
+
+def test_an_empty_build_is_not_saved_and_the_good_copy_is_served(disk):
+    (disk / "ri_x.json").write_text(json.dumps({"saved_at": time.time() - 3 * 86400, "data": {"s": {"2020-01": 1.0}}}))
+    data, status = ri._cached("x", lambda: {"s": {}})
+    assert status == "stale-cache" and data == {"s": {"2020-01": 1.0}}
+    assert json.loads((disk / "ri_x.json").read_text())["data"] == {"s": {"2020-01": 1.0}}
+
+
+def test_an_empty_build_with_no_copy_is_returned_unsaved(disk):
+    data, status = ri._cached("y", lambda: {})
+    assert (data, status) == ({}, "empty") and not (disk / "ri_y.json").exists()
+
+
+def test_a_saved_empty_copy_is_rebuilt_even_if_fresh(disk):
+    (disk / "ri_z.json").write_text(json.dumps({"saved_at": time.time(), "data": {"s": {}}}))
+    data, status = ri._cached("z", lambda: {"s": {"2020-01": 2.0}})
+    assert status == "ok" and data == {"s": {"2020-01": 2.0}}
+
+
+def test_universe_cache_dated_in_the_future_is_refetched(tmp_path, monkeypatch):
+    import requests
+    from api import stock_ideas
+    f = tmp_path / "u.json"
+    f.write_text(json.dumps({"saved_at": time.time() + 86400 * 100, "symbols": {"AAA": "Tech"}}))
+    monkeypatch.setattr(stock_ideas, "UNIVERSE_FILE", f)
+    calls = []
+
+    def get(*a, **k):
+        calls.append(a[0])
+        raise requests.ConnectionError("offline")
+    monkeypatch.setattr(requests, "get", get)
+    stock_ideas.load_universe()
+    assert calls and "wikipedia" in calls[0]          # not served as fresh: a refresh was attempted
+
+
+def test_universe_cache_that_is_current_is_served(tmp_path, monkeypatch):
+    import requests
+    from api import stock_ideas
+    f = tmp_path / "u.json"
+    f.write_text(json.dumps({"saved_at": time.time() - 60, "symbols": {"AAA": "Tech"}}))
+    monkeypatch.setattr(stock_ideas, "UNIVERSE_FILE", f)
+    monkeypatch.setattr(requests, "get", lambda *a, **k: pytest.fail("fetched although the copy is current"))
+    assert stock_ideas.load_universe() == {"AAA": "Tech"}
+
+
+def test_daily_backup_includes_platform_records(tmp_path, monkeypatch):
+    import sqlite3
+    from api import backup as B
+    rec = tmp_path / "processed"
+    (rec / "fedwatch").mkdir(parents=True)
+    (rec / "fedwatch" / "2026-12-01.json").write_text("{}")
+    with sqlite3.connect(rec / "revisions_record.sqlite") as c:
+        c.execute("CREATE TABLE observations (day TEXT)")
+        c.execute("INSERT INTO observations VALUES ('2026-12-01')")
+    monkeypatch.setattr(B, "RECORDS_ROOT", rec)
+    monkeypatch.setattr(B, "_sources", lambda: [])
+    run = B.run_backup(tmp_path / "out")
+    names = {r["file"] for r in run["records"]}
+    assert {"records/revisions_record.sqlite", "records/fedwatch"} <= names
+    db = next(r for r in run["records"] if r["file"].endswith(".sqlite"))
+    assert db["integrity_ok"] is True
+    day = next(p for p in (tmp_path / "out").iterdir() if p.is_dir())
+    assert (day / "records" / "fedwatch" / "2026-12-01.json").exists()

@@ -8,6 +8,7 @@ import logging
 import re
 import threading
 import time
+from api.core.freshness import stamp_age
 from pathlib import Path
 from datetime import date, datetime
 from typing import Any, Dict, List, Optional
@@ -85,7 +86,7 @@ def _fetch(sym: str) -> Dict[str, Any]:
         raise ValueError("no price history")
     hist = hist.dropna(subset=["Close"])
     cached = _fund_cache(sym)
-    if cached and time.time() - cached.get("saved_at", 0) < _FUND_TTL:
+    if cached and stamp_age(cached.get("saved_at")) < _FUND_TTL:
         return {"hist": hist, "info": cached.get("info", {}), "revisions": cached.get("revisions", []),
                 "earnings": cached.get("earnings", []), "fundamentals_as_of": cached.get("saved_at")}
     info: Dict[str, Any] = {}

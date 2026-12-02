@@ -345,6 +345,9 @@ def _grace_to_midnight(hour: int, minute: int) -> int:
 
 
 _scheduler = AsyncIOScheduler(timezone="UTC", job_defaults={"misfire_grace_time": 600, "coalesce": True})
+# every job added from here on records how its runs went (api/job_runs.py; System health → Scheduled jobs)
+from api import job_runs as _job_runs
+_job_runs.instrument(_scheduler)
 # Strong references to long-running startup tasks (asyncio keeps only weak ones, so an
 # unreferenced warm loop can be garbage-collected and silently stop).
 _BACKGROUND_TASKS: set = set()

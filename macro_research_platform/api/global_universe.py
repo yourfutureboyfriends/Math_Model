@@ -20,6 +20,7 @@ import logging
 import math
 import re
 import time
+from api.core.freshness import stamp_age
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -271,7 +272,7 @@ def load(max_age_days: int = MAX_AGE_DAYS, rebuild_if_stale: bool = True) -> Dic
         cur = json.loads(FILE.read_text())
     except Exception:
         cur = None
-    if cur and time.time() - cur.get("saved_at", 0) < max_age_days * 86400 \
+    if cur and stamp_age(cur.get("saved_at")) < max_age_days * 86400 \
             and (cur.get("config") == config_hash() or not rebuild_if_stale):
         return cur
     if rebuild_if_stale and cur and cur.get("stocks"):

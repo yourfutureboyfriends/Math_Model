@@ -93,6 +93,12 @@ def _isolated_dashboard_snapshot(tmp_path_factory):
     # process (see pytest_collection_finish)
     from api.ml import autonomous as _auto
     mp.setattr(_auto, "ROOT", tmp_path_factory.mktemp("ml_autonomous").resolve())
+    from api import backup as _bk                               # the platform's own records (daily backup)
+    mp.setattr(_bk, "RECORDS_ROOT", tmp_path_factory.mktemp("records"))
+    from api.models_ml import recession_ensemble as _ens         # the saved recession ensemble
+    mp.setattr(_ens, "SAVED", tmp_path_factory.mktemp("ensemble") / "recession_ensemble.json")
+    from api import job_runs as _job_runs
+    mp.setattr(_job_runs, "STATE", tmp_path_factory.mktemp("job_runs") / "job_runs.json")
     from api.ml import backup as _mlbackup
     mp.setattr(_mlbackup, "DEFAULT_DEST", tmp_path_factory.mktemp("ml_backups"))
     from api.providers import crypto_live as cl                 # no live exchange prices over mocked quotes

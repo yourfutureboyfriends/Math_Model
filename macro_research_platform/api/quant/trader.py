@@ -23,6 +23,7 @@ import logging
 import re
 import threading
 import time
+from api.core.freshness import stamp_age
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -198,7 +199,7 @@ def _cached(dep: Dict[str, Any]) -> Optional[Tuple[Dict[str, Any], float]]:
     shown while the new one is computed, never thrown away first."""
     try:
         d = json.loads((DISK / f"{dep['id']}.json").read_text())
-        age = time.time() - float(d["ts"]) if d.get("key") == _dep_key(dep) else float("inf")
+        age = stamp_age(d["ts"]) if d.get("key") == _dep_key(dep) else float("inf")
         return d["raw"], age
     except (OSError, ValueError, KeyError):
         return None

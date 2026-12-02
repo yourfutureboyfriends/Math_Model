@@ -29,6 +29,8 @@ _paused = 0
 
 
 def _target(p) -> Optional[str]:
+    if isinstance(p, os.PathLike):                    # sqlite3.connect(Path(...)) passes the Path itself
+        p = os.fspath(p)
     if isinstance(p, bytes):
         p = os.fsdecode(p)
     if not isinstance(p, str) or not p or p == ":memory:" or p.startswith("file::memory:"):
@@ -62,7 +64,10 @@ def _hook(event: str, args) -> None:
                 _record(event.split(".")[1], rel)
                 break
     elif event == "sqlite3.connect":
-        if args and (rel := _target(args[0])):
+        db = args[0] if args else None
+        if isinstance(db, (str, bytes)) and "mode=ro" in os.fsdecode(db) and os.fsdecode(db).startswith("file:"):
+            return                                    # a read-only URI connection cannot change the file
+        if db is not None and (rel := _target(db)):
             _record("open a database in", rel)
 
 

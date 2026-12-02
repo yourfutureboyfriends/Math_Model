@@ -22,6 +22,7 @@ import math
 import logging
 import threading
 import time
+from api.core.freshness import stamp_age
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -178,7 +179,7 @@ def load_universe(max_age_days: int = 7) -> Dict[str, str]:
     try:
         if UNIVERSE_FILE.exists():
             cached = json.loads(UNIVERSE_FILE.read_text())
-            if time.time() - cached.get("saved_at", 0) < max_age_days * 86400 and cached.get("symbols"):
+            if stamp_age(cached.get("saved_at")) < max_age_days * 86400 and cached.get("symbols"):
                 return cached["symbols"]
     except Exception:
         pass

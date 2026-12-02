@@ -273,3 +273,20 @@ export interface GlobalMarketsResponse {
 
 /** One alert on GET /api/alerts (`alert-normal` is the all-clear placeholder). */
 export interface BackendAlert { id: string; type?: string; severity: string; message: string; timestamp: string; active?: boolean }
+
+/** GET /api/v1/system/jobs — each scheduled job's last run and next run (api/job_runs.py). */
+export interface JobRun {
+  id: string;
+  next_run?: string | null;
+  scheduled: boolean;
+  runs: number;
+  outcome?: 'ok' | 'warned' | 'error';
+  last_started?: string;
+  last_finished?: string;
+  last_success?: string;
+  last_problem?: string;
+  seconds?: number;
+  failures_in_row?: number;
+  messages?: string[];
+}
+export interface JobRunsResponse { jobs: JobRun[]; summary: { ok: number; warned: number; error: number; not_run_yet: number }; checked_at: string }

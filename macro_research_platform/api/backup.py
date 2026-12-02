@@ -25,6 +25,11 @@ from typing import Any, Dict, List
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "backups" / "auto"
 KEEP_DAYS = 14
+# History the platform recorded itself, which no free source keeps and a re-download cannot rebuild (audit, 2 Dec
+# 2026): prospective records, archives of pages that change, and the paper trader's state. ~7 MB a day.
+RECORDS_ROOT = ROOT / "data" / "processed"
+RECORDS = ("revisions_record.sqlite", "valuation_shadow.sqlite", "supply_archive.sqlite",
+           "fedwatch", "cbwatch", "iv_history", "etf_shares.json", "quant/trader")
 
 
 def _sources() -> List[Path]:
@@ -62,6 +67,24 @@ def run_backup(dest: Path = DEST) -> Dict[str, Any]:
             files.append({**_copy(src, target / name), "file": name})
         except Exception as e:                                                  # noqa: BLE001 — record, carry on
             errors.append(f"{src.name}: {e}")
+    records = []
+    for rel in RECORDS:
+        src = RECORDS_ROOT / rel
+        if not src.exists():
+            continue
+        dst = target / "records" / rel
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if src.suffix == ".sqlite":
+                records.append({**_copy(src, dst), "file": f"records/{rel}"})
+            elif src.is_dir():
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+                records.append({"file": f"records/{rel}", "bytes": sum(f.stat().st_size for f in dst.rglob("*") if f.is_file())})
+            else:
+                shutil.copy2(src, dst)
+                records.append({"file": f"records/{rel}", "bytes": dst.stat().st_size})
+        except Exception as e:                                                  # noqa: BLE001 — record, carry on
+            errors.append(f"records/{rel}: {e}")
     copied_to = None
     off = os.getenv("BACKUP_COPY_DIR")
     if off:
@@ -74,7 +97,9 @@ def run_backup(dest: Path = DEST) -> Dict[str, Any]:
     for old in days[:-KEEP_DAYS]:
         shutil.rmtree(old, ignore_errors=True)
     run = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "day": day, "files": files,
-           "ok": bool(files) and not errors and all(f["integrity_ok"] for f in files), "errors": errors,
+           "records": records,
+           "ok": bool(files) and not errors and all(f["integrity_ok"] for f in files + records if "integrity_ok" in f),
+           "errors": errors,
            "off_disk_copy": copied_to}
     m = _manifest() if dest == DEST else {"runs": []}
     m["runs"] = ([run] + m.get("runs", []))[:60]

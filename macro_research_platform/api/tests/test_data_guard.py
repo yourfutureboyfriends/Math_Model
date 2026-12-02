@@ -16,6 +16,9 @@ def test_writes_renames_and_databases_under_data_are_refused(tmp_path):
         open(PROBE + ".txt", "w")
     with pytest.raises(PermissionError):
         sqlite3.connect(PROBE + ".sqlite")
+    from pathlib import Path
+    with pytest.raises(PermissionError):
+        sqlite3.connect(Path(PROBE + ".sqlite"))          # a Path, not a str
     src = tmp_path / "x"
     src.write_text("x")
     with pytest.raises(PermissionError):
@@ -37,3 +40,13 @@ def test_target_resolves_relative_and_uri_paths():
     assert G._target(os.path.join(G.DATA, "processed", "a.json")) == os.path.join("processed", "a.json")
     assert G._target("file:" + os.path.join(G.DATA, "x.sqlite") + "?mode=ro") == "x.sqlite"
     assert G._target(":memory:") is None and G._target(3) is None
+    from pathlib import Path
+    assert G._target(Path(G.DATA) / "y.sqlite") == "y.sqlite"
+
+
+def test_read_only_uri_connections_are_allowed():
+    import glob
+    dbs = glob.glob(os.path.join(G.DATA, "processed", "*.sqlite"))
+    if not dbs:
+        pytest.skip("no database under data/processed")
+    sqlite3.connect(f"file:{dbs[0]}?mode=ro", uri=True).close()

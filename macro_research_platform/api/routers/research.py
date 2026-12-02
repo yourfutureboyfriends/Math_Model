@@ -154,6 +154,14 @@ def _provider_registry():
     return _PROVIDER_REGISTRY
 
 
+@router.get("/api/v1/system/jobs")
+async def system_jobs():
+    """Each scheduled job's last run (when, how long, ok / warned / error and the messages) and next run
+    (api/job_runs.py). Read-only."""
+    from api import job_runs
+    return job_runs.status()
+
+
 @router.get("/api/v1/system/sources")
 async def system_sources_v1():
     """Every free data source the platform parses: does it still parse, how old is its latest observation against

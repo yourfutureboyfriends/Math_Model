@@ -45,19 +45,39 @@ SYMBOL_CLASS = {"TLT": "Nominal bonds", "IEF": "Nominal bonds", "SHY": "Nominal 
                 "LQD": "Corporate credit", "JNK": "Corporate credit"}
 
 
+def hollow(data) -> bool:
+    """Nothing in it: None, an empty container, or a dict whose every value is an empty container ({"spx6": {}, …})."""
+    if data is None:
+        return True
+    if isinstance(data, (dict, list, tuple, str)) and len(data) == 0:
+        return True
+    return isinstance(data, dict) and all(isinstance(v, (dict, list, tuple)) and len(v) == 0 for v in data.values())
+
+
 def _cached(name: str, fetch, ttl: float = _DAY):
+    """A day's disk cache for slow research inputs. An empty build is never saved: builders that catch their own
+    errors return {} or {"x": {}} on an outage, and saved as a success that hid the S&P and dollar inputs from the ML
+    tasks and the S&P input from the recession challenger (1 Dec 2026). The last good copy is served instead (marked
+    stale), or the empty result unsaved, so the next read tries again."""
     from api.handlers.macro_inputs import _disk_load, _disk_save
     fresh = _disk_load(f"ri_{name}", max_age=ttl)
-    if fresh is not None:
+    if fresh is not None and not hollow(fresh.get("data")):
         return fresh["data"], "ok"
     try:
         data = fetch()
-        _disk_save(f"ri_{name}", {"data": data})
-        return data, "ok"
     except Exception as e:
         logger.warning("[research] %s fetch failed: %s", name, e)
         stale = _disk_load(f"ri_{name}")
-        return (stale["data"], "stale-cache") if stale else (None, "unavailable")
+        return (stale["data"], "stale-cache") if stale and not hollow(stale.get("data")) else (None, "unavailable")
+    if hollow(data):
+        stale = _disk_load(f"ri_{name}")
+        logger.warning("[research] %s: the build came back empty; %s", name,
+                       "serving the last good copy" if stale and not hollow(stale.get("data")) else "nothing saved")
+        if stale and not hollow(stale.get("data")):
+            return stale["data"], "stale-cache"
+        return data, "empty"
+    _disk_save(f"ri_{name}", {"data": data})
+    return data, "ok"
 
 
 # ── Near-term forward spread (GSW curve) ────────────────────────────────────

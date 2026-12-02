@@ -3105,3 +3105,47 @@ module that writes under `data/` from a test now fails loudly instead of changin
 
 Tests: `api/tests/test_data_guard.py` (3: writes, databases and renames under `data/` refused; reads, tmp and in-memory
 databases allowed; path resolution).
+
+## 105. Audit — the failure classes of §98–104, swept across the platform (2026-12-02)
+
+The last stages each found one instance of a wider pattern. This pass looked for the rest.
+
+**1. Caches that trust a stamp in their own file.** File-modification-time caches (the market screens, SEC, Damodaran,
+LEAN, quant data …) are safe: the operating system sets that time. Six caches store `saved_at`/`ts` themselves and
+compared `now − stamp` with a TTL, so a future stamp read as fresh indefinitely: the macro-input cache (fixed in §100),
+the global and S&P 500 universes, the stock screen's fundamentals, the paper trader's results and the macro model's
+snapshot. All now use `api/core/freshness.stamp_age` — a stamp more than 5 minutes ahead is expired. No file on disk
+had one (scan of every cache under `data/`).
+
+**2. Empty builds saved as successes.** Builders that catch their own errors return `{}` or `{"x": {}}`; the research
+cache (`research_indicators._cached`, a day on disk) saved them. A scan of its 120 files found two empty:
+`spx6_monthly` — written during the report-mode test run of §104 (the guard was recording, not blocking), so the
+recession challenger had no S&P input since; rebuilt (1,182 months) — and `gsw_monthly_params` (no code reads it any
+more; left). The cache now never saves an empty build (`hollow`): it serves the last good copy, marked stale, or the
+empty result unsaved so the next read retries; an empty copy already on disk is rebuilt even when fresh. The 46 saved
+market-screen copies were all non-empty.
+
+**3. Month-start windows.** Of the nine `replace(day=1)` uses, only the source monitor's (§103) fetched data; the rest
+label calendar months correctly.
+
+**4. Scheduled jobs that fail silently.** 47 jobs; most catch their own errors and log a warning, so a failing job was
+visible only in the log, and the platform listed only each job's *next* run. `api/job_runs.py` wraps every function
+given to `add_job` (`instrument`, before the first job): each run's start, duration and outcome — **error** (raised),
+**warned** (logged a warning while running, in its own thread or task) or **ok** — the last messages, consecutive
+failures and last success, kept on disk across restarts. `GET /api/v1/system/jobs`; System health → **Scheduled jobs**
+lists failing and warning jobs first (all on request). The estimate-revisions record's first capture (§93) did run:
+63 of 63 at 22:25 UTC on 1 Dec.
+
+**5. Records nothing else keeps.** The daily backup covered the application and fund databases only. Eight stores hold
+history the platform recorded itself, which no free source keeps: the estimate-revisions record, the valuation shadow,
+the supply archive, the Fed-watch and central-bank-watch archives, implied-volatility history, ETF share snapshots and
+the paper trader's state (~7 MB). They are now in each daily backup under `records/` (SQLite copied with the online
+backup API and integrity-checked), kept 14 days with the rest.
+
+**Guard tightened** (§104): a `pathlib.Path` given straight to `sqlite3.connect` was not recognised (now it is);
+read-only `file:…?mode=ro` connections are allowed. Two more redirects found by it: the backup's records root and the
+saved recession ensemble (`test_macro_model` was writing it).
+
+Tests: `test_cache_reinforcement.py` (stamp ages; hollow; empty build not saved, good copy served, empty copy rebuilt;
+a future-dated universe refetched, a current one served; records in the daily backup), `test_job_runs.py` (3),
+`test_data_guard.py` (+Path, +read-only), `ScheduledJobs.test.tsx`.

@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import type { OpsMonitorResponse, SourceMonitorResponse, UsageSummaryResponse } from '@/types/macro';
+import type { JobRunsResponse, OpsMonitorResponse, SourceMonitorResponse, UsageSummaryResponse } from '@/types/macro';
 
 /** A 5-minute quote's freshness, per instrument, under sources.quote_freshness. */
 interface QuoteFreshness { status: string; age_min?: number | null; open_now?: boolean; behind_market_min?: number; last_bar?: string; detail?: string }
@@ -184,9 +184,54 @@ export function SystemHealthSection() {
             </>)}
         </div>
       </div>
+      <ScheduledJobs />
       <OpsIncidents />
       <ScreenUsage />
     </section>
+  );
+}
+
+const stamp = (s?: string | null) => (s ? s.slice(0, 16).replace('T', ' ') : '—');
+
+/** Each scheduled job's last run: ok, warned (logged a warning) or error, with its messages (api/job_runs.py). */
+export function ScheduledJobs() {
+  const [d, setD] = useState<JobRunsResponse | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    const load = () => fetch('/api/v1/system/jobs').then((r) => (r.ok ? r.json() : null)).then((v) => v && setD(v)).catch(() => {});
+    load();
+    const t = setInterval(load, 5 * 60_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!d) return null;
+  const problems = d.jobs.filter((j) => j.outcome === 'error' || j.outcome === 'warned');
+  const rows = all ? d.jobs : problems;
+  return (
+    <div className="border border-border bg-surface-1 p-3 mt-3">
+      <div className="flex items-center justify-between mb-2">
+        <div className="text-2xs text-text-tertiary uppercase tracking-wider">Scheduled jobs — last run</div>
+        <button onClick={() => setAll(!all)} className="text-2xs px-2 py-0.5 border border-border hover:border-bloomberg">{all ? 'Problems only' : `Show all ${d.jobs.length}`}</button>
+      </div>
+      <div className="text-xs text-text-secondary mb-1">
+        <span className="mr-3 font-mono text-green">{d.summary.ok} ok</span>
+        <span className="mr-3 font-mono text-amber">{d.summary.warned} warned</span>
+        <span className="mr-3 font-mono text-red">{d.summary.error} error</span>
+        <span className="font-mono text-text-tertiary">{d.summary.not_run_yet} not run yet</span>
+      </div>
+      {!rows.length ? <div className="text-2xs text-text-tertiary">No job failed or warned on its last run.</div> : (
+        <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scheduled jobs"><table className="w-full text-2xs">
+          <tbody>
+            {rows.map((j) => (
+              <tr key={j.id} className="border-b border-border-subtle last:border-0" title={(j.messages ?? []).join('\n') || undefined}>
+                <td className="py-0.5 pr-2 font-mono text-text-secondary">{j.id}</td>
+                <td className={`py-0.5 pr-2 font-mono uppercase ${j.outcome === 'ok' ? 'text-green' : j.outcome === 'error' ? 'text-red' : j.outcome === 'warned' ? 'text-amber' : 'text-text-tertiary'}`}>{j.outcome ?? 'not run'}{j.failures_in_row && j.failures_in_row > 1 ? ` ×${j.failures_in_row}` : ''}</td>
+                <td className="py-0.5 pr-2 font-mono text-text-tertiary">last {stamp(j.last_finished)} · ok {stamp(j.last_success)}</td>
+                <td className="py-0.5 pr-2 font-mono text-text-tertiary">next {stamp(j.next_run)}</td>
+                <td className="py-0.5 text-text-tertiary truncate max-w-[24rem]">{j.messages?.[0] ?? ''}</td>
+              </tr>))}
+          </tbody>
+        </table></div>)}
+    </div>
   );
 }
 

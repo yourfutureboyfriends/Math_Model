@@ -16,6 +16,7 @@ import asyncio
 import json
 import logging
 import time
+from api.core.freshness import stamp_age
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -118,21 +119,15 @@ def _disk_save(name: str, payload: dict) -> None:
         logger.debug("[macro_inputs] disk save %s failed: %s", name, e)
 
 
-FUTURE_STAMP_TOLERANCE_S = 300.0
-
-
 def _disk_load(name: str, max_age: Optional[float] = None) -> Optional[dict]:
     """Stored payload, or None if missing / older than max_age seconds."""
     try:
         data = json.loads((_DISK_DIR / f"{name}.json").read_text())
     except Exception:
         return None
-    if max_age is not None:
-        age = time.time() - float(data.get("saved_at", 0))
-        # a stamp in the future (a clock-shifted test run wrote one dated March 2027, 1 Dec 2026) would read as fresh
-        # forever; it is treated as expired so the next read refreshes it
-        if age > max_age or age < -FUTURE_STAMP_TOLERANCE_S:
-            return None
+    # a stamp in the future (a clock-shifted test run wrote one dated March 2027, 1 Dec 2026) counts as expired
+    if max_age is not None and stamp_age(data.get("saved_at")) > max_age:
+        return None
     return data
 
 

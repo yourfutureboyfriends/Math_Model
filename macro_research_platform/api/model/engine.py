@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import time
+from api.core.freshness import stamp_age
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -76,7 +77,7 @@ def _load_snapshot(key: str) -> Optional[Dict[str, Any]]:
         raw = json.loads(_snapshot_path(key).read_text())
     except Exception:
         return None
-    if time.time() - float(raw.get("ts", 0)) > _SNAPSHOT_MAX_AGE:
+    if stamp_age(raw.get("ts")) > _SNAPSHOT_MAX_AGE:
         return None
     out = dict(raw["result"])
     if out.get("version") != MODEL_VERSION:
