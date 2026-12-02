@@ -3209,3 +3209,20 @@ sends; Digitraffic wants gzip), GDELT rate-limiting, and FRED's graph export wit
 redirect to the IMF's ArcGIS hub, which serves the CSV (refreshed 10:38 today). `federalreserve.gov/feed.xml` (404) is
 only a test fixture. The source monitor (§103, §107) now watches the Treasury file; the rest are covered by it or by
 their screens' own errors. No code change.
+
+## 109. The 26 refusals of §108, called the way the platform calls them (user's request) (2026-12-02)
+
+§108 judged the 26 non-200 answers "expected for a bare request". Each was then called through the platform's own code
+with its real parameters, keys and headers (no paid calls: CompliAPI's usage counter only, sanctions' stored status):
+
+| Source | Result |
+|---|---|
+| BLS CPI, CoinGecko, GLEIF, Czech ARES (Škoda Auto), Singapore UEN, Irish CRO, FRED graph exports (rates, 10Y, Fed liquidity), Deribit, BoJ TONA, SEC tickers, OFAC/UK sanctions (12,197 entities, published 20 Nov) | work |
+| Eurostat | works: euro-area HICP flash 3.7% for November (dataset updated 1 Dec) |
+| Statistics Canada | works: unemployment 6.7% for October, released 6 Nov |
+| CompliAPI | configured, 0 of 90 lookups used this month |
+| FINRA API | no credentials set — the feature is off, not broken |
+| **GDELT news (China context)** | **failed on most refreshes**: its TLS handshake took 13–31 s, counted against a 5 s connect timeout; it also rate-limits (429) bursts. Timeout now (40 s, 30 s): live, 26 articles in 20.5 s. The cache serves the last copy while it runs |
+| **EIA weekly petroleum** | a cold query took 55 s (then 0.8 s) against a 60 s timeout: now 90 s |
+
+Tests: `test_source_monitor_windows.py` (+1: GDELT's timeouts allow its handshake).

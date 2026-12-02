@@ -55,3 +55,24 @@ def test_treasury_curve_rejects_an_html_page(monkeypatch):
 
 def test_treasury_is_monitored():
     assert any(s["name"].startswith("US Treasury — daily par yield curve") for s in S._sources())
+
+
+def test_gdelt_allows_its_slow_handshake(monkeypatch):
+    import requests
+    from api.marketdata import china_context as CC
+    seen = {}
+
+    class R:
+        content = b"{}"
+        def raise_for_status(self): pass
+        def json(self): return {"articles": []}
+
+    def get(url, **kw):
+        seen.update(kw)
+        return R()
+    monkeypatch.setattr(requests, "get", get)
+    monkeypatch.setattr(CC, "_cached", lambda key, ttl, fn: fn())
+    monkeypatch.setattr(CC, "_news_last", 0.0)
+    CC.news("english")
+    connect, read = seen["timeout"]
+    assert connect >= 30 and read >= 20

@@ -80,6 +80,9 @@ def news_rows(items):
     return sorted(out,key=lambda r:r['indexed_at'] or '',reverse=True)[:30]
 
 
+GDELT_TIMEOUT=(40,30)        # (connect incl. TLS handshake, read) seconds
+
+
 def news(language):
     if language not in ('english','chinese'):raise ValueError('Unsupported news language')
     def build():
@@ -90,7 +93,9 @@ def news(language):
             if pause>0:time.sleep(pause)
             _news_last=time.monotonic()
         query='(China OR Shanghai OR Ningbo OR Shenzhen OR Zhengzhou OR Ezhou) (port OR airport OR cargo) (closure OR disruption OR delay OR typhoon) sourcelang:'+language
-        response=requests.get('https://api.gdeltproject.org/api/v2/doc/doc',params={'query':query,'mode':'ArtList','format':'json','maxrecords':30,'sort':'DateDesc','timespan':'7d'},timeout=(5,20))
+        # GDELT's TLS handshake took 13-31 s on 2 Dec 2026 (it counts against the connect timeout): with 5 s the
+        # request almost never completed. The cache serves the last copy while this runs (§109).
+        response=requests.get('https://api.gdeltproject.org/api/v2/doc/doc',params={'query':query,'mode':'ArtList','format':'json','maxrecords':30,'sort':'DateDesc','timespan':'7d'},timeout=GDELT_TIMEOUT)
         response.raise_for_status()
         if len(response.content)>2_000_000:raise Upstream('News response exceeded limit')
         payload=response.json()

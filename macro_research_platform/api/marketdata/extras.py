@@ -554,7 +554,8 @@ def eia_history(weeks: int = 520) -> Dict[str, Any]:
         params = [("api_key", key), ("frequency", "weekly"), ("data[0]", "value"), ("sort[0][column]", "period"),
                   ("sort[0][direction]", "desc"), ("length", str(min(5000, weeks * len(EIA_SERIES))))]
         params += [("facets[series][]", sid) for sid in EIA_SERIES]
-        r = requests.get("https://api.eia.gov/v2/petroleum/sum/sndw/data/", params=params, timeout=60)
+        # EIA's API answers a cold query slowly (55 s on 2 Dec 2026, then 0.8 s): 60 s failed it (§109)
+        r = requests.get("https://api.eia.gov/v2/petroleum/sum/sndw/data/", params=params, timeout=90)
         r.raise_for_status()
         rows: Dict[str, Dict[str, Any]] = {}
         for d in r.json().get("response", {}).get("data", []):
