@@ -52,10 +52,11 @@ def check_tradable(symbols: Sequence[str]) -> None:
     if idx:
         raise ValueError(f"{', '.join(idx[:5])} {'is an index' if len(idx) == 1 else 'are indices'} — not tradable. "
                          "Use data.vix for the VIX, or an ETF that tracks the index.")
-    fut = [s for s in symbols if "=" in s and not fx_pair(s)]
+    from api.quant import futures as fut_mod
+    fut = [s for s in symbols if "=" in s and not fx_pair(s) and not fut_mod.is_future(s)]
     if fut:
-        raise ValueError(f"{', '.join(fut[:5])}: futures are not tradable in the Code Lab — Yahoo's continuous contracts are "
-                         "not roll-adjusted, so their returns jump at every roll. Use an ETF on the same market.")
+        raise ValueError(f"{', '.join(fut[:5])}: not a supported future. Continuous front-month futures: "
+                         f"{', '.join(r + '=F' for r in sorted(fut_mod.CONTRACTS))} (api/quant/futures.py).")
 
 
 TRADABLE_UNIVERSES = {
@@ -174,13 +175,20 @@ def load_data(universe: Sequence[str], start: str, end: Optional[str] = None,
     if not syms or (limit is not None and len(syms) > limit):
         raise ValueError(f"UNIVERSE needs 1–{limit} tickers (the current capability limit).")
     check_tradable(syms)
+    from api.quant import futures as fut_mod
     fx_syms = [x for x in syms if fx_pair(x)]
-    syms = [x for x in syms if not fx_pair(x)]          # FX pairs are built separately (below)
+    fut_syms = [x for x in syms if fut_mod.is_future(x)]
+    syms = [x for x in syms if not fx_pair(x) and not fut_mod.is_future(x)]   # FX pairs and futures are built below
     warm = (pd.Timestamp(start) - pd.Timedelta(days=int(WARMUP_DAYS * 1.45))).strftime("%Y-%m-%d")
-    pan, missing = qdata.panel(syms + fx_syms, start=warm, end=end, fill=False)
+    proxies = sorted({fut_mod.contract(f).proxy for f in fut_syms if fut_mod.contract(f).proxy})
+    pan, missing = qdata.panel(syms + fx_syms + fut_syms, start=warm, end=end, fill=False)
     if any(s in missing for s in fx_syms):
         raise ValueError("Missing FX history for: " + ", ".join(s for s in fx_syms if s in missing))
+    if any(s in missing for s in fut_syms):
+        raise ValueError("Missing futures history for: " + ", ".join(s for s in fut_syms if s in missing))
     fx_panel = pan if fx_syms else None
+    fut_panel = pan if fut_syms else None
+    proxy_panel = qdata.panel(proxies, start=warm, end=end, fill=False)[0] if proxies else None
     stale = list(getattr(qdata.LAST_REPORT, "stale", []) or [])
     if not pan:
         raise ValueError("No price data could be loaded for this UNIVERSE.")
@@ -251,8 +259,12 @@ def load_data(universe: Sequence[str], start: str, end: Optional[str] = None,
     opt_frames: Dict[str, pd.DataFrame] = {}
     settle = None
     option_expansion = None
+    extra = []
     if fx_syms:
-        fxb = _fx_instruments(fx_syms, idx, account, fx_panel)
+        extra.append(("fx_pairs", _fx_instruments(fx_syms, idx, account, fx_panel)))
+    if fut_syms:
+        extra.append(("futures", _futures_instruments(fut_syms, idx, account, fut_panel, proxy_panel)))
+    for info_key, fxb in extra:
         names = list(fxb["close"].columns)
         marks = pd.concat([marks, fxb["close"]], axis=1)
         observed = pd.concat([observed, fxb["observed"]], axis=1)
@@ -265,7 +277,7 @@ def load_data(universe: Sequence[str], start: str, end: Optional[str] = None,
             micro[k] = micro[k].reindex(columns=list(micro[k].columns) + names)
         inst.update(fxb["instruments"])
         cols = cols + names
-        micro["info"]["fx_pairs"] = fxb["info"]
+        micro["info"][info_key] = fxb["info"]
     if specs:
         templates = specs
         specs = opt_mod.expand(options, cols)
@@ -359,6 +371,55 @@ def input_hashes(data: codelab.Data) -> Dict[str, Any]:
     for k, v in (getattr(data, "opt", None) or {}).items():
         out[f"opt_{k}"] = hash_frame(v.astype(float))
     return out
+
+
+def _futures_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str, raw: Dict[str, pd.DataFrame],
+                         proxy: Optional[Dict[str, pd.DataFrame]]) -> Dict[str, Any]:
+    """Continuous front-month futures as collateralised total-return instruments (api/quant/futures.py): daily return =
+    the futures return (roll jumps replaced by the spot reference's return where there is one) + the account's cash
+    rate, since the collateral keeps earning. USD contracts; for another account currency the level is converted at
+    the day's rate like any USD listing would be (here: the USD return, an approximation stated in the info)."""
+    from api.quant import futures as fut_mod
+    from api.quant import rates
+    out = {k: {} for k in ("close", "open", "high", "low", "volume", "observed", "tick_bps")}
+    inst, info = {}, {}
+    acct_rf = rates.daily(idx, account) if rates.known(account) else pd.Series(0.0, index=idx)
+    for s in symbols:
+        c = fut_mod.contract(s)
+        cl = raw["close"][s].reindex(idx)
+        op = raw["open"][s].reindex(idx)
+        ok = cl.notna() & (cl > 0)
+        cc = cl.where(ok).ffill()
+        r = cc.pct_change(fill_method=None)
+        pr = None
+        if c.proxy and proxy is not None and c.proxy in proxy["close"].columns:
+            pc = proxy["close"][c.proxy].reindex(idx).ffill()
+            pr = pc.pct_change(fill_method=None)
+        r, fixed = fut_mod.roll_corrected(r, pr, c.roll_months)
+        r = r.fillna(0.0) + acct_rf
+        level = (1 + r.where(ok.cumsum() > 0, 0.0)).cumprod() * 100.0
+        level = level.where(ok.cumsum() > 0)
+        out["close"][s] = level
+        out["open"][s] = level.shift(1) * (op / cc.shift(1)).where(op > 0)
+        out["high"][s] = level
+        out["low"][s] = level
+        out["volume"][s] = pd.Series(1e9, index=idx).where(ok)     # liquid front months: not volume-limited here
+        out["observed"][s] = ok
+        out["tick_bps"][s] = pd.Series(c.tick_bps, index=idx)
+        inst[s] = {"country": "FUT", "quote_currency": account, "currency": account, "unit_divisor": 1.0, "fx_ticker": None,
+                   "tax_buy_bps": 0.0, "tax_sell_bps": 0.0, "tax_note": None, "sec_fee": False, "wht": 0.0, "lot_size": 1,
+                   "asset_class": "future", "margin": c.margin, "multiplier": c.multiplier, "name": f"{c.name} (continuous)",
+                   "sector": c.sector, "region": None, "market_class": None}
+        rolls = fut_mod.roll_windows_spanned(idx[ok.to_numpy()], c.roll_months)
+        info[s] = {"contract": c.name, "multiplier": c.multiplier, "margin": c.margin,
+                   "rolls_in_history": rolls, "roll_days_corrected": fixed,
+                   "roll_treatment": (f"roll jumps replaced by {c.proxy}'s return ({fixed} days)" if c.proxy
+                                      else f"unadjusted: Yahoo's continuous series jumps at each of ~{rolls} rolls"),
+                   "basis": "front month, collateralised (futures return + cash rate); USD returns"
+                            + ("" if account == "USD" else f", not converted to {account} (approximation)")}
+    frames = {k: pd.DataFrame(v, index=idx) for k, v in out.items()}
+    frames["observed"] = frames["observed"].fillna(False).astype(bool)
+    return {**frames, "instruments": inst, "info": info}
 
 
 def _fx_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str, raw: Dict[str, pd.DataFrame]) -> Dict[str, Any]:

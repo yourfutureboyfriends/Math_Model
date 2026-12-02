@@ -154,8 +154,11 @@ due; risk models adjust them; the execution model orders the difference. Your ow
 
 ## Not available on free data
 
-Historical option and futures chains (`add_option`, `add_future`, …): the report flags them and the built-in layer
-refuses the run. Minute / second / tick history: on real LEAN, intraday requests get **hourly** bars from Yahoo when the
+Historical option chains (`add_option`, `add_index_option`, …): the report flags them and the built-in layer refuses
+the run. **Futures** (`add_future`, `Futures.Indices.SP_500_E_MINI` …) run on the built-in layer as 18 continuous
+front-month contracts (`api/quant/futures.py`): collateralised (futures return + cash rate), roll jumps replaced by the
+spot reference for equity indices, gold and silver and unadjusted otherwise (each run counts its rolls); trade
+`security.mapped` with `set_holdings` — contract-quantity orders are not converted. Minute / second / tick history: on real LEAN, intraday requests get **hourly** bars from Yahoo when the
 backtest starts within about the last two years (for the securities the algorithm adds; universes stay daily), and
 daily bars otherwise — every run lists each mapping. QuantConnect's licensed alternative datasets. Live brokerages.
 
@@ -209,7 +212,8 @@ combinations; custom data uploads up to 200 MB / 20 M rows / 2,000 columns.
 | Multi-currency accounting, FX | **done** (vectorised and event engines) |
 | Strategy-language issues (`hasattr`, `_`, classes) | **done**; compile-time checks with line numbers |
 | Intraday data | **not available** free beyond Yahoo's short windows (2 years hourly) |
-| Historical option / futures chains, assignment on real contracts | **not available** free (options research uses labelled model prices) |
+| Historical option chains, assignment on real contracts | **not available** free (options research uses labelled model prices) |
+| Futures | **approximated** (Dec 2026): 18 continuous front months, collateralised, roll-corrected where a spot reference exists |
 | Algorithm Framework (alpha, portfolio construction, risk, execution, universe models) | **done** (daily) |
 | Consolidators | **done** for daily → weekly / monthly / quarterly / yearly / n-session bars; intraday not available |
 | Object store, custom data | **done** (server store per algorithm class; CSV uploads) |

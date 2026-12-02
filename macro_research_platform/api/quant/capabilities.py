@@ -138,4 +138,7 @@ def matrix(lean_status: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
          "detail": "SEC filings as of their filing date (US listings)."},
         {"capability": "Options", "status": "modelled", "module": "api/quant/options.py",
          "detail": "Modelled Black–Scholes–Merton prices; not historical quotes."},
+        {"capability": "Futures", "status": "approximated", "module": "api/quant/futures.py",
+         "detail": "18 continuous front-month contracts on free data, collateralised; roll jumps replaced by the spot "
+                   "reference for equity indices, gold and silver, unadjusted otherwise (each run counts its rolls)."},
         {"capability": "Intraday data", "status": "unsupported", "module": "—", "detail": "Daily bars only."}]}

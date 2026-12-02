@@ -241,7 +241,8 @@ def test_sandbox_still_refuses_banned_dunders_reserved_names_and_unavailable_dat
     with pytest.raises(sandbox.SandboxError):
         sandbox.check(OK_CLASS.replace("    def __init__(self, n):", "    def __getattribute__(self, n):"))
     with pytest.raises(sandbox.SandboxError):
-        sandbox.check(OK_CLASS.replace('        self.add_equity("SPY")', '        self.add_equity("SPY")\n        self.add_future("ES")'))
+        # option chains are still unavailable (futures are supported since §114: continuous front months)
+        sandbox.check(OK_CLASS.replace('        self.add_equity("SPY")', '        self.add_equity("SPY")\n        self.add_option("SPY")'))
     with pytest.raises(sandbox.SandboxError):              # overwriting a name the API uses internally
         sandbox.check(OK_CLASS.replace("        self._h = Helper(3)", "        self._ql_log = []"))
 

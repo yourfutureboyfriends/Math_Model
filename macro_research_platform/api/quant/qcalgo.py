@@ -699,6 +699,14 @@ class Security:
         """PascalCase alias of `price`."""
         return self.price
 
+    mapped = Mapped = None                                     # set by add_future: the tradable continuous contract
+
+    def set_filter(self, *a, **k) -> None:
+        """Accepted for compatibility: a future trades its continuous front month (no contract chain)."""
+        pass
+
+    SetFilter = set_filter
+
     def set_data_normalization_mode(self, mode) -> None:
         """Accepted for compatibility; prices are always adjusted (reported)."""
         pass                                                     # prices are total-return adjusted (reported)
@@ -2112,13 +2120,17 @@ class QCAlgorithm:
         raise NotImplementedError("add_option: no free historical option chains. Use the Options research tab "
                                   "(model-based, labelled) or OPTIONS = [...] synthetic options in a strategy.")
 
-    def add_future(self, *a, **k):
-        """Not available: no free roll-adjusted futures history.
-
-        Raises:
-            NotImplementedError: always.
-        """
-        raise NotImplementedError("add_future: no free roll-adjusted futures history.")
+    def add_future(self, ticker, resolution: str = Resolution.DAILY, *a, **k) -> Security:
+        """Subscribe to a continuous front-month future ('ES', Futures.Indices.SP_500_E_MINI …): free Yahoo data,
+        collateralised (futures return + cash rate), roll jumps corrected where a spot reference exists
+        (api/quant/futures.py). `security.mapped` is the tradable continuous contract; trade it with set_holdings."""
+        from api.quant import futures as fut_mod
+        t = fut_mod.yahoo(ticker)
+        self._ql_approx.add(f"add_future('{ticker}'): continuous front month ({t}); "
+                            + fut_mod.CONTRACTS[t[:-2]].name + " — see the run's futures notes for roll treatment")
+        sec = self._ql_add(t, resolution)
+        sec.mapped = sec.Mapped = sec.symbol
+        return sec
 
     add_index_option = add_future_option = add_option
 
@@ -2843,7 +2855,7 @@ SUPPORTED = {
     "v", "wwma",
     "initialize", "on_data", "on_securities_changed", "on_order_event", "on_end_of_day", "on_warmup_finished",
     "on_end_of_algorithm", "set_start_date", "set_end_date", "set_cash", "set_benchmark", "set_warm_up", "add_equity",
-    "add_forex", "add_crypto", "add_universe", "remove_security", "history", "sma", "ema", "rsi", "atr", "bb", "macd",
+    "add_forex", "add_crypto", "add_future", "set_filter", "add_universe", "remove_security", "history", "sma", "ema", "rsi", "atr", "bb", "macd",
     "roc", "rocp", "momp", "mom", "max", "min", "std", "adx", "register_indicator", "warm_up_indicator",
     "market_order", "market_on_open_order", "market_on_close_order", "limit_order", "stop_market_order",
     "stop_limit_order", "trailing_stop_order", "set_holdings", "liquidate", "calculate_order_quantity", "debug", "log",
@@ -2872,7 +2884,7 @@ APPROXIMATED = {
     "MeanVarianceOptimizationPortfolioConstructionModel": "not built in — use RiskParityPortfolioConstructionModel or your own create_targets",
 }
 UNSUPPORTED = {
-    "add_option": "no free historical option chains", "add_future": "no free roll-adjusted futures history",
+    "add_option": "no free historical option chains",
     "add_index_option": "no free historical option chains", "add_future_option": "no free historical option chains",
     "option_chain_provider": "no option chains",
 
@@ -2941,6 +2953,9 @@ def _lit(node) -> Any:
                 return None
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "Resolution":
             return getattr(Resolution, node.attr, None)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Attribute) and \
+                isinstance(node.value.value, ast.Name) and node.value.value.id == "Futures":
+            return node.attr                                     # Futures.Indices.SP_500_E_MINI → 'SP_500_E_MINI'
         return None
 
 
@@ -2955,6 +2970,15 @@ def _read_call(m: str, args: List[Any], n, h: Dict[str, Any], note) -> None:
         t, approx = crypto_yahoo(t)
         if approx:
             note("approximated", n.lineno, f"add_crypto('{args[0]}')", approx)
+    elif m == "add_future":
+        from api.quant import futures as fut_mod
+        try:
+            t = fut_mod.yahoo(args[0])
+        except ValueError as e:
+            note("unsupported", n.lineno, f"add_future('{args[0]}')", str(e))
+            return
+        note("approximated", n.lineno, f"add_future('{args[0]}')", f"continuous front month {t}, collateralised; "
+             "roll jumps corrected only where a spot reference exists; trade with set_holdings")
     if t not in h["universe"]:
         h["universe"].append(t)
     if len(args) > 1 and args[1] not in (None, Resolution.DAILY):
@@ -3019,7 +3043,7 @@ def static_header(code: str) -> Dict[str, Any]:
     for n in ast.walk(init):
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == "self":
             m = _snake(n.func.attr)
-            if m in ("add_equity", "add_forex", "add_crypto", "add_cfd", "add_index") and n.args:
+            if m in ("add_equity", "add_forex", "add_crypto", "add_cfd", "add_index", "add_future") and n.args:
                 firsts = resolve(n.args[0], n)
                 rest = [_lit(a) for a in n.args[1:]]
                 for f0 in firsts:
@@ -4270,6 +4294,27 @@ class _PassThroughMeta(type):
         return _snake(name)
 
 
+class _FutureGroup(type):
+    """Futures.<Group>.<NAME>: resolves any LEAN name to its root ('ES'); an unknown name stays as written and add_future
+    says which contracts exist."""
+    def __getattr__(cls, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from api.quant import futures as fut_mod
+        return fut_mod.QC_NAMES.get(name.replace("_", "").upper(), name)
+
+
+class Futures:
+    """LEAN's Futures.* names (continuous front months on free data — api/quant/futures.py)."""
+    class Indices(metaclass=_FutureGroup): pass
+    class Metals(metaclass=_FutureGroup): pass
+    class Energies(metaclass=_FutureGroup): pass
+    Energy = Energies
+    class Financials(metaclass=_FutureGroup): pass
+    class Grains(metaclass=_FutureGroup): pass
+    class Currencies(metaclass=_FutureGroup): pass
+
+
 class Market(_Enum, metaclass=_PassThroughMeta):
     """LEAN's market names (USA, Oanda …). Accepted for compatibility."""
     USA, OANDA, FXCM, DUKASCOPY, BITFINEX, GDAX, COINBASE, BINANCE, BINANCE_US, KRAKEN, BYBIT, BITSTAMP = (
@@ -4336,7 +4381,7 @@ for _cls in (Market, BrokerageName, SecurityType, DataNormalizationMode, TimeZon
     _alias_both_spellings(_cls)
 for _n in ("Open", "High", "Low", "Close", "Value", "Volume", "Average", "Median", "TypicalPrice", "WeightedClose"):
     setattr(Field, _n, getattr(Field, _snake(_n).upper()))
-NAMES.update({"Market": Market, "BrokerageName": BrokerageName, "SecurityType": SecurityType,
+NAMES.update({"Futures": Futures, "Market": Market, "BrokerageName": BrokerageName, "SecurityType": SecurityType,
               "DataNormalizationMode": DataNormalizationMode, "TimeZones": TimeZones, "OptionRight": OptionRight,
               "OptionStyle": OptionStyle, "Field": Field})
 

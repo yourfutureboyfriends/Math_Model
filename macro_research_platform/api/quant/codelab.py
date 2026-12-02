@@ -736,7 +736,8 @@ def backtest(weights: Optional[pd.DataFrame], data: Data, costs: Optional[Dict[s
     # converting currency to buy (or back after selling) a listing in another currency
     fx_cost = np.array([cfg["fx_cost_bps"] if (i.get("currency") or "USD") != data.account_currency else 0.0 for i in inst])
     fx_cost = fx_cost + np.array([cfg["crypto_fee_bps"] if i.get("asset_class") == "crypto" else 0.0 for i in inst])
-    is_fx = np.array([i.get("asset_class") == "fx" for i in inst])
+    is_fx = np.array([i.get("asset_class") in ("fx", "future") for i in inst])   # forwards / futures: no stock borrow
+    fwd_margin = np.array([float(i.get("margin") or 0.05) for i in inst])         # FX 5%; futures per contract
     # dividend withholding: statutory non-resident rate capped at the treaty rate; listings in the account currency
     # are domestic (nothing withheld)
     wht = np.array([min(float(i.get("wht") or 0.0), cfg["wht_treaty_cap"])
@@ -1172,7 +1173,7 @@ def backtest(weights: Optional[pd.DataFrame], data: Data, costs: Optional[Dict[s
         pnl_asset += day_pnl / nav_prev
         # margin: NAV must cover maintenance on gross stock value plus margin on written options; otherwise the broker
         # cuts every position at the next execution to bring the requirement back to 80% of NAV
-        req = cfg["maintenance_margin"] * float(np.abs(mv[~is_opt & ~is_fx]).sum()) + 0.05 * float(np.abs(mv[is_fx]).sum())
+        req = cfg["maintenance_margin"] * float(np.abs(mv[~is_opt & ~is_fx]).sum()) + float((fwd_margin[is_fx] * np.abs(mv[is_fx])).sum())
         if NOTL is not None:
             req += cfg["option_margin"] * float(np.nansum(np.where(is_opt & (mv < 0), -mv * np.nan_to_num(NOTL[t]), 0.0)))
         if req > 0 and nav < req and nav > 0:

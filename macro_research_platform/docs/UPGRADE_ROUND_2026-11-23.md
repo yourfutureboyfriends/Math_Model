@@ -3304,3 +3304,44 @@ running (expected). No route answered 5xx otherwise.
 
 Tests: `test_cache_reinforcement.py` (+1: a short-TTL cache with a window serves stale and refreshes behind; without,
 it rebuilds), `test_source_monitor_windows.py` (+1).
+
+## 114. Quant Lab — futures, and where it stands against QuantConnect (user's request) (2026-12-02)
+
+**Where it stands** (the live capability matrix, `api/quant/capabilities.py`, and the LEAN-compatible layer's own list
+of refused calls). Since the October comparison (`docs/quant_lab_vs_quantconnect_2026-10.md`) the Quant Lab gained real
+LEAN runs, the Algorithm Framework, custom data, hourly bars on real LEAN and 500-combination optimisation grids. The
+built-in layer re-implements nearly all of `QCAlgorithm`; what it refused was data: option chains, futures, intraday.
+**Real LEAN is unavailable right now only because Docker is not running** — with Docker Desktop started, QuantConnect
+algorithms run on the actual LEAN engine (memory: the default Run for QC algorithms).
+
+**Built: futures** (`api/quant/futures.py`). Yahoo's free continuous front-month series jump at every roll: the eight
+largest daily gaps between ES=F and the S&P 500 since 2023 (1.1–2.6%, against a normal 0.2%) all fell on quarterly roll
+Mondays. So each contract becomes a collateralised total-return instrument — futures return + the account's cash rate,
+the FX pairs' construction — with roll-day jumps replaced by the spot reference's return where one exists (ES/NQ/YM/RTY
+→ their indices, GC/SI → GLD/SLV; a day in the roll window whose gap is beyond 6 robust standard deviations), and used
+as quoted otherwise (CL, NG, HG, ZN/ZB/ZF/ZT, ZC/ZW/ZS, 6E/6J — each run states the rolls its history spans). 18
+contracts, per-contract maintenance margin, no stock-borrow charge when short.
+
+- Code Lab: `UNIVERSE = ["ES=F", "ZN=F", …]` (was refused).
+- QuantConnect-style: `add_future("ES")`, `add_future(Futures.Indices.SP_500_E_MINI)`, `Futures.Energy/Energies,
+  Metals, Financials, Grains, Currencies`; `security.mapped`; `set_filter` accepted. The static reader resolves these, so
+  the universe is known before running; the report labels each as approximated.
+- Live check: ES=F collateralised 13.5% a year 2021–26 against SPY's 14.0% (daily correlation 0.995; 57 roll days
+  corrected across 36 rolls — the extra are futures-close timing gaps on volatile days); a QuantConnect 60/40 of ES and
+  ZN futures, rebalanced monthly: 7.6% a year, 10.3% volatility, Sharpe 0.76, worst drawdown −20% (2022).
+- Not yet: contract-quantity orders (`market_order(mapped, 3)`) — the instrument is a return index, so quantities are
+  index units; use `set_holdings`.
+
+**Next, by value to QuantConnect parity** (research round):
+1. Hourly bars in the built-in layer — real LEAN already gets them (Yahoo, 2 years); the daily engine would need an
+   intraday clock. The largest remaining gap.
+2. A research notebook (QuantConnect's `QuantBook`): cells in the browser on the Pyodide runtime the Code Lab already
+   uses, with `qb.history(...)` over the platform's data.
+3. Futures contract quantities: carry the raw front-month price beside the return index and convert contracts ×
+   multiplier × price into weight.
+4. Per-order market-on-open/close and cash accounts (T+1 settlement).
+5. Option chains: still paid data only.
+
+Tests: `api/tests/test_futures.py` (5: names, roll correction in and out of the window, static reading, no borrow when
+short, an algorithm trading `mapped`); `test_qcalgo.py` / `test_research_grade.py` updated (futures accepted; an unknown
+future and option chains still refused); Quant Lab suites (qcalgo, codelab, codeserver, research grade): 245 passed.

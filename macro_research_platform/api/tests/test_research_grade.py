@@ -297,13 +297,14 @@ def test_indicators_are_causal_and_sane():
     assert cl.decision_mask(cl.rebalance(w, "Q")).sum() <= 7
 
 
-def test_fx_pairs_and_crypto_are_recognised_and_futures_refused():
+def test_fx_pairs_crypto_and_listed_futures_are_recognised_and_other_futures_refused():
     from api.quant import codeserver, instruments
     assert codeserver.fx_pair("EURUSD=X") == ("EUR", "USD") and codeserver.fx_pair("JPY=X") == ("USD", "JPY")
     assert codeserver.fx_pair("CL=F") is None
     codeserver.check_tradable(["SPY", "BTC-USD", "EURUSD=X"])
-    with pytest.raises(ValueError, match="futures"):
-        codeserver.check_tradable(["CL=F"])
+    codeserver.check_tradable(["CL=F", "ES=F"])                 # continuous front months (api/quant/futures.py)
+    with pytest.raises(ValueError, match="not a supported future"):
+        codeserver.check_tradable(["XX=F"])
     with pytest.raises(ValueError, match="index"):
         codeserver.check_tradable(["^GSPC"])
     m = instruments.meta(["BTC-USD", "ETH-EUR"])
