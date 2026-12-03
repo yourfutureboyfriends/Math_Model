@@ -142,5 +142,6 @@ def matrix(lean_status: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
          "detail": "18 continuous front-month contracts on free data, collateralised; roll jumps replaced by the spot "
                    "reference for equity indices, gold and silver, unadjusted otherwise (each run counts its rolls)."},
         {"capability": "Intraday data", "status": "approximated", "module": "api/quant/codeserver.py (load_hourly)",
-         "detail": "Hourly bars (Yahoo 60-minute, ~2 years) for US listings, crypto, FX pairs and futures in a USD account "
+         "detail": "Hourly bars (Yahoo 60-minute, ~2 years) for US and non-US listings (converted at the hourly FX rate), "
+                   "crypto, FX pairs and futures in a USD account "
                    "— RESOLUTION = 'hour' or Resolution.HOUR; minute and finer run on hourly bars. Daily otherwise."}]}

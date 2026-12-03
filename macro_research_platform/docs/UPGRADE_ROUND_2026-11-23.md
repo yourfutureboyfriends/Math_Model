@@ -3463,3 +3463,15 @@ suites 73 passed.
 daily (closes through 3 Dec: 67.40 and 0.605); Yahoo has no earnings dates or fundamentals for them, and yfinance logs
 that at ERROR from its own logger. The job-run record (`api/job_runs.py`, §105) now ignores the `yfinance` logger — the
 platform's own code logs a warning when a fetch it needs fails, and those still count. Test: `test_job_runs.py` (+1).
+
+## 122. Hourly bars for non-US listings (2026-12-03)
+
+The last refusal in hourly mode. A non-US listing keeps its own trading hours (New York time; e.g. 9 bars a day in
+Frankfurt and London, 7 in Tokyo) and is converted to USD bar by bar (`codeserver._hourly_to_usd`): price ÷ the quote
+unit (pence, cents) ÷ Yahoo's `XXX=X` rate as of that bar — the last FX bar at or before it (`merge_asof`, backward), so
+no later rate is used. The listing keeps its currency in the instrument data, so the engine's FX conversion cost still
+applies on trades. Live, last bars of 27 Nov against the daily USD closes: HSBC $16.64 / $16.63 (from pence), Toyota
+$21.23 / $21.25, SAP $213.46 / $214.66 (the daily close is later than the last hourly bar).
+
+Hourly mode now covers every listing type the daily engine does, in a USD account (no server universes, options,
+fundamentals or FX hedge yet). Test: `test_hourly.py` (+1: the rate in force at each bar, pence ÷ 100).

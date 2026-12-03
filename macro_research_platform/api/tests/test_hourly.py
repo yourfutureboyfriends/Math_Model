@@ -82,3 +82,16 @@ def test_weekend_bars_do_not_accrue():
     idx = pd.DatetimeIndex(["2026-03-06 15:00", "2026-03-08 18:00", "2026-03-08 19:00", "2026-03-09 10:00"])  # Fri, Sun, Sun, Mon
     d = _data(idx)
     assert list(d.day_weight) == [1.0, 0.0, 0.0, 1.0]
+
+
+def test_foreign_hourly_bars_convert_at_the_rate_in_force(monkeypatch):
+    from api.quant import leanrun
+    idx = pd.DatetimeIndex(["2026-03-02 04:00", "2026-03-02 05:00", "2026-03-02 06:00"])       # New York time
+    bars = pd.DataFrame({"open": [1000.0, 1010.0, 1020.0], "high": 1030.0, "low": 990.0, "close": [1005.0, 1015.0, 1025.0],
+                         "volume": 1e5}, index=idx)
+    fx_utc = pd.DataFrame({"close": [0.80, 0.50]}, index=pd.DatetimeIndex(["2026-03-02 09:00", "2026-03-02 10:30"]))  # UTC
+    monkeypatch.setattr(leanrun, "_yahoo_hourly", lambda t, start: fx_utc)
+    out = codeserver._hourly_to_usd(bars, {"currency": "GBP", "unit_divisor": 100.0, "fx_ticker": "GBP=X"},
+                                    pd.Timestamp("2026-03-01"))
+    # 04:00 NY = 09:00 UTC → 0.80; 05:00 NY = 10:00 UTC → still 0.80 (the 10:30 rate is not known yet); 06:00 → 0.50
+    assert list(out["close"].round(4)) == [round(10.05 / 0.80, 4), round(10.15 / 0.80, 4), round(10.25 / 0.50, 4)]

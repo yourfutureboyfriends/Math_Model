@@ -405,8 +405,9 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
     fut_syms = [x for x in syms if fut_mod.is_future(x)]
     inst = inst_mod.meta([x for x in syms if x not in fx_syms and x not in fut_syms]) if len(fx_syms) + len(fut_syms) < len(syms) else {}
     foreign = [x for x in inst if inst[x].get("asset_class") != "crypto" and inst[x].get("country") != "US"]
-    if foreign:
-        raise ValueError(f"{', '.join(foreign[:5])}: hourly mode covers US listings and crypto (USD) for now.")
+    no_fx = [x for x in foreign if (inst[x].get("currency") or "USD") != "USD" and not inst[x].get("fx_ticker")]
+    if no_fx:
+        raise ValueError(f"{', '.join(no_fx[:5])}: no FX rate to convert to USD hourly.")
     earliest = pd.Timestamp.today().normalize() - pd.Timedelta(days=HOUR_WINDOW_DAYS - HOURLY_WARM_DAYS)
     t0 = pd.Timestamp(start)
     if t0 < earliest:
@@ -419,7 +420,7 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
         if raw is None or raw.empty:
             missing.append(x)
             continue
-        if x in fx_syms or x in fut_syms or inst[x].get("asset_class") == "crypto":     # round the clock
+        if x in fx_syms or x in fut_syms or x in foreign or inst[x].get("asset_class") == "crypto":   # own hours
             f = raw.copy()
             f.index = f.index.tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
             if f.index.duplicated().any():          # the hour repeated when daylight saving ends: one bar for it
@@ -428,6 +429,11 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
                                   "close": g["close"].last(), "volume": g["volume"].sum()})
         else:
             f = equity_hour_slots(raw)
+        if x in foreign:                                  # local price → USD at the FX rate in force at each bar
+            f = _hourly_to_usd(f, inst[x], warm)
+            if f is None:
+                missing.append(x)
+                continue
         frames[x] = f[(f.index >= warm) & (f.index < t1)]
     if missing:
         raise ValueError(f"No hourly bars for: {', '.join(missing[:8])}")
@@ -469,6 +475,30 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
     if contract_value is not None and len(contract_value.columns):
         data.contract_value = contract_value
     return data
+
+
+def _hourly_to_usd(f: pd.DataFrame, meta: Dict[str, Any], warm: pd.Timestamp) -> Optional[pd.DataFrame]:
+    """A non-US listing's hourly bars (New York time) in USD: price ÷ the quote unit (pence, cents) ÷ Yahoo's
+    'XXX=X' rate (units of XXX per dollar) as of each bar — the last FX bar at or before it, never a later one."""
+    from api.quant.leanrun import _yahoo_hourly
+    div = float(meta.get("unit_divisor") or 1.0)
+    ccy = (meta.get("currency") or "USD").upper()
+    out = f.copy()
+    for c in ("open", "high", "low", "close"):
+        out[c] = out[c] / div
+    if ccy == "USD":
+        return out
+    fx = _yahoo_hourly(meta["fx_ticker"], warm)
+    if fx is None or fx.empty:
+        return None
+    fx = fx["close"].copy()
+    fx.index = fx.index.tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
+    fx = fx[~fx.index.duplicated(keep="last")].sort_index()
+    rate = pd.merge_asof(pd.DataFrame(index=out.index.sort_values()), fx.rename("fx").to_frame(), left_index=True,
+                         right_index=True, direction="backward")["fx"].reindex(out.index)
+    for c in ("open", "high", "low", "close"):
+        out[c] = out[c] / rate
+    return out.dropna(subset=["close"])
 
 
 def _hourly_total_return(fx_syms: List[str], fut_syms: List[str], idx: pd.DatetimeIndex, close: pd.DataFrame,
