@@ -3396,3 +3396,30 @@ readable under the macOS sandbox profile) through `qcalgo._fut()`, and `contract
 QuantConnect algorithm holding two E-mini contracts on $1m through the real sandbox: 10.5% a year, 8.2% volatility
 (≈60% of the index's), as expected. The static safety rules were also extracted into `sandbox.vet()` (unchanged rules;
 the research notebook reuses them).
+
+## 118. Quant Lab — research notebook (QuantConnect's QuantBook) (user's choice) (2026-12-03)
+
+Quant Lab → **Research notebook**: Python cells on the platform's data, as in QuantConnect's research environment.
+
+- **API** (`qcalgo.QuantBook`): `qb = QuantBook()`, `qb.add_equity / add_crypto / add_forex / add_future`,
+  `qb.history(symbols, n | timedelta | start, end)` returning LEAN's shape (rows `(symbol, time)`; open, high, low,
+  close, volume — adjusted), `qb.securities`, `qb.chart(name, series)`; every `AlgorithmImports` name is available.
+- **Execution** (`sandbox.notebook_run`, `POST /api/v1/quant/notebook/run`): the cells' literal `add_*` tickers are
+  read without running (`notebook_tickers`) and loaded — daily from 2010, or the last ~2 years of hourly bars when a
+  cell asks for `Resolution.HOUR` — then one sandboxed child (`sandbox_child --notebook`: container when Docker runs,
+  else the process sandbox) runs the cells in order under the strategy lockdown: each cell's printed output, the value
+  of its last expression (tables up to 200 rows, else text), its charts and its error with the cell and line. Running a
+  cell replays the cells above it, so results never depend on run order; it stops at the first error. Every cell
+  passes the strategies' static rules first (`sandbox.vet`).
+- **Interface** (`quant/Notebook.tsx`): cells with Run (replay to here), + below, Delete; Run all; an example
+  (SPY/TLT returns and their rolling correlation); kept in the browser per user.
+
+Live: the example's three cells in 2.4 s in the process sandbox (Docker not running) — SPY's last close, one-year
+returns SPY +9.6% / TLT −6.3%, a 63-day correlation chart of 189 points; an error cell reports `NameError … (cell 4,
+line 1)`. Browser: the Playwright test opens the tab, runs all, sees output and the chart (11 s).
+
+Not yet: a persistent kernel (each run replays), matplotlib figures (use `qb.chart`), `qb.indicator(...)`, saving
+notebooks on the server.
+
+Tests: `api/tests/test_notebook.py` (3: tickers and resolution read statically, a sandboxed run with output / table /
+chart / error and stop, unsafe and empty notebooks refused), `Notebook.test.tsx`, e2e `research notebook`.

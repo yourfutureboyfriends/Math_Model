@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import numpy as np
+import pandas as pd
 
 HERE = Path(__file__).resolve().parent
 CHILD = HERE / "sandbox_child.py"
@@ -789,3 +790,112 @@ if __name__ == "__main__":                       # python -m api.quant.sandbox -
     if "--build" in sys.argv:
         ensure_image()
         print(docker_status(refresh=True))
+
+
+# ── research notebook (QuantConnect's QuantBook) ─────────────────────────────
+NOTEBOOK_MAX_CELLS = 60
+NOTEBOOK_MAX_CELL = 20_000
+NOTEBOOK_TIMEOUT_S = 120
+NOTEBOOK_START = "2010-01-04"
+
+
+def notebook_tickers(cells) -> Dict[str, Any]:
+    """The securities the cells add with a literal ticker (qb.add_equity("SPY"), add_crypto, add_forex, add_future),
+    mapped to the platform's symbols, and whether any asks for Resolution.HOUR (or finer) — read without running."""
+    from api.quant import qcalgo
+    adds, hourly = [], False
+    for c in cells:
+        for n in ast.walk(ast.parse(c)):
+            if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)):
+                continue
+            m = qcalgo._snake(n.func.attr)
+            if m not in ("add_equity", "add_crypto", "add_forex", "add_future"):
+                continue
+            if not n.args or not isinstance(n.args[0], ast.Constant) or not isinstance(n.args[0].value, str):
+                lit = qcalgo._lit(n.args[0]) if n.args else None
+                if not isinstance(lit, str):
+                    raise SandboxError(f"{n.func.attr}(...) on line {n.lineno}: the notebook needs a literal ticker to load "
+                                       "its data before running.")
+                t = lit
+            else:
+                t = n.args[0].value
+            if m == "add_forex":
+                t = t.upper() if t.upper().endswith("=X") else f"{t.upper()}=X"
+            elif m == "add_crypto":
+                t = qcalgo.crypto_yahoo(t.upper())[0]
+            elif m == "add_future":
+                t = qcalgo._fut().yahoo(t)
+            else:
+                t = t.upper()
+            adds.append(t)
+            res = [qcalgo._lit(a) for a in n.args[1:2]] + [qcalgo._lit(k.value) for k in n.keywords if k.arg == "resolution"]
+            hourly |= any(r in (qcalgo.Resolution.HOUR, qcalgo.Resolution.MINUTE, qcalgo.Resolution.SECOND,
+                                qcalgo.Resolution.TICK) for r in res)
+    return {"tickers": list(dict.fromkeys(adds)), "resolution": "hour" if hourly else "daily"}
+
+
+def notebook_run(cells: List[str], upto: Optional[int] = None) -> Dict[str, Any]:
+    """Run notebook cells 0..upto in one sandboxed child (the strategy sandbox's rules and lockdown): each cell's
+    printed output, the value of its last expression and its charts. Cells replay from the top on every run, so a
+    result never depends on the order cells were run in."""
+    import uuid
+    from api.quant import codeserver
+    if not cells or len(cells) > NOTEBOOK_MAX_CELLS or any(len(c) > NOTEBOOK_MAX_CELL for c in cells):
+        raise SandboxError(f"A notebook has 1–{NOTEBOOK_MAX_CELLS} cells of up to {NOTEBOOK_MAX_CELL:,} characters.")
+    n = len(cells) if upto is None else max(0, min(int(upto), len(cells) - 1)) + 1
+    cells = [c or "" for c in cells[:n]]
+    for i, c in enumerate(cells):
+        try:
+            vet(c or "pass")
+        except SandboxError as e:
+            raise SandboxError(f"Cell {i + 1}: {e}")
+    need = notebook_tickers(cells)
+    if not need["tickers"]:
+        raise SandboxError('Add a security first, e.g.  qb = QuantBook(); spy = qb.add_equity("SPY").symbol')
+    if len(need["tickers"]) > 50:
+        raise SandboxError("A notebook loads up to 50 securities.")
+    if need["resolution"] == "hour":
+        from api.quant.leanrun import HOUR_WINDOW_DAYS
+        start = (pd.Timestamp.today().normalize() - pd.Timedelta(days=HOUR_WINDOW_DAYS - 50)).strftime("%Y-%m-%d")
+        data = codeserver.load_hourly(need["tickers"], start)
+    else:
+        data = codeserver.load_data(need["tickers"], NOTEBOOK_START, allow_missing=True)
+    tmp = Path(tempfile.mkdtemp(prefix="qnb_")).resolve()
+    try:
+        arrays = {f: getattr(data, f).to_numpy(np.float64) for f in ("close", "open", "high", "low", "volume")}
+        arrays["observed"] = data.observed.to_numpy(bool)
+        arrays["rf"] = data.rf.to_numpy(np.float64)
+        arrays["dates"] = data.close.index.values.astype("datetime64[ns]").astype(np.int64)
+        np.savez(tmp / "data.npz", **arrays)
+        (tmp / "meta.json").write_text(json.dumps({"tickers": data.tickers, "instruments": data.instruments}))
+        (tmp / "cells.json").write_text(json.dumps(cells))
+        dk = docker_status()
+        name = None
+        if dk["docker"]:
+            name = f"qnb-{uuid.uuid4().hex[:12]}"
+            os.chmod(tmp, 0o777)
+            cmd, env = _docker_cmd(tmp, name, NOTEBOOK_TIMEOUT_S, ["--notebook"]), {**os.environ}
+        else:
+            cmd = [sys.executable, "-I", str(CHILD), str(tmp), str(ENGINE), str(QCALGO), "--notebook"]
+            if sys.platform == "darwin" and shutil.which("sandbox-exec"):
+                (tmp / "profile.sb").write_text(_profile(tmp))
+                cmd = ["sandbox-exec", "-f", str(tmp / "profile.sb")] + cmd
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "TMPDIR": str(tmp), "LANG": "C.UTF-8",
+                   "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+        try:
+            p = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True, timeout=NOTEBOOK_TIMEOUT_S + 30,
+                               preexec_fn=(lambda: _limits(NOTEBOOK_TIMEOUT_S)) if os.name == "posix" and name is None else None)
+        except subprocess.TimeoutExpired:
+            if name:
+                subprocess.run(["docker", "kill", name], capture_output=True, timeout=20)
+            raise SandboxError(f"The notebook took longer than {NOTEBOOK_TIMEOUT_S} s.")
+        try:
+            out = json.loads((tmp / "result.json").read_text())
+        except Exception:                                                    # noqa: BLE001
+            raise SandboxError("The notebook produced no result: " + (p.stderr or "")[-400:])
+        out["data"] = {"tickers": data.tickers, "resolution": need["resolution"],
+                       "from": str(data.close.index[0])[:16], "to": str(data.close.index[-1])[:16],
+                       "where": "an isolated container" if name else f"the process sandbox ({dk['reason']})"}
+        return out
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

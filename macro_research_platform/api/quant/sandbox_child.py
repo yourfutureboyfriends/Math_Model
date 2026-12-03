@@ -33,6 +33,8 @@ def main() -> None:
     spec.loader.exec_module(codelab)
     if "--discover" in sys.argv:
         return _discover_only(tmp, codelab)
+    if "--notebook" in sys.argv:
+        return _notebook(tmp, codelab)
     z = np.load(f"{tmp}/data.npz", allow_pickle=False)
     meta = json.loads(open(f"{tmp}/meta.json").read())
     code = open(f"{tmp}/strategy.py").read()
@@ -237,6 +239,72 @@ def _discover_only(tmp, codelab) -> None:
         out = {"error": f"{type(e).__name__}: {str(e)[:300]}"}
     with open(result_path, "w") as f:
         json.dump(out, f)
+
+
+def _cell_value(v):
+    """A cell's last value for the notebook: a table (DataFrame / Series, first 200 rows), else its text."""
+    import pandas as pd
+    if v is None:
+        return None
+    if isinstance(v, pd.Series):
+        v = v.to_frame(v.name if v.name is not None else "value")
+    if isinstance(v, pd.DataFrame):
+        f = v.iloc[:200, :30]
+        def cell(x):
+            if isinstance(x, (float, int)) and not isinstance(x, bool):
+                return None if x != x else round(float(x), 6)
+            return str(x)[:120]
+        return {"kind": "table", "shape": list(v.shape), "columns": [str(c) for c in f.columns],
+                "index": [str(i)[:40] for i in f.index], "rows": [[cell(x) for x in row] for row in f.itertuples(index=False)]}
+    return {"kind": "text", "text": repr(v)[:8000]}
+
+
+def _notebook(tmp, codelab) -> None:
+    """--notebook: run the cells in order under the strategy lockdown, with a QuantBook on the loaded data; per cell its
+    printed output, last value, charts and error. Stops at the first error (later cells are not run)."""
+    import ast
+    import contextlib
+    import io
+    import math
+    import numpy as np
+    import pandas as pd
+    qmod = sys.modules["qcalgo"]
+    z = np.load(f"{tmp}/data.npz", allow_pickle=False)
+    meta = json.loads(open(f"{tmp}/meta.json").read())
+    cells = json.loads(open(f"{tmp}/cells.json").read())
+    idx = pd.DatetimeIndex(z["dates"].astype("datetime64[ns]"))
+    cols = meta["tickers"]
+    fr = {f: pd.DataFrame(z[f], index=idx, columns=cols) for f in ("close", "open", "high", "low", "volume")}
+    data = codelab.Data(fr["close"], fr["open"], fr["high"], fr["low"], fr["volume"], rf=pd.Series(z["rf"], index=idx),
+                        observed=pd.DataFrame(z["observed"], index=idx, columns=cols), instruments=meta.get("instruments"))
+    qmod.QuantBook._DATA = data
+    pd.DataFrame({"a": [1.0, 2.0]}).rolling(2).mean().ewm(span=2).std().rank(axis=1)     # warm lazy imports
+    hook, safe_builtins, result_path = _policy(tmp)
+    ns = {"__builtins__": safe_builtins, "__name__": "notebook", "np": np, "pd": pd, "math": math, **qmod.NAMES}
+    out = []
+    sys.addaudithook(hook)
+    for k, src in enumerate(cells):
+        rec = {"stdout": "", "value": None, "charts": [], "error": None}
+        qmod.QuantBook._CHARTS = []
+        buf = io.StringIO()
+        try:
+            tree = ast.parse(qmod.prepare_source(src), filename=f"<cell {k + 1}>")
+            last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
+            with contextlib.redirect_stdout(buf):
+                exec(compile(tree, f"<cell {k + 1}>", "exec"), ns)
+                if last is not None:
+                    rec["value"] = _cell_value(eval(compile(ast.Expression(last.value), f"<cell {k + 1}>", "eval"), ns))
+        except Exception as e:                                   # the user's error, with its line in the cell
+            tb = traceback.extract_tb(e.__traceback__)
+            line = next((f.lineno for f in reversed(tb) if f.filename == f"<cell {k + 1}>"), None)
+            rec["error"] = f"{type(e).__name__}: {e}" + (f" (cell {k + 1}, line {line})" if line else "")
+        rec["stdout"] = buf.getvalue()[-20000:]
+        rec["charts"] = qmod.QuantBook._CHARTS[:6]
+        out.append(rec)
+        if rec["error"]:
+            break
+    with open(result_path, "w") as f:
+        json.dump({"cells": out}, f)
 
 
 if __name__ == "__main__":

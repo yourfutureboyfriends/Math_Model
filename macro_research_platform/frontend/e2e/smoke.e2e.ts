@@ -187,3 +187,16 @@ test('ML page renders', async ({ page }) => {
   await noErrorPanel(page);
   expect(errors).toEqual([]);
 });
+
+test('Quant Lab research notebook runs its cells in the sandbox', async ({ page }) => {
+  const errors = watch(page);
+  await page.goto('/?mode=quant#quant-lab');
+  const nav = page.getByRole('button', { name: 'Quant Lab', exact: true }).first();
+  if (await nav.count()) await nav.click();
+  await page.getByRole('tab', { name: /Research notebook/ }).first().click();
+  await page.getByRole('button', { name: 'Run all' }).click();
+  await expect(page.getByText(/SPY last close:/)).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/ran in /)).toBeVisible();
+  await expect(page.locator('svg[role="img"] polyline').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});

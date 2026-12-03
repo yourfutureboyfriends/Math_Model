@@ -7,11 +7,12 @@ import {EventDatasetSection} from '../macro/EventDatasetSection';
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useConfirm } from '@/components/ui/useConfirm';
-import { ArrowLeftRight, BookOpen, CandlestickChart, Code2, FlaskConical, History, Library as LibraryIcon, Save, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, CandlestickChart, Code2, FileCode2, FlaskConical, History, Library as LibraryIcon, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext.lib';
 import { CodeLab, STARTER } from './quant/CodeLab';
 import { Library } from './quant/Library';
+import { Notebook } from './quant/Notebook';
 import { OptionsEngine } from './quant/OptionsEngine';
 import { OptionsResearch } from './quant/OptionsResearch';
 import { RelValue, type Meta as RelValueMeta } from './quant/RelValue';
@@ -28,7 +29,7 @@ import { fixedDp } from '@/lib/format';
 import { spreadReview } from '@/components/markets/spreadReview';
 
 const TABS = [
-  ['events', 'Macro event lab', BookOpen], ['code', 'Code & test', Code2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
+  ['events', 'Macro event lab', BookOpen], ['code', 'Code & test', Code2], ['notebook', 'Research notebook', FileCode2], ['runs', 'Runs & compare', History], ['library', 'Strategy library', LibraryIcon], ['mine', 'My strategies', Save],
   ['options', 'Options research', CandlestickChart], ['engine', 'Options engine', ShieldCheck], ['relval', 'Arb & market making', ArrowLeftRight], ['research', 'Research', BookOpen],
 ] as const;
 type Tab = (typeof TABS)[number][0];
@@ -119,6 +120,7 @@ function QuantLab({ scope }: { scope: string }) {
         </div>)}
       {tab === 'code' && <CodeLab code={code} setCode={setCode} name={name} setName={setName} strategyId={strategyId} setStrategyId={setStrategyId}
         canSave={canSave} canDeploy={canDeploy} onSaved={() => { setSavedCode(code); loadMine(); }} scope={scope} />}
+      {tab === 'notebook' && <Notebook />}
       {tab === 'runs' && <Runs onOpenCode={(c, n) => openCode(c, n)} scope={scope} />}
       {tab === 'library' && <Library onOpenCode={(c, n) => openCode(c, n)} canDeploy={canDeploy} />}
       {tab === 'mine' && <ErrorNote msg={mineErr} />}

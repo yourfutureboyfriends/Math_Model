@@ -633,6 +633,29 @@ async def code_universes(request: Request):
     return await _bt(codeserver.tradable_catalog, _fast=True)
 
 
+class NotebookIn(BaseModel):
+    """Research-notebook cells (QuantBook), run in order from the top up to `upto` (all when omitted)."""
+    cells: List[str]
+    upto: Optional[int] = None
+
+
+@router.post("/api/v1/quant/notebook/run")
+async def notebook_run(body: NotebookIn, request: Request):
+    """Run research-notebook cells in the strategy sandbox (same rules and lockdown): each cell's output, last value,
+    charts and error. The securities the cells add (literal tickers) are loaded first — daily from 2010, or the last ~2
+    years of hourly bars when a cell asks for Resolution.HOUR."""
+    from api.quant import sandbox
+    _user(request)
+    try:
+        return await _bt(sandbox.notebook_run, body.cells, body.upto, _timeout=sandbox.NOTEBOOK_TIMEOUT_S + 90)
+    except sandbox.SandboxError as e:
+        raise HTTPException(400, str(e))
+    except ValueError as e:                                  # data loading: tickers, hourly scope
+        raise HTTPException(400, str(e))
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "The notebook took too long.")
+
+
 @router.post("/api/v1/quant/code/check")
 async def code_check(body: CodeCheckIn, request: Request):
     """Static check against the deploy sandbox's rules (does not run the code)."""
