@@ -639,6 +639,69 @@ class NotebookIn(BaseModel):
     upto: Optional[int] = None
 
 
+class NotebookSaveIn(BaseModel):
+    """A research notebook to save: its name and cells."""
+    name: str = ""
+    cells: List[str]
+
+
+def _own_notebook(nid: int, user: Dict[str, Any]) -> Dict[str, Any]:
+    from api.quant import store
+    nb = store.get_notebook(nid)
+    if not nb or nb["owner"] != user["username"]:        # private: another user's notebook is simply not found
+        raise HTTPException(404, "notebook not found")
+    return nb
+
+
+@router.get("/api/v1/quant/notebooks")
+async def notebooks_list(request: Request):
+    """Your saved research notebooks (names and sizes, newest first)."""
+    from api.quant import store
+    u = _user(request)
+    return {"notebooks": await asyncio.to_thread(store.list_notebooks, u["username"]),
+            "limit": store.NOTEBOOKS_PER_USER}
+
+
+@router.get("/api/v1/quant/notebooks/{nid}")
+async def notebooks_get(nid: int, request: Request):
+    """One of your notebooks with its cells."""
+    u = _user(request)
+    return await asyncio.to_thread(_own_notebook, nid, u)
+
+
+@router.post("/api/v1/quant/notebooks")
+async def notebooks_create(body: NotebookSaveIn, request: Request):
+    """Save a new notebook."""
+    from api.quant import store
+    u = _user(request)
+    try:
+        return await asyncio.to_thread(store.save_notebook, u["username"], body.name, body.cells)
+    except store.NotebookLimit as e:
+        raise HTTPException(400, str(e))
+
+
+@router.put("/api/v1/quant/notebooks/{nid}")
+async def notebooks_update(nid: int, body: NotebookSaveIn, request: Request):
+    """Replace one of your notebooks (name and cells)."""
+    from api.quant import store
+    u = _user(request)
+    await asyncio.to_thread(_own_notebook, nid, u)
+    try:
+        return await asyncio.to_thread(store.save_notebook, u["username"], body.name, body.cells, nid)
+    except store.NotebookLimit as e:
+        raise HTTPException(400, str(e))
+
+
+@router.delete("/api/v1/quant/notebooks/{nid}")
+async def notebooks_delete(nid: int, request: Request):
+    """Delete one of your notebooks."""
+    from api.quant import store
+    u = _user(request)
+    await asyncio.to_thread(_own_notebook, nid, u)
+    await asyncio.to_thread(store.delete_notebook, nid)
+    return {"deleted": nid}
+
+
 @router.post("/api/v1/quant/notebook/run")
 async def notebook_run(body: NotebookIn, request: Request):
     """Run research-notebook cells in the strategy sandbox (same rules and lockdown): each cell's output, last value,

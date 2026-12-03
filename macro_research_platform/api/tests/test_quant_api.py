@@ -197,3 +197,23 @@ def test_reading_the_paper_account_never_records_a_decision(client, monkeypatch)
     assert ok.status_code == 200 and ok.json()["enabled"] is True and ok.json()["calendar_group"] == "US"
     assert client.put(f"/api/v1/quant/trader/deployments/{d['id']}/capture", json={"convention": "midday"}).status_code == 400
     client.delete(f"/api/v1/quant/trader/deployments/{d['id']}")
+
+
+def test_notebooks_are_saved_per_user_and_private(client):
+    assert client.get("/api/v1/quant/notebooks").json()["notebooks"] == []
+    nb = client.post("/api/v1/quant/notebooks", json={"name": " Momentum study ", "cells": ["qb = QuantBook()", "1 + 1"]}).json()
+    assert nb["name"] == "Momentum study" and nb["cells"] == ["qb = QuantBook()", "1 + 1"] and nb["n_cells"] == 2
+    listed = client.get("/api/v1/quant/notebooks").json()["notebooks"]
+    assert [n["id"] for n in listed] == [nb["id"]] and "cells" not in listed[0]
+    up = client.put(f"/api/v1/quant/notebooks/{nb['id']}", json={"name": "Renamed", "cells": ["2"]}).json()
+    assert up["name"] == "Renamed" and up["cells"] == ["2"] and up["created_at"] == nb["created_at"]
+    # another user can neither see, change nor delete it
+    assert client.get("/api/v1/quant/notebooks", headers=client.analyst).json()["notebooks"] == []
+    for call in (client.get, client.delete):
+        assert call(f"/api/v1/quant/notebooks/{nb['id']}", headers=client.analyst).status_code == 404
+    assert client.put(f"/api/v1/quant/notebooks/{nb['id']}", json={"cells": ["x"]}, headers=client.analyst).status_code == 404
+    assert client.post("/api/v1/quant/notebooks", json={"cells": []}).status_code == 400
+    assert client.post("/api/v1/quant/notebooks", json={"cells": ["x" * 600_000]}).status_code == 400
+    assert client.post("/api/v1/quant/notebooks", json={"cells": ["1"]}).json()["name"] == "Untitled notebook"
+    assert client.delete(f"/api/v1/quant/notebooks/{nb['id']}").json() == {"deleted": nb["id"]}
+    assert client.get(f"/api/v1/quant/notebooks/{nb['id']}").status_code == 404

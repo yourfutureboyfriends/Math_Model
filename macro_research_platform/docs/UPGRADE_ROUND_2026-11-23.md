@@ -3490,3 +3490,16 @@ sandbox matplotlib's cache goes to a writable scratch folder inside the run (`QL
 container already used `/tmp`). Live: a one-year SPY plot (31 KB PNG) in a 3.5 s run.
 
 Tests: `test_notebook.py` (+1: a PNG per open figure, none in the next cell), `Notebook.test.tsx` (the image renders).
+
+## 125. Research notebooks saved on the server (2026-12-03)
+
+A notebook lived only in the browser's localStorage, so it was lost with the browser profile and could not be opened
+elsewhere. Notebooks can now be saved to the application DB (`quant_notebooks`, `api/quant/store.py`), private to their
+owner: `GET/POST /api/v1/quant/notebooks`, `GET/PUT/DELETE /api/v1/quant/notebooks/{id}`. Another user's notebook is
+reported as not found (no admin override, since notebooks are personal research). Limits: 1–200 cells, 500 KB of code,
+100 notebooks per user. The UI adds a name, Save / Save as new, an "Open saved" list, New and Delete saved, and says
+whether the open notebook is a browser-only draft, saved, or has unsaved changes (opening another asks before
+discarding them). The draft is still kept in the browser between visits.
+
+Tests: `test_quant_api.py` (+1: create, list without cells, update, privacy, limits, delete), `Notebook.test.tsx` (+1:
+save, save in place, open), the notebook e2e (save, reload, reopen from the list, delete). Live after the next restart.

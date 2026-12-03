@@ -1,7 +1,8 @@
 /**
  * Research notebook — QuantConnect's QuantBook on the platform's data: Python cells run in the strategy sandbox
  * (POST /api/v1/quant/notebook/run). Running a cell replays the cells above it from the top, so a result never depends
- * on the order cells were run in. The notebook is kept in this browser (per user).
+ * on the order cells were run in. The draft is kept in this browser (per user); Save stores it on the server, private to
+ * you (GET/POST/PUT/DELETE /api/v1/quant/notebooks), so it can be reopened from any browser.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorNote } from './shared';
@@ -15,6 +16,8 @@ export interface NotebookValue { kind: 'table' | 'text'; text?: string; shape?: 
 export interface NotebookChart { name: string; series: Record<string, [string, number | null][]> }
 /** images: matplotlib figures the cell left open, as base64 PNGs (rendered headless in the sandbox). */
 export interface NotebookCell { stdout: string; value: NotebookValue | null; charts: NotebookChart[]; images?: string[]; error: string | null }
+export interface SavedNotebook { id: number; name: string; n_cells: number; updated_at: string; cells?: string[] }
+interface Current { id: number | null; name: string }
 export interface NotebookResult { cells: NotebookCell[]; data: { tickers: string[]; resolution: string; from: string; to: string; where: string } }
 
 
@@ -22,6 +25,14 @@ const key = (user?: string | null) => `quant_notebook_v1:${user ?? 'anon'}`;
 const load = (user?: string | null): string[] => {
   try { const v = JSON.parse(localStorage.getItem(key(user)) ?? 'null'); return Array.isArray(v) && v.length ? v.map(String) : EXAMPLE; } catch { return EXAMPLE; }
 };
+const metaKey = (user?: string | null) => `quant_notebook_meta_v1:${user ?? 'anon'}`;
+const loadMeta = (user?: string | null): Current => {
+  try {
+    const v = JSON.parse(localStorage.getItem(metaKey(user)) ?? 'null') as Partial<Current> | null;
+    return { id: typeof v?.id === 'number' ? v.id : null, name: typeof v?.name === 'string' ? v.name : '' };
+  } catch { return { id: null, name: '' }; }
+};
+const NB = '/api/v1/quant/notebooks';
 
 function Chart({ c }: { c: NotebookChart }) {
   const W = 640, H = 160;
@@ -65,7 +76,46 @@ export function Notebook() {
   const [out, setOut] = useState<NotebookResult | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [cur, setCur] = useState<Current>(() => loadMeta(user?.username));
+  const [saved, setSaved] = useState<SavedNotebook[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
   useEffect(() => { try { localStorage.setItem(key(user?.username), JSON.stringify(cells)); } catch { /* storage off: in-memory only */ } }, [cells, user?.username]);
+  useEffect(() => { try { localStorage.setItem(metaKey(user?.username), JSON.stringify(cur)); } catch { /* storage off */ } }, [cur, user?.username]);
+
+  const refresh = useCallback(async () => {
+    try { setSaved((await api<{ notebooks: SavedNotebook[] }>(NB)).notebooks ?? []); }
+    catch (e) { setSaved([]); setErr(errorMessage(e)); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const save = async (asNew: boolean) => {
+    setErr(null); setNote(null);
+    try {
+      const body = { name: cur.name, cells };
+      const nb = cur.id != null && !asNew ? await api<SavedNotebook>(`${NB}/${cur.id}`, { method: 'PUT', json: body }) : await api<SavedNotebook>(NB, { json: body });
+      setCur({ id: nb.id, name: nb.name }); setDirty(false); setNote(`Saved “${nb.name}”.`);
+      await refresh();
+    } catch (e) { setErr(errorMessage(e)); }
+  };
+  const open = async (id: number) => {
+    if (dirty && !window.confirm('Discard the unsaved changes in this notebook?')) return;
+    setErr(null); setNote(null);
+    try {
+      const nb = await api<SavedNotebook>(`${NB}/${id}`);
+      setCells(nb.cells?.length ? nb.cells : ['']); setCur({ id: nb.id, name: nb.name }); setOut(null); setDirty(false);
+    } catch (e) { setErr(errorMessage(e)); }
+  };
+  const removeSaved = async () => {
+    if (cur.id == null || !window.confirm(`Delete the saved notebook “${cur.name || 'Untitled notebook'}”? The cells stay open here.`)) return;
+    setErr(null); setNote(null);
+    try { await api(`${NB}/${cur.id}`, { method: 'DELETE' }); setCur({ id: null, name: cur.name }); setDirty(true); await refresh(); }
+    catch (e) { setErr(errorMessage(e)); }
+  };
+  const fresh = () => {
+    if (dirty && !window.confirm('Discard the unsaved changes in this notebook?')) return;
+    setCells(EXAMPLE); setCur({ id: null, name: '' }); setOut(null); setDirty(false); setNote(null);
+  };
 
   const run = useCallback(async (upto: number) => {
     setBusy(upto); setErr(null);
@@ -73,16 +123,32 @@ export function Notebook() {
     catch (e) { setErr(errorMessage(e)); }
     finally { setBusy(null); }
   }, [cells]);
-  const edit = (i: number, v: string) => { setCells((c) => c.map((x, k) => (k === i ? v : x))); };
-  const add = (i: number) => { setCells((c) => [...c.slice(0, i + 1), '', ...c.slice(i + 1)]); setOut(null); };
-  const remove = (i: number) => { setCells((c) => (c.length > 1 ? c.filter((_, k) => k !== i) : c)); setOut(null); };
+  const edit = (i: number, v: string) => { setCells((c) => c.map((x, k) => (k === i ? v : x))); setDirty(true); };
+  const add = (i: number) => { setCells((c) => [...c.slice(0, i + 1), '', ...c.slice(i + 1)]); setOut(null); setDirty(true); };
+  const remove = (i: number) => { setCells((c) => (c.length > 1 ? c.filter((_, k) => k !== i) : c)); setOut(null); setDirty(true); };
 
   return (
     <section className="space-y-3" aria-label="Research notebook">
       <div className="flex flex-wrap items-center gap-2 text-2xs">
+        <input aria-label="Notebook name" value={cur.name} placeholder="Untitled notebook" maxLength={120}
+          onChange={(e) => { setCur((c) => ({ ...c, name: e.target.value })); setDirty(true); }}
+          className="px-2 py-1 bg-surface-2 border border-border font-mono text-xs w-56" />
+        <button type="button" onClick={() => void save(false)} className="px-2 py-1 border border-border hover:border-bloomberg">{cur.id != null ? 'Save' : 'Save to server'}</button>
+        {cur.id != null && <button type="button" onClick={() => void save(true)} className="px-2 py-1 border border-border hover:border-bloomberg">Save as new</button>}
+        <select aria-label="Open a saved notebook" value="" onChange={(e) => { if (e.target.value) void open(Number(e.target.value)); }}
+          className="px-2 py-1 bg-surface-2 border border-border text-xs" disabled={!saved?.length}>
+          <option value="">{saved == null ? 'Loading saved…' : saved.length ? `Open saved (${saved.length})…` : 'No saved notebooks'}</option>
+          {saved?.map((n) => <option key={n.id} value={n.id}>{n.name} · {n.n_cells} cells · {n.updated_at.slice(0, 10)}</option>)}
+        </select>
+        <button type="button" onClick={fresh} className="px-2 py-1 border border-border hover:border-bloomberg">New</button>
+        {cur.id != null && <button type="button" onClick={() => void removeSaved()} className="px-2 py-1 border border-border hover:border-red">Delete saved</button>}
+        <span className="text-text-tertiary">{cur.id != null ? (dirty ? 'Unsaved changes' : 'Saved on the server') : 'Draft in this browser only'}</span>
+        {note && <span role="status" className="text-text-secondary">{note}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-2xs">
         <button type="button" onClick={() => run(cells.length - 1)} disabled={busy != null} className="px-2 py-1 border border-border hover:border-bloomberg disabled:opacity-40">{busy != null ? 'Running…' : 'Run all'}</button>
         <button type="button" onClick={() => add(cells.length - 1)} className="px-2 py-1 border border-border hover:border-bloomberg">Add cell</button>
-        <button type="button" onClick={() => { setCells(EXAMPLE); setOut(null); }} className="px-2 py-1 border border-border hover:border-bloomberg">Reset to example</button>
+        <button type="button" onClick={() => { setCells(EXAMPLE); setOut(null); setDirty(true); }} className="px-2 py-1 border border-border hover:border-bloomberg">Reset to example</button>
         <span className="text-text-tertiary">QuantBook: <code>qb.add_equity("SPY")</code>, <code>qb.history(symbols, 252)</code>, <code>qb.chart(name, series)</code>. Literal tickers load before the cells run; <code>Resolution.HOUR</code> loads hourly bars.</span>
       </div>
       {out && <div className="text-2xs text-text-tertiary">Data: {out.data.tickers.join(', ')} · {out.data.resolution} · {out.data.from} → {out.data.to} · ran in {out.data.where}</div>}

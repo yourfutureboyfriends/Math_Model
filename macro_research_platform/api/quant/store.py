@@ -15,6 +15,7 @@ Quant Lab persistence (application DB, own tables):
   * paper_corrections — append-only log of every later recomputation that differs from a recorded paper day (the
                         recorded value is never overwritten)
   * quant_alerts      — paper-trading alerts (an algo below its expected range, a deployment failing)
+  * quant_notebooks   — research notebooks (QuantBook cells), private to their owner
 """
 from __future__ import annotations
 
@@ -96,6 +97,10 @@ def init() -> None:
             CREATE TABLE IF NOT EXISTS paper_capture (
                 deployment_id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0,
                 convention TEXT NOT NULL DEFAULT 'next_open', updated_by TEXT, updated_at TEXT);
+            CREATE TABLE IF NOT EXISTS quant_notebooks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, name TEXT NOT NULL, cells TEXT NOT NULL,
+                created_at TEXT, updated_at TEXT);
+            CREATE INDEX IF NOT EXISTS ix_quant_notebooks ON quant_notebooks(owner, updated_at);
             CREATE TABLE IF NOT EXISTS paper_capture_runs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, deployment_id INTEGER NOT NULL, spec_hash TEXT NOT NULL,
                 inputs_asof TEXT NOT NULL, window_open TEXT, cutoff TEXT, state TEXT NOT NULL, worker TEXT,
@@ -189,6 +194,71 @@ def delete_strategy(sid: int) -> None:
     init()
     with _conn() as c:
         c.execute("DELETE FROM quant_strategies WHERE id = ?", (sid,))
+
+
+# ── Research notebooks ───────────────────────────────────────────────────────
+NOTEBOOKS_PER_USER = 100
+NOTEBOOK_MAX_CELLS = 200
+NOTEBOOK_MAX_BYTES = 500_000
+
+
+class NotebookLimit(ValueError):
+    """A notebook too large, or a user with too many."""
+
+
+def _nb(r: sqlite3.Row, with_cells: bool = True) -> Dict[str, Any]:
+    d = dict(r)
+    cells = json.loads(d.pop("cells"))
+    d["n_cells"] = len(cells)
+    if with_cells:
+        d["cells"] = cells
+    return d
+
+
+def list_notebooks(owner: str) -> List[Dict[str, Any]]:
+    """A user's saved notebooks, newest first, without their cells."""
+    init()
+    with _conn() as c:
+        rows = c.execute("SELECT * FROM quant_notebooks WHERE owner = ? ORDER BY updated_at DESC, id DESC", (owner,)).fetchall()
+    return [_nb(r, with_cells=False) for r in rows]
+
+
+def get_notebook(nid: int) -> Optional[Dict[str, Any]]:
+    """One notebook with its cells, or None."""
+    init()
+    with _conn() as c:
+        r = c.execute("SELECT * FROM quant_notebooks WHERE id = ?", (nid,)).fetchone()
+    return _nb(r) if r else None
+
+
+def save_notebook(owner: str, name: str, cells: List[str], nid: Optional[int] = None) -> Dict[str, Any]:
+    """Create (nid None) or replace a notebook. Raises NotebookLimit past the size or count limits."""
+    name = (name or "").strip()[:120] or "Untitled notebook"
+    cells = [str(x) for x in cells]
+    if not cells or len(cells) > NOTEBOOK_MAX_CELLS:
+        raise NotebookLimit(f"A notebook has 1 to {NOTEBOOK_MAX_CELLS} cells.")
+    body = json.dumps(cells)
+    if len(body.encode()) > NOTEBOOK_MAX_BYTES:
+        raise NotebookLimit(f"A notebook is limited to {NOTEBOOK_MAX_BYTES // 1000} KB of code.")
+    init()
+    now = _now()
+    with _conn() as c:
+        if nid is None:
+            n = c.execute("SELECT COUNT(*) FROM quant_notebooks WHERE owner = ?", (owner,)).fetchone()[0]
+            if n >= NOTEBOOKS_PER_USER:
+                raise NotebookLimit(f"You have {n} saved notebooks (the limit is {NOTEBOOKS_PER_USER}); delete one first.")
+            nid = c.execute("INSERT INTO quant_notebooks (owner, name, cells, created_at, updated_at) VALUES (?,?,?,?,?)",
+                            (owner, name, body, now, now)).lastrowid
+        else:
+            c.execute("UPDATE quant_notebooks SET name = ?, cells = ?, updated_at = ? WHERE id = ?", (name, body, now, nid))
+    return get_notebook(nid)
+
+
+def delete_notebook(nid: int) -> None:
+    """Delete a notebook."""
+    init()
+    with _conn() as c:
+        c.execute("DELETE FROM quant_notebooks WHERE id = ?", (nid,))
 
 
 # ── Trials ───────────────────────────────────────────────────────────────────

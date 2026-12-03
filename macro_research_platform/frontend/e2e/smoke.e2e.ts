@@ -198,5 +198,19 @@ test('Quant Lab research notebook runs its cells in the sandbox', async ({ page 
   await expect(page.getByText(/SPY last close:/)).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText(/ran in /)).toBeVisible();
   await expect(page.locator('svg[role="img"] polyline').first()).toBeVisible();
+  // save to the server, then reopen it from the saved list after a reload
+  const name = `e2e notebook ${Date.now()}`;
+  await page.getByLabel('Notebook name').fill(name);
+  await page.getByRole('button', { name: 'Save to server' }).click();
+  await expect(page.getByText(`Saved “${name}”.`)).toBeVisible();
+  await page.reload();
+  if (await nav.count()) await nav.click();
+  await page.getByRole('tab', { name: /Research notebook/ }).first().click();
+  await expect(page.getByText('Saved on the server')).toBeVisible();
+  const option = page.getByRole('option', { name: new RegExp(name) });
+  await expect(option).toHaveCount(1);
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Delete saved' }).click();
+  await expect(page.getByText('Draft in this browser only')).toBeVisible();
   expect(errors).toEqual([]);
 });
