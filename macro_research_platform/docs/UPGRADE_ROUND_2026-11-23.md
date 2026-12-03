@@ -3475,3 +3475,9 @@ $21.23 / $21.25, SAP $213.46 / $214.66 (the daily close is later than the last h
 
 Hourly mode now covers every listing type the daily engine does, in a USD account (no server universes, options,
 fundamentals or FX hedge yet). Test: `test_hourly.py` (+1: the rate in force at each bar, pence ÷ 100).
+
+## 123. Feed recoveries no longer mark the feed job "warned" (2026-12-03)
+
+The FRED feed's "live → degraded / down" flips are real (they follow the Mac waking overnight and network drops), but
+the check logged the recoveries ("degraded → live", "down → live") at WARNING too, so `ops_feeds` showed "warned" even
+when the last event was good news. Recoveries now log at INFO; only a feed getting worse marks the job (§105).

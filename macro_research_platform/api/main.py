@@ -577,7 +577,9 @@ async def lifespan(app: FastAPI):
             from api import ops_monitor as _ops
             try:
                 for ev in _ops.check_feeds():
-                    logger.warning("[ops] feed %s: %s → %s", ev["source"], ev["from"], ev["to"])
+                    # a recovery is news, not a problem: only a feed getting worse marks the job "warned" (§123)
+                    (logger.info if ev["to"] == "live" else logger.warning)(
+                        "[ops] feed %s: %s → %s", ev["source"], ev["from"], ev["to"])
             except Exception as e:                                        # noqa: BLE001
                 logger.info("[ops] feed check failed: %s", e)
 
