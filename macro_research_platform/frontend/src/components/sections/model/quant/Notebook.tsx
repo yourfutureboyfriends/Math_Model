@@ -13,7 +13,8 @@ import { EXAMPLE } from './notebook.lib';
 
 export interface NotebookValue { kind: 'table' | 'text'; text?: string; shape?: number[]; columns?: string[]; index?: string[]; rows?: (number | string | null)[][] }
 export interface NotebookChart { name: string; series: Record<string, [string, number | null][]> }
-export interface NotebookCell { stdout: string; value: NotebookValue | null; charts: NotebookChart[]; error: string | null }
+/** images: matplotlib figures the cell left open, as base64 PNGs (rendered headless in the sandbox). */
+export interface NotebookCell { stdout: string; value: NotebookValue | null; charts: NotebookChart[]; images?: string[]; error: string | null }
 export interface NotebookResult { cells: NotebookCell[]; data: { tickers: string[]; resolution: string; from: string; to: string; where: string } }
 
 
@@ -101,6 +102,7 @@ export function Notebook() {
             {r?.stdout && <pre className="mt-1 text-2xs font-mono whitespace-pre-wrap">{r.stdout}</pre>}
             {r?.value && <Value v={r.value} />}
             {r?.charts.map((c) => <Chart key={c.name} c={c} />)}
+            {r?.images?.map((b, k) => <img key={k} src={`data:image/png;base64,${b}`} alt={`Figure ${k + 1} of cell ${i + 1}`} className="mt-2 max-w-full bg-white" />)}
             {r?.error && <div className="mt-1 text-2xs text-red font-mono">{r.error}</div>}
           </div>
         );

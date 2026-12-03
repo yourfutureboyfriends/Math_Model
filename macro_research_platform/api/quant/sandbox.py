@@ -880,7 +880,10 @@ def notebook_run(cells: List[str], upto: Optional[int] = None) -> Dict[str, Any]
             if sys.platform == "darwin" and shutil.which("sandbox-exec"):
                 (tmp / "profile.sb").write_text(_profile(tmp))
                 cmd = ["sandbox-exec", "-f", str(tmp / "profile.sb")] + cmd
-            env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "TMPDIR": str(tmp), "LANG": "C.UTF-8",
+            scratch = tmp / "scratch"                     # matplotlib's cache and temp files (writable; §124)
+            scratch.mkdir()
+            env = {"PATH": "/usr/bin:/bin", "HOME": str(scratch), "TMPDIR": str(scratch), "LANG": "C.UTF-8",
+                   "QL_SCRATCH": str(scratch), "MPLCONFIGDIR": str(scratch),
                    "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
         try:
             p = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True, timeout=NOTEBOOK_TIMEOUT_S + 30,

@@ -3481,3 +3481,12 @@ fundamentals or FX hedge yet). Test: `test_hourly.py` (+1: the rate in force at 
 The FRED feed's "live → degraded / down" flips are real (they follow the Mac waking overnight and network drops), but
 the check logged the recoveries ("degraded → live", "down → live") at WARNING too, so `ops_feeds` showed "warned" even
 when the last event was good news. Recoveries now log at INFO; only a feed getting worse marks the job (§105).
+
+## 124. Research notebook — matplotlib figures (2026-12-03)
+
+Cells can plot with matplotlib as in a QuantConnect notebook: the child renders headless (Agg), and after each cell
+every figure left open (up to 4) is returned as a PNG and closed; the notebook shows them under the cell. In the process
+sandbox matplotlib's cache goes to a writable scratch folder inside the run (`QL_SCRATCH` / `MPLCONFIGDIR`; the
+container already used `/tmp`). Live: a one-year SPY plot (31 KB PNG) in a 3.5 s run.
+
+Tests: `test_notebook.py` (+1: a PNG per open figure, none in the next cell), `Notebook.test.tsx` (the image renders).

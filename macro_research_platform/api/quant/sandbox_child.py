@@ -279,6 +279,15 @@ def _notebook(tmp, codelab) -> None:
                         observed=pd.DataFrame(z["observed"], index=idx, columns=cols), instruments=meta.get("instruments"))
     qmod.QuantBook._DATA = data
     pd.DataFrame({"a": [1.0, 2.0]}).rolling(2).mean().ewm(span=2).std().rank(axis=1)     # warm lazy imports
+    plt = None
+    try:                                           # matplotlib figures → PNG per cell (headless; font cache built now)
+        import base64
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        plt.figure(); plt.plot([0, 1]); plt.close("all")
+    except Exception:                              # noqa: BLE001 — not installed: qb.chart still works
+        plt = None
     hook, safe_builtins, result_path = _policy(tmp)
     ns = {"__builtins__": safe_builtins, "__name__": "notebook", "np": np, "pd": pd, "math": math, **qmod.NAMES}
     out = []
@@ -300,6 +309,18 @@ def _notebook(tmp, codelab) -> None:
             rec["error"] = f"{type(e).__name__}: {e}" + (f" (cell {k + 1}, line {line})" if line else "")
         rec["stdout"] = buf.getvalue()[-20000:]
         rec["charts"] = qmod.QuantBook._CHARTS[:6]
+        rec["images"] = []
+        if plt is not None:
+            try:
+                for num in plt.get_fignums()[:4]:
+                    png = io.BytesIO()
+                    plt.figure(num).savefig(png, format="png", dpi=90, bbox_inches="tight")
+                    if png.tell() <= 1_500_000:
+                        rec["images"].append(base64.b64encode(png.getvalue()).decode())
+            except Exception as e:                 # noqa: BLE001 — a figure that cannot be drawn
+                rec["stdout"] += f"\n[figure not rendered: {type(e).__name__}: {e}]"
+            finally:
+                plt.close("all")
         out.append(rec)
         if rec["error"]:
             break

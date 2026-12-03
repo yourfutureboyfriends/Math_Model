@@ -66,3 +66,14 @@ def test_indicator_values_match_their_definition_and_list_components():
         assert np.allclose(hl["simple_moving_average"], (close * 1.01).rolling(5).mean().iloc[-3:])
     finally:
         qcalgo.QuantBook._DATA = None
+
+
+def test_matplotlib_figures_come_back_as_png(monkeypatch):
+    import base64
+    monkeypatch.setattr(codeserver, "load_data", _fake_data)
+    out = sandbox.notebook_run(['qb = QuantBook()\nspy = qb.add_equity("SPY").symbol',
+                                'import matplotlib.pyplot as plt\nplt.plot([1, 2, 3])\nplt.title("t")',
+                                'x = 1'])
+    imgs = out["cells"][1]["images"]
+    assert len(imgs) == 1 and base64.b64decode(imgs[0])[:8] == b"\x89PNG\r\n\x1a\n"
+    assert out["cells"][2]["images"] == []                                  # figures are closed after each cell
