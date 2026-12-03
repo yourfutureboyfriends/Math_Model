@@ -3423,3 +3423,15 @@ notebooks on the server.
 
 Tests: `api/tests/test_notebook.py` (3: tickers and resolution read statically, a sandboxed run with output / table /
 chart / error and stop, unsafe and empty notebooks refused), `Notebook.test.tsx`, e2e `research notebook`.
+
+## 119. Research notebook — `qb.indicator` (2026-12-03)
+
+QuantConnect's `qb.indicator(indicator, symbol, n | timedelta | start, end, selector=...)` on QuantBook: the indicator
+is fed every loaded bar up to the end (a real warm-up) and returns its ready values over the window — one column named
+after it (`relative_strength_index`, `simple_moving_average` …) plus a column per component, both sub-indicators and
+value components (Bollinger: middle / upper / lower band, band width, %B; RSI: average gain / loss). Works with all 39
+indicators of the QuantConnect layer, bar-based ones included; `selector` feeds a function of each bar (e.g. the mid of
+high and low). Live: SPY's 14-day RSI 49.5 on 1 Dec 2026; 20-day Bollinger bands 700.2 – 771.3.
+
+Tests: `test_notebook.py` (+1: SMA equals pandas' rolling mean, Bollinger components present and ordered, selector).
+

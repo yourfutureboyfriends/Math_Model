@@ -4776,6 +4776,54 @@ class QuantBook:
             out.append(f)
         return pd.concat(out) if out else pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
 
+    def indicator(self, indicator, symbol, *args, resolution=None, selector=None, **k) -> pd.DataFrame:
+        """LEAN's qb.indicator(indicator, symbol, n | timedelta | start, end): the indicator fed with every loaded bar
+        up to the end (so its warm-up is real) and its ready values over the requested window — one column named after
+        the indicator, plus one per component for composite indicators (Bollinger bands, MACD signal …)."""
+        t = _sym(symbol)
+        d = self._data
+        if t not in d.close.columns:
+            raise ValueError(f"{t}: not loaded — add it first (qb.add_equity(\"{t}\")).")
+        full = self.history(t)
+        f = full.loc[t] if len(full) else full
+        args = [a for a in args if a not in (Resolution.DAILY, Resolution.HOUR, Resolution.MINUTE, Resolution.SECOND,
+                                             Resolution.TICK)]
+        periods = start = end = None
+        if args:
+            if isinstance(args[0], (int, np.integer)):
+                periods = int(args[0])
+            elif isinstance(args[0], timedelta):
+                start = d.close.index[-1] - args[0]
+            else:
+                start, end = args[0], (args[1] if len(args) > 1 else None)
+        name = _snake(type(indicator).__name__)
+        def parts():                       # sub-indicators and value components (re-read: some are replaced each update)
+            out = {}
+            for a, v in vars(indicator).items():
+                if a.startswith("_") or a in ("current", "updated") or v is indicator:
+                    continue
+                if isinstance(v, Indicator):
+                    out[_snake(a)] = v.current.value
+                elif isinstance(v, IndicatorDataPoint):
+                    out[_snake(a)] = v.value
+            return out
+        rows = []
+        for ts, r in f.iterrows():
+            if end is not None and ts > pd.Timestamp(end):
+                break
+            bar = TradeBar(Symbol(t), ts.to_pydatetime(), r["open"], r["high"], r["low"], r["close"], r["volume"])
+            indicator.update(bar if selector is None else IndicatorDataPoint(ts.to_pydatetime(), float(selector(bar))))
+            if indicator.is_ready:
+                row = {"time": ts, name: indicator.current.value}
+                row.update(parts())
+                rows.append(row)
+        out = pd.DataFrame(rows).set_index("time") if rows else pd.DataFrame(columns=[name])
+        if start is not None:
+            out = out[out.index >= pd.Timestamp(start)]
+        if periods is not None:
+            out = out.iloc[-periods:]
+        return out
+
     def chart(self, name: str, values) -> None:
         """Plot a Series (or each column of a DataFrame) against its index in the notebook's output."""
         s = values.to_frame(name) if isinstance(values, pd.Series) else pd.DataFrame(values)
@@ -4783,8 +4831,8 @@ class QuantBook:
         QuantBook._CHARTS.append({"name": str(name), "series": {str(c): [[str(i)[:19], None if pd.isna(v) else float(v)]
                                                                          for i, v in s[c].items()] for c in s.columns}})
 
-    AddEquity, AddForex, AddCrypto, AddFuture, History, Symbol, Chart = (
-        add_equity, add_forex, add_crypto, add_future, history, symbol, chart)
+    AddEquity, AddForex, AddCrypto, AddFuture, History, Symbol, Chart, Indicator = (
+        add_equity, add_forex, add_crypto, add_future, history, symbol, chart, indicator)
 
 
 NAMES["QuantBook"] = QuantBook

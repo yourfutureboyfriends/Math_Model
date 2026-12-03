@@ -46,3 +46,23 @@ def test_unsafe_cells_are_refused_before_running():
         sandbox.notebook_run(['qb = QuantBook()\nqb.add_equity("SPY")', 'import os\nos.listdir("/")'])
     with pytest.raises(sandbox.SandboxError, match="Add a security"):
         sandbox.notebook_run(['1 + 1'])
+
+
+def test_indicator_values_match_their_definition_and_list_components():
+    from datetime import timedelta
+    from api.quant import qcalgo
+    qcalgo.QuantBook._DATA = _fake_data(["SPY"], None)
+    try:
+        qb = qcalgo.QuantBook()
+        spy = qb.add_equity("SPY").symbol
+        sma = qb.indicator(qcalgo.SimpleMovingAverage(10), spy, 50)
+        close = qb.history(spy).loc["SPY"]["close"]
+        assert len(sma) == 50
+        assert np.allclose(sma["simple_moving_average"], close.rolling(10).mean().iloc[-50:])
+        bb = qb.indicator(qcalgo.BollingerBands(20, 2), spy, timedelta(days=60))
+        assert {"middle_band", "upper_band", "lower_band", "percent_b"} <= set(bb.columns)
+        assert (bb["upper_band"] >= bb["lower_band"]).all()
+        hl = qb.indicator(qcalgo.SimpleMovingAverage(5), spy, 3, selector=lambda b: b.high)
+        assert np.allclose(hl["simple_moving_average"], (close * 1.01).rolling(5).mean().iloc[-3:])
+    finally:
+        qcalgo.QuantBook._DATA = None
