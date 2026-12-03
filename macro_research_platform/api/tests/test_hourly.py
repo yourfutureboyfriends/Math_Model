@@ -34,10 +34,9 @@ def test_cash_earns_the_same_interest_hourly_as_daily():
     w_d = pd.DataFrame(0.0, index=pd.bdate_range("2026-03-02", periods=40), columns=["AAA"])
     rh = codelab.backtest(w_h, _data(w_h.index), {"capital": 1_000_000, "cash_spread": 0.0}, "2026-03-02")
     rd = codelab.backtest(w_d, _data(w_d.index), {"capital": 1_000_000, "cash_spread": 0.0}, "2026-03-02")
-    gain_h = rh["nav"].dropna().iloc[-1] / rh["nav"].dropna().iloc[0]
-    gain_d = rd["nav"].dropna().iloc[-1] / rd["nav"].dropna().iloc[0]
-    # within one day of interest: the first date accrues on the hourly run, not on the daily one (open item, §115)
-    assert gain_h == pytest.approx(gain_d, abs=0.0002 * 1.01 + 1e-9)
+    gain_h = float((1 + rh["ret"].fillna(0)).prod())
+    gain_d = float((1 + rd["ret"].fillna(0)).prod())
+    assert gain_h == pytest.approx(gain_d, rel=1e-9)                      # 39 daily accruals in both
 
 
 def test_scheduled_events_fire_at_their_bar_once_a_day():
