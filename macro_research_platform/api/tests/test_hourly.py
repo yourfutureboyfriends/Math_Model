@@ -73,5 +73,12 @@ def test_resolution_is_read_from_both_headers():
 def test_hourly_loader_scope():
     with pytest.raises(ValueError, match="USD account"):
         codeserver.load_hourly(["SPY"], "2026-06-01", account="EUR")
-    with pytest.raises(ValueError, match="daily bars only"):
-        codeserver.load_hourly(["ES=F"], "2026-06-01")
+    with pytest.raises(ValueError, match="two years"):
+        codeserver.load_hourly(["ES=F", "EURUSD=X"], "2020-01-02")       # futures and FX are hourly now (§120)
+
+
+def test_weekend_bars_do_not_accrue():
+    # futures and FX trade on Sunday evenings: rates are per business day, so Sunday's bars accrue nothing
+    idx = pd.DatetimeIndex(["2026-03-06 15:00", "2026-03-08 18:00", "2026-03-08 19:00", "2026-03-09 10:00"])  # Fri, Sun, Sun, Mon
+    d = _data(idx)
+    assert list(d.day_weight) == [1.0, 0.0, 0.0, 1.0]

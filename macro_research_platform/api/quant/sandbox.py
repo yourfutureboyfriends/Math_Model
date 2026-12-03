@@ -255,8 +255,8 @@ def check(code: str, uploads_required: bool = True) -> Dict[str, Any]:
     if resolution not in ("daily", "hour"):
         raise SandboxError('RESOLUTION must be "daily" or "hour".')
     if resolution == "hour" and (header.get("TRADABLE_UNIVERSE") or opts or funds or header.get("FX_HEDGE")):
-        raise SandboxError("Hourly mode takes an explicit UNIVERSE of US listings and crypto (no server universes, "
-                           "options, fundamentals or FX hedge yet).")
+        raise SandboxError("Hourly mode takes an explicit UNIVERSE of US listings, crypto, FX pairs and futures (no "
+                           "server universes, options, fundamentals or FX hedge yet).")
     return {"universe": [str(u).upper() for u in uni], "start": str(header.get("START") or "2005-01-01")[:10],
             "resolution": resolution, "params": params, "benchmark": str(header.get("BENCHMARK") or "SPY").upper(),
             "holdout": str(header["HOLDOUT"])[:10] if header.get("HOLDOUT") else None,

@@ -3435,3 +3435,24 @@ high and low). Live: SPY's 14-day RSI 49.5 on 1 Dec 2026; 20-day Bollinger bands
 
 Tests: `test_notebook.py` (+1: SMA equals pandas' rolling mean, Bollinger components present and ordered, selector).
 
+
+## 120. Hourly futures and FX (user's choice) (2026-12-03)
+
+`load_hourly` now takes FX pairs and futures beside US listings and crypto (`_hourly_total_return`): both trade round
+the clock (every Yahoo hour, New York time) and are built as on daily data — FX: spot return + (base − quote) carry +
+the account's cash rate; futures: futures return + cash rate, with `contract_value` for contract orders — the daily
+parts credited once a day. Futures roll jumps are found on daily data against the spot reference (the same
+`roll_corrected` as daily) and removed from the roll day's largest hourly move.
+
+**Bug found by checking hourly against daily:** both trade on Sunday evenings, so "the first bar of each date" credited
+a sixth day of carry / interest a week while rates are per business day (annual ÷ 252) — ES's construction added +1.13%
+over Mar–Nov 2026 hourly against +0.51% daily, EUR/USD +1.86% against +1.54%. Now only weekday dates accrue — in the
+engine too (`Data.day_weight`, which also governed cash interest on any hourly run holding these or crypto): hourly
++0.53% / +1.55% against daily +0.51% / +1.54%. (Raw hourly and daily returns still differ by the two feeds' different
+closing times: 1.3 points for ES over the period.)
+
+Live through the sandbox: a QuantConnect algorithm holding two E-mini contracts and 20% EUR/USD on hourly bars —
+7.7% annualised, 10.9% volatility (two contracts ≈ 73% index exposure).
+
+Tests: `test_hourly.py` (weekend bars accrue nothing; futures and FX accepted, the two-year window enforced); Quant
+suites 73 passed.

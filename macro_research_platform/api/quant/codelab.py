@@ -149,8 +149,10 @@ class Data:
         # excess returns subtract it once. Daily data: weight 1 on every bar (unchanged).
         self.intraday = bool(len(idx) > 1 and (idx != idx.normalize()).any())
         if self.intraday:
+            # first bar of each weekday date: rates are per business day (annual ÷ 252), and futures, FX and crypto
+            # trade on Sunday evenings — counting those dates credited six days a week (§120)
             dates = idx.normalize()
-            self.day_weight = np.r_[True, dates[1:] != dates[:-1]].astype(float)
+            self.day_weight = (np.r_[True, dates[1:] != dates[:-1]] & (dates.weekday < 5)).astype(float)
             self.rf = self.rf * self.day_weight
         else:
             self.day_weight = np.ones(len(idx))

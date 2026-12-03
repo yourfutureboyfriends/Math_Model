@@ -401,11 +401,10 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
     if not syms or len(syms) > 50:
         raise ValueError("Hourly mode takes 1–50 tickers.")
     check_tradable(syms)
-    other = [x for x in syms if fx_pair(x) or fut_mod.is_future(x)]
-    if other:
-        raise ValueError(f"{', '.join(other[:5])}: FX pairs and futures run on daily bars only for now.")
-    inst = inst_mod.meta(syms)
-    foreign = [x for x in syms if inst[x].get("asset_class") != "crypto" and inst[x].get("country") != "US"]
+    fx_syms = [x for x in syms if fx_pair(x)]
+    fut_syms = [x for x in syms if fut_mod.is_future(x)]
+    inst = inst_mod.meta([x for x in syms if x not in fx_syms and x not in fut_syms]) if len(fx_syms) + len(fut_syms) < len(syms) else {}
+    foreign = [x for x in inst if inst[x].get("asset_class") != "crypto" and inst[x].get("country") != "US"]
     if foreign:
         raise ValueError(f"{', '.join(foreign[:5])}: hourly mode covers US listings and crypto (USD) for now.")
     earliest = pd.Timestamp.today().normalize() - pd.Timedelta(days=HOUR_WINDOW_DAYS - HOURLY_WARM_DAYS)
@@ -420,7 +419,7 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
         if raw is None or raw.empty:
             missing.append(x)
             continue
-        if inst[x].get("asset_class") == "crypto":
+        if x in fx_syms or x in fut_syms or inst[x].get("asset_class") == "crypto":     # round the clock
             f = raw.copy()
             f.index = f.index.tz_localize("UTC").tz_convert("America/New_York").tz_localize(None)
             if f.index.duplicated().any():          # the hour repeated when daylight saving ends: one bar for it
@@ -443,6 +442,14 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
     mv = pd.DataFrame(rv).ffill().to_numpy().copy()
     mv[np.arange(len(rv))[:, None] > last_pos[None, :]] = np.nan
     marks = pd.DataFrame(mv, index=idx, columns=syms)
+    contract_value = None
+    if fx_syms or fut_syms:
+        tr = _hourly_total_return(fx_syms, fut_syms, idx, close, open_, warm, t1)
+        for s in fx_syms + fut_syms:
+            marks[s], open_[s], high[s], low[s] = tr["close"][s], tr["open"][s], tr["close"][s], tr["close"][s]
+            vol[s] = pd.Series(1e9, index=idx).where(observed[s])
+        inst.update(tr["instruments"])
+        contract_value = tr["contract_value"]
     days = idx.normalize()
     by_day = rates.daily(days.unique(), "USD")                              # a day's rate; Data weights it to one bar a day
     rf = pd.Series(by_day.reindex(days).to_numpy(), index=idx)
@@ -454,8 +461,78 @@ def load_hourly(universe: Sequence[str], start: str, end: Optional[str] = None, 
             "bars_per_day": {x: (None if pd.isna(v) else round(float(v), 1)) for x, v in per_day.items()},
             "accrual": "interest, financing and borrow once a day, on the first bar of each date",
             "lookbacks": "indicator and history lengths count hourly bars"}
-    return codelab.Data(marks, open_, high, low, vol, rf=rf, observed=observed, provenance=prov, instruments=inst,
+    if fx_syms or fut_syms:
+        prov["sessions"] += "; FX pairs and futures every hour (total-return instruments: carry / cash once a day)"
+        prov["futures_fx"] = tr["info"]
+    data = codelab.Data(marks, open_, high, low, vol, rf=rf, observed=observed, provenance=prov, instruments=inst,
                         account_currency="USD")
+    if contract_value is not None and len(contract_value.columns):
+        data.contract_value = contract_value
+    return data
+
+
+def _hourly_total_return(fx_syms: List[str], fut_syms: List[str], idx: pd.DatetimeIndex, close: pd.DataFrame,
+                         open_: pd.DataFrame, warm: pd.Timestamp, t1: pd.Timestamp) -> Dict[str, Any]:
+    """FX pairs and futures on hourly bars as the daily builders make them (spot / futures return + carry or cash),
+    with the daily parts credited once a day on the first bar of each date (as the engine credits interest). Futures
+    roll jumps: found on daily data against the spot reference (futures.roll_corrected), then removed from the roll
+    day's largest hourly move."""
+    from api.quant import futures as fut_mod
+    from api.quant import rates
+    days = idx.normalize()
+    day_start = pd.Series(np.r_[True, days[1:] != days[:-1]] & (days.weekday < 5), index=idx)   # business days (§120)
+    per_bar = lambda s: pd.Series(s.reindex(days).to_numpy(), index=idx)         # a daily series on each bar
+    acct = per_bar(rates.daily(days.unique(), "USD"))
+    out = {"close": {}, "open": {}}
+    cv, inst, info = {}, {}, {}
+    daily = None
+    if fut_syms:
+        proxies = sorted({fut_mod.contract(f).proxy for f in fut_syms if fut_mod.contract(f).proxy})
+        daily = qdata.panel(fut_syms + proxies, start=(warm - pd.Timedelta(days=60)).strftime("%Y-%m-%d"),
+                            end=t1.strftime("%Y-%m-%d"), fill=False)[0]
+    for s in fx_syms + fut_syms:
+        c = close[s]
+        ok = c.notna()
+        cc = c.ffill()
+        r = cc.pct_change(fill_method=None).fillna(0.0)
+        if s in fx_syms:
+            base, quote = fx_pair(s)
+            rb = per_bar(rates.daily(days.unique(), base)) if rates.known(base) else 0.0
+            rq = per_bar(rates.daily(days.unique(), quote)) if rates.known(quote) else 0.0
+            r = r + day_start * (rb - rq + acct)
+            inst[s] = {"country": "FX", "quote_currency": "USD", "currency": "USD", "asset_class": "fx", "base": base,
+                       "quote": quote, "name": f"{base}/{quote}", "sector": "Currencies", "sec_fee": False, "wht": 0.0,
+                       "tax_buy_bps": 0.0, "tax_sell_bps": 0.0, "lot_size": 1, "unit_divisor": 1.0}
+            info[s] = {"carry": "base − quote short rates, once a day"}
+        else:
+            k = fut_mod.contract(s)
+            fixed = 0
+            if k.proxy and daily is not None and s in daily["close"].columns and k.proxy in daily["close"].columns:
+                fd = daily["close"][s].pct_change(fill_method=None)
+                pdr = daily["close"][k.proxy].ffill().pct_change(fill_method=None)
+                corrected, _ = fut_mod.roll_corrected(fd, pdr, k.roll_months)
+                jumps = (fd - corrected)[(fd - corrected).abs() > 1e-12]
+                for day, j in jumps.items():
+                    on = (days == pd.Timestamp(day).normalize())
+                    if on.any():
+                        bar = r[on].abs().idxmax()
+                        r[bar] = (1 + r[bar]) / (1 + j) - 1
+                        fixed += 1
+            r = r + day_start * acct
+            cv[s] = cc * k.multiplier
+            inst[s] = {"country": "FUT", "quote_currency": "USD", "currency": "USD", "asset_class": "future",
+                       "margin": k.margin, "multiplier": k.multiplier, "name": f"{k.name} (continuous)",
+                       "sector": k.sector, "sec_fee": False, "wht": 0.0, "tax_buy_bps": 0.0, "tax_sell_bps": 0.0,
+                       "lot_size": 1, "unit_divisor": 1.0}
+            info[s] = {"contract": k.name, "multiplier": k.multiplier, "roll_days_corrected": fixed,
+                       "roll_treatment": (f"daily roll jumps (vs {k.proxy}) removed from the roll day's largest hourly move"
+                                          if k.proxy else "unadjusted at rolls")}
+        started = ok.cumsum() > 0
+        level = ((1 + r.where(started, 0.0)).cumprod() * 100.0).where(started)
+        out["close"][s] = level
+        out["open"][s] = level.shift(1) * (open_[s] / cc.shift(1))
+    return {"close": pd.DataFrame(out["close"], index=idx), "open": pd.DataFrame(out["open"], index=idx),
+            "contract_value": pd.DataFrame(cv, index=idx), "instruments": inst, "info": info}
 
 
 def _futures_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str, raw: Dict[str, pd.DataFrame],
