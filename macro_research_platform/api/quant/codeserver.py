@@ -327,6 +327,9 @@ def load_data(universe: Sequence[str], start: str, end: Optional[str] = None,
                         pan["volume"][cols], rf=rf, vix=vix, observed=observed, rf_known=rf is not None, provenance=prov,
                         instruments=inst, account_currency=account, usd_per_unit=usd_per_unit, settle=settle,
                         options=opt_frames or None, fundamentals=fund or None, **micro)
+    fut_cv = [b["contract_value"] for k, b in extra if k == "futures"]
+    if fut_cv:
+        data.contract_value = fut_cv[0].reindex(data.close.index)
     data.provenance["data_inputs"] = input_hashes(data)
     data.provenance["data_request"] = {"universe": list(universe), "start": start, "end": end, "account": account,
                                        "options": options, "fundamentals": list(fundamentals) if fundamentals else None}
@@ -463,7 +466,7 @@ def _futures_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str
     the day's rate like any USD listing would be (here: the USD return, an approximation stated in the info)."""
     from api.quant import futures as fut_mod
     from api.quant import rates
-    out = {k: {} for k in ("close", "open", "high", "low", "volume", "observed", "tick_bps")}
+    out = {k: {} for k in ("close", "open", "high", "low", "volume", "observed", "tick_bps", "contract_value")}
     inst, info = {}, {}
     acct_rf = rates.daily(idx, account) if rates.known(account) else pd.Series(0.0, index=idx)
     for s in symbols:
@@ -488,6 +491,7 @@ def _futures_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str
         out["volume"][s] = pd.Series(1e9, index=idx).where(ok)     # liquid front months: not volume-limited here
         out["observed"][s] = ok
         out["tick_bps"][s] = pd.Series(c.tick_bps, index=idx)
+        out.setdefault("contract_value", {})[s] = cc * c.multiplier
         inst[s] = {"country": "FUT", "quote_currency": account, "currency": account, "unit_divisor": 1.0, "fx_ticker": None,
                    "tax_buy_bps": 0.0, "tax_sell_bps": 0.0, "tax_note": None, "sec_fee": False, "wht": 0.0, "lot_size": 1,
                    "asset_class": "future", "margin": c.margin, "multiplier": c.multiplier, "name": f"{c.name} (continuous)",

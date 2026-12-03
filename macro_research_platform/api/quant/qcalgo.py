@@ -2437,7 +2437,9 @@ class QCAlgorithm:
             raise ValueError(f"Order for {t}: not in the universe (add_equity it, or select it in add_universe).")
         if not q:
             return OrderTicket(self, 0, Symbol(t), 0.0, kind, tag)
-        reason = self._ql_pretrade(t, q, prices.get("limit") or prices.get("price"))
+        k = self._ql_k(t)                                     # futures: q is in contracts
+        q_engine = q * k if k else q
+        reason = self._ql_pretrade(t, q_engine, prices.get("limit") or prices.get("price"))
         if reason:
             tk = OrderTicket(self, 0, Symbol(t), q, kind, tag, **prices)
             tk.status = OrderStatus.INVALID
@@ -2447,12 +2449,23 @@ class QCAlgorithm:
         engine_kind = {OrderType.MARKET: "market", OrderType.MARKET_ON_OPEN: "market", OrderType.MARKET_ON_CLOSE: "moc",
                        OrderType.LIMIT: "limit", OrderType.STOP_MARKET: "stop", OrderType.STOP_LIMIT: "stop_limit",
                        OrderType.TRAILING_STOP: "trailing"}[kind]
-        oid = self._ql_ctx.order_shares(t, q, engine_kind, price=prices.get("price"), limit=prices.get("limit"),
+        oid = self._ql_ctx.order_shares(t, q_engine, engine_kind, price=prices.get("price"), limit=prices.get("limit"),
                                      trail=prices.get("trail"))
         tk = OrderTicket(self, oid, Symbol(t), q, kind, tag, **prices)
         self._ql_tickets[oid] = tk
         self._ql_emit(OrderEvent(oid, tk.symbol, self.time, OrderStatus.SUBMITTED, message=tag))
         return tk
+
+    def _ql_k(self, t: str, i: Optional[int] = None) -> Optional[float]:
+        """Futures: engine units per contract at bar i — contract value (multiplier × front-month price) over the
+        collateralised instrument's level. None for anything else (quantities are then shares)."""
+        d = getattr(getattr(self, "_ql_ctx", None), "_data", None)
+        cv = getattr(d, "contract_value", None) if d is not None else None
+        if cv is None or t not in cv.columns:
+            return None
+        i = self._ql_ctx.i if i is None else i
+        v, lvl = float(cv[t].iloc[i]), float(d.close[t].iloc[i])
+        return v / lvl if np.isfinite(v) and np.isfinite(lvl) and lvl > 0 and v > 0 else None
 
     # ── account model ──
     def _ql_price(self, t: str, hint=None) -> float:
@@ -2599,11 +2612,17 @@ class QCAlgorithm:
         t = _sym(symbol)
         sec = self.securities.get(t)
         px = sec.price if sec is not None else float(self._ql_ctx.close.get(t, np.nan))
+        k = self._ql_k(t)
+        if k and px and np.isfinite(px):
+            px = px * k                                          # futures: size in contracts (one contract's value)
         if not px or not np.isfinite(px):
             return 0.0
         tpv = self.portfolio.total_portfolio_value * (1 - self.settings.free_portfolio_value_percentage)
         want = math.floor(abs(target) * tpv / px) * (1 if target >= 0 else -1)
-        return float(want - self.portfolio[t].quantity - self._ql_open_quantity(t))
+        held = self.portfolio[t].quantity
+        if k:
+            held = float(round(held))                   # futures: whole contracts (the held count drifts slightly, §116)
+        return float(want - held - self._ql_open_quantity(t))
 
     def _ql_open_quantity(self, t: str) -> float:
         return sum(tk.quantity - tk.quantity_filled for tk in self.transactions.get_open_orders(t)
@@ -2779,22 +2798,29 @@ def adapter(cls, header: Dict[str, Any]) -> Callable:
                     if b is not None:
                         sec.open, sec.high, sec.low, sec.volume, sec.has_data = b.open, b.high, b.low, b.volume, True
                 h = algo.portfolio[t]
-                h.price = px
-                h.quantity = round(float(units.get(t, 0.0)) * cap, 6)        # shares (engine units × capital)
+                k = algo._ql_k(t, i)
+                if k:                                            # futures: contracts, valued at one contract's value
+                    h.price = px * k
+                    h.quantity = round(float(units.get(t, 0.0)) * cap / k, 6)
+                else:
+                    h.price = px
+                    h.quantity = round(float(units.get(t, 0.0)) * cap, 6)        # shares (engine units × capital)
 
     def process_fills(algo, ctx):
         for ex in ctx.executions:
             ids = ex.get("ids") or []
-            qty_left = round(ex["shares"], 6)
-            px = ex["price"] * 1.0
             t = ex["ticker"]
+            k = algo._ql_k(t, ctx.i)
+            shares = ex["shares"] / k if k else ex["shares"]     # futures: contracts at one contract's value
+            qty_left = round(shares, 6)
+            px = ex["price"] * (k if k else 1.0)
             h = algo.portfolio[t]
-            prev_q = h.quantity - ex["shares"]
-            if abs(h.quantity) > 1e-9 and (prev_q == 0 or np.sign(prev_q) == np.sign(ex["shares"])):
-                h.average_price = ((h.average_price * abs(prev_q)) + px * abs(ex["shares"])) / abs(h.quantity)
+            prev_q = h.quantity - shares
+            if abs(h.quantity) > 1e-9 and (prev_q == 0 or np.sign(prev_q) == np.sign(shares)):
+                h.average_price = ((h.average_price * abs(prev_q)) + px * abs(shares)) / abs(h.quantity)
             elif abs(h.quantity) <= 1e-9:
                 h.average_price = 0.0
-            algo._ql_book_lots(t, round(ex["shares"], 6), px, ex["date"], ctx.i)
+            algo._ql_book_lots(t, round(shares, 6), px, ex["date"], ctx.i)
             for oid in ids:
                 tk = algo._ql_tickets.get(oid)
                 if tk is None or abs(qty_left) < 1e-9:

@@ -188,6 +188,9 @@ class Data:
         # uploaded custom data (CUSTOM_DATA = [...]): data.custom["name"] — dates × its columns, as of each session
         # (a row dated d is known from d's close); `_new` = 1 on sessions that received a fresh row
         self.custom = {k: v.reindex(idx) for k, v in (custom or {}).items()}
+        # futures: one contract's value (multiplier × front-month price) per bar — set by codeserver.load_data, read by
+        # the QuantConnect layer to trade and report contracts (§116)
+        self.contract_value = None
 
     def __getattr__(self, name: str):
         # only reached for attributes that do not exist: explain live-trading fields instead of a bare AttributeError
@@ -208,6 +211,8 @@ class Data:
                  fundamentals={k: v.iloc[:n] for k, v in self.fund.items()} or None,
                  custom={k: v.iloc[:n] for k, v in self.custom.items()} or None)
         d.members = self.members.iloc[:n] if getattr(self, "members", None) is not None else None
+        if self.contract_value is not None:
+            d.contract_value = self.contract_value.iloc[:n]
         return d
 
     @property

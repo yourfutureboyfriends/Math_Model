@@ -3369,3 +3369,19 @@ half-day (13:00 close) is the backtest's final bar, on which no decision is take
 Open: hourly FX, futures and non-US listings; contract-quantity futures orders; not yet exercised in the browser.
 
 Tests: `api/tests/test_hourly.py` (5); Quant Lab suites pass (70 in the touched files).
+
+## 116. Quant Lab — futures in contracts (QuantConnect quantities) (2026-12-03)
+
+§114 traded futures by weight only. Now each futures bar carries one contract's value (`Data.contract_value` =
+multiplier × front-month price, from `codeserver._futures_instruments`), and the QuantConnect layer converts at its
+boundary with the engine (`QCAlgorithm._ql_k` = contract value ÷ the collateralised level): `market_order(mapped, 3)`
+is three contracts; `portfolio[mapped].quantity` is in contracts, priced at a contract's value (holdings value and
+P/L = contracts × change in contract value); fills report contracts; `calculate_order_quantity` / `set_holdings` size
+whole contracts (with LEAN's 0.25% free-cash buffer). Bars and indicators stay on the collateralised series.
+
+Live: $1m, `market_order(ES, 2)` → 2 contracts at $299,475 each on 3 Jan 2025 (= 50 × the front-month price), holding
+$599,049. Approximation: the held count drifts (2.000 → 2.037 over two years) because the engine holds fixed units of the
+collateralised series, which drifts from the raw price with the cash rate and roll corrections (~1% a year); sizing
+counts held futures as whole contracts so targets still produce whole-contract orders.
+
+Tests: `test_futures.py` (+1: orders and holdings in contracts, sizing to whole contracts); Quant Lab suites 84 passed.

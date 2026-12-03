@@ -84,3 +84,29 @@ class A(QCAlgorithm):
     algo = st["on_bar"].state["algo"]
     assert str(algo.es.mapped) in ("ES=F", "ES=F ") or getattr(algo.es.mapped, "value", None) == "ES=F"
     assert res["nav"].dropna().iloc[-1] != pytest.approx(res["nav"].dropna().iloc[0])      # it traded
+
+
+def test_orders_and_holdings_are_in_contracts():
+    d = _future_data()
+    d.contract_value = (d.close * 0 + 1) * 250_000.0                 # one contract = $250k throughout
+    d.contract_value["AAA"] = np.nan
+    d.contract_value = d.contract_value[["ES=F"]]
+    code = """
+class A(QCAlgorithm):
+    def initialize(self):
+        self.set_start_date(2022, 2, 1)
+        self.es = self.add_future("ES")
+        self.seen = []
+    def on_data(self, data):
+        if not self.portfolio.invested:
+            self.market_order(self.es.mapped, 3)
+        else:
+            h = self.portfolio[self.es.mapped]
+            self.seen.append((h.quantity, h.price, self.calculate_order_quantity(self.es.mapped, 1.5)))
+"""
+    st = codelab.load_strategy(code)
+    codelab.backtest(None, d, {"capital": 1_000_000}, "2022-02-01", on_bar=st["on_bar"])
+    q, px, more = st["on_bar"].state["algo"].seen[0]
+    # held contracts drift slightly as the collateralised level and the contract value diverge (documented, §116)
+    assert q == pytest.approx(3.0, rel=0.01) and px == pytest.approx(250_000.0)
+    assert more == 2.0          # 150% of ~$1m less LEAN's 0.25% buffer = 5 whole contracts; 3 held → 2 more
