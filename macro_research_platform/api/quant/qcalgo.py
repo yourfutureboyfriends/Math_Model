@@ -169,6 +169,16 @@ def crypto_yahoo(ticker: str):
     return f"{b}-{q}", None
 
 
+def _fut():
+    """api/quant/futures.py: in the sandbox child it is pre-loaded by file path as 'ql_futures' (the child cannot import
+    the platform package); everywhere else, the normal import."""
+    import sys as _sys
+    m = _sys.modules.get("ql_futures")
+    if m is None:
+        from api.quant import futures as m
+    return m
+
+
 def _sym(x: Any) -> str:
     return x.value if isinstance(x, Symbol) else (x.symbol.value if isinstance(x, Security) else str(x).upper())
 
@@ -2153,7 +2163,7 @@ class QCAlgorithm:
         """Subscribe to a continuous front-month future ('ES', Futures.Indices.SP_500_E_MINI …): free Yahoo data,
         collateralised (futures return + cash rate), roll jumps corrected where a spot reference exists
         (api/quant/futures.py). `security.mapped` is the tradable continuous contract; trade it with set_holdings."""
-        from api.quant import futures as fut_mod
+        fut_mod = _fut()
         t = fut_mod.yahoo(ticker)
         self._ql_approx.add(f"add_future('{ticker}'): continuous front month ({t}); "
                             + fut_mod.CONTRACTS[t[:-2]].name + " — see the run's futures notes for roll treatment")
@@ -3030,7 +3040,7 @@ def _read_call(m: str, args: List[Any], n, h: Dict[str, Any], note) -> None:
         if approx:
             note("approximated", n.lineno, f"add_crypto('{args[0]}')", approx)
     elif m == "add_future":
-        from api.quant import futures as fut_mod
+        fut_mod = _fut()
         try:
             t = fut_mod.yahoo(args[0])
         except ValueError as e:
@@ -4363,7 +4373,7 @@ class _FutureGroup(type):
     def __getattr__(cls, name):
         if name.startswith("_"):
             raise AttributeError(name)
-        from api.quant import futures as fut_mod
+        fut_mod = _fut()
         return fut_mod.QC_NAMES.get(name.replace("_", "").upper(), name)
 
 
@@ -4682,3 +4692,99 @@ def _sync_twins(cls) -> None:
 
 
 _sync_twins(QCAlgorithm)
+
+
+# ── research notebook (QuantConnect's QuantBook) ─────────────────────────────
+class QuantBook:
+    """The research notebook's handle on the platform's data (QuantConnect's QuantBook), in a notebook cell:
+
+        qb = QuantBook()
+        spy = qb.add_equity("SPY").symbol
+        df = qb.history(spy, 252)                       # MultiIndex (symbol, time): open, high, low, close, volume
+        qb.chart("SPY close", df.loc["SPY"]["close"])
+
+    Prices are split- and dividend-adjusted, daily (hourly when a cell adds a security with Resolution.HOUR). The
+    notebook loads the securities its cells add before running them, so add_* must name its ticker literally."""
+    _DATA = None                                   # codelab.Data for this notebook run (set by the sandbox child)
+    _CHARTS: List[Dict[str, Any]] = []
+
+    def __init__(self, *a, **k):
+        if QuantBook._DATA is None:
+            raise RuntimeError("QuantBook has no data: add a security with a literal ticker, e.g. qb.add_equity(\"SPY\").")
+        self._data = QuantBook._DATA
+        self.securities: Dict[str, Security] = {}
+        self.time = self._data.close.index[-1].to_pydatetime()
+
+    def _add(self, t: str, resolution=None) -> Security:
+        if t not in self._data.close.columns:
+            raise ValueError(f"{t}: not loaded — add it with a literal ticker so the notebook can load it before running.")
+        sec = self.securities.get(t) or Security(t, resolution or Resolution.DAILY)
+        c = self._data.close[t].dropna()
+        if len(c):
+            sec.price = sec.close = float(c.iloc[-1])
+        self.securities[t] = sec
+        return sec
+
+    def add_equity(self, ticker, resolution=None, *a, **k) -> Security:
+        return self._add(_sym(ticker), resolution)
+
+    def add_forex(self, ticker, resolution=None, *a, **k) -> Security:
+        t = _sym(ticker)
+        return self._add(t if t.endswith("=X") else f"{t}=X", resolution)
+
+    def add_crypto(self, ticker, resolution=None, *a, **k) -> Security:
+        return self._add(crypto_yahoo(_sym(ticker))[0], resolution)
+
+    def add_future(self, ticker, resolution=None, *a, **k) -> Security:
+        fut_mod = _fut()
+        sec = self._add(fut_mod.yahoo(ticker), resolution)
+        sec.mapped = sec.Mapped = sec.symbol
+        return sec
+
+    def symbol(self, ticker) -> Symbol:
+        return Symbol(_sym(ticker))
+
+    def history(self, symbols, *args, resolution=None, periods=None, start=None, end=None, **k) -> pd.DataFrame:
+        """LEAN forms: history(symbols, n), history(symbols, timedelta), history(symbols, start, end), and the keywords
+        periods / start / end. Rows (symbol, time); columns open, high, low, close, volume."""
+        syms = [_sym(s) for s in (symbols if isinstance(symbols, (list, tuple, set)) else [symbols])]
+        args = [a for a in args if a not in (Resolution.DAILY, Resolution.HOUR, Resolution.MINUTE, Resolution.SECOND,
+                                             Resolution.TICK)]
+        if args:
+            if isinstance(args[0], (int, np.integer)):
+                periods = int(args[0])
+            elif isinstance(args[0], timedelta):
+                start = self._data.close.index[-1] - args[0]
+            else:
+                start = args[0]
+                end = args[1] if len(args) > 1 else end
+        d = self._data
+        out = []
+        for t in syms:
+            if t not in d.close.columns:
+                raise ValueError(f"{t}: not loaded — add it first (qb.add_equity(\"{t}\")).")
+            obs = d.observed[t] if t in d.observed.columns else d.close[t].notna()
+            f = pd.DataFrame({"open": d.open[t], "high": d.high[t], "low": d.low[t], "close": d.close[t],
+                              "volume": d.volume[t]})[obs.to_numpy()]
+            if start is not None:
+                f = f[f.index >= pd.Timestamp(start)]
+            if end is not None:
+                f = f[f.index <= pd.Timestamp(end)]
+            if periods is not None:
+                f = f.iloc[-int(periods):]
+            f.index = pd.MultiIndex.from_product([[t], f.index], names=["symbol", "time"])
+            out.append(f)
+        return pd.concat(out) if out else pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+
+    def chart(self, name: str, values) -> None:
+        """Plot a Series (or each column of a DataFrame) against its index in the notebook's output."""
+        s = values.to_frame(name) if isinstance(values, pd.Series) else pd.DataFrame(values)
+        s = s.dropna(how="all").iloc[-2000:]
+        QuantBook._CHARTS.append({"name": str(name), "series": {str(c): [[str(i)[:19], None if pd.isna(v) else float(v)]
+                                                                         for i, v in s[c].items()] for c in s.columns}})
+
+    AddEquity, AddForex, AddCrypto, AddFuture, History, Symbol, Chart = (
+        add_equity, add_forex, add_crypto, add_future, history, symbol, chart)
+
+
+NAMES["QuantBook"] = QuantBook

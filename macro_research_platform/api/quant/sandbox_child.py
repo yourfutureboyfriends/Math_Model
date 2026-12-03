@@ -1,5 +1,6 @@
 """Child process for api/quant/sandbox.py. argv: <tmpdir> <path to codelab.py>. Writes result.json."""
 import importlib.util
+import os
 import json
 import sys
 import traceback
@@ -16,6 +17,12 @@ def main() -> None:
         qspec = importlib.util.spec_from_file_location("qcalgo", sys.argv[3])
         qmod = importlib.util.module_from_spec(qspec)
         sys.modules["qcalgo"] = qmod
+        fpath = os.path.join(os.path.dirname(sys.argv[3]), "futures.py")      # futures contracts (§114), by path
+        if os.path.exists(fpath):
+            fspec = importlib.util.spec_from_file_location("ql_futures", fpath)
+            fmod = importlib.util.module_from_spec(fspec)
+            sys.modules["ql_futures"] = fmod
+            fspec.loader.exec_module(fmod)
         qspec.loader.exec_module(qmod)
         try:                                                     # object store saved by earlier runs (per class)
             qmod.OBJECT_STORE_SEED.update(json.loads(open(f"{tmp}/object_store.json").read()))
@@ -42,11 +49,13 @@ def main() -> None:
                         options={k[4:]: pd.DataFrame(z[f"m_{k}"].astype(np.float64), index=idx, columns=c)
                                  for k, c in (meta.get("micro_cols") or {}).items() if k.startswith("opt_")} or None,
                         **{k: pd.DataFrame(z[f"m_{k}"].astype(np.float64), index=idx, columns=c)
-                           for k, c in (meta.get("micro_cols") or {}).items() if not k.startswith(("opt_", "fund_", "cust_"))},
+                           for k, c in (meta.get("micro_cols") or {}).items() if not k.startswith(("opt_", "fund_", "cust_", "_"))},
                         custom={k[5:]: pd.DataFrame(z[f"m_{k}"].astype(np.float64), index=idx, columns=c)
                                 for k, c in (meta.get("micro_cols") or {}).items() if k.startswith("cust_")} or None,
                         fundamentals={k[5:]: pd.DataFrame(z[f"m_{k}"].astype(np.float64), index=idx, columns=c)
                                       for k, c in (meta.get("micro_cols") or {}).items() if k.startswith("fund_")} or None)
+    if "contract_value" in z.files:                            # futures: one contract's value per bar (§116)
+        data.contract_value = pd.DataFrame(z["contract_value"], index=idx, columns=meta["micro_cols"]["_contract_value"])
     if "roll" in data.opt:
         data.opt["roll"] = data.opt["roll"].fillna(0).astype(bool)
     bm = pd.Series(z["benchmark"], index=idx) if "benchmark" in z.files else None

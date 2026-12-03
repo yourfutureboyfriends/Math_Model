@@ -3385,3 +3385,14 @@ collateralised series, which drifts from the raw price with the cash rate and ro
 counts held futures as whole contracts so targets still produce whole-contract orders.
 
 Tests: `test_futures.py` (+1: orders and holdings in contracts, sizing to whole contracts); Quant Lab suites 84 passed.
+
+## 117. Fix — futures on server runs (the sandbox child) (2026-12-03)
+
+§114 and §116 were tested in-process. Server runs execute in the sandbox child (isolated interpreter, no access to the
+platform package), where (1) `add_future` could not import `api.quant.futures`, and (2) the per-bar contract values
+were not written into the child's data, so `market_order(mapped, 2)` traded two units of the collateralised index
+(~$200) — a futures backtest showed the cash rate. Now the child loads `futures.py` by path (mounted in the container,
+readable under the macOS sandbox profile) through `qcalgo._fut()`, and `contract_value` travels in `data.npz`. A
+QuantConnect algorithm holding two E-mini contracts on $1m through the real sandbox: 10.5% a year, 8.2% volatility
+(≈60% of the index's), as expected. The static safety rules were also extracted into `sandbox.vet()` (unchanged rules;
+the research notebook reuses them).

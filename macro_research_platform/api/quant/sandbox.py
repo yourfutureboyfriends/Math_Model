@@ -33,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 CHILD = HERE / "sandbox_child.py"
 ENGINE = HERE / "codelab.py"
 QCALGO = HERE / "qcalgo.py"                      # the QuantConnect-style API, loaded beside the engine
+FUTURES = HERE / "futures.py"                    # futures contracts, loaded by path beside qcalgo (the child cannot import api)
 TIMEOUT_S = 1800                                 # wall / CPU seconds per server run (a background job)
 MAX_CODE = 2_000_000
 IMAGE = "macro-quant-sandbox:1"                  # built from api/quant/sandbox_image/Dockerfile (ensure_image)
@@ -75,9 +76,10 @@ class SandboxError(ValueError):
     pass
 
 
-def check(code: str, uploads_required: bool = True) -> Dict[str, Any]:
-    """Static checks; returns the literal header (UNIVERSE, START, PARAMS, BENCHMARK, HOLDOUT, TRADABLE_UNIVERSE,
-    ACCOUNT_CALENDAR, ACCOUNT_CURRENCY)."""
+def vet(code: str) -> tuple:
+    """The static safety rules every piece of user code passes (strategies, notebook cells): syntax, imports (no
+    network, system or engine modules), no interpreter internals or engine-reserved names. Returns (tree,
+    ext_roots) — the third-party modules it imports."""
     if not code or len(code) > MAX_CODE:
         raise SandboxError(f"Code must be 1–{MAX_CODE:,} characters.")
     try:
@@ -132,6 +134,13 @@ def check(code: str, uploads_required: bool = True) -> Dict[str, Any]:
             for f in node.body:
                 if isinstance(f, ast.FunctionDef) and f.name in BANNED_DUNDERS:
                     raise SandboxError(f"Line {f.lineno}: special method {f.name} is not supported.")
+    return tree, ext_roots
+
+
+def check(code: str, uploads_required: bool = True) -> Dict[str, Any]:
+    """Static checks; returns the literal header (UNIVERSE, START, PARAMS, BENCHMARK, HOLDOUT, TRADABLE_UNIVERSE,
+    ACCOUNT_CALENDAR, ACCOUNT_CURRENCY)."""
+    tree, ext_roots = vet(code)
     runtime = runtime_for(ext_roots)
     header: Dict[str, Any] = {}
     qc = None
@@ -388,6 +397,7 @@ def _docker_cmd(tmp: Path, name: str, cpu: int, extra: Optional[list] = None, ru
             *(["--user", "65534:65534", "--entrypoint", "timeout"] if full else ["--entrypoint", "timeout"]),
             "-v", f"{tmp}:/work:rw", "-v", f"{CHILD}:/engine/sandbox_child.py:ro",
             "-v", f"{ENGINE}:/engine/codelab.py:ro", "-v", f"{QCALGO}:/engine/qcalgo.py:ro",
+            "-v", f"{FUTURES}:/engine/futures.py:ro",
             "-e", "HOME=/tmp", "-e", "QL_SCRATCH=/tmp", "-e", "QL_CONTAINER=1", "-e", "MPLCONFIGDIR=/tmp",
             "-e", "NUMBA_CACHE_DIR=/tmp", image,
             "-s", "KILL", str(int(deadline_s)), python,
@@ -512,7 +522,7 @@ def discover(code: str, timeout: int = 60) -> Dict[str, Any]:
 def _profile(tmp: Path) -> str:
     py_prefix = Path(sys.prefix).resolve()
     base = Path(sys.base_prefix).resolve()
-    allow_read = [str(py_prefix), str(base), str(tmp), str(ENGINE), str(CHILD), str(QCALGO)]
+    allow_read = [str(py_prefix), str(base), str(tmp), str(ENGINE), str(CHILD), str(QCALGO), str(FUTURES)]
     reads = " ".join(f'(subpath "{p}")' if not p.endswith(".py") else f'(literal "{p}")' for p in allow_read)
     return f"""(version 1)
 (allow default)
@@ -632,6 +642,10 @@ def _prepare(code: str, head: Dict[str, Any], costs: Optional[Dict[str, float]],
             micro_cols[k] = [str(c) for c in fr.columns]
     if members is not None:
         arrays["members"] = members.to_numpy(bool)
+    cv = getattr(data, "contract_value", None)                            # futures: one contract's value (§116)
+    if cv is not None:
+        arrays["contract_value"] = cv.to_numpy(np.float64)
+        micro_cols["_contract_value"] = [str(c) for c in cv.columns]
     arrays["dates"] = data.close.index.values.astype("datetime64[ns]").astype(np.int64)
     if bm is not None:
         arrays["benchmark"] = bm.reindex(data.close.index).to_numpy(np.float64)
