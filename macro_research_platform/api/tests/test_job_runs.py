@@ -76,3 +76,14 @@ def test_warnings_outside_a_job_are_not_attributed():
     logging.getLogger("x").warning("not in a job")
     s.jobs["e"]()
     assert {r["id"]: r for r in J.status()["jobs"]}["e"]["outcome"] == "ok"
+
+
+def test_yfinance_internal_noise_does_not_mark_a_job_warned():
+    s = FakeScheduler()
+    J.instrument(s)
+
+    def job():
+        logging.getLogger("yfinance").error("$INF1T.TL: possibly delisted; no earnings dates found")
+    s.add_job(job, "cron", id="f")
+    s.jobs["f"]()
+    assert {r["id"]: r for r in J.status()["jobs"]}["f"]["outcome"] == "ok"

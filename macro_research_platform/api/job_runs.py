@@ -43,6 +43,10 @@ class _CaptureWarnings(logging.Handler):
         run = _current.get()
         if run is None or record.levelno < logging.WARNING:
             return
+        # yfinance logs every symbol it has no earnings or fundamentals for at ERROR ("possibly delisted") — e.g. small
+        # Tallinn listings that trade daily; the platform's own code logs a warning when a fetch it needs fails
+        if record.name == "yfinance" or record.name.startswith("yfinance."):
+            return
         try:
             msg = record.getMessage()
         except Exception:                                                    # noqa: BLE001

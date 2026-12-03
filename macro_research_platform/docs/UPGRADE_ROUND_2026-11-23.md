@@ -3456,3 +3456,10 @@ Live through the sandbox: a QuantConnect algorithm holding two E-mini contracts 
 
 Tests: `test_hourly.py` (weekend bars accrue nothing; futures and FX accepted, the two-year window enforced); Quant
 suites 73 passed.
+
+## 121. Scheduled jobs — yfinance's own log lines no longer mark a job "warned" (2026-12-03)
+
+`stock_ideas_post_close` showed "warned" after every restart for INF1T.TL and TAL1T.TL "possibly delisted". Both trade
+daily (closes through 3 Dec: 67.40 and 0.605); Yahoo has no earnings dates or fundamentals for them, and yfinance logs
+that at ERROR from its own logger. The job-run record (`api/job_runs.py`, §105) now ignores the `yfinance` logger — the
+platform's own code logs a warning when a fetch it needs fails, and those still count. Test: `test_job_runs.py` (+1).
