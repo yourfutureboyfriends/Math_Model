@@ -3516,3 +3516,29 @@ and files over 5 MB are refused. It's all in the browser, so there's no server c
 
 Tests: `notebook.lib.test.ts` (new: round trip; magics, Markdown, empty cells, bad files), `Notebook.test.tsx` (+2: import
 as a draft, export file name and content).
+
+## 127. Algorithm layer — 29 more LEAN indicators (2026-12-05)
+
+The QuantConnect layer had about 40 of LEAN's indicators. It now has 29 more, each with its `self.<helper>()` (any
+case: `self.ultosc`, `self.ULTOSC`) and its LEAN class name, so `qb.indicator(KnowSureThing(), spy, 300)` works in the
+notebook too:
+
+- **Value indicators:** Sum, Variance (`var`), TRIMA, T3, MAD, LSMA, ALMA, McGinley, ROCR, DPO, TSI (`.signal`), KST
+  (`.signal_line`), Sharpe and Sortino (per bar, not annualised), MidPoint, Stochastic RSI (`.k`, `.d`). These take
+  LEAN's selector (`Field.HIGH`).
+- **Bar indicators:** Fisher, Ultimate Oscillator, A/D, ADOSC, CMF, BOP, ADXR, MidPrice, Choppiness, Vortex
+  (`.plus_vortex`, `.minus_vortex`), Awesome Oscillator, Ease of Movement and Force Index.
+
+Each indicator stays at 0 until it has seen its warm-up count, so `is_ready` and the first real value coincide.
+
+Also fixed: `QuantBook[T]`. Every other layer class accepts C#-style generic brackets, but `QuantBook` was defined after
+the loop that adds them, so `test_qcalgo_corpus.py::test_generic_brackets_on_every_layer_class` failed.
+
+Check: each indicator is compared with an independent pandas / numpy calculation of its standard definition over 160
+synthetic bars, value by value, including when it becomes ready. They aren't compared with LEAN's own reference files
+yet, so where LEAN's implementation differs from the textbook formula (e.g. Fisher's smoothing constants) the values may
+differ slightly. On live SPY data in the process sandbox, KST read −45.514, the same as an independent pandas
+calculation.
+
+Tests: `test_indicators_more.py` (new, 7 tests: windows, recursive, ratio, bar, ADXR/Fisher, helpers in an algorithm,
+exported names). The QuantConnect-layer, notebook, futures and hourly test files pass (162 tests).

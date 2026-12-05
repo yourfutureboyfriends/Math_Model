@@ -4206,6 +4206,578 @@ for _cls in (QCAlgorithm, Security, SecurityHolding, Portfolio, Slice, TradeBar,
     if "__getattr__" not in _cls.__dict__:
         _cls.__getattr__ = _case_getattr
 
+# ── More of LEAN's indicators (§127) ─────────────────────────────────────────
+# Each returns None (the current value stays 0) until it has seen `warm_up_period` inputs, so `is_ready` and the first
+# real value coincide. Formulas follow the standard definitions LEAN implements; where LEAN exposes components they are
+# attributes (tsi.signal, kst.signal_line, srsi.k / srsi.d, vtx.plus_vortex / vtx.minus_vortex).
+class Sum(Indicator):
+    """Sum of the last `period` inputs. LEAN's SUM."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"SUM({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._w: deque = deque(maxlen=self.period)
+
+    def _compute(self, value):
+        self._w.append(self._x(value))
+        return sum(self._w) if len(self._w) == self.period else None
+
+
+class TriangularMovingAverage(Indicator):
+    """Triangular moving average: an SMA of an SMA (periods n/2 and n/2 + 1 when n is even, (n + 1)/2 twice when odd).
+    LEAN's TRIMA."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"TRIMA({period})")
+        self._args = (period, name)
+        p = self.period = self.warm_up_period = int(period)
+        a, b = (p // 2, p // 2 + 1) if p % 2 == 0 else ((p + 1) // 2, (p + 1) // 2)
+        self._s1, self._s2 = SimpleMovingAverage(a), SimpleMovingAverage(b)
+
+    def _compute(self, value):
+        self._s1.update(None, self._x(value))
+        if not self._s1.is_ready:
+            return None
+        self._s2.update(None, self._s1.current.value)
+        return self._s2.current.value if self._s2.is_ready else None
+
+
+class T3MovingAverage(Indicator):
+    """Tillson T3: six chained EMAs combined with the volume factor `a` (0.7 by default). LEAN's T3."""
+    def __init__(self, period: int, volume_factor: float = 0.7, name: str = ""):
+        super().__init__(name or f"T3({period},{volume_factor})")
+        self._args = (period, volume_factor, name)
+        self.period = int(period)
+        self.warm_up_period = 6 * (self.period - 1) + 1
+        self._e = [ExponentialMovingAverage(period) for _ in range(6)]
+        a = float(volume_factor)
+        self._c = (-a ** 3, 3 * a ** 2 + 3 * a ** 3, -6 * a ** 2 - 3 * a - 3 * a ** 3, 1 + 3 * a + a ** 3 + 3 * a ** 2)
+
+    def _compute(self, value):
+        v = self._x(value)
+        for e in self._e:
+            e.update(None, v)
+            if not e.is_ready:
+                return None
+            v = e.current.value
+        e3, e4, e5, e6 = (e.current.value for e in self._e[2:])
+        c1, c2, c3, c4 = self._c
+        return c1 * e6 + c2 * e5 + c3 * e4 + c4 * e3
+
+
+class MeanAbsoluteDeviation(Indicator):
+    """Mean absolute deviation from the window's mean. LEAN's MAD."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"MAD({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._w: deque = deque(maxlen=self.period)
+
+    def _compute(self, value):
+        self._w.append(self._x(value))
+        m = sum(self._w) / len(self._w)
+        return sum(abs(x - m) for x in self._w) / len(self._w)
+
+
+class LeastSquaresMovingAverage(Indicator):
+    """End point of the least-squares line through the last `period` inputs. LEAN's LSMA."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"LSMA({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._w: deque = deque(maxlen=self.period)
+        self.slope, self.intercept = IndicatorDataPoint(), IndicatorDataPoint()
+
+    def _compute(self, value):
+        self._w.append(self._x(value))
+        if len(self._w) < max(self.period, 2):
+            return None
+        t = np.arange(len(self._w), dtype=float)
+        b, a = np.polyfit(t, np.asarray(self._w, dtype=float), 1)
+        self.slope, self.intercept = IndicatorDataPoint(None, b), IndicatorDataPoint(None, a)
+        return a + b * t[-1]
+
+
+class ArnaudLegouxMovingAverage(Indicator):
+    """ALMA: Gaussian-weighted average centred at `offset` (0.85) of the window, width period / `sigma` (6). LEAN's ALMA."""
+    def __init__(self, period: int, sigma: float = 6, offset: float = 0.85, name: str = ""):
+        super().__init__(name or f"ALMA({period},{sigma},{offset})")
+        self._args = (period, sigma, offset, name)
+        self.period = self.warm_up_period = int(period)
+        m, s = offset * (self.period - 1), self.period / sigma
+        w = np.exp(-((np.arange(self.period) - m) ** 2) / (2 * s * s))
+        self._wts = w / w.sum()
+        self._w: deque = deque(maxlen=self.period)
+
+    def _compute(self, value):
+        self._w.append(self._x(value))
+        return float(np.dot(self._wts, self._w)) if len(self._w) == self.period else None
+
+
+class McGinleyDynamic(Indicator):
+    """McGinley dynamic: seeded with the SMA of the first `period` inputs, then MD + (x − MD) / (N·(x / MD)⁴). LEAN's MGD."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"MGD({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._seed: List[float] = []
+        self._v: Optional[float] = None
+
+    def _compute(self, value):
+        x = self._x(value)
+        if self._v is None:
+            self._seed.append(x)
+            if len(self._seed) < self.period:
+                return None
+            self._v = sum(self._seed) / self.period
+            return self._v
+        if self._v and x:
+            self._v = self._v + (x - self._v) / (self.period * (x / self._v) ** 4)
+        return self._v
+
+
+class RateOfChangeRatio(Indicator):
+    """x / x `period` inputs ago. LEAN's ROCR."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"ROCR({period})")
+        self._args = (period, name)
+        self.period = int(period)
+        self.warm_up_period = self.period + 1
+        self._w: deque = deque(maxlen=self.period + 1)
+
+    def _compute(self, value):
+        self._w.append(self._x(value))
+        return self._w[-1] / self._w[0] if len(self._w) == self.period + 1 and self._w[0] else None
+
+
+class DetrendedPriceOscillator(Indicator):
+    """The input period / 2 + 1 steps ago minus the current SMA(period). LEAN's DPO."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"DPO({period})")
+        self._args = (period, name)
+        self.period = int(period)
+        self._lag = self.period // 2 + 1
+        self.warm_up_period = max(self.period, self._lag + 1)
+        self._sma = SimpleMovingAverage(self.period)
+        self._w: deque = deque(maxlen=self._lag + 1)
+
+    def _compute(self, value):
+        x = self._x(value)
+        self._w.append(x)
+        self._sma.update(None, x)
+        return self._w[0] - self._sma.current.value if self.samples >= self.warm_up_period else None
+
+
+class TrueStrengthIndex(Indicator):
+    """TSI = 100 · EMA_short(EMA_long(Δx)) / EMA_short(EMA_long(|Δx|)); `.signal` is its EMA(signal_period). LEAN's TSI."""
+    def __init__(self, long_term_period: int = 25, short_term_period: int = 13, signal_period: int = 7, name: str = ""):
+        super().__init__(name or f"TSI({long_term_period},{short_term_period})")
+        self._args = (long_term_period, short_term_period, signal_period, name)
+        self.warm_up_period = int(long_term_period) + int(short_term_period)
+        self._l, self._la = ExponentialMovingAverage(long_term_period), ExponentialMovingAverage(long_term_period)
+        self._s, self._sa = ExponentialMovingAverage(short_term_period), ExponentialMovingAverage(short_term_period)
+        self._sig = ExponentialMovingAverage(signal_period)
+        self.signal = IndicatorDataPoint()
+        self._prev: Optional[float] = None
+
+    def _compute(self, value):
+        x = self._x(value)
+        p, self._prev = self._prev, x
+        if p is None:
+            return None
+        self._l.update(None, x - p)
+        self._la.update(None, abs(x - p))
+        if not self._l.is_ready:
+            return None
+        self._s.update(None, self._l.current.value)
+        self._sa.update(None, self._la.current.value)
+        if not self._s.is_ready or not self._sa.current.value:
+            return None
+        tsi = 100 * self._s.current.value / self._sa.current.value
+        self._sig.update(None, tsi)
+        if self._sig.is_ready:
+            self.signal = IndicatorDataPoint(None, self._sig.current.value)
+        return tsi
+
+
+class KnowSureThing(Indicator):
+    """KST: 1·SMA(ROC%₁) + 2·SMA(ROC%₂) + 3·SMA(ROC%₃) + 4·SMA(ROC%₄) (periods 10/15/20/30, smoothing 10/10/10/15);
+    `.signal_line` is its SMA(signal_period). LEAN's KST."""
+    def __init__(self, roc1_period=10, roc1_ma_period=10, roc2_period=15, roc2_ma_period=10, roc3_period=20,
+                 roc3_ma_period=10, roc4_period=30, roc4_ma_period=15, signal_period=9, name: str = ""):
+        super().__init__(name or "KST")
+        self._args = (roc1_period, roc1_ma_period, roc2_period, roc2_ma_period, roc3_period, roc3_ma_period,
+                      roc4_period, roc4_ma_period, signal_period, name)
+        pairs = [(roc1_period, roc1_ma_period), (roc2_period, roc2_ma_period), (roc3_period, roc3_ma_period),
+                 (roc4_period, roc4_ma_period)]
+        self._parts = [(RateOfChange(r), SimpleMovingAverage(m)) for r, m in pairs]
+        self.warm_up_period = max(int(r) + int(m) for r, m in pairs)
+        self._sig = SimpleMovingAverage(signal_period)
+        self.signal_line = IndicatorDataPoint()
+
+    def _compute(self, value):
+        x = self._x(value)
+        for roc, ma in self._parts:
+            roc.update(None, x)
+            if roc.is_ready:
+                ma.update(None, 100 * roc.current.value)
+        if not all(ma.is_ready for _, ma in self._parts):
+            return None
+        kst = sum((k + 1) * ma.current.value for k, (_, ma) in enumerate(self._parts))
+        self._sig.update(None, kst)
+        if self._sig.is_ready:
+            self.signal_line = IndicatorDataPoint(None, self._sig.current.value)
+        return kst
+
+
+class SharpeRatio(Indicator):
+    """(mean one-step return − risk_free_rate) / standard deviation of those returns over `period` steps (per step, not
+    annualised; population deviation). LEAN's SR."""
+    def __init__(self, period: int, risk_free_rate: float = 0.0, name: str = ""):
+        super().__init__(name or f"SR({period})")
+        self._args = (period, risk_free_rate, name)
+        self.period = int(period)
+        self.warm_up_period = self.period + 1
+        self._rf = float(risk_free_rate)
+        self._r: deque = deque(maxlen=self.period)
+        self._prev: Optional[float] = None
+
+    def _returns(self, value) -> bool:
+        x = self._x(value)
+        p, self._prev = self._prev, x
+        if p:
+            self._r.append(x / p - 1)
+        return len(self._r) == self.period
+
+    def _compute(self, value):
+        if not self._returns(value):
+            return None
+        sd = float(np.std(self._r))
+        return (float(np.mean(self._r)) - self._rf) / sd if sd else None
+
+
+class SortinoRatio(SharpeRatio):
+    """(mean one-step return − minimum_acceptable_return) / downside deviation √mean(min(r − MAR, 0)²) over `period`
+    steps (per step). LEAN's SORTINO."""
+    def __init__(self, period: int, minimum_acceptable_return: float = 0.0, name: str = ""):
+        super().__init__(period, minimum_acceptable_return, name or f"SORTINO({period})")
+        self._args = (period, minimum_acceptable_return, name)
+
+    def _compute(self, value):
+        if not self._returns(value):
+            return None
+        r = np.asarray(self._r) - self._rf
+        dd = float(np.sqrt(np.mean(np.minimum(r, 0.0) ** 2)))
+        return float(np.mean(r)) / dd if dd else None
+
+
+class MidPoint(Indicator):
+    """(highest + lowest input) / 2 over `period`. LEAN's MIDPOINT."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"MIDPOINT({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._w: deque = deque(maxlen=self.period)
+
+    def _compute(self, value):
+        self._w.append(self._x(value))
+        return (max(self._w) + min(self._w)) / 2 if len(self._w) == self.period else None
+
+
+class StochasticRelativeStrengthIndex(Indicator):
+    """Stochastic RSI: the stochastic of RSI(rsi_period) over stoch_period, as 0–100; `.k` is its SMA(k_smoothing_period)
+    (also the current value) and `.d` the SMA(d_smoothing_period) of k. LEAN's SRSI."""
+    def __init__(self, rsi_period: int = 14, stoch_period: int = 14, k_smoothing_period: int = 3,
+                 d_smoothing_period: int = 3, moving_average_type=MovingAverageType.SIMPLE, name: str = ""):
+        super().__init__(name or f"SRSI({rsi_period},{stoch_period},{k_smoothing_period},{d_smoothing_period})")
+        self._args = (rsi_period, stoch_period, k_smoothing_period, d_smoothing_period, moving_average_type, name)
+        self._rsi = RelativeStrengthIndex(rsi_period)
+        self._w: deque = deque(maxlen=int(stoch_period))
+        self._k, self._d = SimpleMovingAverage(k_smoothing_period), SimpleMovingAverage(d_smoothing_period)
+        self.warm_up_period = int(rsi_period) + int(stoch_period) + int(k_smoothing_period) + int(d_smoothing_period) - 2
+        self.k, self.d = IndicatorDataPoint(), IndicatorDataPoint()
+
+    def _compute(self, value):
+        self._rsi.update(None, self._x(value))
+        if not self._rsi.is_ready:
+            return None
+        self._w.append(self._rsi.current.value)
+        if len(self._w) < self._w.maxlen:
+            return None
+        hi, lo = max(self._w), min(self._w)
+        self._k.update(None, 100 * (self._w[-1] - lo) / (hi - lo) if hi > lo else 0.0)
+        if not self._k.is_ready:
+            return None
+        self.k = IndicatorDataPoint(None, self._k.current.value)
+        self._d.update(None, self._k.current.value)
+        if not self._d.is_ready:
+            return None
+        self.d = IndicatorDataPoint(None, self._d.current.value)
+        return self._k.current.value
+
+
+class FisherTransform(_BarIndicator):
+    """Ehlers' Fisher transform of the bar's median price (high + low) / 2 normalised over `period`. LEAN's FISH."""
+    def __init__(self, period: int = 10, name: str = ""):
+        super().__init__(name or f"FISH({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._w: deque = deque(maxlen=self.period)
+        self._v = self._f = 0.0
+
+    def _compute(self, value):
+        b = self._bar(value)
+        mp = (b.high + b.low) / 2
+        self._w.append(mp)
+        hi, lo = max(self._w), min(self._w)
+        x = 0.66 * ((mp - lo) / (hi - lo) - 0.5) + 0.67 * self._v if hi > lo else 0.67 * self._v
+        self._v = min(max(x, -0.999), 0.999)
+        self._f = 0.5 * math.log((1 + self._v) / (1 - self._v)) + 0.5 * self._f
+        return self._f if len(self._w) == self.period else None
+
+
+class UltimateOscillator(_BarIndicator):
+    """100 · (4·A₁ + 2·A₂ + A₃) / 7, Aᵢ = Σ buying pressure / Σ true range over periods 7 / 14 / 28. LEAN's ULTOSC."""
+    def __init__(self, period1: int = 7, period2: int = 14, period3: int = 28, name: str = ""):
+        super().__init__(name or f"ULTOSC({period1},{period2},{period3})")
+        self._args = (period1, period2, period3, name)
+        self._p = (int(period1), int(period2), int(period3))
+        self.warm_up_period = max(self._p) + 1
+        self._bp: deque = deque(maxlen=max(self._p))
+        self._tr: deque = deque(maxlen=max(self._p))
+        self._prev: Optional[float] = None
+
+    def _compute(self, value):
+        b = self._bar(value)
+        p, self._prev = self._prev, b.close
+        if p is None:
+            return None
+        lo, hi = min(b.low, p), max(b.high, p)
+        self._bp.append(b.close - lo)
+        self._tr.append(hi - lo)
+        if len(self._tr) < max(self._p):
+            return None
+        bp, tr = list(self._bp), list(self._tr)
+        avg = [sum(bp[-n:]) / sum(tr[-n:]) if sum(tr[-n:]) else 0.0 for n in self._p]
+        return 100 * (4 * avg[0] + 2 * avg[1] + avg[2]) / 7
+
+
+class AccumulationDistribution(_BarIndicator):
+    """Accumulation/distribution line: Σ ((close − low) − (high − close)) / (high − low) · volume. LEAN's AD."""
+    def __init__(self, name: str = ""):
+        super().__init__(name or "AD")
+        self._args = (name,)
+        self._ad = 0.0
+
+    def _compute(self, value):
+        b = self._bar(value)
+        if b.high > b.low:
+            self._ad += ((b.close - b.low) - (b.high - b.close)) / (b.high - b.low) * b.volume
+        return self._ad
+
+
+class AccumulationDistributionOscillator(_BarIndicator):
+    """Chaikin oscillator: EMA(fast) − EMA(slow) of the accumulation/distribution line (3 / 10). LEAN's ADOSC."""
+    def __init__(self, fast_period: int = 3, slow_period: int = 10, name: str = ""):
+        super().__init__(name or f"ADOSC({fast_period},{slow_period})")
+        self._args = (fast_period, slow_period, name)
+        self.warm_up_period = max(int(fast_period), int(slow_period))
+        self._ad = AccumulationDistribution()
+        self._f, self._s = ExponentialMovingAverage(fast_period), ExponentialMovingAverage(slow_period)
+
+    def _compute(self, value):
+        self._ad.update(self._bar(value))
+        a = self._ad.current.value
+        self._f.update(None, a)
+        self._s.update(None, a)
+        return self._f.current.value - self._s.current.value if self._f.is_ready and self._s.is_ready else None
+
+
+class ChaikinMoneyFlow(_BarIndicator):
+    """Σ money-flow volume / Σ volume over `period`. LEAN's CMF."""
+    def __init__(self, period: int = 20, name: str = ""):
+        super().__init__(name or f"CMF({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._mfv: deque = deque(maxlen=self.period)
+        self._v: deque = deque(maxlen=self.period)
+
+    def _compute(self, value):
+        b = self._bar(value)
+        mfm = ((b.close - b.low) - (b.high - b.close)) / (b.high - b.low) if b.high > b.low else 0.0
+        self._mfv.append(mfm * b.volume)
+        self._v.append(b.volume)
+        if len(self._v) < self.period:
+            return None
+        return sum(self._mfv) / sum(self._v) if sum(self._v) else 0.0
+
+
+class BalanceOfPower(_BarIndicator):
+    """(close − open) / (high − low). LEAN's BOP."""
+    def __init__(self, name: str = ""):
+        super().__init__(name or "BOP")
+        self._args = (name,)
+
+    def _compute(self, value):
+        b = self._bar(value)
+        return (b.close - b.open) / (b.high - b.low) if b.high > b.low else 0.0
+
+
+class AverageDirectionalMovementIndexRating(_BarIndicator):
+    """ADXR = (ADX + ADX period − 1 bars ago) / 2. LEAN's ADXR."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"ADXR({period})")
+        self._args = (period, name)
+        self.period = int(period)
+        self._adx = AverageDirectionalIndex(period)
+        self._w: deque = deque(maxlen=self.period)
+        self.warm_up_period = self._adx.warm_up_period + self.period - 1
+
+    def _compute(self, value):
+        self._adx.update(self._bar(value))
+        if not self._adx.is_ready:
+            return None
+        self._w.append(self._adx.current.value)
+        return (self._w[-1] + self._w[0]) / 2 if len(self._w) == self.period else None
+
+
+class MidPrice(_BarIndicator):
+    """(highest high + lowest low) / 2 over `period`. LEAN's MIDPRICE."""
+    def __init__(self, period: int, name: str = ""):
+        super().__init__(name or f"MIDPRICE({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._h: deque = deque(maxlen=self.period)
+        self._l: deque = deque(maxlen=self.period)
+
+    def _compute(self, value):
+        b = self._bar(value)
+        self._h.append(b.high)
+        self._l.append(b.low)
+        return (max(self._h) + min(self._l)) / 2 if len(self._h) == self.period else None
+
+
+class ChoppinessIndex(_BarIndicator):
+    """100 · log₁₀(Σ true range / (highest high − lowest low)) / log₁₀(period). LEAN's CHOP."""
+    def __init__(self, period: int = 14, name: str = ""):
+        super().__init__(name or f"CHOP({period})")
+        self._args = (period, name)
+        self.period = self.warm_up_period = int(period)
+        self._tr, self._h, self._l = (deque(maxlen=self.period) for _ in range(3))
+        self._prev: Optional[float] = None
+
+    def _compute(self, value):
+        b = self._bar(value)
+        p, self._prev = self._prev, b.close
+        self._tr.append(b.high - b.low if p is None else max(b.high, p) - min(b.low, p))
+        self._h.append(b.high)
+        self._l.append(b.low)
+        rng = max(self._h) - min(self._l)
+        if len(self._tr) < self.period or rng <= 0 or self.period < 2:
+            return None
+        return 100 * math.log10(sum(self._tr) / rng) / math.log10(self.period)
+
+
+class VortexIndicator(_BarIndicator):
+    """VI+ = Σ|high − previous low| / Σ true range and VI− = Σ|low − previous high| / Σ true range over `period`
+    (`.plus_vortex`, `.minus_vortex`); the current value is VI+ − VI−. LEAN's VTX."""
+    def __init__(self, period: int = 14, name: str = ""):
+        super().__init__(name or f"VTX({period})")
+        self._args = (period, name)
+        self.period = int(period)
+        self.warm_up_period = self.period + 1
+        self._vp, self._vm, self._tr = (deque(maxlen=self.period) for _ in range(3))
+        self._prev: Optional[TradeBar] = None
+        self.plus_vortex, self.minus_vortex = IndicatorDataPoint(), IndicatorDataPoint()
+
+    def _compute(self, value):
+        b = self._bar(value)
+        p, self._prev = self._prev, b
+        if p is None:
+            return None
+        self._vp.append(abs(b.high - p.low))
+        self._vm.append(abs(b.low - p.high))
+        self._tr.append(max(b.high - b.low, abs(b.high - p.close), abs(b.low - p.close)))
+        if len(self._tr) < self.period or not sum(self._tr):
+            return None
+        vp, vm = sum(self._vp) / sum(self._tr), sum(self._vm) / sum(self._tr)
+        self.plus_vortex, self.minus_vortex = IndicatorDataPoint(b.time, vp), IndicatorDataPoint(b.time, vm)
+        return vp - vm
+
+
+class AwesomeOscillator(_BarIndicator):
+    """SMA(fast) − SMA(slow) of the median price (high + low) / 2 (5 / 34). LEAN's AO."""
+    def __init__(self, fast_period: int = 5, slow_period: int = 34, moving_average_type=MovingAverageType.SIMPLE,
+                 name: str = ""):
+        super().__init__(name or f"AO({fast_period},{slow_period})")
+        self._args = (fast_period, slow_period, moving_average_type, name)
+        self.warm_up_period = max(int(fast_period), int(slow_period))
+        self._f, self._s = _ma(moving_average_type, fast_period), _ma(moving_average_type, slow_period)
+
+    def _compute(self, value):
+        b = self._bar(value)
+        mp = (b.high + b.low) / 2
+        self._f.update(None, mp)
+        self._s.update(None, mp)
+        return self._f.current.value - self._s.current.value if self._f.is_ready and self._s.is_ready else None
+
+
+class EaseOfMovementValue(_BarIndicator):
+    """SMA(period) of (Δ median price) / ((volume / scale) / (high − low)), scale 10,000. LEAN's EMV."""
+    def __init__(self, period: int = 1, scale: float = 10000, name: str = ""):
+        super().__init__(name or f"EMV({period},{scale})")
+        self._args = (period, scale, name)
+        self.period = int(period)
+        self.warm_up_period = self.period + 1
+        self._scale = float(scale)
+        self._sma = SimpleMovingAverage(self.period)
+        self._prev: Optional[float] = None
+
+    def _compute(self, value):
+        b = self._bar(value)
+        mp = (b.high + b.low) / 2
+        p, self._prev = self._prev, mp
+        if p is None:
+            return None
+        box = (b.volume / self._scale) / (b.high - b.low) if b.high > b.low else 0.0
+        self._sma.update(None, (mp - p) / box if box else 0.0)
+        return self._sma.current.value if self._sma.is_ready else None
+
+
+class ForceIndex(_BarIndicator):
+    """EMA(period) of (close − previous close) · volume. LEAN's FI."""
+    def __init__(self, period: int = 13, moving_average_type=MovingAverageType.EXPONENTIAL, name: str = ""):
+        super().__init__(name or f"FI({period})")
+        self._args = (period, moving_average_type, name)
+        self.period = int(period)
+        self.warm_up_period = self.period + 1
+        self._ma = _ma(moving_average_type, period)
+        self._prev: Optional[float] = None
+
+    def _compute(self, value):
+        b = self._bar(value)
+        p, self._prev = self._prev, b.close
+        if p is None:
+            return None
+        self._ma.update(None, (b.close - p) * b.volume)
+        return self._ma.current.value if self._ma.is_ready else None
+
+
+_MORE_INDICATORS = {
+    "sum": Sum, "var": Variance, "trima": TriangularMovingAverage, "t3": T3MovingAverage, "mad": MeanAbsoluteDeviation,
+    "lsma": LeastSquaresMovingAverage, "alma": ArnaudLegouxMovingAverage, "mgd": McGinleyDynamic,
+    "rocr": RateOfChangeRatio, "dpo": DetrendedPriceOscillator, "tsi": TrueStrengthIndex, "kst": KnowSureThing,
+    "sr": SharpeRatio, "sortino": SortinoRatio, "midpoint": MidPoint, "srsi": StochasticRelativeStrengthIndex,
+    "fish": FisherTransform, "ultosc": UltimateOscillator, "ad": AccumulationDistribution,
+    "adosc": AccumulationDistributionOscillator, "cmf": ChaikinMoneyFlow, "bop": BalanceOfPower,
+    "adxr": AverageDirectionalMovementIndexRating, "midprice": MidPrice, "chop": ChoppinessIndex,
+    "vtx": VortexIndicator, "ao": AwesomeOscillator, "emv": EaseOfMovementValue, "fi": ForceIndex}
+for _n, _c in _MORE_INDICATORS.items():
+    setattr(QCAlgorithm, _n, _helper(_c))
+# value indicators also take LEAN's selector argument (e.g. Field.HIGH); bar indicators read the whole bar
+_MORE_VALUE_HELPERS = tuple(n for n, c in _MORE_INDICATORS.items() if not getattr(c, "needs_bars", False))
+NAMES.update({c.__name__: c for c in _MORE_INDICATORS.values()})
+
+
 NAMES.update({k: v for k, v in globals().items() if k in (
     "LinearWeightedMovingAverage", "HullMovingAverage", "DoubleExponentialMovingAverage", "TripleExponentialMovingAverage",
     "KaufmanAdaptiveMovingAverage", "Trix", "AbsolutePriceOscillator", "PercentagePriceOscillator",
@@ -4460,7 +5032,7 @@ NAMES.update({"Futures": Futures, "Market": Market, "BrokerageName": BrokerageNa
 
 # ── indicator selectors: a callable (Field.HIGH, lambda bar: …) after the period feeds that value, not the close ──
 _SELECTOR_HELPERS = ("v", "wwma", "sma", "ema", "rsi", "bb", "macd", "roc", "rocp", "momp", "mom", "max", "min", "std", "wma", "lwma",
-                     "hma", "dema", "tema", "kama", "trix", "apo", "ppo", "cmo", "logr", "delay", "identity")
+                     "hma", "dema", "tema", "kama", "trix", "apo", "ppo", "cmo", "logr", "delay", "identity") + _MORE_VALUE_HELPERS
 
 
 def _with_selector(fn):
@@ -4836,3 +5408,4 @@ class QuantBook:
 
 
 NAMES["QuantBook"] = QuantBook
+QuantBook.__class_getitem__ = classmethod(_generic)        # defined after the generics loop above
