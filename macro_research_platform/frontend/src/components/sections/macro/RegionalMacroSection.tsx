@@ -28,7 +28,7 @@ interface Economy {
   cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
   ten_year_live?: { value: number; date: string };
   real_policy_rate: number | null; policy_vs_fed_bp: number | null; inflation_gap: number | null;
-  ten_year_vs_us_bp: number | null; curve_bp: number | null; quadrant: string | null; trend_growth: number | null;
+  ten_year_vs_us_bp: number | null; curve_bp: number | null; ten_year_vs_us_period?: string | null; curve_period?: string | null; quadrant: string | null; trend_growth: number | null;
   history?: Partial<Record<Field | 'policy', Point[]>>;
   history_window?: { monthly_from: string; quarterly_from: string; note: string };
   real_policy_rate_basis?: string | null;
@@ -360,8 +360,8 @@ function RegionRows({ region, rows, tab, mode, commons, selected, toggle }: {
             <td className="text-right px-1.5">{e.code === 'US' ? '·' : signed(e.policy_vs_fed_bp, 0, 'bp')}</td>
             <td className="text-right px-1.5"><V c={e.three_month} d={2} shown={sh(e, 'three_month')} /></td>
             <td className="text-right px-1.5"><V c={e.ten_year} d={2} shown={sh(e, 'ten_year')} /></td>
-            <td className="text-right px-1.5">{e.code === 'US' ? '·' : signed(e.ten_year_vs_us_bp, 0, 'bp')}</td>
-            <td className={`text-right px-1.5 ${e.curve_bp != null && e.curve_bp < 0 ? 'text-red' : ''}`}>{signed(e.curve_bp, 0, 'bp')}</td>
+            <td className="text-right px-1.5" title={e.ten_year_vs_us_period ? `10-year yields, monthly averages for ${e.ten_year_vs_us_period}` : 'No month with both 10-year yields'}>{e.code === 'US' ? '·' : signed(e.ten_year_vs_us_bp, 0, 'bp')}</td>
+            <td className={`text-right px-1.5 ${e.curve_bp != null && e.curve_bp < 0 ? 'text-red' : ''}`} title={e.curve_period ? `10-year less 3-month, monthly averages for ${e.curve_period}` : 'No recent month with both rates'}>{signed(e.curve_bp, 0, 'bp')}</td>
           </>}
           {tab === 'markets' && <>
             <td className="px-1.5 font-sans text-text-secondary whitespace-nowrap" title={e.equity.as_of ? `close ${e.equity.as_of}` : undefined}>{e.equity.index}</td>

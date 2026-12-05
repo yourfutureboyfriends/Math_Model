@@ -3598,3 +3598,20 @@ started at 0, so every macro refresh marked the job "warned". It also reached 9.
   publishing the bar late that night. The cache is 15 minutes, and every bar is present now.
 
 Tests: `test_global_macro.py` (+1), `RegimeCrossCheck.test.tsx` (new, 2). The macro section tests pass (38).
+
+## 131. Macro pages — curve and spread cells, and a dashboard built without quotes (2026-12-05)
+
+- **Global Macro: blank slope and spread cells.** The 10-year minus 3-month slope and the 10-year spread over the US
+  were computed only when both latest values came from the same month. Germany's 10-year was November and its
+  3-month October, so both cells were blank, though October had both. They're now computed at the latest month both
+  series share, within 3 months of the newer one, so a stale side such as the UK's 3-month rate, stuck in February,
+  is never paired with a current one. The month is returned (`curve_period`, `ten_year_vs_us_period`) and shown on
+  hover. Filled in: slopes for DE, CH, NO and JP, and US spreads for DE and NO (DE: slope 78 bp, −171 bp vs the US,
+  October) (`api/global_macro.py: latest_common`).
+- **Dashboard built without any live quote.** At start-up, dozens of jobs queue on Yahoo. The dashboard's 8 s quote
+  fetch got nothing at 23:15, so NDX, EUR/USD, gold and oil were blank. That cleared at the next build a minute
+  later, but the build had also been saved as the disk snapshot and the macro snapshot that "What changed" compares
+  with. A build with no live quote at all (or a fallen-back recession model) now expires in ~30 s and is never saved
+  (`_degraded` in `api/handlers/dashboard_handler.py`). One missing quote is still a normal, partial build.
+
+Tests: `test_global_macro.py` (+1), `test_dashboard_degraded.py` (new, 2). The existing dashboard cache tests pass (46).

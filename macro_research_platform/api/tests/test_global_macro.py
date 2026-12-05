@@ -76,3 +76,14 @@ def test_us_cpi_falls_back_to_the_latest_computable_yoy():
     assert "no CPI index for 2025-10" in cell["note"] and "never published" in cell["note"]
     kept = cpi_yoy_fallback({"value": 3.9, "period": "2026-11"}, hist, "2026-11")
     assert kept == {"value": 3.9, "period": "2026-11"}                        # computable: untouched
+
+
+def test_spreads_pair_the_latest_common_month_and_never_a_stale_side():
+    from api.global_macro import latest_common
+    ten = [{"period": "2026-09", "value": 3.47}, {"period": "2026-10", "value": 3.42}, {"period": "2026-11", "value": 3.30}]
+    three = [{"period": "2026-09", "value": 2.64}, {"period": "2026-10", "value": 2.63}]
+    assert latest_common(ten, three) == ("2026-10", 3.42, 2.63)             # DE: 10y Nov, 3m Oct → October
+    stale = [{"period": "2026-02", "value": 3.62}]                           # UK 3-month stuck in February
+    assert latest_common([{"period": "2026-10", "value": 5.34}], stale) is None
+    assert latest_common(ten, []) is None
+    assert latest_common([{"period": "2026-Q3", "value": 1.0}], [{"period": "2026-Q3", "value": 2.0}]) is None

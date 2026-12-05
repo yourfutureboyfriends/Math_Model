@@ -240,7 +240,7 @@ async def _refresh(mode: str) -> None:
 def _store(mode: str, data: "DashboardData") -> None:
     ts = _cache_stamp(data)
     _DASHBOARD_CACHE[mode] = (ts, data)
-    if getattr(getattr(data, "recession", None), "logisticProb", 0) is not None:   # not a degraded build
+    if not _degraded(data):
         _save_snapshot(mode, _dash_time.time(), data)
         if mode == "live":
             _capture_macro_snapshot(data)
@@ -305,8 +305,17 @@ def _cache_stamp(data) -> float:
     """Cache timestamp. A build that fell back from the fitted recession model is stamped so
     it expires in ~30s: the next request retries instead of serving the fallback headline
     (which differs from the fitted model's) for the full TTL."""
-    degraded = getattr(getattr(data, "recession", None), "logisticProb", 0) is None
-    return _dash_time.time() - (max(0, _DASHBOARD_TTL - 30) if degraded else 0)
+    return _dash_time.time() - (max(0, _DASHBOARD_TTL - 30) if _degraded(data) else 0)
+
+
+def _degraded(data) -> bool:
+    """A build to retry soon and never persist: the recession model fell back, or no live quote came back at all (the
+    start-up warm-up runs while dozens of jobs queue on Yahoo; on 2026-12-05 23:15 the 8 s quote fetch got nothing, so
+    NDX / EUR/USD / gold / oil were blank — and that build was saved as the snapshot "What changed" compares with, §131)."""
+    if getattr(getattr(data, "recession", None), "logisticProb", 0) is None:
+        return True
+    km = getattr(data, "keyMetrics", None)
+    return km is not None and all(getattr(km, f, None) is None for f in ("ndxLevel", "eurusd", "gold", "oil"))
 
 
 async def warm_dashboard_cache(mode: str = "live") -> None:

@@ -25,6 +25,7 @@ import os
 import csv
 import io
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -231,6 +232,22 @@ def _desc(key: str, measure: Optional[str] = None) -> Dict:
     from api.macro_units import descriptor
     units, transformation, adjustment = _DESC[key]
     return descriptor(units, transformation, adjustment, basis="real" if key == "gdp" else "nominal", measure=measure)
+
+
+def latest_common(a: List[Dict[str, Any]], b: List[Dict[str, Any]], max_lag: int = 3):
+    """(period, value_a, value_b) at the latest month both histories have, provided it is within `max_lag` months of
+    the newer series' latest month (a stale side is not paired with a current one); else None."""
+    monthly = re.compile(r"^\d{4}-\d{2}$")
+    va = {p["period"]: p["value"] for p in a if p.get("value") is not None and monthly.match(str(p.get("period")))}
+    vb = {p["period"]: p["value"] for p in b if p.get("value") is not None and monthly.match(str(p.get("period")))}
+    common = sorted(set(va) & set(vb))
+    if not common:
+        return None
+    newest = max(max(va), max(vb))
+    months = lambda p: int(p[:4]) * 12 + int(p[5:7])                    # noqa: E731
+    if months(newest) - months(common[-1]) > max_lag:
+        return None
+    return common[-1], va[common[-1]], vb[common[-1]]
 
 
 def cpi_yoy_fallback(cell: Dict, history: List[Dict[str, Any]], released: str) -> Dict:
@@ -442,13 +459,18 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
         row["policy_vs_fed_bp"] = (None if pv is None or not us_policy.get("available")
                                    else round((pv - us_policy["rate"]) * 100))
         row["inflation_gap"] = None if cv is None or e.get("target") is None else round(cv - e["target"], 2)
-        us_ten = ten.get("USA")
-        row["ten_year_vs_us_bp"] = (round((ten[of][1] - us_ten[1]) * 100)
-                                    if of in ten and us_ten and ten[of][0] == us_ten[0] and e["code"] != "US" else None)
+        # spreads at the latest month both series have (same month only; never pairing a stale side), not only when
+        # their latest months happen to coincide: DE's 10-year was November and its 3-month October, so both cells
+        # were blank although October has both (§131)
+        us_ten_hist = history_like([r for r in rate_rows if r.get("MEASURE") == "IRLT"], "USA", (ten.get("USA") or (None,))[0])
+        vs = latest_common(row["history"].get("ten_year") or [], us_ten_hist) if e["code"] != "US" else None
+        row["ten_year_vs_us_bp"] = round((vs[1] - vs[2]) * 100) if vs else None
+        row["ten_year_vs_us_period"] = vs[0] if vs else None
         row["trend_growth"] = TREND_GROWTH.get(e["code"])
         row["quadrant"] = macro_quadrant(row["gdp"]["value"], cv, row["trend_growth"], e.get("target"))
-        row["curve_bp"] = (round((ten[of][1] - three[of][1]) * 100)
-                           if of in ten and of in three and ten[of][0] == three[of][0] else None)
+        cv_ = latest_common(row["history"].get("ten_year") or [], row["history"].get("three_month") or [])
+        row["curve_bp"] = round((cv_[1] - cv_[2]) * 100) if cv_ else None
+        row["curve_period"] = cv_[0] if cv_ else None
 
         # Markets: local and USD returns
         eq, fx = closes.get(e["index"]) or {}, closes.get(e["fx"]) or {} if e["fx"] else {}
