@@ -99,8 +99,9 @@ CONTRACTS = {
         yf_ticker=None,
         unit="pp",
         multiply_by=1.0,
-        hard_min=-2.0, hard_max=5.0,
-        typical_min=0.0, typical_max=1.5,
+        # slightly negative while unemployment falls (Dec 2026: -0.03); 9.5 in May 2020, so 5.0 would have rejected it
+        hard_min=-2.0, hard_max=12.0,
+        typical_min=-0.5, typical_max=2.0,
         description="FRED Mar 2026 = 0.20pp. Trigger threshold = 0.50pp.",
     ),
     "recession_prob": MetricContract(

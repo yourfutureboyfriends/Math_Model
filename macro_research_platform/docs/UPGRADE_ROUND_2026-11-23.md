@@ -3572,3 +3572,10 @@ I scanned every macro panel live, and the isolated end-to-end audit (41 sections
 Tests: `test_freshness_cache.py` (+1), `test_roadmap_tools.py` (+2: feed blip, incomplete audit),
 `test_socket_origins.py` (new), `feedPopups.test.ts` (new). The related backend tests pass (71), and so do the macro,
 layout, lib and hooks frontend tests (162).
+
+## 129. Sahm rule range (2026-12-05)
+
+The real-time Sahm rule is slightly negative while unemployment falls (−0.03 on 2026-12-05). Its "typical range"
+started at 0, so every macro refresh marked the job "warned". It also reached 9.5 in May 2020, which the hard limit of
+5.0 would have rejected outright. Typical range is now −0.5 to 2.0 and the hard limit is 12 (`api/data_contracts.py`,
+`api/data_pipeline.py`).

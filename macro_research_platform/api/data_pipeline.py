@@ -27,7 +27,7 @@ PIPELINE_BOUNDS = {
     "vix":           (5.0,     90.0),
     "fed_funds":     (0.0,     25.0),
     "yield_curve":   (-5.0,    5.0),     # percentage points (T10Y2Y), as stored in the CSV
-    "sahm_rule":     (-2.0,    5.0),
+    "sahm_rule":     (-2.0,    12.0),    # 9.5 in May 2020
     "m2_level":      (10000.0, 35000.0),
     "unemployment":  (1.0,     20.0),
     # Yield curve tenor bounds
