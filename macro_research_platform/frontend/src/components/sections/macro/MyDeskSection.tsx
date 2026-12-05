@@ -110,8 +110,8 @@ function PrintsTable({ prints, categories }: { prints: DeskPrint[]; categories?:
             return (
               <tr key={p.series_id} className="border-t border-border-subtle">
                 <td className="py-0.5 pr-2 text-text-secondary whitespace-nowrap" title={`${p.series_id} · ${FREQ_LABEL[p.frequency] ?? ''} · ${p.unit ?? ''}`}>{p.name}</td>
-                <td className="pr-2 text-right text-text-primary whitespace-nowrap">{fmtPrint(p)}</td>
-                <td className="pr-2 text-text-tertiary whitespace-nowrap">{p.last_observation_date?.slice(0, p.frequency === 'D' || p.frequency === 'W' ? 10 : 7) ?? '—'}</td>
+                <td className="pr-2 text-right text-text-primary whitespace-nowrap" title={p.note ?? undefined}>{fmtPrint(p)}{p.note ? <span className="text-amber" aria-label={p.note}> *</span> : null}</td>
+                <td className="pr-2 text-text-tertiary whitespace-nowrap" title={p.note ?? undefined}>{(p.value_date ?? p.last_observation_date)?.slice(0, p.frequency === 'D' || p.frequency === 'W' ? 10 : 7) ?? '—'}</td>
                 <td className={`pr-2 whitespace-nowrap ${cls}`}>{label}</td>
                 <td className="text-text-tertiary whitespace-nowrap">{p.frequency === 'D' ? 'daily' : p.next_expected_release ? `~${p.next_expected_release.slice(5)}` : '—'}</td>
               </tr>

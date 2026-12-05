@@ -63,6 +63,8 @@ export function pushPopup(p: Omit<Popup, 'at'>): void {
 }
 
 export const dismissPopup = (id: string) => set({ toasts: state.toasts.filter((t) => t.id !== id) });
+/** Take every on-screen pop-up whose id starts with `prefix` off the screen (they stay in the history). */
+export const dismissPopupsWithPrefix = (prefix: string) => set({ toasts: state.toasts.filter((t) => !t.id.startsWith(prefix)) });
 export const setPopupsEnabled = (on: boolean) => { set({ enabled: on, toasts: on ? state.toasts : [] }); save(); };
 export const setKindEnabled = (k: PopupKind, on: boolean) => { set({ kinds: { ...state.kinds, [k]: on } }); save(); };
 export const togglePanel = (open?: boolean) => set({ panel: open ?? !state.panel, unread: 0 });

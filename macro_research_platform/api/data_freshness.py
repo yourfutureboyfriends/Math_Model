@@ -228,6 +228,22 @@ def _refresh_freshness_in_background() -> None:
     t.start()
 
 
+_UNPUBLISHED = {("CPIAUCSL", "2025-10"): "October 2025 CPI was never published (2025 government shutdown)",
+                ("CPILFESL", "2025-10"): "October 2025 CPI was never published (2025 government shutdown)"}
+
+
+def transform_gap_note(spec, base_date, value_date) -> str:
+    """Why the displayed (transformed) value is older than the latest release: the period it is compared with has no
+    published value, so FRED leaves the change blank."""
+    what = {"_PC1": "year-on-year change", "_PCH": "month-on-month change", "_CHG": "change", "_PCA": "annualised change"}
+    kind = what.get(spec.transform, "transformed value")
+    since = f"; showing the latest computable value ({value_date:%b %Y})" if value_date else ""
+    base_month = f"{base_date.year - 1}-{base_date.month:02d}" if spec.transform == "_PC1" else None
+    why = _UNPUBLISHED.get((spec.series_id, base_month)) if base_month else None
+    return (f"The {base_date:%b %Y} release is out, but its {kind} cannot be computed"
+            + (f": {why}" if why else ": the comparison period has no published value on FRED") + since + ".")
+
+
 def _compute_live_freshness(today=None) -> Dict:
     import time as _time
     from concurrent.futures import ThreadPoolExecutor
@@ -253,16 +269,23 @@ def _compute_live_freshness(today=None) -> Dict:
         return None, None
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        # The display transform (e.g. CPI % YoY) shares observation dates with the base series.
         latest = list(pool.map(lambda sp: _latest(sp.value_series), SERIES))
+        # A transformed value (e.g. CPI % YoY) can be blank for a period that *was* released, when the period it is
+        # compared with has no value: October 2025 CPI was never published (2025 government shutdown), so FRED has no
+        # y/y for October 2026. Grade the release on the base series' date, and say why the value is older.
+        base_latest = list(pool.map(lambda sp: _latest(sp.series_id) if sp.transform else (None, None), SERIES))
 
     asof = today or _date.today()
     with ThreadPoolExecutor(max_workers=8) as pool:
         official = list(pool.map(lambda sp: _official_next_release(provider, sp.series_id, asof), SERIES))
     out = []
-    for spec, (last_date, value), off in zip(SERIES, latest, official):
-        row = assess(spec, last_date, asof)
+    for spec, (last_date, value), (base_date, _), off in zip(SERIES, latest, base_latest, official):
+        gap = bool(spec.transform and base_date and (last_date is None or base_date > last_date))
+        row = assess(spec, base_date if gap else last_date, asof)
         row["latest_value"] = round(value, 3) if isinstance(value, (int, float)) else value
+        if gap:
+            row["value_date"] = last_date.isoformat() if last_date else None
+            row["note"] = transform_gap_note(spec, base_date, last_date)
         # Prefer the agency's published release calendar (via FRED) over the lag estimate.
         # FEDFUNDS sits in the daily H.15 release, whose dates say nothing about when the
         # monthly average updates — keep the lag estimate for it.

@@ -3542,3 +3542,33 @@ calculation.
 
 Tests: `test_indicators_more.py` (new, 7 tests: windows, recursive, ratio, bar, ADXR/Fisher, helpers in an algorithm,
 exported names). The QuantConnect-layer, notebook, futures and hourly test files pass (162 tests).
+
+## 128. Macro pages — bugs found in a live audit (2026-12-05)
+
+I scanned every macro panel live, and the isolated end-to-end audit (41 sections) passed. These are the faults found:
+
+- **Headline CPI shown as "late".** FRED has the October 2026 index, but its year-on-year figure is blank, because
+  October 2025 CPI was never published (the 2025 government shutdown). The freshness check graded the YoY series, so
+  At a Glance listed CPI as a data gap. It now grades transformed series on the base index's date, and adds a `note`
+  saying why the shown value is older (`value_date`). My desk's data table labels that value with its own month (Sep)
+  and marks it `*`; hovering shows the note. (`api/data_freshness.py`, `api/routers/desk.py`,
+  `api/macro_workspace.py`, `MyDeskSection.tsx`)
+- **Feed alerts piling up.** The Mac's local proxy drops for a minute or two at times. Each drop made the 10-minute
+  probe record "FRED is down", which fired a sticky alert, and the all-clear followed a probe later. Alerts stacked
+  over the page: on 2026-12-05 FRED and Yahoo were marked down at 22:25:11 and 22:35:11, and recovered at 22:25:34
+  and 22:37:16. Three fixes:
+  - A feed that looks worse is probed again 45 s later (`CONFIRM_S`), and recorded only if it still is.
+  - The pop-ups merge each feed's events per poll: a dip that already recovered becomes one passing "was down briefly"
+    note, and an all-clear takes that feed's alert off the screen.
+  - Wording: "Yahoo quotes are down" (it said "is").
+- **Accuracy audit run during an outage.** An audit that couldn't reach its sources raised a sticky critical "found
+  differences" alert, though no number differed (the 12:06 and 22:11 runs: DNS failures, 5xx and timeouts). When every
+  failure is for lack of data, and at least one is a network error, it's now recorded as an incomplete audit (a
+  warning, not sticky). A value missing on our side with the network up still alerts.
+- **Live socket refused on :5174.** When 5173 is taken, Vite serves on 5174, and the socket.io handshake was refused
+  there (HTTP 400), so every real-time push silently stopped. The socket now also accepts the local Vite dev ports
+  5173–5199; any other origin is still refused.
+
+Tests: `test_freshness_cache.py` (+1), `test_roadmap_tools.py` (+2: feed blip, incomplete audit),
+`test_socket_origins.py` (new), `feedPopups.test.ts` (new). The related backend tests pass (71), and so do the macro,
+layout, lib and hooks frontend tests (162).

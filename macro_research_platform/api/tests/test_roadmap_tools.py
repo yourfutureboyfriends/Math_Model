@@ -43,6 +43,7 @@ def test_crisis_behaviour_separates_a_hedge_from_beta():
 def test_ops_monitor_records_feed_state_changes_and_open_incidents(tmp_path, monkeypatch):
     from api import health_sources, ops_monitor
     monkeypatch.setattr(ops_monitor, "DIR", tmp_path)
+    monkeypatch.setattr(ops_monitor, "CONFIRM_S", 0.0)
     state = {"fred": "live", "market_data": "live"}
     monkeypatch.setattr(health_sources, "get_sources_health",
                         lambda force=False: {"sources": {k: {"status": v} for k, v in state.items()}})
@@ -55,6 +56,20 @@ def test_ops_monitor_records_feed_state_changes_and_open_incidents(tmp_path, mon
     state["fred"] = "live"
     assert ops_monitor.check_feeds()[0]["severity"] == "resolved"
     assert ops_monitor.summary()["open_incidents"] == []
+
+
+def test_a_feed_blip_that_clears_on_the_confirming_probe_is_not_an_incident(tmp_path, monkeypatch):
+    from api import health_sources, ops_monitor
+    monkeypatch.setattr(ops_monitor, "DIR", tmp_path)
+    monkeypatch.setattr(ops_monitor, "CONFIRM_S", 0.01)
+    readings = [{"fred": "live", "quote_freshness": "live"}]                     # baseline
+    monkeypatch.setattr(health_sources, "get_sources_health",
+                        lambda force=False: {"sources": {k: {"status": v} for k, v in readings.pop(0).items()}})
+    ops_monitor.check_feeds()
+    readings += [{"fred": "down", "quote_freshness": "down"}, {"fred": "live", "quote_freshness": "down"}]
+    ev = ops_monitor.check_feeds()                       # FRED recovered on the re-probe; quotes are still down
+    assert [(e["source"], e["to"]) for e in ev] == [("quote_freshness", "down")]
+    assert ops_monitor.summary()["feeds"]["fred"] == "live" and not readings      # exactly one confirming probe
 
 
 def test_journal_premortem_reward_risk_review_and_calibration(tmp_path, monkeypatch):
@@ -141,3 +156,31 @@ def test_g1_series_report_finds_gaps_stale_runs_holiday_bars_and_late_starts():
     clean = pd.Series(range(100, 100 + len(cal)), index=cal, dtype=float)
     impl = series_report("XYZ.L", clean, ref, "2019-06-01", implementation=True)
     assert impl["status"] == "warn" and any("proxy" in w for w in impl["warnings"])
+
+
+def test_an_audit_blocked_by_the_network_is_incomplete_not_a_difference(tmp_path, monkeypatch):
+    import json as _json
+    from api import ops_monitor
+    out = tmp_path / "audit"
+    monkeypatch.setattr(ops_monitor, "DIR", tmp_path)
+    monkeypatch.setattr(ops_monitor, "ROOT", tmp_path)
+    (tmp_path / "data" / "processed").mkdir(parents=True)
+    results = {"blocked": [{"status": "ERROR", "item": "Treasury curve vs FRED", "detail": "HTTPError: HTTP Error 504: Gateway Timeout"},
+                           {"status": "FAIL", "item": "USD→EUR", "ours": None, "ref": 0.92, "detail": "the platform returned no value"}],
+               "real": [{"status": "FAIL", "item": "Nikkei close", "ours": 50000.0, "ref": 50500.0, "detail": "1% off"}],
+               "missing": [{"status": "FAIL", "item": "USD→EUR", "ours": None, "ref": 0.92, "detail": "the platform returned no value"}]}
+
+    def fake_run(cmd, **k):
+        d = tmp_path / "data" / "processed" / "audit"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"accuracy_{fake_run.n:02d}.json").write_text(_json.dumps({"counts": {"FAIL": 1}, "results": results[fake_run.case]}))
+        fake_run.n += 1
+    fake_run.n = 0
+    monkeypatch.setattr(ops_monitor.subprocess, "run", fake_run)
+    sev = {}
+    for case in ("blocked", "real", "missing"):
+        fake_run.case = case
+        ev = ops_monitor.run_audit()
+        sev[case] = (ev["severity"], ev["incomplete"])
+    assert sev == {"blocked": ("warning", True), "real": ("critical", False), "missing": ("critical", False)}
+    assert out.exists() is False                                    # nothing written outside the redirected folders

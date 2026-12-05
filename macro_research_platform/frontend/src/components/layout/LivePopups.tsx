@@ -17,8 +17,9 @@ import { goMarkets } from '@/lib/marketsRoute';
 import { getHubMode, isDashboardMode } from '@/lib/hubMode';
 import { openPanel } from '@/lib/commands';
 import { type PulseRow, SHORT, fmtPulseChange, useMarketPulse } from '@/lib/marketPulse';
-import { KIND_LABEL, type Popup, type PopupKind, dismissPopup, pushPopup, seenBefore, setKindEnabled, setPopupsEnabled,
-  togglePanel, usePopups } from '@/lib/popups';
+import { feedPopupFor } from '@/lib/feedPopups';
+import { KIND_LABEL, type Popup, type PopupKind, dismissPopup, dismissPopupsWithPrefix, pushPopup, seenBefore, setKindEnabled,
+  setPopupsEnabled, togglePanel, usePopups } from '@/lib/popups';
 import { cn } from '@/lib/utils';
 import { isEditable, overlaps } from './popupLayout.lib';
 import { fixedDp } from '@/lib/format';
@@ -230,7 +231,6 @@ const pct0 = (v?: number) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 
 // Data incidents from the operations monitor: a feed going down (sticky until dismissed), coming back, or the
 // after-close accuracy audit finding a number that no longer matches its independent source.
-const FEED_NAME: Record<string, string> = { fred: 'FRED (economic data)', market_data: 'Market prices', quote_freshness: 'Yahoo quotes', database: 'Database' };
 function useDataIncidents() {
   useEffect(() => {
     const KEY = 'popup_ops_seen';
@@ -241,16 +241,16 @@ function useDataIncidents() {
         try { seen = localStorage.getItem(KEY) || ''; } catch { /* storage unavailable */ }
         const cutoff = seen || new Date(Date.now() - 3600_000).toISOString();     // first visit: only the last hour
         const fresh = (j.events ?? []).filter((e) => e.time > cutoff).reverse();
+        for (const f of feedPopupFor(fresh)) {
+          if (f.tone === 'up') dismissPopupsWithPrefix(`ops:${f.source}:`);     // the all-clear replaces that feed's alert
+          pushPopup({ id: f.id, kind: 'alert', sticky: f.sticky, tone: f.tone, title: f.title, body: f.body,
+            action: { label: 'System health', run: () => revealResearch('system-health') } });
+        }
         for (const e of fresh) {
-          if (e.kind === 'feed') {
-            const name = FEED_NAME[e.source ?? ''] ?? e.source;
-            pushPopup({ id: `ops:${e.source}:${e.time}`, kind: 'alert', sticky: e.severity === 'critical', tone: e.severity === 'resolved' ? 'up' : 'down',
-              title: e.severity === 'resolved' ? `${name} is back (${e.to})` : `${name} is ${e.to}`,
-              body: e.severity === 'resolved' ? 'Data from this source is current again.' : `Screens using it may show older data. ${e.detail ?? ''}`.trim(),
-              action: { label: 'System health', run: () => revealResearch('system-health') } });
-          } else if (e.kind === 'audit' && e.severity !== 'ok') {
-            pushPopup({ id: `ops:audit:${e.time}`, kind: 'alert', sticky: true, tone: 'down',
-              title: 'Accuracy audit found differences', body: `${e.detail}. ${(e.failures ?? []).map((f) => f.check).filter(Boolean).slice(0, 2).join(', ')}`,
+          if (e.kind === 'audit' && e.severity !== 'ok') {
+            const incomplete = (e as OpsEvent & { incomplete?: boolean }).incomplete === true;
+            pushPopup({ id: `ops:audit:${e.time}`, kind: 'alert', sticky: !incomplete, tone: 'down',
+              title: incomplete ? 'Accuracy audit incomplete (network)' : 'Accuracy audit found differences', body: `${e.detail}. ${(e.failures ?? []).map((f) => f.check).filter(Boolean).slice(0, 2).join(', ')}`,
               action: { label: 'System health', run: () => revealResearch('system-health') } });
           }
         }

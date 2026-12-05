@@ -181,7 +181,8 @@ def extract(dash: Dict[str, Any], freshness: Optional[Dict[str, Any]]) -> Dict[s
                        "frequency": r.get("frequency"), "last_observation_date": r.get("last_observation_date"),
                        "value": finite(r.get("latest_value")), "state": r.get("state"), "status": r.get("status"),
                        "next_expected_release": r.get("next_expected_release"),
-                       "release_date_basis": r.get("release_date_basis")})
+                       "release_date_basis": r.get("release_date_basis"),
+                       "value_date": r.get("value_date"), "note": r.get("note")})
     upcoming = [{"indicator": u.get("indicator"), "date": u.get("nextRelease"), "date_basis": u.get("dateBasis"),
                  "importance": u.get("importance"), "series_id": u.get("seriesId")}
                 for u in (dash.get("dataToWatch") or []) if isinstance(u, dict)]

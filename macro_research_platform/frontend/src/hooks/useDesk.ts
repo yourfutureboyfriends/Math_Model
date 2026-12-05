@@ -20,6 +20,8 @@ export interface DeskLimit {
 export interface DeskPrint {
   metric: string; name: string; series_id: string; latest_value: number | null; unit?: string;
   last_observation_date: string | null; frequency: string; status: string; state: string;
+  /** Set when the value shown is older than the release (its change cannot be computed); note says why. */
+  value_date?: string | null; note?: string | null;
   next_expected_release: string | null; category: string;
 }
 

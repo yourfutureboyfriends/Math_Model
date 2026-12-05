@@ -39,6 +39,7 @@ Model stack (academic sources)
 
 import sys
 import os
+import re
 import logging
 import threading
 import time
@@ -82,8 +83,17 @@ FRONTEND_ORIGINS = os.environ.get(
     'http://localhost:5173,http://localhost:3000,http://localhost:3002'
 ).split(',')
 
+_VITE_ORIGIN = re.compile(r"^http://(localhost|127\.0\.0\.1):51(7[3-9]|[89]\d)$")
+
+
+def _socket_origin_allowed(origin, environ=None) -> bool:
+    """The configured origins, plus the Vite dev server on this machine at any port it may move to (5173–5199): when
+    5173 is taken Vite serves on 5174, and the live socket was refused there — every real-time push silently stopped."""
+    return bool(origin) and (origin in FRONTEND_ORIGINS or bool(_VITE_ORIGIN.match(origin)))
+
+
 sio = socketio.AsyncServer(
-    cors_allowed_origins=FRONTEND_ORIGINS,
+    cors_allowed_origins=_socket_origin_allowed,
     async_mode="asgi",
     logger=False,
     engineio_logger=False,

@@ -244,7 +244,8 @@ async def desk(request: Request):
                 "categories": freshness.get("categories"), "unknown": freshness.get("unknown"),
                 "prints": [{k: s.get(k) for k in ("metric", "name", "series_id", "latest_value", "unit",
                                                    "last_observation_date", "frequency", "status",
-                                                   "state", "next_expected_release", "category")}
+                                                   "state", "next_expected_release", "category",
+                                                   "value_date", "note")}
                            for s in freshness.get("series", [])]}
     return {"user": {"username": username, "role": role},
             "focus": ({"title": user["position"]["title"], "panels": user["position"]["panels"],

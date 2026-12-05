@@ -28,6 +28,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "data" / "processed" / "monitor"
 _lock = threading.Lock()
 RANK = {"live": 0, "connected": 0, "degraded": 1, "down": 2, "off": 0}
+# A feed that looks worse is probed again this many seconds later and recorded only if it still is: the Mac's local
+# network proxy drops for a minute or two at times, and each blip used to raise a sticky "FRED is down" alert that
+# cleared a probe later (2026-12-05: down 22:25:11, back 22:25:34; down 22:35:11, back 22:37:16).
+CONFIRM_S = 45.0
 
 
 def _now() -> str:
@@ -65,8 +69,17 @@ def check_feeds() -> List[Dict[str, Any]]:
         prev = json.loads(state_path.read_text())
     except Exception:
         prev = {}
+    sources = dict(h.get("sources") or {})
+    worse_now = [n for n, s in sources.items() if prev.get(n) is not None
+                 and RANK.get(s.get("status") or "unknown", 1) > RANK.get(prev[n], 1)]
+    if worse_now and CONFIRM_S > 0:
+        time.sleep(CONFIRM_S)
+        again = (health_sources.get_sources_health(force=True).get("sources") or {})
+        for n in worse_now:                       # keep the better of the two readings: a blip is not an incident
+            if n in again and RANK.get(again[n].get("status") or "unknown", 1) < RANK.get(sources[n].get("status") or "unknown", 1):
+                sources[n] = again[n]
     new, cur = [], {}
-    for name, s in (h.get("sources") or {}).items():
+    for name, s in sources.items():
         st = s.get("status") or "unknown"
         cur[name] = st
         before = prev.get(name)
@@ -103,7 +116,13 @@ def run_audit(base: Optional[str] = None, timeout_s: int = 1800) -> Dict[str, An
     rep = json.loads(reports[-1].read_text())
     counts = rep.get("counts") or {}
     fails = [r for r in rep.get("results") or [] if r.get("status") in ("FAIL", "ERROR")]
-    ev = {"time": _now(), "kind": "audit", "severity": "critical" if fails else "ok", "counts": counts,
+    unreachable = [r for r in fails if _unreachable(r)]
+    # an audit that could not reach its sources (or this server's own feeds) found no number that differs: say it was
+    # incomplete instead of raising a sticky "found differences" alert (2026-12-05: 12:06 and 22:11 runs, network down)
+    # (only with evidence of an outage: a network error, not just values missing on our side)
+    incomplete = bool(fails) and len(unreachable) == len(fails) and any(r.get("status") == "ERROR" for r in unreachable)
+    ev = {"time": _now(), "kind": "audit", "severity": "warning" if incomplete else "critical" if fails else "ok",
+          "incomplete": incomplete, "counts": counts,
           "report": reports[-1].name, "seconds": round(time.time() - t0),
           # audit results name the check in "item" (e.g. "S&P 500 close on 2026-11-04"); without it the popup and the
           # system-health panel could only say that *something* failed
@@ -111,9 +130,23 @@ def run_audit(base: Optional[str] = None, timeout_s: int = 1800) -> Dict[str, An
                         "status": r.get("status"), "ours": r.get("ours"), "ref": r.get("ref"), "diff": r.get("diff"),
                         "detail": str(r.get("detail") or r.get("note") or "")[:160]}
                        for r in fails[:12]],
-          "detail": f"{counts.get('PASS', 0)} pass, {counts.get('FAIL', 0)} fail, {counts.get('ERROR', 0)} error, {counts.get('WARN', 0)} warn"}
+          "detail": f"{counts.get('PASS', 0)} pass, {counts.get('FAIL', 0)} fail, {counts.get('ERROR', 0)} error, {counts.get('WARN', 0)} warn"
+                    + (f"; incomplete: {len(unreachable)} checks could not reach their data (network), none found a "
+                       "number that differs" if incomplete else "")}
     _append(ev)
     return ev
+
+
+_NETWORK = ("HTTP Error 5", "ConnectionError", "URLError", "DNSError", "Could not resolve", "timed out", "Timeout",
+            "Max retries exceeded", "Connection refused", "nodename nor servname")
+
+
+def _unreachable(r: Dict[str, Any]) -> bool:
+    """A check that failed for want of data (a source or this server unreachable), not because a number differed."""
+    detail = str(r.get("detail") or r.get("note") or "")
+    if r.get("status") == "ERROR":
+        return any(k in detail for k in _NETWORK)
+    return r.get("ours") is None and "returned no value" in detail
 
 
 def summary() -> Dict[str, Any]:
