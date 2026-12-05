@@ -70,3 +70,40 @@ it('saves the notebook to the server, then updates it in place, and opens a save
   expect(host.querySelectorAll('textarea').length).toBe(1);
   act(() => root.unmount());
 });
+
+it('imports a Jupyter notebook file as a new unsaved draft', async () => {
+  const root = createRoot(host);
+  await act(async () => { root.render(<Notebook />); });
+  const input = host.querySelector('input[aria-label="Import a Jupyter notebook"]') as HTMLInputElement;
+  const file = new File([JSON.stringify({nbformat: 4, metadata: {}, cells: [{cell_type: 'code', source: ['%matplotlib inline\n', 'qb = QuantBook()']}]})], 'qc research.ipynb');
+  Object.defineProperty(input, 'files', {value: [file]});
+  await act(async () => { input.dispatchEvent(new Event('change', {bubbles: true})); });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  expect(host.querySelectorAll('textarea').length).toBe(1);
+  expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toBe('# %matplotlib inline\nqb = QuantBook()');
+  expect((host.querySelector('input[aria-label="Notebook name"]') as HTMLInputElement).value).toBe('qc research');
+  expect(host.textContent).toContain('Imported 1 cells from qc research.ipynb (1 IPython magic or shell line commented out)');
+  expect(host.textContent).toContain('Draft in this browser only');
+  act(() => root.unmount());
+});
+
+it('exports the open notebook as a .ipynb file named after it', async () => {
+  const blobs: Blob[] = [];
+  const names: string[] = [];
+  vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: (b: Blob) => { blobs.push(b); return 'blob:x'; }, revokeObjectURL: () => undefined}));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+  const root = createRoot(host);
+  await act(async () => { root.render(<Notebook />); });
+  const name = host.querySelector('input[aria-label="Notebook name"]') as HTMLInputElement;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'Rates / study');
+    name.dispatchEvent(new Event('input', {bubbles: true}));
+  });
+  await act(async () => { [...host.querySelectorAll('button')].find((b) => b.textContent === 'Export .ipynb')!.click(); });
+  expect(names).toEqual(['Rates  study.ipynb']);
+  const nb = JSON.parse(await new Promise<string>((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.readAsText(blobs[0]); }));
+  expect(nb.metadata.title).toBe('Rates / study');
+  expect(nb.cells.length).toBe(3);                                       // the example's three cells
+  click.mockRestore();
+  act(() => root.unmount());
+});

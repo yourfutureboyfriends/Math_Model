@@ -3503,3 +3503,16 @@ discarding them). The draft is still kept in the browser between visits.
 
 Tests: `test_quant_api.py` (+1: create, list without cells, update, privacy, limits, delete), `Notebook.test.tsx` (+1:
 save, save in place, open), the notebook e2e (save, reload, reopen from the list, delete). Live after the next restart.
+
+## 126. Research notebook — Jupyter .ipynb import and export (2026-12-05)
+
+QuantConnect research notebooks are Jupyter files, so the notebook now reads and writes `.ipynb` (nbformat 4;
+`frontend/src/components/sections/model/quant/notebook.lib.ts`). Export writes one code cell per cell, with outputs
+left empty since they are re-run here, and the name as the file name and title. Import brings code cells in as they
+are, except IPython magics and shell lines (`%matplotlib inline`, `!pip …`), which aren't Python, so they're commented
+out and counted in the import note. Markdown cells come in as comment cells, so the notes stay next to the code. Empty
+and raw cells are dropped. The import opens as an unsaved draft (asking first if the open notebook has unsaved changes),
+and files over 5 MB are refused. It's all in the browser, so there's no server change.
+
+Tests: `notebook.lib.test.ts` (new: round trip; magics, Markdown, empty cells, bad files), `Notebook.test.tsx` (+2: import
+as a draft, export file name and content).

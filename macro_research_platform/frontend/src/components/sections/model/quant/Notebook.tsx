@@ -4,13 +4,13 @@
  * on the order cells were run in. The draft is kept in this browser (per user); Save stores it on the server, private to
  * you (GET/POST/PUT/DELETE /api/v1/quant/notebooks), so it can be reopened from any browser.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorNote } from './shared';
 import { api } from './shared.lib';
 import { errorMessage } from '@/lib/errors';
 import { fixedDp } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext.lib';
-import { EXAMPLE } from './notebook.lib';
+import { EXAMPLE, IPYNB_MAX_BYTES, fromIpynb, toIpynb } from './notebook.lib';
 
 export interface NotebookValue { kind: 'table' | 'text'; text?: string; shape?: number[]; columns?: string[]; index?: string[]; rows?: (number | string | null)[][] }
 export interface NotebookChart { name: string; series: Record<string, [string, number | null][]> }
@@ -112,6 +112,30 @@ export function Notebook() {
     try { await api(`${NB}/${cur.id}`, { method: 'DELETE' }); setCur({ id: null, name: cur.name }); setDirty(true); await refresh(); }
     catch (e) { setErr(errorMessage(e)); }
   };
+  const fileRef = useRef<HTMLInputElement>(null);
+  const exportFile = () => {
+    const url = URL.createObjectURL(new Blob([toIpynb(cells, cur.name)], { type: 'application/x-ipynb+json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${cur.name.replace(/[^\w -]/g, '').trim().slice(0, 70) || 'notebook'}.ipynb`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+  const importFile = async (f: File | undefined) => {
+    if (!f) return;
+    setErr(null); setNote(null);
+    if (f.size > IPYNB_MAX_BYTES) { setErr(`That file is ${fixedDp(f.size / 1e6, 1)} MB; notebooks up to ${IPYNB_MAX_BYTES / 1e6} MB can be imported.`); return; }
+    if (dirty && !window.confirm('Discard the unsaved changes in this notebook?')) return;
+    try {
+      const text = await new Promise<string>((ok, fail) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result ?? '')); r.onerror = () => fail(new Error(`Could not read ${f.name}.`));
+        r.readAsText(f);
+      });
+      const nb = fromIpynb(text);
+      setCells(nb.cells); setCur({ id: null, name: nb.name ?? f.name.replace(/\.ipynb$/i, '') }); setOut(null); setDirty(true);
+      setNote(`Imported ${nb.cells.length} cells from ${f.name}${nb.commented ? ` (${nb.commented} IPython magic or shell line${nb.commented > 1 ? 's' : ''} commented out)` : ''}. Save to keep it on the server.`);
+    } catch (e) { setErr(errorMessage(e)); }
+  };
   const fresh = () => {
     if (dirty && !window.confirm('Discard the unsaved changes in this notebook?')) return;
     setCells(EXAMPLE); setCur({ id: null, name: '' }); setOut(null); setDirty(false); setNote(null);
@@ -141,6 +165,10 @@ export function Notebook() {
           {saved?.map((n) => <option key={n.id} value={n.id}>{n.name} · {n.n_cells} cells · {n.updated_at.slice(0, 10)}</option>)}
         </select>
         <button type="button" onClick={fresh} className="px-2 py-1 border border-border hover:border-bloomberg">New</button>
+        <button type="button" onClick={() => fileRef.current?.click()} className="px-2 py-1 border border-border hover:border-bloomberg">Import .ipynb</button>
+        <input ref={fileRef} type="file" accept=".ipynb,application/x-ipynb+json,application/json" aria-label="Import a Jupyter notebook" className="hidden"
+          onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
+        <button type="button" onClick={exportFile} className="px-2 py-1 border border-border hover:border-bloomberg">Export .ipynb</button>
         {cur.id != null && <button type="button" onClick={() => void removeSaved()} className="px-2 py-1 border border-border hover:border-red">Delete saved</button>}
         <span className="text-text-tertiary">{cur.id != null ? (dirty ? 'Unsaved changes' : 'Saved on the server') : 'Draft in this browser only'}</span>
         {note && <span role="status" className="text-text-secondary">{note}</span>}
