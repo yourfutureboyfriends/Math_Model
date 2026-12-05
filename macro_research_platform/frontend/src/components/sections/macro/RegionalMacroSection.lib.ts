@@ -7,6 +7,8 @@
 export type UnitDesc = { units: string; transformation: string; adjustment: string; basis: string; measure: string | null; label: string };
 export type Cell = { value: number | null; period: string | null; source: string; state: string; status: string;
                      next_expected_release?: string | null; qoq?: number | null; unit?: UnitDesc;
+                     /** Set when the value is older than `period` (its change can't be computed for `period`); `note` says why. */
+                     value_period?: string | null; note?: string | null;
                      retained?: { source: string; source_status: string; fetched_at: number | null; reason?: string | null } };
 export type Point = { period: string; value: number };
 export type Row = { code: string; name: string; region: string; cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;

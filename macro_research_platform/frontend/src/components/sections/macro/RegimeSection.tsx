@@ -7,6 +7,7 @@ import { SkeletonCard } from '@/components/ui';
 import { useMacroStore } from '@/store/macroStore';
 import { fmtDuration, fmtProbability, fmtRegime } from '@/utils/format';
 import type { RegimeData } from '@/types';
+import { RegimeCrossCheck } from './RegimeCrossCheck';
 import { RegimeEvidence } from './RegimeEvidence';
 
 interface RegimeSectionProps {
@@ -155,6 +156,7 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
               </div>
             </div>
           )}
+          <RegimeCrossCheck signalRegime={currentRegime} />
         </div>
 
         {/* Factor Impacts Table */}

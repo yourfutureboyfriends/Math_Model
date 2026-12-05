@@ -66,3 +66,13 @@ def test_desk_routes_recent_cb_moves():
     q = build_queue("analyst", "a", orders=[], cb_moves=moves, today=TODAY)
     item = next(i for i in q if i["kind"] == "cb_move")
     assert "BoJ +25bp" in item["detail"] and "SNB" not in item["detail"]
+
+
+def test_us_cpi_falls_back_to_the_latest_computable_yoy():
+    from api.global_macro import cpi_yoy_fallback
+    hist = [{"period": "2026-08", "value": 3.35}, {"period": "2026-09", "value": 3.72}]
+    cell = cpi_yoy_fallback({"value": None, "period": "2026-10"}, hist, "2026-10")
+    assert cell["value"] == 3.72 and cell["value_period"] == "2026-09" and cell["period"] == "2026-10"
+    assert "no CPI index for 2025-10" in cell["note"] and "never published" in cell["note"]
+    kept = cpi_yoy_fallback({"value": 3.9, "period": "2026-11"}, hist, "2026-11")
+    assert kept == {"value": 3.9, "period": "2026-11"}                        # computable: untouched

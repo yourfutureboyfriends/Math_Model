@@ -3579,3 +3579,22 @@ The real-time Sahm rule is slightly negative while unemployment falls (−0.03 o
 started at 0, so every macro refresh marked the job "warned". It also reached 9.5 in May 2020, which the hard limit of
 5.0 would have rejected outright. Typical range is now −0.5 to 2.0 and the hard limit is 12 (`api/data_contracts.py`,
 `api/data_pipeline.py`).
+
+## 130. Macro pages — US CPI in Global Macro, and the two regimes side by side (2026-12-05)
+
+- **Global Macro: the US row was blank.** The US CPI year-on-year for October 2026 can't be computed (October 2025 was
+  never published, §128), so the US had no CPI value. With it went the US real policy rate, its inflation gap and its
+  growth/inflation quadrant: the anchor economy of the table showed "—". The cell now shows the latest computable
+  y/y (September, 3.72%) with its own month (`value_period`) and a note, and the real rate's basis names the month
+  used. The table labels the value "Sep" and marks it `*`, with the note on hover. With that, the US row has a real
+  rate of 0.15, an inflation gap of 1.72 and the quadrant Reflation (`api/global_macro.py: cpi_yoy_fallback`,
+  `RegionalMacroSection.tsx`).
+- **Signal Regime vs the macro model.** The Signal Regime panel read Stagflation (50% confidence) while the macro
+  model said Reflation for the US (59%, Stagflation 37%), and neither panel mentioned the other. The accuracy audit
+  had warned about it since Dec 4. The Signal Regime panel now shows the macro model's call under its own: "agrees",
+  or "says Reflation 59% (Stagflation 37%)" with why the two can differ (current signals vs monthly factor
+  releases; a disagreement often marks a transition) (`RegimeCrossCheck.tsx`).
+- Checked, not a fault here: the Dec 4 audit's one failure (no Nikkei 225 bar for Dec 3 at 01:00 UTC) was Yahoo
+  publishing the bar late that night. The cache is 15 minutes, and every bar is present now.
+
+Tests: `test_global_macro.py` (+1), `RegimeCrossCheck.test.tsx` (new, 2). The macro section tests pass (38).

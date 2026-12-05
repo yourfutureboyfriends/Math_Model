@@ -61,11 +61,12 @@ const STATE_GLYPH: Record<string, string> = { LATE: '▲', MISSING_PERIODS: '▲
 
 function V({ c, d = 1, suffix = '%', shown }: { c: Cell; d?: number; suffix?: string; shown?: Shown }) {
   const value = shown ? shown.value : c.value;
-  const period = shown ? shown.period : c.period;
+  const period = shown ? shown.period : (c.value_period ?? c.period);
   const unit = c.unit ? ` · ${c.unit.label}${c.unit.measure ? ` (${c.unit.measure})` : ''}${c.unit.adjustment && c.unit.adjustment !== 'n/a' ? `, ${c.unit.adjustment.toUpperCase()}` : ''}` : '';
   const title = value == null ? (shown?.reason ?? 'Not available for this economy')
     : `${c.source}${unit} · period ${period}${c.state !== 'CURRENT' ? ` · ${c.state.toLowerCase().replace('_', ' ')}` : ''}`
       + (c.next_expected_release ? ` · next ~${c.next_expected_release}` : '')
+      + (c.note && !shown ? ` · ${c.note}` : '')
       + (c.retained ? ` · RETAINED: source ${c.retained.source} failed (${c.retained.source_status}); value from the copy fetched ${c.retained.fetched_at ? new Date(c.retained.fetched_at * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'at an unknown time'}` : '');
   return (
     <span title={title} aria-label={title} className="inline-flex items-center justify-end gap-1">
@@ -73,6 +74,7 @@ function V({ c, d = 1, suffix = '%', shown }: { c: Cell; d?: number; suffix?: st
       {c.retained && value != null && <span className="text-[9px] text-amber" aria-hidden>⟲</span>}
       <span className={value == null ? 'text-text-tertiary' : ''}>{num(value, d, value == null ? '' : suffix)}</span>
       {period && value != null && <span className="text-text-tertiary text-[10px]">{shortPeriod(period)}</span>}
+      {c.note && !shown && value != null && <span className="text-amber text-[9px]" aria-hidden>*</span>}
     </span>
   );
 }

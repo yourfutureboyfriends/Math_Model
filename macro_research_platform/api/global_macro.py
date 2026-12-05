@@ -233,6 +233,20 @@ def _desc(key: str, measure: Optional[str] = None) -> Dict:
     return descriptor(units, transformation, adjustment, basis="real" if key == "gdp" else "nominal", measure=measure)
 
 
+def cpi_yoy_fallback(cell: Dict, history: List[Dict[str, Any]], released: str) -> Dict:
+    """The latest month is released but its y/y can't be computed (no index a year earlier: October 2025 CPI was never
+    published, 2025 shutdown). Show the latest computable y/y with its own month (`value_period`) and say why, so the
+    real policy rate, inflation gap and quadrant built on it aren't all blanked (§130). Changes `cell` in place."""
+    if cell.get("value") is not None or not history:
+        return cell
+    fb = history[-1]
+    year_before = f"{int(released[:4]) - 1}{released[4:7]}"
+    why = " (October 2025 was never published, 2025 shutdown)" if year_before == "2025-10" else ""
+    cell.update(value=fb["value"], value_period=fb["period"],
+                note=f"{released} y/y not computable: no CPI index for {year_before}{why}; showing {fb['period']}.")
+    return cell
+
+
 def _cell(value: Optional[float], period: Optional[str], kind: str, today: date, source: str,
           digits: int = 2, desc: Optional[Dict] = None, **extra) -> Dict:
     from api.macro_units import finite
@@ -362,6 +376,7 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
                                      if (y := yoy_by_date(lv, k)) is not None]
             row["cpi"] = _cell(yoy, s.latest_date[:7], "cpi", today, "FRED CPIAUCSL (SA)",
                               desc=_desc("cpi_us", "National CPI (CPI-U)"))
+            cpi_yoy_fallback(row["cpi"], row["history"]["cpi"], s.latest_date[:7])
         elif o and o in cpi:
             p, v = cpi[o]
             meas = cpi_measures.get(o, "National CPI")
@@ -423,7 +438,7 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
         # Ex-post real rate: today's policy rate less the LATEST published CPI y/y (a past period), not expected
         # inflation over the policy horizon.
         row["real_policy_rate_basis"] = (None if row["real_policy_rate"] is None else
-                                         f"policy rate as of {row['policy'].get('as_of')} minus CPI y/y for {row['cpi']['period']}")
+                                         f"policy rate as of {row['policy'].get('as_of')} minus CPI y/y for {row['cpi'].get('value_period') or row['cpi']['period']}")
         row["policy_vs_fed_bp"] = (None if pv is None or not us_policy.get("available")
                                    else round((pv - us_policy["rate"]) * 100))
         row["inflation_gap"] = None if cv is None or e.get("target") is None else round(cv - e["target"], 2)
