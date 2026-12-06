@@ -392,7 +392,7 @@ function NextDecisions() {
         const mi = b.market_implied;
         const pct = mi?.probabilities && mi.most_likely ? mi.probabilities[mi.most_likely] : null;
         return (
-          <span key={b.bank} title={[b.note, b.consensus_source,
+          <span key={b.bank} title={[b.bank, (b as typeof b & { date_source?: string }).date_source && `date from ${(b as typeof b & { date_source?: string }).date_source}`, b.note, b.consensus_source,
             mi?.probabilities && `${mi.source}: ${Object.entries(mi.probabilities).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(', ')}`,
             mi?.spread_bp != null && `${mi.tenor_years}y yield ${mi.yield}% vs policy ${mi.policy_rate}% (${mi.curve_date}) — rough read, includes term premium`].filter(Boolean).join(' · ')}
             className={`text-2xs font-mono px-1.5 py-0.5 border ${b.date ? 'border-border text-text-secondary' : 'border-border-subtle text-text-tertiary'}`}>

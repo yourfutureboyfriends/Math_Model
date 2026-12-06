@@ -3615,3 +3615,22 @@ Tests: `test_global_macro.py` (+1), `RegimeCrossCheck.test.tsx` (new, 2). The ma
   (`_degraded` in `api/handlers/dashboard_handler.py`). One missing quote is still a normal, partial build.
 
 Tests: `test_global_macro.py` (+1), `test_dashboard_degraded.py` (new, 2). The existing dashboard cache tests pass (46).
+
+## 132. Next central-bank decisions — dates from the banks' own schedules (2026-12-06)
+
+The "Next decisions" strip had a date only for the Fed (from the Fed's calendar page). Every other date came from the
+free weekly calendar feed, which lists one week at a time, so the ECB, BoE, BoJ and others showed "—" until their
+meeting week. `api/cb_schedules.py` now reads the decision days from each bank's published schedule, cached 12 h:
+
+- ECB: day 2 of each monetary-policy meeting (not non-monetary meetings or press-conference rows). A day 1 missing
+  its label on the page, 11 Oct 2028, is still dropped.
+- BoE: the "<year> confirmed dates" lists (not provisional dates).
+- BoJ: the last day of each meeting in the yearly tables.
+
+Each gives eight meetings a year, matching the pages. The next decisions are now ECB 17 Dec, BoE 17 Dec and BoJ
+18 Dec 2026. The date's source is returned (`date_source`) and shown on hover. If a page can't be read, the date
+stays blank as before. The Bank of Canada's page refuses automated requests (403), so it isn't read; RBA, RBNZ and
+SNB are left for later.
+
+Tests: `test_cb_schedules.py` (new, 3: each page's parser on snippets with the real quirks, an unreadable page, the
+fill-in).

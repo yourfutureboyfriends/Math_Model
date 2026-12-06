@@ -3,7 +3,8 @@ Next central-bank decisions with the consensus available free:
   * Fed — the next FOMC date (Federal Reserve calendar) priced by fed funds futures (WIRP), plus the survey consensus
     once the weekly calendar feed lists it;
   * ECB, BoE, BoJ, BoC, RBA, RBNZ, SNB — the weekly calendar feed's consensus forecast once the meeting is in the
-    current week (the feed publishes one week at a time). Otherwise the meeting is reported as not yet listed.
+    current week (the feed publishes one week at a time). Before that, the ECB, BoE and BoJ dates come from each
+    bank's published schedule (api/cb_schedules.py); the others are reported as not yet listed.
 """
 from __future__ import annotations
 
@@ -88,7 +89,13 @@ def next_decisions(policy_rates: Optional[Dict[str, float]] = None,
             if ci:
                 row["market_implied"] = {**ci, "curve_date": (curves.get(cc) or {}).get("date")}
         if not row["date"]:
-            row["note"] = "next meeting not yet in the free weekly feed (it lists one week at a time)"
+            from api import cb_schedules
+            sched = cb_schedules.next_decision(bank, today) if bank in cb_schedules.PAGES else None
+            if sched:
+                row["date"], row["date_source"] = sched, "the bank's published meeting schedule"
+                row["note"] = "consensus appears once the meeting week is in the free weekly feed"
+            else:
+                row["note"] = "next meeting not yet in the free weekly feed (it lists one week at a time)"
         out.append(row)
     return {"banks": out, "as_of": today,
             "method": "Consensus = the survey forecast in the free weekly calendar feed once the meeting week starts. "
