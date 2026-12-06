@@ -56,12 +56,57 @@ FIELDS: Dict[str, Tuple[str, str, Callable[[], Any]]] = {
     "valuation.cape": ("Shiller CAPE", "number", _free("shiller_cape", ("latest",))),
 }
 FRED_RE = re.compile(r"^fred:[A-Z0-9_]{2,30}$")
+# KPI tripwires: a company's reported figure from the fundamental screener's table, e.g. fund:AAPL:gross_margin. The
+# table is rebuilt each weekday morning from new 10-Q / 10-K / 20-F filings, so the value moves when a filing lands.
+FUND_RE = re.compile(r"^fund:([A-Z]{1,5}(?:-[A-Z])?):([a-z0-9_]{2,40})$")
+FUND_FILED = "filed"                      # fund:SYM:filed — a tripwire on "a new periodic filing was processed"
+
+
+def fund_metrics() -> Dict[str, Dict[str, Any]]:
+    """Metric key → {label, unit, group, better, desc} for the figures a tripwire can watch."""
+    from api.marketdata import fundamental_screen as fs
+    out = {m["key"]: {k: m.get(k) for k in ("label", "unit", "group", "better", "desc")} for m in fs.METRICS}
+    out[FUND_FILED] = {"label": "New periodic filing", "unit": "text", "group": "Filings", "better": None,
+                       "desc": "The date of the latest 10-Q / 10-K / 20-F / 40-F in the table — changes when a new one lands."}
+    return out
+
+
+def _fund_row(sym: str) -> Optional[Dict[str, Any]]:
+    from api.marketdata import fundamental_screen as fs
+    t = fs.load_table() or {}
+    return next((r for r in t.get("rows", []) if r["symbol"] == sym), None)
+
+
+def format_value(field: str, v: Any) -> str:
+    """A value as people read it: 0.441 → '44.1%' for percentage figures, 3.2 → '3.2×' for multiples."""
+    m = FUND_RE.match(field or "")
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return str(v)
+    unit = fund_metrics().get(m.group(2), {}).get("unit") if m else None
+    if unit == "pct":
+        return f"{v * 100:.1f}%"
+    if unit == "x":
+        return f"{v:.1f}×"
+    if unit == "usd":
+        a = abs(v)
+        return f"${v / 1e9:.1f}B" if a >= 1e9 else f"${v / 1e6:.0f}M" if a >= 1e6 else f"${v:,.0f}"
+    return f"{v:g}"
+
+
+def context(field: str) -> str:
+    """Which filing a tripwire's current value comes from, for the alert text ('' for other fields)."""
+    m = FUND_RE.match(field or "")
+    if not m:
+        return ""
+    row = _fund_row(m.group(1)) or {}
+    return f" — figures to {row.get('period_end') or '?'}, filed {row.get('filed') or '?'}" if row else ""
 
 
 def describe() -> Dict[str, Any]:
     """The fields alerts can watch, FRED series and news keywords — for the UI."""
     return {"fields": {k: {"label": v[0], "type": v[1]} for k, v in FIELDS.items()},
             "fred": "fred:SERIES_ID — any FRED series (latest observation)",
+            "fund": "fund:SYMBOL:metric — a company's reported figure (fundamental screener), e.g. fund:AAPL:gross_margin",
             "news": "a keyword or phrase — fires on a new headline containing it"}
 
 
@@ -89,6 +134,9 @@ def valid_field(field: str) -> bool:
     basket alert can only be set from inside its own fund, and the basket must exist)."""
     if field in FIELDS or FRED_RE.match(field):
         return True
+    m = FUND_RE.match(field or "")
+    if m:
+        return m.group(2) in fund_metrics() and _fund_row(m.group(1)) is not None
     b = _basket(field)
     if not b:
         return False
@@ -104,6 +152,9 @@ def valid_field(field: str) -> bool:
 
 def field_type(field: str) -> str:
     """A field's value type (number by default)."""
+    m = FUND_RE.match(field or "")
+    if m:
+        return "text" if m.group(2) == FUND_FILED else "number"
     return FIELDS[field][1] if field in FIELDS else "number"
 
 
@@ -117,6 +168,12 @@ def field_label(field: str) -> str:
         except Exception:                                                      # noqa: BLE001
             name = f"#{b[1]}"
         return f"Basket {name} {BASKET_METRICS[b[2]]}"
+    m = FUND_RE.match(field or "")
+    if m:
+        lbl = (fund_metrics().get(m.group(2)) or {}).get("label", m.group(2))
+        if len(lbl) > 1 and lbl[1].islower():                # "Gross margin" → "gross margin"; keep "ROIC", "P/E", "EBITDA"
+            lbl = lbl[0].lower() + lbl[1:]
+        return f"{m.group(1)} {lbl}"
     return FIELDS[field][0] if field in FIELDS else (f"FRED {field[5:]}" if field.startswith("fred:") else field)
 
 
@@ -125,6 +182,10 @@ def value(field: str) -> Optional[Any]:
     try:
         if field in FIELDS:
             return FIELDS[field][2]()
+        m = FUND_RE.match(field or "")
+        if m:
+            row = _fund_row(m.group(1))
+            return None if row is None else row.get(m.group(2))
         b = _basket(field)
         if b:                                       # read inside the basket's own fund; a deleted basket reads as None
             from api import baskets

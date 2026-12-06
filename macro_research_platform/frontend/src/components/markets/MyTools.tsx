@@ -167,7 +167,7 @@ export function AlertsView({ seed }: { seed?: string }) {
               <td className="py-1.5 font-mono text-text-primary">{a.field_label ?? a.symbol}</td>
               <td className="text-text-secondary">{a.label} {a.kind === 'field_changes' ? <span className="text-text-tertiary">from {a.baseline}</span>
                 : a.kind === 'news_mentions' ? null
-                : <span className="font-mono text-text-primary">{a.kind.startsWith('change') ? `${a.value}%` : a.kind.startsWith('field_') ? a.value : fmtPrice(a.value, symType(a.symbol))}</span>}{a.note && <span className="text-text-tertiary"> · {a.note}</span>}</td>
+                : <span className="font-mono text-text-primary">{a.kind.startsWith('change') ? `${a.value}%` : a.kind.startsWith('field_') ? (a.value_text ?? a.value) : fmtPrice(a.value, symType(a.symbol))}</span>}{a.note && <span className="text-text-tertiary"> · {a.note}</span>}</td>
               <td className="text-2xs">{a.active ? <span className="text-green">● watching</span> : <span className="text-amber" title={a.triggered_text ?? undefined}>triggered {localStamp(a.triggered_at)}{a.triggered_text ? ` — ${a.triggered_text}` : ` at ${fmtPrice(a.triggered_price, symType(a.symbol))}`}</span>}</td>
               <td className="text-right"><button onClick={() => del(a.id)} aria-label="Delete alert" className="p-1 text-text-tertiary hover:text-red"><Trash2 className="w-3 h-3" /></button></td>
             </tr>))}</tbody></table></div>)}

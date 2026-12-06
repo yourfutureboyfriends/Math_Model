@@ -238,6 +238,18 @@ async def mkt_event_feeds_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(ef.status)}
 
 
+@router.get("/api/v1/mkt/tripwires/{symbol}")
+async def mkt_tripwires(symbol: str, request: Request):
+    """KPI tripwires for one stock: its reported figures with current values, suggested tripwires and your existing
+    ones. Create them with POST /api/v1/mkt/alerts (kind field_above / field_below / field_changes, symbol
+    fund:SYMBOL:metric)."""
+    import re as _re
+    from api.marketdata import tripwires
+    if not _re.fullmatch(r"[A-Za-z]{1,5}([.\-][A-Za-z])?", symbol):
+        raise HTTPException(422, "Tripwires cover US-listed stocks (tickers like AAPL or BRK-B).")
+    return await _user_op(tripwires.panel, symbol, _owner(request))
+
+
 @router.get("/api/v1/mkt/tearsheet/{symbol}")
 async def mkt_tearsheet(symbol: str):
     """One-page tearsheet for a US-listed stock: company, price, fundamentals and factor profile, earnings, analysts,

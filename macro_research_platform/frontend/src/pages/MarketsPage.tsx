@@ -29,6 +29,7 @@ import { MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, findFunction, p
 import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, WorkspaceTabs } from '@/components/markets/Chrome';
 import { useHelp } from '@/components/markets/Chrome.lib';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
+const KpiTripwires = lazy(() => import('@/components/markets/KpiTripwires').then(m => ({ default: m.KpiTripwires })));
 const FactorProfileCard = lazy(() => import('@/components/markets/FactorProfile').then(m => ({ default: m.FactorProfileCard })));
 const ShortScreenView = lazy(() => import('@/components/markets/ShortScreenView').then(m => ({ default: m.ShortScreenView })));
 const ThemeSearchView = lazy(() => import('@/components/markets/ThemeSearchView').then(m => ({ default: m.ThemeSearchView })));
@@ -258,6 +259,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
     <Suspense fallback={<Loading label="Loading instrument analysis…"/>}><div className="mkt-page-canvas" data-market-page={code}><PageSections page={code} compact={compact}/>
         {code === 'DES' && <QuoteWorkstation q={d} onOpen={(s) => onGo('DES', s)} onGo={onGo} />}
         {code === 'DES' && d.type === 'Stock' && /^[A-Z]{1,5}([.-][A-Z])?$/.test(symbol) && <div className="mt-3"><FactorProfileCard symbol={symbol} /></div>}
+        {code === 'DES' && d.type === 'Stock' && /^[A-Z]{1,5}([.-][A-Z])?$/.test(symbol) && <div className="mt-3"><KpiTripwires symbol={symbol} /></div>}
         {code === 'DES' && <div className="mt-3"><TeamNotes target={symbol} /></div>}
         {code === 'GP' && <Chart symbol={symbol} height={560} />}
         {code === 'FA' && <Financials symbol={symbol} />}

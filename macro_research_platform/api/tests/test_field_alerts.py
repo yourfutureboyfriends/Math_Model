@@ -4,7 +4,7 @@ import pytest
 @pytest.fixture()
 def ut(monkeypatch):
     from api.marketdata import usertools, field_alerts
-    usertools._ready = False
+    monkeypatch.setattr(usertools, "_ready", False)       # restored afterwards, so later tests create their own tables
     vals = {"macro.composite": 0.55, "macro.regime": "goldilocks"}
     monkeypatch.setattr(field_alerts, "value", lambda f: vals.get(f))
     sent = []

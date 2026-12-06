@@ -146,6 +146,8 @@ export interface PriceAlert {
   triggered_text?: string | null;
   label: string;
   field_label: string | null;
+  /** The level as people read it ("42.0%", "3.0×") for tripwires on reported figures. */
+  value_text?: string | null;
 }
 /** GET /mkt/alerts — the user's alerts and what they can watch. */
 export interface AlertsResponse {

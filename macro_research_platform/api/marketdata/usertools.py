@@ -238,6 +238,7 @@ def list_alerts(owner: str) -> List[Dict[str, Any]]:
         rows = c.execute("SELECT * FROM mkt_alerts WHERE owner = ? ORDER BY active DESC, id DESC", (owner,)).fetchall()
     from api.marketdata import field_alerts as fa
     return [{**dict(r), "label": ALERT_KINDS.get(r["kind"], r["kind"]),
+             "value_text": fa.format_value(r["symbol"], r["value"]) if r["kind"] in ("field_above", "field_below") else None,
              "field_label": (fa.field_label(r["symbol"]) if r["kind"] in FIELD_KINDS else
                              f"News: “{r['symbol'][5:]}”" if r["kind"] == "news_mentions" else
                              "Fundamental screen" if r["kind"] == "screen_entry" else
@@ -284,7 +285,8 @@ def _create_field_alert(owner: str, field: str, kind: str, value: float, note: O
         field, value, baseline = f"news:{field.lower()}", 0.0, _now()
     else:
         if not fa.valid_field(field):
-            raise ValueError("Unknown field — pick one from the list or use fred:SERIES_ID.")
+            raise ValueError("Unknown field — pick one from the list, or use fred:SERIES_ID or fund:SYMBOL:metric "
+                             "(a company in the fundamental screener and one of its metrics).")
         cur = fa.value(field)
         if kind == "field_changes":
             if cur is None:
@@ -294,7 +296,7 @@ def _create_field_alert(owner: str, field: str, kind: str, value: float, note: O
             if fa.field_type(field) != "number":
                 raise ValueError(f"{fa.field_label(field)} is text — use 'Field changes'.")
             if cur is not None and ((kind == "field_above" and cur >= value) or (kind == "field_below" and cur <= value)):
-                raise ValueError(f"{fa.field_label(field)} is already {cur:g} — the alert would fire immediately.")
+                raise ValueError(f"{fa.field_label(field)} is already {fa.format_value(field, cur)} — the alert would fire immediately.")
     with _conn() as c:
         if c.execute("SELECT COUNT(*) FROM mkt_alerts WHERE owner = ? AND active = 1", (owner,)).fetchone()[0] >= MAX_ALERTS:
             raise ValueError(f"At most {MAX_ALERTS} active alerts.")
@@ -316,14 +318,14 @@ def _check_field_alert(a: Dict[str, Any], cache: Dict[str, Any]):
     v = cache[f]
     if v is None:
         return False, None, None
-    label = fa.field_label(f)
+    label, fmt, ctx = fa.field_label(f), (lambda x: fa.format_value(f, x)), fa.context(f)
     if kind == "field_changes":
         return (str(v) != (a.get("baseline") or ""), v if isinstance(v, (int, float)) else None,
-                f"{label} changed: {a.get('baseline')} → {v}")
+                f"{label} changed: {a.get('baseline')} → {v}{ctx}")
     if kind == "field_above" and v >= a["value"]:
-        return True, v, f"{label} rose to {v:g} (above {a['value']:g})"
+        return True, v, f"{label} rose to {fmt(v)} (above {fmt(a['value'])}){ctx}"
     if kind == "field_below" and v <= a["value"]:
-        return True, v, f"{label} fell to {v:g} (below {a['value']:g})"
+        return True, v, f"{label} fell to {fmt(v)} (below {fmt(a['value'])}){ctx}"
     return False, v, None
 
 
