@@ -6,11 +6,11 @@ import { fixedDp } from '@/lib/format';
 import { ErrorBox, Loading } from './shared';
 import { useJSON } from './shared.lib';
 import { fmtUsd } from './EventFeeds.lib';
-import { type Section, type Tearsheet, linePath, metricText, missing, pct, pctTone, ratingChange, targetMove } from './Tearsheet.lib';
+import { type Section, type Tearsheet, benchName, linePath, metricText, missing, pct, pctTone, ratingChange, targetMove } from './Tearsheet.lib';
 
 const LABEL: Record<string, string> = {
-  company: 'Company', price: 'Price', fundamentals: 'Fundamentals', earnings: 'Earnings', analysts: 'Analysts',
-  short_side: 'Short side', ownership: 'Ownership', events: 'Recent filings',
+  company: 'Company', price: 'Price', fundamentals: 'Fundamentals', estimates: 'Estimates', earnings: 'Earnings', analysts: 'Analysts',
+  short_side: 'Short side', positioning: 'Positioning', ownership: 'Ownership', events: 'Recent filings',
 };
 const PRINT_CSS = `@media print {
   body.print-tearsheet * { visibility: hidden !important; }
@@ -40,7 +40,7 @@ export function TearsheetView({ symbol }: { symbol: string }) {
   if (q.loading && !t) return <Loading label={`Assembling the ${symbol} tearsheet…`} />;
   if (q.error && !t) return <ErrorBox msg={q.error} onRetry={q.retry} />;
   if (!t) return null;
-  const { company: co, price: pr, fundamentals: fu, earnings: ea, analysts: an, short_side: sh, ownership: ow, events: ev } = t.sections;
+  const { company: co, price: pr, fundamentals: fu, estimates: es, earnings: ea, analysts: an, short_side: sh, positioning: po, ownership: ow, events: ev } = t.sections;
   const print = () => {
     document.body.classList.add('print-tearsheet');
     const done = () => { document.body.classList.remove('print-tearsheet'); window.removeEventListener('afterprint', done); };
@@ -86,7 +86,7 @@ export function TearsheetView({ symbol }: { symbol: string }) {
               <path d={linePath(chart.map((c) => c.close), 200, 50)} fill="none" stroke="currentColor" strokeWidth="1.2" className={signTone(pr.data.returns['12m']?.stock)} vectorEffect="non-scaling-stroke" />
             </svg>
             {(['1m', '3m', 'ytd', '12m'] as const).filter((k) => pr.data!.returns[k]).map((k) => (
-              <Row key={k} k={k.toUpperCase()} v={<>{pct(pr.data!.returns[k].stock, true)} <span className="text-text-tertiary">({pct(pr.data!.returns[k].vs_spy, true, 0)} vs SPY)</span></>} tone={signTone(pr.data!.returns[k].stock)} />))}
+              <Row key={k} k={k.toUpperCase()} v={<>{pct(pr.data!.returns[k].stock, true)} <span className="text-text-tertiary">({pct(pr.data!.returns[k].vs_bench, true, 0)} vs {benchName(pr.data!.benchmark)})</span></>} tone={signTone(pr.data!.returns[k].stock)} />))}
             <Row k="52-week range" v={`${fixedDp(pr.data.low_52w, 2)} – ${fixedDp(pr.data.high_52w, 2)}`} />
             <Row k="From 52-week high" v={pct(pr.data.off_high, true, 0)} tone={signTone(pr.data.off_high)} />
           </>}
@@ -105,7 +105,7 @@ export function TearsheetView({ symbol }: { symbol: string }) {
               {fu.data.metrics.map((m) => { const tone = pctTone(m); return (
                 <Row key={m.key} k={m.label} v={<>{metricText(m)}{m.sector_pct != null && <span className={cn('ml-1 text-[9px]', tone === 'good' ? 'text-green' : tone === 'bad' ? 'text-red' : 'text-text-tertiary')}>{fixedDp(m.sector_pct, 0)}</span>}</>} />); })}
             </div>
-            <p className="text-[10px] text-text-tertiary mt-1">Market value {fmtUsd(fu.data.market_cap)} · EV {fmtUsd(fu.data.enterprise_value)} · figures to {fu.data.period_end ?? '—'}{fu.data.currency && fu.data.currency !== 'USD' ? ` (reported in ${fu.data.currency})` : ''}. Factor scores and small figures are percentiles within {fu.data.sector} ({fu.data.peers?.toLocaleString() ?? '?'} companies); descriptive, not a forecast.</p>
+            <p className="text-[10px] text-text-tertiary mt-1">Market value {fmtUsd(fu.data.market_cap)} · EV {fmtUsd(fu.data.enterprise_value)} · {fu.data.basis === 'world' ? `trailing figures as of ${fu.data.as_of ?? '—'}` : `figures to ${fu.data.period_end ?? '—'}`}{fu.data.currency && fu.data.currency !== 'USD' ? ` (reported in ${fu.data.currency})` : ''}. Factor scores and small figures are percentiles within {fu.data.sector}{fu.data.basis === 'world' ? ' worldwide' : ''} ({fu.data.peers?.toLocaleString() ?? '?'} companies); descriptive, not a forecast.</p>
           </>}
         </Block>
         <div className="space-y-3">
@@ -127,25 +127,51 @@ export function TearsheetView({ symbol }: { symbol: string }) {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <Block title="Estimates (recorded daily)" s={es}>
+          {es.data && <>
+            {(['0y', '+1y'] as const).filter((p) => es.data!.periods[p]).map((p) => { const e = es.data!.periods[p]; return (
+              <div key={p} className="mb-1">
+                <Row k={`${p === '0y' ? 'This' : 'Next'} fiscal year${e.end_date ? ` (to ${e.end_date})` : ''}`} v={<>{e.eps != null ? fixedDp(e.eps, 2) : '—'} <span className="text-text-tertiary">{e.currency ?? ''}</span></>} />
+                <Row k="30-day change" v={e.change_30d != null ? pct(e.change_30d, true) : '—'} tone={signTone(e.change_30d)} />
+                <Row k="Analysts · up / down in 30 days" v={<>{e.analysts ?? '—'} · <span className="text-green">{e.up_30d ?? 0}</span>/<span className="text-red">{e.down_30d ?? 0}</span></>} />
+              </div>); })}
+            <p className="text-[10px] text-text-tertiary">{es.data.days} day{es.data.days === 1 ? '' : 's'} recorded by the platform; the 30-day change uses Yahoo&rsquo;s figure until our own history is long enough. History: CONS.</p>
+          </>}
+        </Block>
+        <Block title="Positioning" s={po}>
+          {po.data && <>
+            <Row k="Crowded long score" v={po.data.long != null ? fixedDp(po.data.long, 0) : '—'} tone={(po.data.long ?? 0) >= 80 ? 'text-amber' : undefined} />
+            <Row k="Crowded short score" v={po.data.short != null ? fixedDp(po.data.short, 0) : 'no short data'} tone={(po.data.short ?? 0) >= 80 ? 'text-red' : undefined} />
+            {po.data.label && <div className="text-[11px] text-amber">{po.data.label}</div>}
+            <div className="text-[10px] text-text-tertiary mt-1">Driven by {po.data.long_top.map((x) => `${x.label.toLowerCase()} ${Math.round(x.rank)}`).join(', ') || '—'}. Ranked within {po.data.rank_group.replace('region:', '')}; positioning risk, not a forecast. More: CRWD.</div>
+          </>}
+        </Block>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         <Block title="Short side" s={sh}>
           {sh.data && <>
-            <Row k="Short-screen score" v={`${fixedDp(sh.data.score, 0)} · rank ${sh.data.rank.toLocaleString()} of ${sh.data.of.toLocaleString()}`} tone={sh.data.score >= 75 ? 'text-red' : undefined} />
-            <Row k="Short interest" v={sh.data.short?.pct_shares != null ? `${fixedDp(sh.data.short.pct_shares * 100, 1)}% of shares` : '—'} />
+            {sh.data.score != null && <Row k="Short-screen score" v={`${fixedDp(sh.data.score, 0)} · rank ${sh.data.rank?.toLocaleString()} of ${sh.data.of?.toLocaleString()}`} tone={sh.data.score >= 75 ? 'text-red' : undefined} />}
+            <Row k="Short interest" v={sh.data.short?.below_threshold != null ? `below ${fixedDp(sh.data.short.below_threshold * 100, 1)}% (none disclosed)`
+              : sh.data.short?.pct_shares != null ? `${fixedDp(sh.data.short.pct_shares * 100, 1)}% of shares` : '—'} />
             <Row k="Days to cover" v={sh.data.short?.days_to_cover != null ? fixedDp(sh.data.short.days_to_cover, 1) : '—'} />
             <Row k="Borrow fee" v={sh.data.borrow?.fee != null ? `${fixedDp(sh.data.borrow.fee, sh.data.borrow.fee < 10 ? 2 : 0)}% (${sh.data.borrow.tier})` : 'not at IBKR'} />
-            <p className="text-[10px] text-text-tertiary mt-1">Short interest settled {sh.data.short_interest_date ?? '—'}; borrow as of {sh.data.borrow_as_of ?? '—'}.</p>
+            <p className="text-[10px] text-text-tertiary mt-1">Short interest as of {sh.data.short_interest_date ?? '—'}{sh.data.borrow_as_of ? `; borrow as of ${sh.data.borrow_as_of}` : ''}.</p>
           </>}
         </Block>
         <Block title="Ownership" s={ow}>
           {ow.data && <>
+            {ow.data.institutions_pct != null && <Row k="Institutions own" v={pct(ow.data.institutions_pct, false, 0)} />}
+            {ow.data.insiders_pct != null && <Row k="Insiders own" v={pct(ow.data.insiders_pct, false, 1)} />}
             {ow.data.insiders && <>
               <Row k="Insider buys, 6 months" v={`${fmtUsd(ow.data.insiders.open_market_buys_6m)} (${ow.data.insiders.buyers_6m ?? 0})`} tone={(ow.data.insiders.open_market_buys_6m ?? 0) > 0 ? 'text-green' : undefined} />
               <Row k="Insider sales, 6 months" v={`${fmtUsd(ow.data.insiders.open_market_sales_6m)} (${ow.data.insiders.sellers_6m ?? 0})`} />
             </>}
-            <div className="text-[11px] text-text-tertiary mt-1">Tracked funds holding it:</div>
-            {ow.data.funds.length ? ow.data.funds.slice(0, 6).map((f) => <Row key={f.name} k={f.name} v={pct(f.weight)} />)
-              : <div className="text-[11px] text-text-tertiary">None of the 21 tracked funds in its top 60</div>}
+            {(ow.data.insiders != null || ow.data.funds.length > 0) && <>
+              <div className="text-[11px] text-text-tertiary mt-1">Tracked funds holding it:</div>
+              {ow.data.funds.length ? ow.data.funds.slice(0, 6).map((f) => <Row key={f.name} k={f.name} v={pct(f.weight)} />)
+                : <div className="text-[11px] text-text-tertiary">None of the 21 tracked funds in its top 60</div>}</>}
           </>}
         </Block>
         <Block title="Recent filings (30 days)" s={ev}>

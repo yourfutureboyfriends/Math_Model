@@ -28,7 +28,24 @@ from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 SECTION_TIMEOUT = 45
-_SYMBOL = re.compile(r"^[A-Z]{1,5}([.-][A-Z])?$")
+# AAPL, BRK-B, 7203.T, 0700.HK, VOLV-B.ST, 005930.KS, RELIANCE.NS
+_SYMBOL = re.compile(r"^[A-Z0-9]{1,12}(-[A-Z0-9]{1,3})?(\.[A-Z]{1,4})?$")
+
+
+EXCHANGE_LETTERS = {"L", "T", "F", "V"}
+
+
+def normalize(symbol: str) -> str:
+    """Upper case; a US share class written with a dot (BRK.B) becomes Yahoo's dash (BRK-B); exchange suffixes stay."""
+    s = symbol.strip().upper()
+    m = re.fullmatch(r"([A-Z]{1,5})\.([A-Z])", s)
+    # single-letter exchange suffixes (London, Tokyo, Frankfurt, TSX Venture) are not share classes
+    return f"{m.group(1)}-{m.group(2)}" if m and m.group(2) not in EXCHANGE_LETTERS else s
+
+
+def is_us(sym: str) -> bool:
+    """A US listing has no exchange suffix."""
+    return "." not in sym
 FUNDAMENTALS = [  # (metric, label, unit, which end is better)
     ("revenue_growth", "Revenue growth", "pct", "high"), ("revenue_cagr_3y", "Revenue 3-yr CAGR", "pct", "high"),
     ("gross_margin", "Gross margin", "pct", "high"), ("operating_margin", "Operating margin", "pct", "high"),
@@ -38,8 +55,19 @@ FUNDAMENTALS = [  # (metric, label, unit, which end is better)
     ("pe", "P/E", "x", "low"), ("ev_ebit", "EV / EBIT", "x", "low"), ("ev_sales", "EV / sales", "x", "low"),
     ("fcf_yield", "FCF yield", "pct", "high"), ("dividend_yield", "Dividend yield", "pct", None),
 ]
+WORLD_FUNDAMENTALS = [  # world screener metrics shown for companies outside the SEC table
+    ("revenue_growth", "Revenue growth (quarter y/y)", "pct", "high"), ("earnings_growth", "Earnings growth (quarter y/y)", "pct", "high"),
+    ("gross_margin", "Gross margin", "pct", "high"), ("operating_margin", "Operating margin", "pct", "high"),
+    ("profit_margin", "Net margin", "pct", "high"), ("roe", "ROE", "pct", "high"), ("roa", "ROA", "pct", "high"),
+    ("debt_to_equity", "Debt / equity", "pct", "low"), ("current_ratio", "Current ratio", "x", "high"),
+    ("trailing_pe", "P/E", "x", "low"), ("forward_pe", "Forward P/E", "x", "low"), ("ev_to_ebitda", "EV / EBITDA", "x", "low"),
+    ("price_to_book", "P/B", "x", "low"), ("fcf_yield", "FCF yield", "pct", "high"), ("dividend_yield", "Dividend yield", "pct", None),
+    ("payout_ratio", "Payout ratio", "pct", None),
+]
 SOURCES = {
-    "company": "Yahoo Finance profile", "price": "Massive daily prices (Yahoo fallback); Yahoo quote",
+    "company": "Yahoo Finance profile", "price": "Daily prices (Massive for US, Yahoo elsewhere) vs the home-market index",
+    "estimates": "Platform consensus snapshots (Yahoo analyst consensus, recorded daily)",
+    "positioning": "Crowding (CRWD): ratings, momentum, ownership, regulator short positions, IBKR borrow",
     "fundamentals": "Company's SEC filings via the fundamental screener (FSCR)", "earnings": "Yahoo Finance consensus",
     "analysts": "Yahoo Finance", "short_side": "Short-side screen (SHRT): FINRA short interest, IBKR stock-loan file",
     "ownership": "SEC 13F filings of tracked funds; SEC Form 4 filings",
@@ -63,9 +91,12 @@ def company(sym: str) -> Dict[str, Any]:
     if len(desc) > 900:
         cut = desc[:900].rsplit(". ", 1)[0]
         desc = cut + "." if cut else desc[:900] + "…"
-    return {k: p.get(k) for k in ("name", "type", "exchange", "currency", "sector", "industry", "country", "website",
-                                  "employees")} | {"description": desc, "valuation": p.get("valuation") or {},
-                                                   "analyst_snapshot": p.get("analysts") or {}}
+    from api.marketdata.consensus_snapshots import SECTOR_GICS
+    out = {k: p.get(k) for k in ("name", "type", "exchange", "currency", "sector", "industry", "country", "website",
+                                 "employees")} | {"description": desc, "valuation": p.get("valuation") or {},
+                                                  "analyst_snapshot": p.get("analysts") or {}}
+    out["sector"] = SECTOR_GICS.get(out["sector"], out["sector"])        # the same sector names as the screeners
+    return out
 
 
 def _ret(c: List[float], n: int) -> Optional[float]:
@@ -74,21 +105,41 @@ def _ret(c: List[float], n: int) -> Optional[float]:
     return c[-1] / c[-1 - n] - 1
 
 
+def _yahoo_closes(sym: str) -> List[tuple]:
+    """[(date, close)] oldest first for a year, from the platform's Yahoo history (newest-first rows)."""
+    from api.marketdata import security
+    h = security.history(sym, "1y", "1d")
+    pts = [(r["date"][:10], _num(r.get("close"))) for r in reversed(h.get("rows") or [])]
+    return [(d, c) for d, c in pts if c]
+
+
 def price(sym: str) -> Dict[str, Any]:
-    from api.providers import massive
-    closes = massive.panel([sym, "SPY"], days=260, field="c")
-    if closes is None or closes.empty or sym not in closes.columns:
+    """A year of closes, returns against the home market's main index (SPY for US listings), the 52-week range."""
+    series: List[tuple] = []
+    bench_series: List[tuple] = []
+    if is_us(sym):
+        from api.providers import massive
+        closes = massive.panel([sym, "SPY"], days=260, field="c")
+        if closes is not None and not closes.empty and sym in closes.columns:
+            s = closes[sym].dropna()
+            series = [(ts.date().isoformat(), float(v)) for ts, v in s.items()]
+            bench_series = [(ts.date().isoformat(), float(v)) for ts, v in closes["SPY"].reindex(s.index).ffill().items()]
+            source, bench = "Massive daily prices", "SPY"
+    if not series:
         from api.marketdata import security
-        h = security.history(sym, "1y", "1d")
-        pts = [(r["date"][:10], _num(r.get("close"))) for r in h.get("bars") or h.get("data") or []]
-        series = [(d, c) for d, c in pts if c]
-        spy: List[float] = []
+        series = _yahoo_closes(sym)
+        bench = "SPY" if is_us(sym) else security.home_benchmark(sym)
+        try:
+            bench_series = _yahoo_closes(bench)
+        except Exception as e:                                   # noqa: BLE001 — returns without the comparison
+            logger.debug("[tear] benchmark %s: %s", bench, e)
         source = "Yahoo daily prices"
-    else:
-        s = closes[sym].dropna()
-        series = [(ts.date().isoformat(), float(v)) for ts, v in s.items()]
-        spy = [float(v) for v in closes["SPY"].reindex(s.index).ffill().tolist()]
-        source = "Massive daily prices"
+    # align the benchmark on the stock's dates (markets close on different holidays)
+    bmap = dict(bench_series)
+    last_b, spy = None, []
+    for d, _ in series:
+        last_b = bmap.get(d, last_b)
+        spy.append(last_b)
     if len(series) < 20:
         raise LookupError("Not enough price history.")
     c = [v for _, v in series]
@@ -97,9 +148,9 @@ def price(sym: str) -> Dict[str, Any]:
 
     def rel(n):
         a = _ret(c, n)
-        b = _ret(spy, n) if len(spy) == len(c) else None
-        return {"stock": a, "vs_spy": (a - b) if a is not None and b is not None else None}
-    out = {"last": c[-1], "as_of": series[-1][0], "high_52w": max(c), "low_52w": min(c),
+        b = _ret(spy, n) if len(spy) == len(c) and all(x is not None for x in (spy[-1], spy[-1 - n] if len(spy) > n else None)) else None
+        return {"stock": a, "vs_bench": (a - b) if a is not None and b is not None else None}
+    out = {"last": c[-1], "as_of": series[-1][0], "high_52w": max(c), "low_52w": min(c), "benchmark": bench,
            "off_high": c[-1] / max(c) - 1, "returns": {"1m": rel(21), "3m": rel(63), "12m": rel(len(c) - 1)},
            "chart": [{"date": d, "close": round(v, 4)} for d, v in series], "source": source}
     if ytd_i and ytd_i > 0:
@@ -115,13 +166,12 @@ def price(sym: str) -> Dict[str, Any]:
 
 
 def fundamentals(sym: str) -> Dict[str, Any]:
+    """The company's SEC-filed figures where it files with the SEC; otherwise the world screener's (any market)."""
     from api.marketdata import fundamental_screen as fs
-    t = fs.load_table()
-    if not t:
-        raise LookupError("The fundamental table hasn't been built yet.")
-    row = next((r for r in t["rows"] if r["symbol"] == sym), None)
+    t = fs.load_table() if is_us(sym) else None
+    row = next((r for r in t["rows"] if r["symbol"] == sym), None) if t else None
     if row is None:
-        raise LookupError(f"{sym} isn't in the fundamental table (not a US-listed SEC filer with current statements).")
+        return world_fundamentals(sym)
     pct = row.get("pct") or {}
     metrics = [{"key": k, "label": lbl, "unit": u, "better": b, "value": _num(row.get(k)), "sector_pct": pct.get(k)}
                for k, lbl, u, b in FUNDAMENTALS]
@@ -131,6 +181,25 @@ def fundamentals(sym: str) -> Dict[str, Any]:
             "currency": row.get("currency"), "metrics": metrics,
             "factors": [{"key": f["key"], "label": f["label"], "score": f["score"], "verdict": f["evidence"]["verdict"]}
                         for f in prof.get("factors", [])], "peers": prof.get("peers")}
+
+
+def world_fundamentals(sym: str) -> Dict[str, Any]:
+    from api.marketdata import world_screen as ws
+    try:
+        row = ws.one(sym)
+    except LookupError:
+        raise LookupError(f"{sym} is neither an SEC filer in the fundamental table nor in the world universe "
+                          "(the largest stocks in each covered market).")
+    pct = row.get("pct_sector") or {}
+    peers = sum(1 for r in ws.table()["rows"] if r["sector"] == row["sector"])
+    labels = {f["key"]: f["label"] for f in ws.FACTORS}
+    return {"sector": row.get("sector"), "industry": None, "market_cap": row.get("market_cap_usd"), "enterprise_value": None,
+            "period_end": None, "filed": None, "currency": row.get("fin_currency"), "basis": "world",
+            "metrics": [{"key": k, "label": lbl, "unit": u, "better": b, "value": _num(row.get(k)), "sector_pct": pct.get(k)}
+                        for k, lbl, u, b in WORLD_FUNDAMENTALS],
+            "factors": [{"key": k, "label": labels[k], "score": row.get(k), "verdict": "not tested"} for k in labels],
+            "peers": peers, "as_of": row.get("date"),
+            "_source": "Yahoo trailing figures in the platform's nightly snapshot (world screener, WSCR); percentiles within the global sector"}
 
 
 def earnings(sym: str) -> Dict[str, Any]:
@@ -152,6 +221,24 @@ def analysts(sym: str) -> Dict[str, Any]:
 
 
 def short_side(sym: str) -> Dict[str, Any]:
+    """US: the short-side screen (score, FINRA, IBKR). Elsewhere: the market regulator's published short positions."""
+    if not is_us(sym):
+        from api.marketdata import crowding as cr
+        r = cr.one(sym)
+        i = r["inputs"]
+        if i.get("short_pct") is None:
+            raise LookupError("No public short-position data for this market — regulators publish it for the US, UK, "
+                              "Hong Kong, Japan and Australia.")
+        fee = i.get("borrow_fee")
+        src = cr.build()["short_sources"].get(i.get("short_market") or "") or {}
+        # JPX and the FCA only publish positions above a threshold: zero means "below it", not "none"
+        below = {"JP": 0.005, "UK": 0.002}.get(i.get("short_market") or "") if not i["short_pct"] else None
+        return {"score": None, "rank": None, "of": None, "parts": {}, "short": {"pct_shares": i["short_pct"],
+                "days_to_cover": i.get("days_to_cover"), "below_threshold": below},
+                "borrow": {"fee": fee, "tier": None if fee is None else "general collateral" if fee < 0.5 else "warm" if fee < 5
+                           else "hard to borrow"} if fee is not None else None,
+                "short_interest_date": src.get("as_of"), "borrow_as_of": None,
+                "_source": f"{src.get('source', 'Market regulator')}; IBKR stock-loan file"}
     from api.marketdata import short_screen as ss
     t = ss.table()
     row = next((r for r in t["rows"] if r["symbol"] == sym), None)
@@ -163,7 +250,19 @@ def short_side(sym: str) -> Dict[str, Any]:
 
 
 def ownership(sym: str) -> Dict[str, Any]:
-    out: Dict[str, Any] = {"funds": [], "insiders": None}
+    """Institutional and insider ownership (any market); for US listings also tracked 13F funds and Form 4 trades."""
+    out: Dict[str, Any] = {"funds": [], "insiders": None, "institutions_pct": None, "insiders_pct": None}
+    try:
+        from api.marketdata import world_screen as ws
+        w = ws.one(sym)
+        out["institutions_pct"], out["insiders_pct"] = w.get("held_institutions"), w.get("held_insiders")
+    except Exception:                                            # noqa: BLE001 — not in the world universe
+        pass
+    if not is_us(sym):
+        if out["institutions_pct"] is None and out["insiders_pct"] is None:
+            raise LookupError("No ownership figures for this listing.")
+        out["_source"] = "Yahoo ownership figures in the platform's nightly snapshot"
+        return out
     try:
         from api.quant import smartmoney as sm
         import json as _json
@@ -188,12 +287,14 @@ def ownership(sym: str) -> Dict[str, Any]:
                                      for r in d.get("transactions", []) if r.get("code") in ("P", "S")][:5]
     except Exception as e:                                       # noqa: BLE001
         logger.debug("[tear] insiders %s: %s", sym, e)
-    if not out["funds"] and out["insiders"] is None:
-        raise LookupError("No 13F or Form 4 data for this company.")
+    if not out["funds"] and out["insiders"] is None and out["institutions_pct"] is None:
+        raise LookupError("No 13F, Form 4 or ownership data for this company.")
     return out
 
 
 def events(sym: str) -> Dict[str, Any]:
+    if not is_us(sym):
+        raise LookupError("Filing events come from SEC filings (Form 4, 8-K, 13D) — US-listed companies only.")
     from api.marketdata import event_feeds as ef
     snap = ef.load_snapshot()
     if not snap:
@@ -208,9 +309,41 @@ def events(sym: str) -> Dict[str, Any]:
             "coverage": {k: (snap.get("coverage") or {}).get(k) for k in ("first", "last", "days_read", "business_days")}}
 
 
+def estimates(sym: str) -> Dict[str, Any]:
+    """The recorded consensus: this and next fiscal year's EPS, its 30-day change and revisions, days on record."""
+    from api.marketdata import consensus_snapshots as cs
+    h = cs.history(sym)
+    out = {"days": h["days"], "periods": {}}
+    for p in ("0y", "+1y"):
+        pts = h["estimates"].get(p) or []
+        if not pts:
+            continue
+        last, first = pts[-1], pts[0]
+        a, b = last.get("eps_avg"), last.get("eps_30d")
+        ok = a is not None and b and abs(b) > 1e-9 and abs(b) >= 0.05 * abs(a) and abs(a / b - 1) <= 1 and \
+            not (last.get("eps_7d") and abs(last["eps_7d"] / a - 1) > 0.25 if a else False)
+        out["periods"][p] = {"end_date": last.get("end_date"), "currency": last.get("currency"), "eps": a, "eps_30d_ago": b,
+                             "change_30d": (a / b - 1) if ok else None, "analysts": last.get("eps_n"),
+                             "up_30d": last.get("up_30d"), "down_30d": last.get("down_30d"), "revenue": last.get("rev_avg"),
+                             "recorded_since": first["date"], "eps_first_recorded": first.get("eps_avg")}
+    if not out["periods"]:
+        raise LookupError("No analyst estimates recorded for this stock.")
+    return out
+
+
+def positioning(sym: str) -> Dict[str, Any]:
+    from api.marketdata import crowding as cr
+    r = cr.one(sym)
+    top = lambda parts, labels: [{"label": labels[k], "rank": v} for k, v in sorted(parts.items(), key=lambda kv: -(kv[1] or -1))
+                                 if v is not None][:3]
+    return {"long": r["long"], "short": r["short"], "label": r["label"], "rank_group": r["rank_group"],
+            "long_top": top(r["long_parts"], r["long_parts_labels"]), "short_top": top(r["short_parts"], r["short_parts_labels"]),
+            "inputs": r["inputs"]}
+
+
 SECTIONS: Dict[str, Callable[[str], Dict[str, Any]]] = {
-    "company": company, "price": price, "fundamentals": fundamentals, "earnings": earnings, "analysts": analysts,
-    "short_side": short_side, "ownership": ownership, "events": events,
+    "company": company, "price": price, "fundamentals": fundamentals, "estimates": estimates, "earnings": earnings,
+    "analysts": analysts, "short_side": short_side, "positioning": positioning, "ownership": ownership, "events": events,
 }
 
 
@@ -230,9 +363,10 @@ def highlights(s: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
                 add("negative", f"{f['label']} score {f['score']:.0f} of 100 within {fd['sector']}")
     pr = (s.get("price") or {}).get("data")
     if pr:
-        r12 = (pr["returns"].get("12m") or {}).get("vs_spy")
+        r12 = (pr["returns"].get("12m") or {}).get("vs_bench")
         if r12 is not None and abs(r12) >= 0.25:
-            add("neutral", f"{'Ahead of' if r12 > 0 else 'Behind'} SPY by {abs(r12) * 100:.0f} points over 12 months")
+            add("neutral", f"{'Ahead of' if r12 > 0 else 'Behind'} {pr.get('benchmark') or 'the index'} by {abs(r12) * 100:.0f} "
+                           "points over 12 months")
         if pr["off_high"] <= -0.4:
             add("negative", f"{abs(pr['off_high']) * 100:.0f}% below its 52-week high")
     an = (s.get("analysts") or {}).get("data")
@@ -245,7 +379,7 @@ def highlights(s: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
         sp = (ss.get("short") or {}).get("pct_shares")
         if sp is not None and sp >= 0.1:
             add("negative", f"{sp * 100:.0f}% of shares sold short")
-        if ss["score"] >= 75:
+        if ss.get("score") is not None and ss["score"] >= 75:
             add("negative", f"Short-screen score {ss['score']:.0f} (rank {ss['rank']:,} of {ss['of']:,})")
         fee = (ss.get("borrow") or {}).get("fee")
         if fee is not None and fee >= 5:
@@ -263,6 +397,18 @@ def highlights(s: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
                 f"Earnings reaction {r['excess_return_3d'] * 100:+.0f}% vs SPY ({r['reaction_day']})")
         for r in ev["fund_adds"]:
             add("neutral", f"New position for {', '.join(x['name'] for x in r['funds'][:3])} (13F)")
+    es = (s.get("estimates") or {}).get("data")
+    if es:
+        fy = es["periods"].get("0y") or {}
+        ch = fy.get("change_30d")
+        if ch is not None and abs(ch) >= 0.05:
+            add("positive" if ch > 0 else "negative", f"This year's consensus EPS {'raised' if ch > 0 else 'cut'} {abs(ch) * 100:.0f}% in 30 days")
+    po = (s.get("positioning") or {}).get("data")
+    if po and po.get("label"):
+        short_txt = "—" if po["short"] is None else f"{po['short']:.0f}"
+        long_txt = "—" if po["long"] is None else f"{po['long']:.0f}"
+        add("negative" if po["label"] == "Crowded short" else "neutral",
+            f"{po['label']} within its market (long score {long_txt}, short score {short_txt})")
     ea = (s.get("earnings") or {}).get("data")
     if ea and ea.get("beat_rate") is not None and (ea.get("sample") or 0) >= 4:
         if ea["beat_rate"] >= 0.9 or ea["beat_rate"] <= 0.4:
@@ -273,9 +419,9 @@ def highlights(s: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
 def build(symbol: str) -> Dict[str, Any]:
     """The tearsheet: every section fetched in parallel, each with its own result or reason."""
     from api.marketdata.core import _cached
-    sym = symbol.strip().upper().replace(".", "-")
+    sym = normalize(symbol)
     if not _SYMBOL.match(sym):
-        raise ValueError("Tearsheets cover US-listed stocks (tickers like AAPL or BRK-B).")
+        raise ValueError("Use a stock's ticker with its exchange suffix where it has one (AAPL, BRK-B, 7203.T, SAP.DE, 0700.HK).")
 
     def fetch():
         sections: Dict[str, Dict[str, Any]] = {}
@@ -284,8 +430,8 @@ def build(symbol: str) -> Dict[str, Any]:
         deadline = time.monotonic() + SECTION_TIMEOUT                # one shared budget, not one per section
         for k, fut in futs.items():
             try:
-                sections[k] = {"ok": True, "data": fut.result(timeout=max(0.0, deadline - time.monotonic())),
-                               "source": SOURCES[k]}
+                data = fut.result(timeout=max(0.0, deadline - time.monotonic()))
+                sections[k] = {"ok": True, "data": data, "source": data.pop("_source", None) or SOURCES[k]}
             except FutureTimeout:
                 sections[k] = {"ok": False, "reason": "Took too long — try again shortly.", "source": SOURCES[k]}
             except Exception as e:                               # noqa: BLE001 — one section never sinks the page

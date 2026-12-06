@@ -360,12 +360,13 @@ async def mkt_tripwires(symbol: str, request: Request):
 
 @router.get("/api/v1/mkt/tearsheet/{symbol}")
 async def mkt_tearsheet(symbol: str):
-    """One-page tearsheet for a US-listed stock: company, price, fundamentals and factor profile, earnings, analysts,
-    short side, ownership and recent filing events — each section with its source, or why it is missing."""
+    """One-page tearsheet for a stock in any covered market: company, price vs its home index, fundamentals and factor
+    profile, estimates, earnings, analysts, short side, positioning, ownership and (US) recent filing events — each section
+    with its source, or why it is missing."""
     import re as _re
     from api.marketdata import tearsheet as tsh
-    if not _re.fullmatch(r"[A-Za-z]{1,5}([.\-][A-Za-z])?", symbol):
-        raise HTTPException(422, "Tearsheets cover US-listed stocks (tickers like AAPL or BRK-B).")
+    if not _re.fullmatch(r"[A-Za-z0-9]{1,12}(-[A-Za-z0-9]{1,3})?(\.[A-Za-z]{1,4})?", symbol):
+        raise HTTPException(422, "Use a stock's ticker with its exchange suffix where it has one (AAPL, 7203.T, SAP.DE).")
     try:
         return await asyncio.to_thread(tsh.build, symbol)
     except LookupError as e:

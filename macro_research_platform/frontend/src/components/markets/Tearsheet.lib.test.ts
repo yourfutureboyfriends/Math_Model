@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type TearMetric, type Tearsheet, linePath, metricText, missing, pct, pctTone, ratingChange, targetMove } from './Tearsheet.lib';
+import { type TearMetric, type Tearsheet, benchName, linePath, metricText, missing, pct, pctTone, ratingChange, targetMove } from './Tearsheet.lib';
 
 const m = (over: Partial<TearMetric>): TearMetric => ({ key: 'k', label: 'K', unit: 'pct', better: 'high', value: 0.2, sector_pct: 50, ...over });
 
@@ -37,5 +37,12 @@ describe('Tearsheet.lib', () => {
     expect(ratingChange({ FromGrade: 'Hold', ToGrade: 'Buy' })).toBe('Hold \u2192 Buy');
     expect(ratingChange({ FromGrade: 'Sell', ToGrade: 'Sell' })).toBe('Sell (reiterated)');
     expect(ratingChange({ ToGrade: 'Buy' })).toBe('Buy');
+  });
+
+  it('names the benchmark index', () => {
+    expect(benchName('^N225')).toBe('Nikkei 225');
+    expect(benchName('SPY')).toBe('SPY');
+    expect(benchName('^XYZ')).toBe('^XYZ');
+    expect(benchName(null)).toBe('its index');
   });
 });
