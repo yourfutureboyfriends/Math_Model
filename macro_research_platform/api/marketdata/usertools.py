@@ -21,7 +21,8 @@ _ready = False
 _lock = threading.Lock()
 ALERT_KINDS = {"above": "Price rises above", "below": "Price falls below", "change_up": "Day's gain exceeds %", "change_down": "Day's loss exceeds %",
                "field_above": "Field rises above", "field_below": "Field falls below", "field_changes": "Field changes",
-               "news_mentions": "News headline mentions"}
+               "news_mentions": "News headline mentions", "screen_entry": "Saved screen gains stocks"}
+SYSTEM_KINDS = ("screen_entry",)          # raised by the system (fundamental screener rebuilds), never created by hand
 FIELD_KINDS = ("field_above", "field_below", "field_changes")
 MAX_WATCHLISTS, MAX_SYMBOLS, MAX_ALERTS = 30, 200, 200
 
@@ -237,14 +238,15 @@ def list_alerts(owner: str) -> List[Dict[str, Any]]:
     from api.marketdata import field_alerts as fa
     return [{**dict(r), "label": ALERT_KINDS.get(r["kind"], r["kind"]),
              "field_label": (fa.field_label(r["symbol"]) if r["kind"] in FIELD_KINDS else
-                             f"News: “{r['symbol'][5:]}”" if r["kind"] == "news_mentions" else None)} for r in rows]
+                             f"News: “{r['symbol'][5:]}”" if r["kind"] == "news_mentions" else
+                             "Fundamental screen" if r["kind"] == "screen_entry" else None)} for r in rows]
 
 
 def create_alert(owner: str, symbol: str, kind: str, value: float, note: Optional[str] = None) -> Dict[str, Any]:
     """Create an alert on a price, change, field or news keyword."""
     init()
-    if kind not in ALERT_KINDS:
-        raise ValueError(f"kind must be one of {', '.join(ALERT_KINDS)}")
+    if kind not in ALERT_KINDS or kind in SYSTEM_KINDS:
+        raise ValueError(f"kind must be one of {', '.join(k for k in ALERT_KINDS if k not in SYSTEM_KINDS)}")
     if kind in FIELD_KINDS or kind == "news_mentions":
         return _create_field_alert(owner, (symbol or "").strip(), kind, value, note)
     sym = _clean_symbols([symbol])[0] if symbol else None

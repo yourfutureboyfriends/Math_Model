@@ -23,6 +23,7 @@ Scheduled jobs (UTC; APScheduler, started in `lifespan`)
     21:15 weekdays     post_close_refresh          after the US close
     21:30 weekdays     daily_nav_snapshot          NAV, positions and model P&L of every fund (+ catch-up at start)
     21:45 weekdays     stock_ideas_post_close      stock idea screen
+    07:15 tue-sat      fscreen_build               fundamental screener table (new filings only), saved-screen alerts
     22:20 / 22:35      auto_book_run / macro_trader_run   the paper traders
     on start           catch-up pipeline, NAV catch-up, split check, if a scheduled run was missed while offline
 
@@ -581,6 +582,25 @@ async def lifespan(app: FastAPI):
         # 05:30 UTC (after midnight in New York): the free plan releases a day only once it has closed
         _scheduler.add_job(func=_massive_topup, trigger=CronTrigger(day_of_week="tue-sat", hour=5, minute=30),
                            id="massive_topup", replace_existing=True, misfire_grace_time=6 * 3600, coalesce=True)
+
+        # Fundamental screener (FSCR, api/marketdata/fundamental_screen.py): rebuild after the price top-up — only
+        # companies with a new filing are re-read — then re-run saved screens and alert on new entries. On start, build
+        # once if the table is missing or more than two days old. FSCREEN=0 disables.
+        def _fscreen_build():
+            if os.getenv("FSCREEN") == "0" or os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1":
+                return
+            from api.marketdata import fundamental_screen as _fs
+            if _fs.start_build():
+                logger.info("[fscreen] rebuild started")
+        _scheduler.add_job(func=_fscreen_build, trigger=CronTrigger(day_of_week="tue-sat", hour=7, minute=15),
+                           id="fscreen_build", replace_existing=True, misfire_grace_time=6 * 3600, coalesce=True)
+
+        def _fscreen_startup():
+            from api.marketdata import fundamental_screen as _fs
+            t = _fs.TABLE_FILE
+            if not t.exists() or time.time() - t.stat().st_mtime > 2 * 86400:
+                _fscreen_build()
+        threading.Timer(120, _fscreen_startup).start()           # after start-up work settles
 
         # Operations monitor: feed state changes every 10 minutes, the accuracy audit after each US close (api/ops_monitor.py)
         def _ops_feeds():

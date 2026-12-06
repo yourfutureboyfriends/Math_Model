@@ -5,6 +5,7 @@ import logging
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from pydantic import BaseModel
 
 router = APIRouter(tags=["markets"])
 logger = logging.getLogger(__name__)
@@ -145,6 +146,97 @@ async def mkt_screen(regions: str = "us", sector: Optional[str] = None, sort: st
                       market_cap_min=market_cap_min, market_cap_max=market_cap_max, pe_min=pe_min, pe_max=pe_max,
                       dividend_yield_min=dividend_yield_min, change_pct_min=change_pct_min,
                       change_pct_max=change_pct_max, price_min=price_min)
+
+
+# ── Fundamental screener (FSCR): every US SEC filer on its own filings (api/marketdata/fundamental_screen.py) ──
+class FScreenFilter(BaseModel):
+    metric: str
+    min: Optional[float] = None
+    max: Optional[float] = None
+    pct_min: Optional[float] = None
+    pct_max: Optional[float] = None
+
+
+class FScreenSpec(BaseModel):
+    filters: List[FScreenFilter] = []
+    sectors: List[str] = []
+    sort: str = "market_cap"
+    desc: bool = True
+    exclude_financials: bool = False
+
+
+class FScreenSaved(BaseModel):
+    name: str
+    spec: FScreenSpec
+    alert: bool = False
+
+
+async def _fs_op(fn, *a, **k):
+    try:
+        return await asyncio.to_thread(fn, *a, **k)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/api/v1/mkt/fscreen/meta")
+async def mkt_fscreen_meta():
+    """Fundamental screener: the metric catalogue, sectors, preset screens and the table's build status."""
+    from api.marketdata import fundamental_screen as fs
+    return await asyncio.to_thread(fs.meta)
+
+
+@router.get("/api/v1/mkt/fscreen")
+async def mkt_fscreen(spec: str = Query("{}", max_length=8000), limit: int = Query(100, ge=1, le=500),
+                      offset: int = Query(0, ge=0, le=20000)):
+    """Run a fundamental screen. `spec` is JSON: {filters: [{metric, min, max, pct_min, pct_max}], sectors, sort, desc,
+    exclude_financials}. A read, so it is a GET (read-only positions can screen too)."""
+    import json as _json
+    from api.marketdata import fundamental_screen as fs
+    try:
+        parsed = FScreenSpec.model_validate(_json.loads(spec or "{}")).model_dump()
+    except Exception as e:                                   # noqa: BLE001 — malformed JSON or wrong shape
+        raise HTTPException(422, f"Invalid screen: {e}")
+    return await _fs_op(fs.run_spec, parsed, None, limit, offset)
+
+
+@router.post("/api/v1/mkt/fscreen/refresh")
+async def mkt_fscreen_refresh(request: Request):
+    """Start a rebuild of the fundamental table in the background (no-op while one is running)."""
+    from api.marketdata import fundamental_screen as fs
+    _owner(request)
+    started = await asyncio.to_thread(fs.start_build)
+    return {"started": started, "status": await asyncio.to_thread(fs.status)}
+
+
+@router.get("/api/v1/mkt/fscreen/saved")
+async def mkt_fscreen_saved(request: Request):
+    """Your saved fundamental screens, with the stocks that entered and left at the latest rebuild."""
+    from api.marketdata import fundamental_screen as fs
+    return {"screens": await _fs_op(fs.list_saved, _owner(request)), "source": "Your saved screens (re-run after each rebuild)"}
+
+
+@router.post("/api/v1/mkt/fscreen/saved")
+async def mkt_fscreen_save(body: FScreenSaved, request: Request):
+    """Save a screen; its current matches become the baseline for 'new since the last rebuild'."""
+    from api.marketdata import fundamental_screen as fs
+    return await _fs_op(fs.save, _owner(request), body.name, body.spec.model_dump(), body.alert)
+
+
+@router.put("/api/v1/mkt/fscreen/saved/{sid}")
+async def mkt_fscreen_update(sid: int, body: FScreenSaved, request: Request):
+    """Change a saved screen (resets its baseline)."""
+    from api.marketdata import fundamental_screen as fs
+    return await _fs_op(fs.save, _owner(request), body.name, body.spec.model_dump(), body.alert, sid)
+
+
+@router.delete("/api/v1/mkt/fscreen/saved/{sid}")
+async def mkt_fscreen_delete(sid: int, request: Request):
+    """Delete a saved screen."""
+    from api.marketdata import fundamental_screen as fs
+    await _fs_op(fs.delete, _owner(request), sid)
+    return {"deleted": sid}
 
 
 @router.get("/api/v1/mkt/meta")
@@ -1617,7 +1709,7 @@ async def mkt_alerts(request: Request):
     from api.marketdata import usertools
     from api.marketdata import field_alerts
     from api.notify import channels
-    return {"alerts": await _user_op(usertools.list_alerts, _owner(request)), "kinds": usertools.ALERT_KINDS,
+    return {"alerts": await _user_op(usertools.list_alerts, _owner(request)), "kinds": {k: v for k, v in usertools.ALERT_KINDS.items() if k not in usertools.SYSTEM_KINDS},
             "fields": field_alerts.describe(), "delivery": {"in_app": True, "browser": True, **channels()}}
 
 

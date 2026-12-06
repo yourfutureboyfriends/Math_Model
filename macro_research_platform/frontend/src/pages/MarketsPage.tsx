@@ -29,6 +29,7 @@ import { MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, findFunction, p
 import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, WorkspaceTabs } from '@/components/markets/Chrome';
 import { useHelp } from '@/components/markets/Chrome.lib';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
+const FundamentalScreenerView = lazy(() => import('@/components/markets/FundamentalScreenerView').then(m => ({ default: m.FundamentalScreenerView })));
 const CorrView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.CorrView })));
 const FrdView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.FrdView })));
 const OsaView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.OsaView })));
@@ -464,6 +465,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
       : <div className="space-y-5"><OverviewView onOpen={open} /><Launchpad onGo={onGo} /></div>)}
     {code === 'MOST' && <MoversView onOpen={open} />}
     {code === 'EQS' && <ScreenerView onOpen={open} />}
+    {code === 'FSCR' && <FundamentalScreenerView onOpen={open} />}
     {code === 'IMAP' && <ImapView onOpen={open} />}
     {code === 'MAP' && <WorldMap onOpen={open} onGo={onGo} />}
     {code === 'ASSETS' && <AssetDirectory onOpen={open} />}

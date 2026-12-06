@@ -17,6 +17,7 @@ export function pageEvidence(code: string): string {
 // Page-specific guidance, registered at module load (before pageEvidence() can be called).
 function note(codes:string,text:string){for(const code of codes.split(' '))NOTES[code]=text;}
 note('DCF VAL','Inspect cash-flow basis, currency-matched discount rates, reinvestment, dilution and terminal assumptions. Compare scenarios and reverse expectations; valuation is a conditional model output.');
+note('FSCR','Figures come from each company\u2019s own XBRL filings as first filed, so periods differ between companies; check the period column. Sector percentiles use SIC-based sectors, and banks and insurers have EV-based ratios left blank. Foreign filers keep growth and margins in their reporting currency; their multiples use today\u2019s FX rate.');
 note('GE WPE RV EQS','Negative or missing earnings do not create meaningful P/E multiples. Compare trailing versus forward EPS, accounting periods, currency and sector composition; inspect the covered sample.');
 note('OMON OVDV OSA OVME PROB IMPM UOA','Inspect bid/ask spreads, quote age and open interest date. Greeks and implied probabilities are model estimates; option-implied distributions are risk-neutral rather than forecasts of actual outcomes.');
 note('SI BORROW DARK','Short-sale volume is trading activity, not outstanding short interest. Off-exchange reports and short-interest snapshots have separate dates; public observations do not establish current borrow availability.');
