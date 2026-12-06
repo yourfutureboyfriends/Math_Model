@@ -17,7 +17,9 @@ def result(eps=10.0, eps_7d=10.0, eps_30d=9.0, n=12, end="2027-03-31", target=12
     return {"earningsTrend": {"trend": [trend("0q", eps / 4), trend("+1q", eps / 4), trend("0y", eps), trend("+1y", eps * 1.1),
                                         {"period": "+5y", "growth": 0.1}]},
             "financialData": {"financialCurrency": ccy, "currentPrice": 100.0, "targetMeanPrice": target, "targetMedianPrice": target,
-                              "targetHighPrice": 150.0, "targetLowPrice": 90.0, "recommendationMean": 1.8, "numberOfAnalystOpinions": n},
+                              "targetHighPrice": 150.0, "targetLowPrice": 90.0, "recommendationMean": 1.8, "numberOfAnalystOpinions": n,
+                              "returnOnEquity": 0.15, "operatingMargins": 0.2, "debtToEquity": 45.0, "freeCashflow": 5e10,
+                              "revenueGrowth": 0.08},
             "recommendationTrend": {"trend": [{"period": "0m", "strongBuy": 3, "buy": 5, "hold": 3, "sell": 1, "strongSell": 0},
                                               {"period": "-1m", "strongBuy": 9}]},
             "summaryDetail": {"previousClose": 100.0, "marketCap": 1e12, "fiftyDayAverage": 95.0, "twoHundredDayAverage": 80.0,
@@ -157,3 +159,30 @@ def test_stats_recorded_for_every_market(db):
     c = cs._conn(db)
     row = dict(c.execute("SELECT * FROM stats WHERE symbol = '7203.T'").fetchone())
     assert row["date"] == "2026-12-07" and row["float_shares"] == 9e9 and row["currency"] == "JPY"
+
+
+def test_fundamentals_recorded(db):
+    fu = cs.parse_fundamentals(result())
+    assert fu["roe"] == 0.15 and fu["debt_to_equity"] == 0.45 and fu["fin_currency"] == "JPY" and fu["free_cashflow"] == 5e10
+    assert cs.parse_fundamentals({}) is None
+    cs.run(today=date(2026, 12, 7), stocks=STOCKS[:1], db=db, fetcher=lambda s: result())
+    row = dict(cs._conn(db).execute("SELECT * FROM fundamentals WHERE symbol = '7203.T'").fetchone())
+    assert row["operating_margin"] == 0.2 and row["revenue_growth"] == 0.08
+
+
+def test_sector_from_profile_and_kept_across_runs(db):
+    r = result()
+    r["summaryProfile"] = {"sector": "Consumer Cyclical", "industry": "Auto Manufacturers"}
+    assert cs.parse_profile(r) == {"sector": "Consumer Discretionary", "industry": "Auto Manufacturers"}
+    no_sector = [{**STOCKS[0], "sector": None}]
+    cs.run(today=date(2026, 12, 7), stocks=no_sector, db=db, fetcher=lambda s: r)
+    row = cs._conn(db).execute("SELECT sector, industry FROM stocks WHERE symbol = '7203.T'").fetchone()
+    assert tuple(row) == ("Consumer Discretionary", "Auto Manufacturers")
+    cs.run(today=date(2026, 12, 8), stocks=no_sector, db=db, fetcher=lambda s: result())   # universe still has no sector
+    assert cs._conn(db).execute("SELECT sector FROM stocks WHERE symbol = '7203.T'").fetchone()[0] == "Consumer Discretionary"
+
+
+def test_fill_profiles(db):
+    cs.run(today=date(2026, 12, 7), stocks=[{**STOCKS[1], "sector": None}], db=db, fetcher=lambda s: result())
+    n = cs.fill_profiles(db=db, fetcher=lambda s: {"summaryProfile": {"sector": "Technology", "industry": "Software"}})
+    assert n == 1 and cs._conn(db).execute("SELECT sector FROM stocks WHERE symbol = 'SAP.DE'").fetchone()[0] == "Information Technology"

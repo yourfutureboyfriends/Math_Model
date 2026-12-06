@@ -29,7 +29,12 @@ logger = logging.getLogger(__name__)
 STORE = Path(__file__).resolve().parents[2] / "data" / "processed" / "consensus"
 DB = STORE / "consensus.sqlite"
 URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{}"
-MODULES = "earningsTrend,financialData,recommendationTrend,summaryDetail,defaultKeyStatistics"
+MODULES = "earningsTrend,financialData,recommendationTrend,summaryDetail,defaultKeyStatistics,summaryProfile"  # one request
+# Yahoo's sector names → the GICS names the global universe uses
+SECTOR_GICS = {"Technology": "Information Technology", "Financial Services": "Financials", "Healthcare": "Health Care",
+               "Consumer Cyclical": "Consumer Discretionary", "Consumer Defensive": "Consumer Staples",
+               "Basic Materials": "Materials", "Communication Services": "Communication Services", "Industrials": "Industrials",
+               "Energy": "Energy", "Utilities": "Utilities", "Real Estate": "Real Estate"}
 PERIODS = ("0q", "+1q", "0y", "+1y")
 MIN_INTERVAL = 0.3               # ≤ ~3 requests/s to Yahoo for the whole run
 WORKERS = 3
@@ -48,6 +53,12 @@ ESTIMATE_COLS = ("eps_avg", "eps_low", "eps_high", "eps_n", "eps_year_ago", "rev
                  "eps_60d", "eps_90d", "up_7d", "up_30d", "down_7d", "down_30d")
 STAT_COLS = ("price", "market_cap", "shares_outstanding", "float_shares", "held_institutions", "held_insiders",
              "change_52w", "avg_50d", "avg_200d", "high_52w", "low_52w", "beta", "shares_short", "short_pct_float", "short_ratio")
+# Reported fundamentals as Yahoo summarises them (financialData, defaultKeyStatistics, summaryDetail): trailing twelve
+# months, in the company's reporting currency (`fin_currency`), which can differ from the quote currency
+FUND_COLS = ("total_revenue", "revenue_growth", "earnings_growth", "gross_margin", "operating_margin", "profit_margin",
+             "ebitda_margin", "roa", "roe", "debt_to_equity", "current_ratio", "free_cashflow", "operating_cashflow", "ebitda",
+             "total_cash", "total_debt", "trailing_pe", "forward_pe", "price_to_book", "ev_to_ebitda", "ev_to_revenue",
+             "enterprise_value", "dividend_yield", "payout_ratio", "trailing_eps", "forward_eps")
 TARGET_COLS = ("price", "target_mean", "target_median", "target_high", "target_low", "rec_mean", "n_opinions",
                "strong_buy", "buy", "hold", "sell", "strong_sell")
 
@@ -70,9 +81,13 @@ def _conn(path: Optional[Path] = None) -> sqlite3.Connection:
             market_class TEXT, sector TEXT, currency TEXT, updated TEXT);
         CREATE TABLE IF NOT EXISTS stats (date TEXT NOT NULL, symbol TEXT NOT NULL, currency TEXT,
             {", ".join(f"{k} REAL" for k in STAT_COLS)}, PRIMARY KEY (symbol, date));
+        CREATE TABLE IF NOT EXISTS fundamentals (date TEXT NOT NULL, symbol TEXT NOT NULL, fin_currency TEXT,
+            {", ".join(f"{k} REAL" for k in FUND_COLS)}, PRIMARY KEY (symbol, date));
         CREATE TABLE IF NOT EXISTS covered_none (date TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY (symbol, date));
         CREATE INDEX IF NOT EXISTS estimates_date ON estimates (date, period);
     """)
+    if "industry" not in {r[1] for r in c.execute("PRAGMA table_info(stocks)")}:
+        c.execute("ALTER TABLE stocks ADD COLUMN industry TEXT")
     return c
 
 
@@ -87,6 +102,15 @@ def _raw(v: Any) -> Optional[float]:
     return f if math.isfinite(f) else None
 
 
+def parse_profile(result: Dict[str, Any]) -> Optional[Dict[str, str]]:
+    """(GICS-named) sector and industry from Yahoo's summaryProfile."""
+    sp = result.get("summaryProfile") or {}
+    sec = sp.get("sector")
+    if not sec and not sp.get("industry"):
+        return None
+    return {"sector": SECTOR_GICS.get(sec, sec) if sec else None, "industry": sp.get("industry")}
+
+
 def parse_stats(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Ownership, size and price statistics (summaryDetail, defaultKeyStatistics) — global; short fields are US-only."""
     sd, ks = result.get("summaryDetail") or {}, result.get("defaultKeyStatistics") or {}
@@ -98,6 +122,26 @@ def parse_stats(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
            "low_52w": _raw(sd.get("fiftyTwoWeekLow")), "beta": _raw(sd.get("beta")), "shares_short": _raw(ks.get("sharesShort")),
            "short_pct_float": _raw(ks.get("shortPercentOfFloat")), "short_ratio": _raw(ks.get("shortRatio"))}
     return row if any(row[k] is not None for k in STAT_COLS) else None
+
+
+def parse_fundamentals(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Trailing fundamentals and valuation multiples. Debt to equity arrives as a percentage and is stored as a ratio."""
+    fd, ks, sd = result.get("financialData") or {}, result.get("defaultKeyStatistics") or {}, result.get("summaryDetail") or {}
+    de = _raw(fd.get("debtToEquity"))
+    row = {"fin_currency": fd.get("financialCurrency"),
+           "total_revenue": _raw(fd.get("totalRevenue")), "revenue_growth": _raw(fd.get("revenueGrowth")),
+           "earnings_growth": _raw(fd.get("earningsGrowth")), "gross_margin": _raw(fd.get("grossMargins")),
+           "operating_margin": _raw(fd.get("operatingMargins")), "profit_margin": _raw(fd.get("profitMargins")),
+           "ebitda_margin": _raw(fd.get("ebitdaMargins")), "roa": _raw(fd.get("returnOnAssets")), "roe": _raw(fd.get("returnOnEquity")),
+           "debt_to_equity": de / 100 if de is not None else None, "current_ratio": _raw(fd.get("currentRatio")),
+           "free_cashflow": _raw(fd.get("freeCashflow")), "operating_cashflow": _raw(fd.get("operatingCashflow")),
+           "ebitda": _raw(fd.get("ebitda")), "total_cash": _raw(fd.get("totalCash")), "total_debt": _raw(fd.get("totalDebt")),
+           "trailing_pe": _raw(sd.get("trailingPE")), "forward_pe": _raw(sd.get("forwardPE") or ks.get("forwardPE")),
+           "price_to_book": _raw(ks.get("priceToBook")), "ev_to_ebitda": _raw(ks.get("enterpriseToEbitda")),
+           "ev_to_revenue": _raw(ks.get("enterpriseToRevenue")), "enterprise_value": _raw(ks.get("enterpriseValue")),
+           "dividend_yield": _raw(sd.get("dividendYield")), "payout_ratio": _raw(sd.get("payoutRatio")),
+           "trailing_eps": _raw(ks.get("trailingEps")), "forward_eps": _raw(ks.get("forwardEps"))}
+    return row if any(row[k] is not None for k in FUND_COLS) else None
 
 
 def parse(result: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
@@ -178,11 +222,14 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
     stocks = stocks if stocks is not None else universe()
     fetcher = fetcher or fetch
     c = _conn(db)
-    done = {r[0] for r in c.execute("SELECT symbol FROM stats WHERE date = ? UNION SELECT symbol FROM covered_none WHERE date = ?",
-                                    (day, day))}
+    done = {r[0] for r in c.execute("SELECT symbol FROM fundamentals WHERE date = ? UNION SELECT symbol FROM covered_none "
+                                    "WHERE date = ?", (day, day))}
     todo = [s for s in stocks if s["symbol"] not in done]
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    c.executemany("INSERT OR REPLACE INTO stocks VALUES (?,?,?,?,?,?,?,?)",
+    c.executemany("INSERT INTO stocks (symbol, name, country, region, market_class, sector, currency, updated) "
+                  "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET name = excluded.name, country = excluded.country, "
+                  "region = excluded.region, market_class = excluded.market_class, "
+                  "sector = COALESCE(excluded.sector, stocks.sector), currency = excluded.currency, updated = excluded.updated",
                   [(s["symbol"], s.get("name"), s.get("country"), s.get("region"), s.get("market_class"), s.get("sector"),
                     s.get("currency"), now) for s in stocks])
     c.commit()
@@ -203,7 +250,7 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
                 if res is None:
                     return s, [], None, None
                 est, tgt = parse(res)
-                return s, est, (tgt, parse_stats(res)), None
+                return s, est, (tgt, parse_stats(res), parse_fundamentals(res), parse_profile(res)), None
             except Exception as e:                               # noqa: BLE001 — one stock never stops the run
                 err = f"{type(e).__name__}: {e}"
                 time.sleep(2 * (attempt + 1))
@@ -241,12 +288,17 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
 def _write(c: sqlite3.Connection, day: str, results) -> None:
     if not results:
         return
-    est_rows, tgt_rows, stat_rows, none_rows = [], [], [], []
-    for s, est, both in results:
-        tgt, st = both if isinstance(both, tuple) else (both, None)
+    est_rows, tgt_rows, stat_rows, fund_rows, none_rows = [], [], [], [], []
+    profiles = []
+    for s, est, parts in results:
+        tgt, st, fu, pr = parts if isinstance(parts, tuple) else (parts, None, None, None)
+        if pr:
+            profiles.append((pr["sector"], pr["industry"], s["symbol"]))
         if st:
             stat_rows.append((day, s["symbol"], st["currency"], *[st[k] for k in STAT_COLS]))
-        if not est and not tgt and not st:
+        if fu:
+            fund_rows.append((day, s["symbol"], fu["fin_currency"], *[fu[k] for k in FUND_COLS]))
+        if not est and not tgt and not st and not fu:
             none_rows.append((day, s["symbol"]))                 # read, but Yahoo has nothing for it: don't re-ask today
         for r in est or []:
             est_rows.append((day, s["symbol"], r["period"], r["end_date"], r["currency"], *[r[k] for k in ESTIMATE_COLS]))
@@ -255,7 +307,9 @@ def _write(c: sqlite3.Connection, day: str, results) -> None:
     c.executemany(f"INSERT OR REPLACE INTO estimates VALUES ({','.join('?' * (5 + len(ESTIMATE_COLS)))})", est_rows)
     c.executemany(f"INSERT OR REPLACE INTO targets VALUES ({','.join('?' * (3 + len(TARGET_COLS)))})", tgt_rows)
     c.executemany(f"INSERT OR REPLACE INTO stats VALUES ({','.join('?' * (3 + len(STAT_COLS)))})", stat_rows)
+    c.executemany(f"INSERT OR REPLACE INTO fundamentals VALUES ({','.join('?' * (3 + len(FUND_COLS)))})", fund_rows)
     c.executemany("INSERT OR REPLACE INTO covered_none VALUES (?,?)", none_rows)
+    c.executemany("UPDATE stocks SET sector = COALESCE(?, sector), industry = COALESCE(?, industry) WHERE symbol = ?", profiles)
     c.commit()
 
 
@@ -275,6 +329,39 @@ def coverage_for(c: sqlite3.Connection, day: str, stocks: Iterable[Dict[str, Any
 
 
 # ── Background run ────────────────────────────────────────────────────────────────────────────────────────────────────
+def fill_profiles(db: Optional[Path] = None, fetcher=None) -> int:
+    """Fetch sector and industry for stocks that have none (summaryProfile only). Returns how many were filled."""
+    c = _conn(db)
+    todo = [r[0] for r in c.execute("SELECT symbol FROM stocks WHERE sector IS NULL OR sector = ''")]
+    if fetcher is None:
+        def fetcher(sym):
+            global _yf_data
+            if _yf_data is None:
+                fetch("AAPL")
+            _pace()
+            r = _yf_data.get_raw_json(URL.format(sym), params={"modules": "summaryProfile", "formatted": "false"})
+            res = (r.get("quoteSummary") or {}).get("result") or []
+            return res[0] if res else None
+    filled = 0
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for sym, res in zip(todo, ex.map(lambda s: _safe(fetcher, s), todo)):
+            pr = parse_profile(res) if res else None
+            if pr and pr["sector"]:
+                c.execute("UPDATE stocks SET sector = ?, industry = ? WHERE symbol = ?", (pr["sector"], pr["industry"], sym))
+                filled += 1
+    c.commit()
+    c.close()
+    return filled
+
+
+def _safe(fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:                                       # noqa: BLE001
+        logger.debug("[consensus] profile %s: %s", a, e)
+        return None
+
+
 def start_run() -> bool:
     with _lock:
         if _status.get("state") == "running":

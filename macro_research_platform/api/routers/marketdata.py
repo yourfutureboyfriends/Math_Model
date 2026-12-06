@@ -238,6 +238,44 @@ async def mkt_event_feeds_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(ef.status)}
 
 
+@router.get("/api/v1/mkt/wscreen/meta")
+async def mkt_wscreen_meta():
+    """World fundamental screener: metrics, factors, presets, sectors and markets, coverage per metric."""
+    from api.marketdata import world_screen as ws
+    return await asyncio.to_thread(ws.meta)
+
+
+@router.get("/api/v1/mkt/wscreen")
+async def mkt_wscreen(spec: str = Query("{}", max_length=8000), limit: int = Query(100, ge=1, le=500),
+                      offset: int = Query(0, ge=0, le=10000)):
+    """Run a world screen. `spec` is JSON: {filters: [{metric, min, max, pct_min, pct_max, basis: sector|market}], regions,
+    countries, sectors, exclude_financials, sort, desc}."""
+    import json as _json
+    from api.marketdata import world_screen as ws
+    try:
+        parsed = _json.loads(spec or "{}")
+        if not isinstance(parsed, dict):
+            raise ValueError("spec must be a JSON object")
+        return await asyncio.to_thread(ws.run_spec, parsed, limit, offset)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(422, f"Invalid screen: {e}")
+
+
+@router.get("/api/v1/mkt/wscreen/stock/{symbol}")
+async def mkt_wscreen_one(symbol: str):
+    """One stock's world-screener figures with sector and market percentiles."""
+    import re as _re
+    from api.marketdata import world_screen as ws
+    if not _re.fullmatch(r"[A-Za-z0-9.\-]{1,20}", symbol):
+        raise HTTPException(422, "Invalid symbol.")
+    try:
+        return await asyncio.to_thread(ws.one, symbol)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
 @router.get("/api/v1/mkt/crowding")
 async def mkt_crowding(side: str = Query("long", max_length=10), region: Optional[str] = Query(None, max_length=40),
                        country: Optional[str] = Query(None, max_length=2), limit: int = Query(50, ge=1, le=300)):

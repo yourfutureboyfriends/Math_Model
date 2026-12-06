@@ -329,7 +329,9 @@ def build() -> Dict[str, Any]:
                              "larger drawdowns when they sell at once, and heavily shorted stocks are prone to squeezes even as "
                              "they underperform on average (e.g. Asquith, Pathak & Ritter 2005; Brown, Howard & Lundblad 2022). "
                              "The score measures that risk; it is not a forecast of direction and has not been tested here.")}
-    return _cached("crowding:build", 6 * 3600, fetch)
+    from api.marketdata import consensus_snapshots as cs
+    stamp = int(cs.DB.stat().st_mtime) if cs.DB.exists() else 0      # a new snapshot rebuilds the scores
+    return _cached(f"crowding:build:{stamp}", 6 * 3600, fetch)
 
 
 def screen(side: str = "long", region: Optional[str] = None, country: Optional[str] = None,

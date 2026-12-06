@@ -36,6 +36,7 @@ const ConsensusView = lazy(() => import('@/components/markets/ConsensusView').th
 const ShortScreenView = lazy(() => import('@/components/markets/ShortScreenView').then(m => ({ default: m.ShortScreenView })));
 const ThemeSearchView = lazy(() => import('@/components/markets/ThemeSearchView').then(m => ({ default: m.ThemeSearchView })));
 const EventFeedsView = lazy(() => import('@/components/markets/EventFeedsView').then(m => ({ default: m.EventFeedsView })));
+const WorldScreenerView = lazy(() => import('@/components/markets/WorldScreenerView').then(m => ({ default: m.WorldScreenerView })));
 const FundamentalScreenerView = lazy(() => import('@/components/markets/FundamentalScreenerView').then(m => ({ default: m.FundamentalScreenerView })));
 const CorrView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.CorrView })));
 const FrdView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.FrdView })));
@@ -477,6 +478,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'MOST' && <MoversView onOpen={open} />}
     {code === 'EQS' && <ScreenerView onOpen={open} />}
     {code === 'FSCR' && <FundamentalScreenerView onOpen={open} />}
+    {code === 'WSCR' && <WorldScreenerView onOpen={open} />}
     {code === 'EVNT' && <EventFeedsView onOpen={open} />}
     {code === 'THEME' && <ThemeSearchView onOpen={open} />}
     {code === 'SHRT' && <ShortScreenView onOpen={open} />}
