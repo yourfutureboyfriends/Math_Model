@@ -238,6 +238,33 @@ async def mkt_event_feeds_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(ef.status)}
 
 
+@router.get("/api/v1/mkt/crowding")
+async def mkt_crowding(side: str = Query("long", max_length=10), region: Optional[str] = Query(None, max_length=40),
+                       country: Optional[str] = Query(None, max_length=2), limit: int = Query(50, ge=1, le=300)):
+    """Crowding across the world's major markets: the most crowded longs, shorts or contested names, ranked within each
+    market, with per-market short-data sources."""
+    from api.marketdata import crowding as cr
+    try:
+        return await asyncio.to_thread(cr.screen, side, region, country, limit)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/api/v1/mkt/crowding/{symbol}")
+async def mkt_crowding_one(symbol: str):
+    """One stock's crowding: both scores, every part and the raw inputs behind them."""
+    import re as _re
+    from api.marketdata import crowding as cr
+    if not _re.fullmatch(r"[A-Za-z0-9.\-]{1,20}", symbol):
+        raise HTTPException(422, "Invalid symbol.")
+    try:
+        return await asyncio.to_thread(cr.one, symbol)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
 @router.get("/api/v1/mkt/consensus")
 async def mkt_consensus():
     """Daily consensus snapshots: days recorded, the latest run and coverage per country (global universe)."""

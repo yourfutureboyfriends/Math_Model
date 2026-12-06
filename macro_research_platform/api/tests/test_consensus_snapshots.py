@@ -19,7 +19,11 @@ def result(eps=10.0, eps_7d=10.0, eps_30d=9.0, n=12, end="2027-03-31", target=12
             "financialData": {"financialCurrency": ccy, "currentPrice": 100.0, "targetMeanPrice": target, "targetMedianPrice": target,
                               "targetHighPrice": 150.0, "targetLowPrice": 90.0, "recommendationMean": 1.8, "numberOfAnalystOpinions": n},
             "recommendationTrend": {"trend": [{"period": "0m", "strongBuy": 3, "buy": 5, "hold": 3, "sell": 1, "strongSell": 0},
-                                              {"period": "-1m", "strongBuy": 9}]}}
+                                              {"period": "-1m", "strongBuy": 9}]},
+            "summaryDetail": {"previousClose": 100.0, "marketCap": 1e12, "fiftyDayAverage": 95.0, "twoHundredDayAverage": 80.0,
+                              "fiftyTwoWeekHigh": 110.0, "fiftyTwoWeekLow": 70.0, "beta": 0.9, "currency": ccy},
+            "defaultKeyStatistics": {"sharesOutstanding": 1e10, "floatShares": 9e9, "heldPercentInstitutions": 0.4,
+                                     "heldPercentInsiders": 0.05, "52WeekChange": 0.25}}
 
 
 STOCKS = [{"symbol": "7203.T", "name": "Toyota", "country": "JP", "region": "Asia-Pacific", "market_class": "Developed", "sector": "Autos", "currency": "JPY"},
@@ -143,3 +147,13 @@ def test_implausible_revisions_are_set_aside(db):
     cs.run(today=date(2026, 12, 7), stocks=stocks, db=db, fetcher=lambda s: data[s])
     r = cs.revisions(db=db)
     assert [x["symbol"] for x in r["up"]] == ["7203.T"] and r["excluded_large"] == ["SKYD"]
+
+
+def test_stats_recorded_for_every_market(db):
+    st = cs.parse_stats(result())
+    assert st["held_institutions"] == 0.4 and st["change_52w"] == 0.25 and st["avg_200d"] == 80.0 and st["shares_short"] is None
+    assert cs.parse_stats({}) is None
+    cs.run(today=date(2026, 12, 7), stocks=STOCKS[:1], db=db, fetcher=lambda s: result())
+    c = cs._conn(db)
+    row = dict(c.execute("SELECT * FROM stats WHERE symbol = '7203.T'").fetchone())
+    assert row["date"] == "2026-12-07" and row["float_shares"] == 9e9 and row["currency"] == "JPY"

@@ -16,7 +16,7 @@ export type MarketAreaId = typeof MARKET_AREAS[number]['id'];
 
 const OVERRIDES: Partial<Record<MarketAreaId, readonly string[]>> = {
   overview: ['WEI', 'ASSETS', 'RMON', 'CTRY', 'MAP', 'CDR', 'N', 'CMDTY'],
-  equities: ['MOST', 'IMAP', 'EQS', 'FSCR', 'EVNT', 'THEME', 'SHRT', 'CONS', 'MEMB', 'FSRC', 'ETFA', 'IMOV', 'MRR', 'EARN', 'EVTS', 'IPO', 'ACTN', 'DVDC', 'BORROW', 'EXTH', '13F', 'MRGR', 'WPE'],
+  equities: ['MOST', 'IMAP', 'EQS', 'FSCR', 'EVNT', 'THEME', 'SHRT', 'CONS', 'CRWD', 'MEMB', 'FSRC', 'ETFA', 'IMOV', 'MRR', 'EARN', 'EVTS', 'IPO', 'ACTN', 'DVDC', 'BORROW', 'EXTH', '13F', 'MRGR', 'WPE'],
   digital: ['CRYPTO', 'CHAINS', 'PERPS', 'CRYPTOMACRO'],
   options: ['OPTIONS', 'UOA', 'IMPM', 'OMON', 'OSA', 'OVDV', 'OVME', 'PROB'],
   risk: ['RISK', 'VOL', 'BRDT', 'CORR', 'RRG', 'COT', 'EDGE', 'PORT', 'TRA', 'SPRD', 'AWP', 'HGRL'],

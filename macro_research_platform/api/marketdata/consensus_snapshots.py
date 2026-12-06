@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 STORE = Path(__file__).resolve().parents[2] / "data" / "processed" / "consensus"
 DB = STORE / "consensus.sqlite"
 URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{}"
-MODULES = "earningsTrend,financialData,recommendationTrend"
+MODULES = "earningsTrend,financialData,recommendationTrend,summaryDetail,defaultKeyStatistics"
 PERIODS = ("0q", "+1q", "0y", "+1y")
 MIN_INTERVAL = 0.3               # ≤ ~3 requests/s to Yahoo for the whole run
 WORKERS = 3
@@ -46,6 +46,8 @@ _status: Dict[str, Any] = {"state": "idle"}
 
 ESTIMATE_COLS = ("eps_avg", "eps_low", "eps_high", "eps_n", "eps_year_ago", "rev_avg", "rev_n", "eps_7d", "eps_30d",
                  "eps_60d", "eps_90d", "up_7d", "up_30d", "down_7d", "down_30d")
+STAT_COLS = ("price", "market_cap", "shares_outstanding", "float_shares", "held_institutions", "held_insiders",
+             "change_52w", "avg_50d", "avg_200d", "high_52w", "low_52w", "beta", "shares_short", "short_pct_float", "short_ratio")
 TARGET_COLS = ("price", "target_mean", "target_median", "target_high", "target_low", "rec_mean", "n_opinions",
                "strong_buy", "buy", "hold", "sell", "strong_sell")
 
@@ -66,6 +68,8 @@ def _conn(path: Optional[Path] = None) -> sqlite3.Connection:
             fetched INTEGER, with_estimates INTEGER, failed INTEGER, by_country TEXT, note TEXT);
         CREATE TABLE IF NOT EXISTS stocks (symbol TEXT PRIMARY KEY, name TEXT, country TEXT, region TEXT,
             market_class TEXT, sector TEXT, currency TEXT, updated TEXT);
+        CREATE TABLE IF NOT EXISTS stats (date TEXT NOT NULL, symbol TEXT NOT NULL, currency TEXT,
+            {", ".join(f"{k} REAL" for k in STAT_COLS)}, PRIMARY KEY (symbol, date));
         CREATE TABLE IF NOT EXISTS covered_none (date TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY (symbol, date));
         CREATE INDEX IF NOT EXISTS estimates_date ON estimates (date, period);
     """)
@@ -81,6 +85,19 @@ def _raw(v: Any) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return f if math.isfinite(f) else None
+
+
+def parse_stats(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Ownership, size and price statistics (summaryDetail, defaultKeyStatistics) — global; short fields are US-only."""
+    sd, ks = result.get("summaryDetail") or {}, result.get("defaultKeyStatistics") or {}
+    row = {"currency": sd.get("currency"), "price": _raw(sd.get("previousClose")), "market_cap": _raw(sd.get("marketCap")),
+           "shares_outstanding": _raw(ks.get("sharesOutstanding")), "float_shares": _raw(ks.get("floatShares")),
+           "held_institutions": _raw(ks.get("heldPercentInstitutions")), "held_insiders": _raw(ks.get("heldPercentInsiders")),
+           "change_52w": _raw(ks.get("52WeekChange")), "avg_50d": _raw(sd.get("fiftyDayAverage")),
+           "avg_200d": _raw(sd.get("twoHundredDayAverage")), "high_52w": _raw(sd.get("fiftyTwoWeekHigh")),
+           "low_52w": _raw(sd.get("fiftyTwoWeekLow")), "beta": _raw(sd.get("beta")), "shares_short": _raw(ks.get("sharesShort")),
+           "short_pct_float": _raw(ks.get("shortPercentOfFloat")), "short_ratio": _raw(ks.get("shortRatio"))}
+    return row if any(row[k] is not None for k in STAT_COLS) else None
 
 
 def parse(result: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
@@ -161,8 +178,8 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
     stocks = stocks if stocks is not None else universe()
     fetcher = fetcher or fetch
     c = _conn(db)
-    done = {r[0] for r in c.execute("SELECT symbol FROM estimates WHERE date = ? UNION SELECT symbol FROM targets WHERE date = ? "
-                                    "UNION SELECT symbol FROM covered_none WHERE date = ?", (day, day, day))}
+    done = {r[0] for r in c.execute("SELECT symbol FROM stats WHERE date = ? UNION SELECT symbol FROM covered_none WHERE date = ?",
+                                    (day, day))}
     todo = [s for s in stocks if s["symbol"] not in done]
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     c.executemany("INSERT OR REPLACE INTO stocks VALUES (?,?,?,?,?,?,?,?)",
@@ -186,7 +203,7 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
                 if res is None:
                     return s, [], None, None
                 est, tgt = parse(res)
-                return s, est, tgt, None
+                return s, est, (tgt, parse_stats(res)), None
             except Exception as e:                               # noqa: BLE001 — one stock never stops the run
                 err = f"{type(e).__name__}: {e}"
                 time.sleep(2 * (attempt + 1))
@@ -224,16 +241,20 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
 def _write(c: sqlite3.Connection, day: str, results) -> None:
     if not results:
         return
-    est_rows, tgt_rows, none_rows = [], [], []
-    for s, est, tgt in results:
-        if not est and not tgt:
-            none_rows.append((day, s["symbol"]))                 # read, but no analyst covers it: don't re-ask today
+    est_rows, tgt_rows, stat_rows, none_rows = [], [], [], []
+    for s, est, both in results:
+        tgt, st = both if isinstance(both, tuple) else (both, None)
+        if st:
+            stat_rows.append((day, s["symbol"], st["currency"], *[st[k] for k in STAT_COLS]))
+        if not est and not tgt and not st:
+            none_rows.append((day, s["symbol"]))                 # read, but Yahoo has nothing for it: don't re-ask today
         for r in est or []:
             est_rows.append((day, s["symbol"], r["period"], r["end_date"], r["currency"], *[r[k] for k in ESTIMATE_COLS]))
         if tgt:
             tgt_rows.append((day, s["symbol"], tgt["currency"], *[tgt[k] for k in TARGET_COLS]))
     c.executemany(f"INSERT OR REPLACE INTO estimates VALUES ({','.join('?' * (5 + len(ESTIMATE_COLS)))})", est_rows)
     c.executemany(f"INSERT OR REPLACE INTO targets VALUES ({','.join('?' * (3 + len(TARGET_COLS)))})", tgt_rows)
+    c.executemany(f"INSERT OR REPLACE INTO stats VALUES ({','.join('?' * (3 + len(STAT_COLS)))})", stat_rows)
     c.executemany("INSERT OR REPLACE INTO covered_none VALUES (?,?)", none_rows)
     c.commit()
 
