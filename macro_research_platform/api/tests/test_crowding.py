@@ -9,7 +9,8 @@ def test_short_market_by_listing():
     assert cr.short_market("AAPL", "US") == "US" and cr.short_market("SHEL.L", "GB") == "UK"
     assert cr.short_market("0700.HK", "CN") == "HK" and cr.short_market("7203.T", "JP") == "JP"
     assert cr.short_market("BHP.AX", "AU") == "AU"
-    assert cr.short_market("SAP.DE", "DE") is None and cr.short_market("ABC", "CA") is None
+    assert cr.short_market("SAP.DE", "DE") is None and cr.short_market("RY.TO", "CA") is None
+    assert cr.short_market("PAYP", "JP") == "US"                       # a Japanese company listed in New York
 
 
 def test_short_pct_per_market():

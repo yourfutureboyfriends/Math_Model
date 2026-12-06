@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FILTERS, type ShortRow, cautions, feeText, scoreTone, toQuery } from './ShortScreen.lib';
+import { DEFAULT_FILTERS, type ShortRow, cautions, feeText, scoreTone, shortText, toQuery } from './ShortScreen.lib';
 
 const base = (over: Partial<ShortRow> = {}): ShortRow => ({
   symbol: 'ACME', name: 'Acme', sector: 'Industrials', industry: null, cik: 1, price: 10, market_cap: 1e9, adv: 1e7, foreign: false,
+  country: 'US', region: 'Americas', basis: 'sec', currency: 'USD',
   score: 70, parts: { deteriorating: 70, balance_sheet: null, expensive: 70, trend: 70 }, profile: {}, metrics: {}, period_end: null,
   short: null, borrow: { fee: 0.3, available: 1e7, available_label: '>10000000', tier: 'general collateral' }, insider_selling: null, red_flags: [],
   ...over,
@@ -34,5 +35,14 @@ describe('ShortScreen.lib', () => {
       short: { shares_short: 1, pct_shares: 0.31, days_to_cover: 12, change_pct: null, settlement: '' } }));
     expect(c).toHaveLength(4);
     expect(cautions(base({ borrow: null }))[0]).toMatch(/Not in IBKR/);
+  });
+
+  it('adds market filters and writes regulator short interest', () => {
+    const q = new URLSearchParams(toQuery({ ...DEFAULT_FILTERS, regions: ['Asia-Pacific'], countries: ['JP', 'HK'] }));
+    expect(q.get('regions')).toBe('Asia-Pacific');
+    expect(q.get('countries')).toBe('JP,HK');
+    expect(shortText({ pct_shares: 0, days_to_cover: null, below_threshold: 0.005 })).toBe('<0.5%');
+    expect(shortText({ pct_shares: 0.0748, days_to_cover: null })).toBe('7.5%');
+    expect(shortText(null)).toBe('\u2014');
   });
 });

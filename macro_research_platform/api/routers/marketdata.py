@@ -380,14 +380,18 @@ async def mkt_short_screen(min_cap: float = Query(1e9, ge=0, le=1e13), max_fee: 
                            sectors: str = Query("", max_length=400), exclude_financials: bool = False,
                            events_only: bool = False, min_short_pct: Optional[float] = Query(None, ge=0, le=5),
                            sort: str = Query("score", max_length=20), limit: int = Query(100, ge=1, le=500),
-                           offset: int = Query(0, ge=0, le=20000)):
-    """Short-side screen: US stocks ranked on deteriorating fundamentals, balance-sheet stress, valuation and weak
-    trend (sector percentiles), with short interest, borrow cost, insider selling and 8-K red flags alongside."""
+                           offset: int = Query(0, ge=0, le=20000), regions: str = Query("", max_length=200),
+                           countries: str = Query("", max_length=300)):
+    """Short-side screen for every major market: stocks ranked on deteriorating fundamentals, balance-sheet stress,
+    valuation and weak trend (sector percentiles), with short interest (FINRA, FCA, SFC, JPX, ASIC), borrow cost and,
+    for US stocks, insider selling and 8-K red flags alongside."""
     from api.marketdata import short_screen as ss
     secs = [s.strip() for s in sectors.split(",") if s.strip()] or None
+    regs = [s.strip() for s in regions.split(",") if s.strip()] or None
+    ctys = [s.strip().upper() for s in countries.split(",") if s.strip()] or None
     try:
         return await asyncio.to_thread(ss.screen, min_cap, max_fee, secs, exclude_financials, events_only, min_short_pct,
-                                       sort, limit, offset)
+                                       sort, limit, offset, regs, ctys)
     except LookupError as e:
         raise HTTPException(404, str(e))
     except ValueError as e:

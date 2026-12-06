@@ -51,7 +51,8 @@ SOURCE = ("Platform consensus snapshots (Yahoo ratings, ownership and price stat
 def short_market(symbol: str, country: Optional[str]) -> Optional[str]:
     """Which short-data source covers a listing: by its exchange suffix (a US listing has none)."""
     suf = symbol.rpartition(".")[2] if "." in symbol else ""
-    return {"": "US" if country == "US" else None, "L": "UK", "HK": "HK", "T": "JP", "AX": "AU"}.get(suf)
+    # no suffix = a US listing, whatever the company's home country (PayPay, Manchester United): FINRA covers it
+    return {"": "US", "L": "UK", "HK": "HK", "T": "JP", "AX": "AU"}.get(suf)
 
 
 # ── Short positions per market (each returns {key: fraction of shares} and an as-of date) ────────────────────────────

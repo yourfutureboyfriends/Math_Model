@@ -100,3 +100,38 @@ def test_insider_selling_and_red_flags_from_event_days(monkeypatch):
     assert s == {"value": 400, "unplanned_value": 300, "sellers": 2, "url": "u1", "last": "2026-12-02"}
     f = ss.red_flags_by_cik()[7]
     assert [x["items"] for x in f] == [["4.01"]]                        # a listing notice alone is not a red flag here
+
+
+def wrow(sym, country, pct, **kw):
+    return {"symbol": sym, "name": sym, "country": country, "region": "Asia-Pacific", "sector": "Industrials", "currency": "JPY",
+            "market_cap_usd": 5e9, "pct_sector": pct, **kw}
+
+
+WBAD = {"revenue_growth": 10, "earnings_growth": 5, "eps_growth_fwd": 10, "debt_to_equity": 95, "current_ratio": 5,
+        "earnings_yield": 5, "fcf_yield": 10, "ev_to_revenue": 90, "change_52w": 5, "off_52w_high": 10}
+
+
+def test_world_rows_scored_with_regulator_short_data():
+    rows = ss.build_world_rows(
+        [wrow("7201.T", "JP", WBAD), wrow("9024.T", "JP", WBAD), wrow("AAPL", "US", WBAD), wrow("MANU", "GB", WBAD),
+         wrow("THIN.T", "JP", {"change_52w": 5})],
+        {"7201.T": {"short_pct": 0.075, "short_market": "JP", "borrow_fee": 6.1},
+         "9024.T": {"short_pct": 0.0, "short_market": "JP", "borrow_fee": None}},
+        skip={"MANU"})
+    by = {r["symbol"]: r for r in rows}
+    assert set(by) == {"7201.T", "9024.T"}                   # US and SEC-filed listings and thin data left out
+    n = by["7201.T"]
+    assert n["basis"] == "world" and n["score"] > 85 and n["parts"]["deteriorating"] == pytest.approx(91.7, abs=0.1)
+    assert n["short"]["pct_shares"] == 0.075 and n["borrow"]["tier"] == "hard to borrow" and n["market_cap"] == 5e9
+    assert by["9024.T"]["short"]["below_threshold"] == 0.005 and by["9024.T"]["borrow"] is None
+
+
+def test_screen_filters_by_region_and_market(monkeypatch):
+    us = ss.build_rows({"rows": [row("ACME", 1, BAD)]}, {}, {}, {}, {})
+    world = ss.build_world_rows([wrow("7201.T", "JP", WBAD), {**wrow("SAP.DE", "DE", WBAD), "region": "Europe"}], {})
+    _patch_table(monkeypatch, us + world)
+    assert {r["symbol"] for r in ss.screen(min_cap=1e9)["rows"]} == {"ACME", "7201.T", "SAP.DE"}
+    assert [r["symbol"] for r in ss.screen(min_cap=1e9, countries=["JP"])["rows"]] == ["7201.T"]
+    assert [r["symbol"] for r in ss.screen(min_cap=1e9, regions=["Europe"])["rows"]] == ["SAP.DE"]
+    m = ss.screen(min_cap=1e9)["markets"]
+    assert dict(m["Asia-Pacific"])["JP"] == 1 and dict(m["Americas"])["US"] == 1

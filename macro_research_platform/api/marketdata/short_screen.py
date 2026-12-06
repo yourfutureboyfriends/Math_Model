@@ -30,8 +30,9 @@ logger = logging.getLogger(__name__)
 
 STORE = Path(__file__).resolve().parents[2] / "data" / "processed" / "finra"
 FINRA_SI = "https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest"
-SOURCE = ("Fundamental screener table (SEC filings, Massive prices); FINRA consolidated short interest; Interactive "
-          "Brokers stock-loan file; SEC Form 4 and 8-K filings (event feeds)")
+SOURCE = ("US: fundamental screener table (SEC filings, Massive prices), FINRA short interest, SEC Form 4 and 8-K filings; "
+          "other markets: world screener (Yahoo figures in the nightly snapshot), FCA / SFC / JPX / ASIC short positions; "
+          "Interactive Brokers stock-loan files")
 
 # (metric, +1 if a high value is a short-side feature, -1 if a low one is)
 PARTS: Dict[str, Dict[str, Any]] = {
@@ -50,6 +51,17 @@ PARTS: Dict[str, Dict[str, Any]] = {
 }
 LAB_FACTOR = {"deteriorating": "factor_quality", "balance_sheet": "factor_quality", "expensive": "factor_value",
               "trend": "factor_momentum"}
+# Outside the US the same four parts come from the world screener (Yahoo figures, global-sector percentiles)
+WORLD_PARTS: Dict[str, Dict[str, Any]] = {
+    "deteriorating": {"need": 2, "metrics": [("revenue_growth", -1), ("earnings_growth", -1), ("eps_growth_fwd", -1)],
+                      "desc": "Weak revenue and earnings growth (latest quarter y/y) and low expected EPS growth"},
+    "balance_sheet": {"need": 1, "metrics": [("debt_to_equity", 1), ("current_ratio", -1)],
+                      "desc": "High debt to equity, weak current ratio"},
+    "expensive": {"need": 2, "metrics": [("earnings_yield", -1), ("fcf_yield", -1), ("ev_to_revenue", 1)],
+                  "desc": "Low earnings and free-cash-flow yield, high EV to sales"},
+    "trend": {"need": 1, "metrics": [("change_52w", -1), ("off_52w_high", -1)],
+              "desc": "Poor 12-month return, far below the 52-week high"},
+}
 NEED_PARTS = 3
 FINANCIAL_SECTORS = ("Financials", "Real Estate")
 
@@ -136,6 +148,48 @@ def part_scores(row: Dict[str, Any]) -> Dict[str, Optional[float]]:
     return out
 
 
+def world_part_scores(row: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    pct = row.get("pct_sector") or {}
+    out: Dict[str, Optional[float]] = {}
+    for key, p in WORLD_PARTS.items():
+        vals = [(pct[m] if sign > 0 else 100 - pct[m]) for m, sign in p["metrics"] if pct.get(m) is not None]
+        out[key] = round(sum(vals) / len(vals), 1) if len(vals) >= p["need"] else None
+    return out
+
+
+def _tier(fee: Optional[float]) -> Optional[str]:
+    if fee is None:
+        return None
+    return "general collateral" if fee < 0.5 else "warm" if fee < 5 else "hard to borrow" if fee < 50 else "extremely hard to borrow"
+
+
+def build_world_rows(world: List[Dict[str, Any]], crowd: Dict[str, Dict[str, Any]], skip: Optional[set] = None) -> List[Dict[str, Any]]:
+    """Non-US stocks from the world screener, scored on the same four parts; short interest and borrow from each
+    market's regulator and IBKR (via the crowding inputs). US listings are left to the SEC-based rows."""
+    out = []
+    for r in world:
+        if r.get("country") == "US" or r["symbol"] in (skip or set()):   # SEC filers (incl. US-listed foreign ones) are scored already
+            continue
+        parts = world_part_scores(r)
+        score = composite(parts)
+        if score is None:
+            continue
+        i = (crowd.get(r["symbol"]) or {})
+        sp, fee = i.get("short_pct"), i.get("borrow_fee")
+        below = {"JP": 0.005, "UK": 0.002}.get(i.get("short_market") or "") if sp == 0 else None
+        out.append({"symbol": r["symbol"], "name": r.get("name"), "sector": r.get("sector"), "industry": None, "cik": None,
+                    "country": r.get("country"), "region": r.get("region"), "basis": "world", "currency": r.get("currency"),
+                    "price": None, "market_cap": r.get("market_cap_usd"), "adv": None, "foreign": False, "score": score,
+                    "parts": parts, "profile": {k: r.get(k) for k in ("factor_value", "factor_quality", "factor_growth",
+                                                                      "factor_momentum", "factor_low_vol")},
+                    "metrics": {m: r.get(m) for p in WORLD_PARTS.values() for m, _ in p["metrics"]},
+                    "short": {"pct_shares": sp, "days_to_cover": i.get("days_to_cover"), "below_threshold": below,
+                              "market": i.get("short_market")} if sp is not None else None,
+                    "borrow": {"fee": fee, "available": None, "available_label": None, "tier": _tier(fee)} if fee is not None else None,
+                    "insider_selling": None, "red_flags": [], "period_end": None})
+    return out
+
+
 def composite(parts: Dict[str, Optional[float]]) -> Optional[float]:
     vals = [v for v in parts.values() if v is not None]
     return round(sum(vals) / len(vals), 1) if len(vals) >= NEED_PARTS else None
@@ -205,7 +259,7 @@ def build_rows(table: Dict[str, Any], si: Dict[str, Dict[str, Any]], borrow: Dic
         if s:
             short = {**s, "pct_shares": round(s["shares_short"] / shares_out, 4) if shares_out else None}
         out.append({"symbol": sym, "name": r.get("name"), "sector": r.get("sector"), "industry": r.get("industry"),
-                    "cik": r.get("cik"), "price": r.get("price"), "market_cap": r.get("market_cap"), "adv": r.get("adv_20d"),
+                    "cik": r.get("cik"), "country": "US", "region": "Americas", "basis": "sec", "currency": "USD", "price": r.get("price"), "market_cap": r.get("market_cap"), "adv": r.get("adv_20d"),
                     "foreign": bool(r.get("foreign")), "score": score, "parts": parts,
                     "profile": {k: r.get(k) for k in ("factor_value", "factor_quality", "factor_growth", "factor_momentum", "factor_low_vol")},
                     "metrics": {m: r.get(m) for p in PARTS.values() for m, _ in p["metrics"]},
@@ -231,7 +285,8 @@ def evidence() -> Dict[str, Any]:
             "borrow": "Stocks that are costly to borrow have underperformed, but much of that gap goes to the lender as "
                       "the fee (Drechsler & Drechsler 2014). A fee above a few percent a year is a cost the idea must beat.",
             "composite": "The combined score has not been tested by the platform. The lab tests each factor on the long "
-                         "side over S&P 500 and S&P 1000 members since 2014."}
+                         "side over S&P 500 and S&P 1000 members since 2014 — US stocks only, so the verdicts say nothing "
+                         "about how the parts behave in other markets."}
 
 
 def table() -> Dict[str, Any]:
@@ -262,10 +317,25 @@ def table() -> Dict[str, Any]:
             sales, flags = {}, {}
             notes.append(f"Insider and 8-K events unavailable: {e}")
         rows = build_rows(t, si["rows"], bt["rows"], sales, flags)
-        return {"rows": rows, "built_at": t.get("built_at"), "price_date": t.get("price_date"),
+        world_date = None
+        try:
+            from api.marketdata import crowding as cr
+            from api.marketdata import world_screen as ws
+            wt = ws.table()
+            crowd = {x["symbol"]: x["inputs"] for x in cr.build()["rows"]}
+            rows += build_world_rows(wt["rows"], crowd, skip={x["symbol"] for x in rows})
+            world_date = wt.get("date")
+        except Exception as e:                                   # noqa: BLE001 — the US screen still works
+            logger.warning("[short] world rows: %s", e)
+            notes.append(f"Markets outside the US unavailable: {e}")
+        rows.sort(key=lambda x: -x["score"])
+        return {"rows": rows, "built_at": t.get("built_at"), "price_date": t.get("price_date"), "world_date": world_date,
                 "short_interest_date": si.get("settlement"), "borrow_as_of": bt.get("as_of"), "notes": notes,
                 "evidence": evidence(), "source": SOURCE}
-    return _cached("short:table", 6 * 3600, fetch)
+    from api.marketdata import consensus_snapshots as cs
+    from api.marketdata import fundamental_screen as fs
+    stamp = "-".join(str(int(p.stat().st_mtime)) if p.exists() else "0" for p in (cs.DB, fs.TABLE_FILE))
+    return _cached(f"short:table:{stamp}", 6 * 3600, fetch)                  # a new snapshot or table rebuilds
 
 
 SORTS = ("score", "deteriorating", "balance_sheet", "expensive", "trend", "short_pct", "borrow_fee", "market_cap")
@@ -273,7 +343,8 @@ SORTS = ("score", "deteriorating", "balance_sheet", "expensive", "trend", "short
 
 def screen(min_cap: float = 1e9, max_fee: Optional[float] = None, sectors: Optional[List[str]] = None,
            exclude_financials: bool = False, events_only: bool = False, min_short_pct: Optional[float] = None,
-           sort: str = "score", limit: int = 100, offset: int = 0) -> Dict[str, Any]:
+           sort: str = "score", limit: int = 100, offset: int = 0, regions: Optional[List[str]] = None,
+           countries: Optional[List[str]] = None) -> Dict[str, Any]:
     """Filter and sort the ranked table."""
     if sort not in SORTS:
         raise ValueError(f"sort must be one of {', '.join(SORTS)}")
@@ -284,6 +355,10 @@ def screen(min_cap: float = 1e9, max_fee: Optional[float] = None, sectors: Optio
         if (r.get("market_cap") or 0) < min_cap:
             continue
         if sectors and r.get("sector") not in sectors:
+            continue
+        if regions and r.get("region") not in regions:
+            continue
+        if countries and r.get("country") not in countries:
             continue
         if exclude_financials and r.get("sector") in FINANCIAL_SECTORS:
             continue
@@ -303,9 +378,17 @@ def screen(min_cap: float = 1e9, max_fee: Optional[float] = None, sectors: Optio
     }.get(sort) or (lambda r: r["parts"].get(sort) if r["parts"].get(sort) is not None else -1)
     keep.sort(key=key, reverse=True)
     sectors_all = sorted({r["sector"] for r in rows if r.get("sector")})
+    markets: Dict[str, Dict[str, int]] = {}
+    for r in rows:
+        markets.setdefault(r.get("region") or "Other", {}).setdefault(r.get("country") or "?", 0)
+        markets[r.get("region") or "Other"][r.get("country") or "?"] += 1
     return {"rows": keep[offset:offset + limit], "matched": len(keep), "total": len(rows), "sectors": sectors_all,
-            "parts": {k: {"label": p["label"], "desc": p["desc"]} for k, p in PARTS.items()},
-            **{k: t[k] for k in ("built_at", "price_date", "short_interest_date", "borrow_as_of", "notes", "evidence", "source")},
+            "markets": {k: sorted(v.items(), key=lambda kv: -kv[1]) for k, v in markets.items()},
+            "parts": {k: {"label": p["label"], "desc": p["desc"], "desc_world": WORLD_PARTS[k]["desc"]} for k, p in PARTS.items()},
+            **{k: t.get(k) for k in ("built_at", "price_date", "world_date", "short_interest_date", "borrow_as_of", "notes",
+                                     "evidence", "source")},
             "method": ("Each part is the average sector percentile of its components, flipped so 100 is the short-side "
-                       "end; the score averages the parts (three of four needed). Short interest is shares short at the "
-                       "settlement date as a share of shares outstanding (market value ÷ price), not of free float.")}
+                       "end; the score averages the parts (three of four needed). US stocks use their SEC filings, "
+                       "ranked among US filers; other markets use Yahoo figures ranked within the global sector. Short "
+                       "interest is a share of shares outstanding: FINRA (US), FCA (UK, published from 0.2%), SFC (Hong "
+                       "Kong), JPX (Japan, holders of 0.5%+) and ASIC (Australia); other markets have no public figure.")}
