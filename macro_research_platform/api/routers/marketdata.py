@@ -238,6 +238,22 @@ async def mkt_event_feeds_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(ef.status)}
 
 
+@router.get("/api/v1/mkt/tearsheet/{symbol}")
+async def mkt_tearsheet(symbol: str):
+    """One-page tearsheet for a US-listed stock: company, price, fundamentals and factor profile, earnings, analysts,
+    short side, ownership and recent filing events — each section with its source, or why it is missing."""
+    import re as _re
+    from api.marketdata import tearsheet as tsh
+    if not _re.fullmatch(r"[A-Za-z]{1,5}([.\-][A-Za-z])?", symbol):
+        raise HTTPException(422, "Tearsheets cover US-listed stocks (tickers like AAPL or BRK-B).")
+    try:
+        return await asyncio.to_thread(tsh.build, symbol)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @router.get("/api/v1/mkt/short-screen")
 async def mkt_short_screen(min_cap: float = Query(1e9, ge=0, le=1e13), max_fee: Optional[float] = Query(None, ge=0, le=1000),
                            sectors: str = Query("", max_length=400), exclude_financials: bool = False,

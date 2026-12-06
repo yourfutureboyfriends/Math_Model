@@ -19,6 +19,7 @@ export const FUNCTIONS: MktFunction[] = [
   { code: 'RDESK', name: 'Research desk', desc: 'Watchlist changes, timestamped captures, thesis reviews, portfolio look-through and exposure-aware earnings events.', group: 'My tools', aliases: ['RESEARCH', 'THESIS'] },
   // Security
   { code: 'DES', name: 'Description', desc: 'Price, key stats, business or fund profile, valuation and analyst target.', group: 'Security', security: true },
+  { code: 'TEAR', name: 'Tearsheet', desc: 'One printable page: business, price vs SPY, fundamentals and factor profile, earnings, analyst targets, short interest and borrow, fund and insider ownership, and the last 30 days of filings — with highlights and sources.', group: 'Security', security: true, equityOnly: true, aliases: ['TEARSHEET', 'ONEPAGER', 'SNAPSHOT'] },
   { code: 'GP', name: 'Price chart', desc: 'Interactive chart: candles, intervals from 5 minutes to monthly, moving averages, volume.', group: 'Security', security: true, aliases: ['GIP'] },
   { code: 'FA', name: 'Financials', desc: 'Income statement, balance sheet, cash flow and ratios — SEC filings for US companies.', group: 'Security', security: true, equityOnly: true },
   { code: 'ERN', name: 'Earnings & estimates', desc: 'Reported vs expected EPS, beat rate, next date, consensus and revisions.', group: 'Security', security: true, equityOnly: true, aliases: ['EE', 'EEO'] },

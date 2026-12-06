@@ -96,6 +96,7 @@ const UoaView = lazy(() => import('@/components/markets/InsightViews').then(m =>
 const VolView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.VolView })));
 const AuctView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.AuctView })));
 const EiaView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.EiaView })));
+const TearsheetView = lazy(() => import('@/components/markets/TearsheetView').then(m => ({ default: m.TearsheetView })));
 const InsdView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.InsdView })));
 const IpoView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.IpoView })));
 const ThirteenFView = lazy(() => import('@/components/markets/ExtrasViews').then(m => ({ default: m.ThirteenFView })));
@@ -295,6 +296,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
         {code === 'OSA' && <OsaView symbol={symbol} />}
         {code === 'SI' && <SiView symbol={symbol} />}
         {code === 'INSD' && <InsdView symbol={symbol} />}
+        {code === 'TEAR' && <TearsheetView symbol={symbol} />}
         {code === 'SPLC' && <SplcView key={symbol} symbol={symbol} onOpen={(s) => onGo('SPLC', s)} />}
     </div></Suspense>
   );
