@@ -3634,3 +3634,21 @@ SNB are left for later.
 
 Tests: `test_cb_schedules.py` (new, 3: each page's parser on snippets with the real quirks, an unreadable page, the
 fill-in).
+
+## 133. Automatic learning check — missing data is retried, not blocked for a day (2026-12-06)
+
+When a fetch failed during a network outage, one of the task feature series came back empty. `deep.assemble` then
+raised `ValueError: min() iterable argument is empty`, which `continual.cycle` logged as "Automatic neural learning
+check failed" and recorded as `blocked`, with no retry for 24 h and no hint of the cause.
+
+Failures from missing data are now an `InputsUnavailable` state (`api/ml/continual.py`):
+- the empty or missing task inputs are named in the error (`missing_inputs()`, from the same feature loader);
+- `load_frame`'s own data messages (missing task inputs, thin panel coverage, stale or empty inputs) and stale
+  learning inputs count too;
+- the action is `inputs_unavailable`, logged as a warning, and retried at the normal six-hourly check.
+
+Any other error still blocks for a day, as before. `deep.py` is left unchanged: it is part of the institutional
+pipeline's recipe digest, and changing it would start a new model version with an empty registry.
+`api/ml/continual.py` is in neither the recipe nor the native-results code hash.
+
+Tests: `test_ml_continual_inputs.py` (new, 3). `test_ml_modular.py` passes (torch).
