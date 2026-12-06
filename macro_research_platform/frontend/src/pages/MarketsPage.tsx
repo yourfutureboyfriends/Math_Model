@@ -30,6 +30,7 @@ import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, Wor
 import { useHelp } from '@/components/markets/Chrome.lib';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
 const FactorProfileCard = lazy(() => import('@/components/markets/FactorProfile').then(m => ({ default: m.FactorProfileCard })));
+const ThemeSearchView = lazy(() => import('@/components/markets/ThemeSearchView').then(m => ({ default: m.ThemeSearchView })));
 const EventFeedsView = lazy(() => import('@/components/markets/EventFeedsView').then(m => ({ default: m.EventFeedsView })));
 const FundamentalScreenerView = lazy(() => import('@/components/markets/FundamentalScreenerView').then(m => ({ default: m.FundamentalScreenerView })));
 const CorrView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.CorrView })));
@@ -470,6 +471,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'EQS' && <ScreenerView onOpen={open} />}
     {code === 'FSCR' && <FundamentalScreenerView onOpen={open} />}
     {code === 'EVNT' && <EventFeedsView onOpen={open} />}
+    {code === 'THEME' && <ThemeSearchView onOpen={open} />}
     {code === 'IMAP' && <ImapView onOpen={open} />}
     {code === 'MAP' && <WorldMap onOpen={open} onGo={onGo} />}
     {code === 'ASSETS' && <AssetDirectory onOpen={open} />}

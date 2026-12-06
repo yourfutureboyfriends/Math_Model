@@ -224,6 +224,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `econ.py` | ECO (global economic calendar) and ECST (economic surprises), free sources: |
 | `fundamental_screen.py` | FSCR — fundamental screener: every US SEC filer on its own XBRL filings (growth, margins, ROIC, balance sheet, earnings quality, valuation from Massive prices, momentum), sector percentiles, presets, saved screens re-run after each nightly rebuild with in-app alerts on new entries. |
 | `event_feeds.py` | EVNT — event-driven idea feeds from SEC's daily form index: insider cluster buys (Form 4 code P), new Schedule 13D stakes, 8-K red flags, earnings reactions (8-K 2.02 + Massive prices), new 13F fund positions, estimate-revision leaders; each with the platform's own test or the published research; watchlist alerts on new events. Days kept in data/processed/events/days. |
+| `theme_search.py` | THEME — thematic filing search on EDGAR full-text search: companies whose filings mention a theme (first 2,000 documents), new-to-theme flags against the previous window, mentions per quarter against a "risk factors" yardstick, passages read on demand. |
 | `econ_actuals.py` | Actual figures for non-US (and non-ALFRED) calendar releases, from free official sources: |
 | `edge.py` | Edge data — sources that lead the official numbers or show who is positioned where (free): |
 | `eps_revisions.py` | Sector EPS revisions from free analyst-estimate data (Yahoo Finance "eps_trend" / "eps_revisions"). |
@@ -732,6 +733,7 @@ Legacy (kept, not part of the running app): `src` — pre-API research library (
 | `FreeDataViews.tsx` | Data once listed as paid-only, from free public sources (backend: api/marketdata/bbgfree.py): |
 | `FundamentalScreenerView.tsx` | FSCR: the fundamental screener — filter builder (values or sector percentiles), presets, saved screens with alerts, results with percentiles, CSV export (backend: api/marketdata/fundamental_screen.py). |
 | `EventFeedsView.tsx` | EVNT: event-driven idea feeds — six tabs with evidence strip, sector / coverage / text filters and factor-profile bars (helpers in EventFeeds.lib.ts; backend: api/marketdata/event_feeds.py). |
+| `ThemeSearchView.tsx` | THEME: thematic filing search — query, form set and window, preset themes, quarterly trend bars, company table with NEW flags, profile bars and highlighted passages (helpers in ThemeSearch.lib.ts; backend: api/marketdata/theme_search.py). |
 | `FutuView.tsx` | FUTU: real-time order book, tick-by-tick trades with the exchange's direction, capital flow by order size and the |
 | `GapViews.tsx` | Screens that fill gaps against Bloomberg, IBKR and Futu (backend: api/marketdata/bbgextra.py): |
 | `GlobalFunctions.tsx` | Market-wide function screens: EVTS, WCRS, BTMM, IMAP, CRYPTO, CMDTY, GC, ECO, N, COMP. |

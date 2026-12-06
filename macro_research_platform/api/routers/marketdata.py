@@ -238,6 +238,48 @@ async def mkt_event_feeds_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(ef.status)}
 
 
+@router.get("/api/v1/mkt/theme/meta")
+async def mkt_theme_meta():
+    """Thematic filing search: preset themes, form sets, windows and query syntax."""
+    from api.marketdata import theme_search as ts
+    return ts.meta()
+
+
+@router.get("/api/v1/mkt/theme/search")
+async def mkt_theme_search(q: str = Query(..., max_length=200), forms: str = Query("periodic", max_length=12),
+                           days: int = Query(180, ge=1, le=365)):
+    """Companies whose SEC filings in the last `days` match a theme, flagged new when they had no match the window
+    before (EDGAR full-text search)."""
+    from api.marketdata import theme_search as ts
+    return await _theme_op(ts.search, q, forms, days)
+
+
+@router.get("/api/v1/mkt/theme/trend")
+async def mkt_theme_trend(q: str = Query(..., max_length=200), forms: str = Query("periodic", max_length=12)):
+    """How often a theme appeared in filings, quarter by quarter (12 quarters), with a filing-volume yardstick."""
+    from api.marketdata import theme_search as ts
+    return await _theme_op(ts.trend, q, forms)
+
+
+@router.get("/api/v1/mkt/theme/snippet")
+async def mkt_theme_snippet(url: str = Query(..., max_length=300), q: str = Query(..., max_length=200)):
+    """Passages around a theme in one matching SEC document."""
+    from api.marketdata import theme_search as ts
+    return await _theme_op(ts.snippet, url, q)
+
+
+async def _theme_op(fn, *a):
+    from api.marketdata import theme_search as ts
+    try:
+        return await asyncio.to_thread(fn, *a)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ts.SearchError as e:
+        raise HTTPException(503, str(e))
+
+
 @router.get("/api/v1/mkt/fscreen/saved")
 async def mkt_fscreen_saved(request: Request):
     """Your saved fundamental screens, with the stocks that entered and left at the latest rebuild."""
