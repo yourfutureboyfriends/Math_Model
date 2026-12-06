@@ -3652,3 +3652,20 @@ pipeline's recipe digest, and changing it would start a new model version with a
 `api/ml/continual.py` is in neither the recipe nor the native-results code hash.
 
 Tests: `test_ml_continual_inputs.py` (new, 3). `test_ml_modular.py` passes (torch).
+
+## 134. Feed alerts name a dead local proxy as the cause (2026-12-06)
+
+On 2026-12-05/06 the feed probes failed again and again, at 09:55, 10:15, 10:25 and 10:35, with "FRED down / Yahoo
+quotes down". Meanwhile `curl` (which ignores the macOS system proxy) and a fresh Python process with no system proxy
+set reached both. Every failure was "Failed to connect to 127.0.0.1 port 61813 after 0 ms": the Mac's system proxy
+pointed at a local port that wasn't listening (a proxy/VPN app), so every outbound fetch failed at once. The sources
+were fine, but the alerts blamed them.
+
+`local_proxy_problem()` (`api/health_sources.py`) checks, at the time a probe fails, whether the system proxy is local
+and refuses connections. If so, the probe's reason starts with "this Mac's network proxy (127.0.0.1:61813) is not
+accepting connections — check the proxy/VPN app; FRED and Yahoo themselves may be fine" and carries
+`cause: local_proxy`. The feed alerts and System health show that reason. Remote proxies and a local proxy that
+answers are left alone.
+
+Tests: `test_local_proxy_note.py` (new, 2: a refusing local port is named; none without a local proxy, when it
+answers, or for a remote one).

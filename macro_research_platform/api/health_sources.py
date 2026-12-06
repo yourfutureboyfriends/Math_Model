@@ -17,7 +17,7 @@ from __future__ import annotations
 import time
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,38 @@ def _now_iso() -> str:
 
 def _classify(latency_ms: float, degraded_above: float) -> str:
     return "live" if latency_ms <= degraded_above else "degraded"
+
+
+def local_proxy_problem() -> Optional[str]:
+    """When this Mac's system proxy points at a local port that refuses connections, say so: every outbound fetch then
+    fails at once ("Failed to connect to 127.0.0.1 port 61813 after 0 ms"), and the alerts read as FRED and Yahoo being
+    down when the cause is the local proxy/VPN app (2026-12-05/06). None when no local proxy is set or it answers."""
+    import socket
+    import urllib.request
+    from urllib.parse import urlparse
+    try:
+        proxies = urllib.request.getproxies()
+    except Exception:                                                    # noqa: BLE001
+        return None
+    for url in dict.fromkeys(v for k, v in proxies.items() if k in ("https", "http", "all")):
+        u = urlparse(url if "://" in url else "http://" + url)
+        if u.hostname not in ("127.0.0.1", "localhost", "::1") or not u.port:
+            continue
+        try:
+            socket.create_connection((u.hostname, u.port), timeout=0.5).close()
+        except OSError:
+            return (f"this Mac's network proxy ({u.hostname}:{u.port}) is not accepting connections — "
+                    "check the proxy/VPN app; FRED and Yahoo themselves may be fine")
+    return None
+
+
+def _with_proxy_note(result: Dict[str, Any]) -> Dict[str, Any]:
+    """A failed probe's detail, led by the local-proxy cause when that is what failed."""
+    if result.get("status") in ("down", "degraded") and not str(result.get("detail", "")).startswith("this Mac"):
+        note = local_proxy_problem()
+        if note:
+            result = {**result, "detail": f"{note} ({result.get('detail')})"[:300], "cause": "local_proxy"}
+    return result
 
 
 def _probe_fred() -> Dict[str, Any]:
@@ -282,9 +314,9 @@ def get_sources_health(force: bool = False) -> Dict[str, Any]:
         return cached
 
     sources = {
-        "fred": _probe_fred(),
-        "market_data": _probe_market(),
-        "quote_freshness": _probe_quote_freshness(),
+        "fred": _with_proxy_note(_probe_fred()),
+        "market_data": _with_proxy_note(_probe_market()),
+        "quote_freshness": _with_proxy_note(_probe_quote_freshness()),
         "database": _probe_db(),
     }
     checked = _now_iso()
