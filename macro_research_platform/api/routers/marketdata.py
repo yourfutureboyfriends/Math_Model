@@ -238,6 +238,25 @@ async def mkt_event_feeds_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(ef.status)}
 
 
+@router.get("/api/v1/mkt/short-screen")
+async def mkt_short_screen(min_cap: float = Query(1e9, ge=0, le=1e13), max_fee: Optional[float] = Query(None, ge=0, le=1000),
+                           sectors: str = Query("", max_length=400), exclude_financials: bool = False,
+                           events_only: bool = False, min_short_pct: Optional[float] = Query(None, ge=0, le=5),
+                           sort: str = Query("score", max_length=20), limit: int = Query(100, ge=1, le=500),
+                           offset: int = Query(0, ge=0, le=20000)):
+    """Short-side screen: US stocks ranked on deteriorating fundamentals, balance-sheet stress, valuation and weak
+    trend (sector percentiles), with short interest, borrow cost, insider selling and 8-K red flags alongside."""
+    from api.marketdata import short_screen as ss
+    secs = [s.strip() for s in sectors.split(",") if s.strip()] or None
+    try:
+        return await asyncio.to_thread(ss.screen, min_cap, max_fee, secs, exclude_financials, events_only, min_short_pct,
+                                       sort, limit, offset)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @router.get("/api/v1/mkt/theme/meta")
 async def mkt_theme_meta():
     """Thematic filing search: preset themes, form sets, windows and query syntax."""
