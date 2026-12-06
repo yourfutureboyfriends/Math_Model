@@ -262,7 +262,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
     <Suspense fallback={<Loading label="Loading instrument analysis…"/>}><div className="mkt-page-canvas" data-market-page={code}><PageSections page={code} compact={compact}/>
         {code === 'DES' && <QuoteWorkstation q={d} onOpen={(s) => onGo('DES', s)} onGo={onGo} />}
         {code === 'DES' && d.type === 'Stock' && /^[A-Z]{1,5}([.-][A-Z])?$/.test(symbol) && <div className="mt-3"><FactorProfileCard symbol={symbol} /></div>}
-        {code === 'DES' && d.type === 'Stock' && /^[A-Z]{1,5}([.-][A-Z])?$/.test(symbol) && <div className="mt-3"><KpiTripwires symbol={symbol} /></div>}
+        {code === 'DES' && d.type === 'Stock' && <div className="mt-3"><KpiTripwires symbol={symbol} /></div>}
         {code === 'DES' && <div className="mt-3"><TeamNotes target={symbol} /></div>}
         {code === 'GP' && <Chart symbol={symbol} height={560} />}
         {code === 'FA' && <Financials symbol={symbol} />}

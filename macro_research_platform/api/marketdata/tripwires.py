@@ -42,32 +42,86 @@ def _suggest(row: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
+def _suggest_world(row: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Suggestions from world-screener figures (any market)."""
+    def v(k):
+        x = row.get(k)
+        return x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+    out: List[Dict[str, Any]] = []
+
+    def add(metric, kind, value, text):
+        out.append({"metric": metric, "kind": kind, "value": round(float(value), 6), "text": text})
+    for m, name in (("gross_margin", "Gross margin"), ("operating_margin", "Operating margin")):
+        if v(m) is not None and v(m) > 0.03:
+            add(m, "field_below", v(m) - 0.02, f"{name} falls 2 points below today's {v(m) * 100:.1f}%")
+    if v("revenue_growth") is not None:
+        add("revenue_growth", "field_below" if v("revenue_growth") > 0 else "field_above", 0,
+            "Revenue starts shrinking year on year" if v("revenue_growth") > 0 else "Revenue returns to growth")
+    if v("debt_to_equity") is not None and v("debt_to_equity") < 1:
+        add("debt_to_equity", "field_above", 1.0, "Debt rises above equity (100%)")
+    if v("current_ratio") is not None and v("current_ratio") > 1:
+        add("current_ratio", "field_below", 1.0, "Current ratio falls below 1×")
+    if v("buy_share") is not None and v("buy_share") > 0.5:
+        add("buy_share", "field_below", 0.5, f"Analysts on buy fall below half (now {v('buy_share') * 100:.0f}%)")
+    return out
+
+
+def _suggest_eps(points: Dict[str, Optional[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    out = []
+    fy = points.get("eps_fy")
+    if fy and fy.get("eps_avg") and fy["eps_avg"] > 0:
+        out.append({"metric": "eps_fy", "kind": "field_below", "value": round(fy["eps_avg"] * 0.95, 6),
+                    "text": f"This year's consensus EPS is cut 5% (now {fy['eps_avg']:,.4g} {fy.get('currency') or ''})".rstrip()})
+    return out
+
+
 def panel(symbol: str, owner: str) -> Dict[str, Any]:
+    """One stock's tripwire panel: its figures (SEC table for US filers, world screener elsewhere, consensus EPS for
+    all), suggested tripwires and the user's own."""
     from api.marketdata import field_alerts as fa
     from api.marketdata import fundamental_screen as fs
     from api.marketdata import usertools
-    sym = symbol.strip().upper().replace(".", "-")
-    t = fs.load_table()
-    if not t:
-        raise LookupError("The fundamental table hasn't been built yet.")
-    row = next((r for r in t["rows"] if r["symbol"] == sym), None)
-    if row is None:
+    from api.marketdata.tearsheet import normalize
+    sym = normalize(symbol)
+    sec_row = fa._fund_row(sym)
+    world_row = None if sec_row else fa._world_row(sym)
+    cons = {k: fa._cons_point(sym, p) for k, (p, _) in fa.CONS_METRICS.items()}
+    if sec_row is None and world_row is None and not any(cons.values()):
         return {"symbol": sym, "available": False,
-                "reason": f"{sym} isn't in the fundamental table (not a US-listed SEC filer with current statements)."}
-    cat = fa.fund_metrics()
-    metrics = [{"key": k, **meta, "value": row.get(k), "value_text": fa.format_value(f"fund:{sym}:{k}", row.get(k))
-                if row.get(k) is not None else None, "sector_pct": (row.get("pct") or {}).get(k)}
-               for k, meta in cat.items() if k != fa.FUND_FILED]
+                "reason": f"{sym} isn't in the fundamental table or the world universe (the largest stocks in each covered market)."}
+    metrics: List[Dict[str, Any]] = []
+    if sec_row:
+        for k, meta in fa.sec_metrics().items():
+            if k != fa.FUND_FILED:
+                metrics.append({"key": k, **meta, "value": sec_row.get(k), "sector_pct": (sec_row.get("pct") or {}).get(k)})
+    elif world_row:
+        for k, meta in fa.world_metrics().items():
+            metrics.append({"key": k, **meta, "value": world_row.get(k), "sector_pct": (world_row.get("pct_sector") or {}).get(k)})
+    for k, meta in fa.cons_metrics().items():
+        if cons.get(k):
+            metrics.append({"key": k, **meta, "value": cons[k].get("eps_avg"), "sector_pct": None})
+    for m in metrics:
+        m["value_text"] = fa.format_value(f"fund:{sym}:{m['key']}", m["value"]) if m["value"] is not None else None
     prefix = f"fund:{sym}:"
     mine = [a for a in usertools.list_alerts(owner) if str(a["symbol"]).startswith(prefix)]
     for a in mine:
         a["metric"] = a["symbol"][len(prefix):]
-        a["current_text"] = fa.format_value(a["symbol"], row.get(a["metric"])) if row.get(a["metric"]) is not None else None
+        cur = fa.fund_value(sym, a["metric"])
+        a["current_text"] = fa.format_value(a["symbol"], cur) if cur is not None else None
     taken = {(a["metric"], a["kind"]) for a in mine if a["active"]}
-    return {"symbol": sym, "available": True, "name": row.get("name"), "sector": row.get("sector"),
-            "period_end": row.get("period_end"), "filed": row.get("filed"), "table_built": t.get("built_at"),
-            "metrics": metrics, "suggestions": [s for s in _suggest(row) if (s["metric"], s["kind"]) not in taken],
-            "tripwires": mine,
-            "note": ("Checked with your other alerts every few minutes. A figure changes only when the fundamental table "
-                     "takes in a new filing (rebuilt each weekday morning), so a tripwire fires within a day of the "
-                     "10-Q or 10-K that crosses it. Each fires once.")}
+    sugg = (_suggest(sec_row) if sec_row else _suggest_world(world_row or {})) + _suggest_eps(cons)
+    if sec_row:
+        basis = {"source": "sec", "period_end": sec_row.get("period_end"), "filed": sec_row.get("filed"),
+                 "label": f"SEC figures to {sec_row.get('period_end') or '—'} · filed {sec_row.get('filed') or '—'}"}
+    else:
+        basis = {"source": "world", "period_end": None, "filed": None,
+                 "label": f"Yahoo figures recorded {(world_row or {}).get('date') or '—'}"}
+    t = fs.load_table() or {}
+    return {"symbol": sym, "available": True, "name": (sec_row or world_row or {}).get("name"),
+            "sector": (sec_row or world_row or {}).get("sector"), "period_end": basis["period_end"], "filed": basis["filed"],
+            "basis": basis, "table_built": t.get("built_at") if sec_row else (world_row or {}).get("date"),
+            "metrics": metrics, "suggestions": [x for x in sugg if (x["metric"], x["kind"]) not in taken], "tripwires": mine,
+            "note": ("Checked with your other alerts every few minutes. " +
+                     ("Reported figures change when the fundamental table takes in a new filing (rebuilt each weekday morning)"
+                      if sec_row else "Figures change when the nightly snapshot records Yahoo's updated numbers (each weekday)") +
+                     "; consensus EPS updates nightly. Each tripwire fires once.")}

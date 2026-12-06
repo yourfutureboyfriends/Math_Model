@@ -11,7 +11,8 @@ export interface Tripwire {
   active: number; triggered_at: string | null; triggered_text?: string | null; baseline?: string | null; created_at: string | null;
 }
 export interface TripPanel {
-  symbol: string; available: boolean; reason?: string; name?: string; sector?: string; period_end?: string; filed?: string; table_built?: string;
+  symbol: string; available: boolean; reason?: string; name?: string; sector?: string; period_end?: string | null; filed?: string | null; table_built?: string;
+  basis?: { source: 'sec' | 'world'; label: string };
   metrics: TripMetric[]; suggestions: { metric: string; kind: TripKind; value: number; text: string }[]; tripwires: Tripwire[]; note?: string;
 }
 

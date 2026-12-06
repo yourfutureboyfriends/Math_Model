@@ -41,7 +41,7 @@ export function KpiTripwires({ symbol }: { symbol: string }) {
   const active = d.tripwires.filter((t) => t.active);
   const fired = d.tripwires.filter((t) => !t.active);
   return (
-    <Panel title={`KPI tripwires — ${d.symbol}`} right={<span className="text-[10px] text-text-tertiary">figures to {d.period_end ?? '—'} · filed {d.filed ?? '—'}</span>}>
+    <Panel title={`KPI tripwires — ${d.symbol}`} right={<span className="text-[10px] text-text-tertiary">{d.basis?.label ?? `figures to ${d.period_end ?? '—'}`}</span>}>
       {d.suggestions.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-[11px] mb-2">
           <span className="text-text-tertiary mr-1">Suggested</span>

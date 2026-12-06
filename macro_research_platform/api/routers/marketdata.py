@@ -348,13 +348,13 @@ async def mkt_consensus_refresh(request: Request):
 
 @router.get("/api/v1/mkt/tripwires/{symbol}")
 async def mkt_tripwires(symbol: str, request: Request):
-    """KPI tripwires for one stock: its reported figures with current values, suggested tripwires and your existing
-    ones. Create them with POST /api/v1/mkt/alerts (kind field_above / field_below / field_changes, symbol
+    """KPI tripwires for one stock in any covered market: its figures (SEC table for US filers, world screener elsewhere,
+    consensus EPS for all) with current values, suggested tripwires and your existing ones. Create them with POST /api/v1/mkt/alerts (kind field_above / field_below / field_changes, symbol
     fund:SYMBOL:metric)."""
     import re as _re
     from api.marketdata import tripwires
-    if not _re.fullmatch(r"[A-Za-z]{1,5}([.\-][A-Za-z])?", symbol):
-        raise HTTPException(422, "Tripwires cover US-listed stocks (tickers like AAPL or BRK-B).")
+    if not _re.fullmatch(r"[A-Za-z0-9]{1,12}(-[A-Za-z0-9]{1,3})?(\.[A-Za-z]{1,4})?", symbol):
+        raise HTTPException(422, "Use a stock's ticker with its exchange suffix where it has one (AAPL, 7203.T, SAP.DE).")
     return await _user_op(tripwires.panel, symbol, _owner(request))
 
 

@@ -56,19 +56,42 @@ FIELDS: Dict[str, Tuple[str, str, Callable[[], Any]]] = {
     "valuation.cape": ("Shiller CAPE", "number", _free("shiller_cape", ("latest",))),
 }
 FRED_RE = re.compile(r"^fred:[A-Z0-9_]{2,30}$")
-# KPI tripwires: a company's reported figure from the fundamental screener's table, e.g. fund:AAPL:gross_margin. The
-# table is rebuilt each weekday morning from new 10-Q / 10-K / 20-F filings, so the value moves when a filing lands.
-FUND_RE = re.compile(r"^fund:([A-Z]{1,5}(?:-[A-Z])?):([a-z0-9_]{2,40})$")
-FUND_FILED = "filed"                      # fund:SYM:filed — a tripwire on "a new periodic filing was processed"
+# KPI tripwires: a company's figure, e.g. fund:AAPL:gross_margin, fund:7203.T:operating_margin, fund:SAP.DE:eps_fy.
+# Each (stock, metric) reads from one of three places, in this order:
+#   sec    the SEC-based fundamental table (US filers; rebuilt each weekday morning from new 10-Q / 10-K filings)
+#   world  the world screener (the largest stocks in 49 markets; Yahoo figures recorded in the nightly snapshot)
+#   cons   the nightly consensus snapshot (this and next fiscal year's consensus EPS, every market)
+FUND_RE = re.compile(r"^fund:([A-Z0-9]{1,12}(?:-[A-Z0-9]{1,3})?(?:\.[A-Z]{1,4})?):([a-z0-9_]{2,40})$")
+FUND_FILED = "filed"                      # fund:SYM:filed — a tripwire on "a new periodic filing was processed" (SEC)
+CONS_METRICS = {
+    "eps_fy": ("0y", "Consensus EPS, this fiscal year"),
+    "eps_next_fy": ("+1y", "Consensus EPS, next fiscal year"),
+}
 
 
-def fund_metrics() -> Dict[str, Dict[str, Any]]:
-    """Metric key → {label, unit, group, better, desc} for the figures a tripwire can watch."""
+def sec_metrics() -> Dict[str, Dict[str, Any]]:
     from api.marketdata import fundamental_screen as fs
     out = {m["key"]: {k: m.get(k) for k in ("label", "unit", "group", "better", "desc")} for m in fs.METRICS}
     out[FUND_FILED] = {"label": "New periodic filing", "unit": "text", "group": "Filings", "better": None,
                        "desc": "The date of the latest 10-Q / 10-K / 20-F / 40-F in the table — changes when a new one lands."}
     return out
+
+
+def world_metrics() -> Dict[str, Dict[str, Any]]:
+    from api.marketdata import world_screen as ws
+    return {m["key"]: {k: m.get(k) for k in ("label", "unit", "group", "better", "desc")} for m in ws.METRICS}
+
+
+def cons_metrics() -> Dict[str, Dict[str, Any]]:
+    return {k: {"label": lbl, "unit": "num", "group": "Estimates", "better": "high",
+                "desc": f"The analyst consensus for {'this' if p == '0y' else 'next'} fiscal year's EPS in the company's reporting "
+                        "currency, recorded nightly. When the fiscal year rolls over it moves to the next year's figure."}
+            for k, (p, lbl) in CONS_METRICS.items()}
+
+
+def fund_metrics() -> Dict[str, Dict[str, Any]]:
+    """Every metric a tripwire can name (any source) — for labels when the source doesn't matter."""
+    return {**world_metrics(), **sec_metrics(), **cons_metrics()}
 
 
 def _fund_row(sym: str) -> Optional[Dict[str, Any]]:
@@ -77,12 +100,59 @@ def _fund_row(sym: str) -> Optional[Dict[str, Any]]:
     return next((r for r in t.get("rows", []) if r["symbol"] == sym), None)
 
 
+def _world_row(sym: str) -> Optional[Dict[str, Any]]:
+    try:
+        from api.marketdata import world_screen as ws
+        return ws.one(sym)
+    except Exception:                                            # noqa: BLE001 — not in the universe / no snapshot yet
+        return None
+
+
+def _cons_point(sym: str, period: str) -> Optional[Dict[str, Any]]:
+    try:
+        from api.marketdata import consensus_snapshots as cs
+        pts = cs.history(sym)["estimates"].get(period) or []
+        return pts[-1] if pts else None
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
+def fund_source(sym: str, metric: str) -> Optional[str]:
+    """'sec', 'world' or 'cons' — where this stock's metric is read — or None if nowhere has it."""
+    if metric in sec_metrics() and _fund_row(sym) is not None:
+        return "sec"
+    if metric in world_metrics() and _world_row(sym) is not None:
+        return "world"
+    if metric in CONS_METRICS and _cons_point(sym, CONS_METRICS[metric][0]) is not None:
+        return "cons"
+    return None
+
+
+def fund_value(sym: str, metric: str) -> Optional[Any]:
+    src = fund_source(sym, metric)
+    if src == "sec":
+        return (_fund_row(sym) or {}).get(metric)
+    if src == "world":
+        return (_world_row(sym) or {}).get(metric)
+    if src == "cons":
+        return (_cons_point(sym, CONS_METRICS[metric][0]) or {}).get("eps_avg")
+    return None
+
+
+def _unit(field: str) -> Optional[str]:
+    m = FUND_RE.match(field or "")
+    if not m:
+        return None
+    src = fund_source(m.group(1), m.group(2))
+    cat = {"sec": sec_metrics, "world": world_metrics, "cons": cons_metrics}.get(src or "", fund_metrics)()
+    return (cat.get(m.group(2)) or {}).get("unit")
+
+
 def format_value(field: str, v: Any) -> str:
     """A value as people read it: 0.441 → '44.1%' for percentage figures, 3.2 → '3.2×' for multiples."""
-    m = FUND_RE.match(field or "")
     if not isinstance(v, (int, float)) or isinstance(v, bool):
         return str(v)
-    unit = fund_metrics().get(m.group(2), {}).get("unit") if m else None
+    unit = _unit(field)
     if unit == "pct":
         return f"{v * 100:.1f}%"
     if unit == "x":
@@ -90,23 +160,33 @@ def format_value(field: str, v: Any) -> str:
     if unit == "usd":
         a = abs(v)
         return f"${v / 1e9:.1f}B" if a >= 1e9 else f"${v / 1e6:.0f}M" if a >= 1e6 else f"${v:,.0f}"
-    return f"{v:g}"
+    return f"{v:,.4g}" if abs(v) < 1e6 else f"{v:,.0f}"
 
 
 def context(field: str) -> str:
-    """Which filing a tripwire's current value comes from, for the alert text ('' for other fields)."""
+    """Where a tripwire's current value comes from, for the alert text ('' for other fields)."""
     m = FUND_RE.match(field or "")
     if not m:
         return ""
-    row = _fund_row(m.group(1)) or {}
-    return f" — figures to {row.get('period_end') or '?'}, filed {row.get('filed') or '?'}" if row else ""
+    sym, metric = m.group(1), m.group(2)
+    src = fund_source(sym, metric)
+    if src == "sec":
+        row = _fund_row(sym) or {}
+        return f" — figures to {row.get('period_end') or '?'}, filed {row.get('filed') or '?'}"
+    if src == "world":
+        return f" — Yahoo figures recorded {(_world_row(sym) or {}).get('date') or '?'}"
+    if src == "cons":
+        pt = _cons_point(sym, CONS_METRICS[metric][0]) or {}
+        return f" — consensus of {pt.get('eps_n') or '?'} analysts for the year to {pt.get('end_date') or '?'}, recorded {pt.get('date') or '?'}"
+    return ""
 
 
 def describe() -> Dict[str, Any]:
     """The fields alerts can watch, FRED series and news keywords — for the UI."""
     return {"fields": {k: {"label": v[0], "type": v[1]} for k, v in FIELDS.items()},
             "fred": "fred:SERIES_ID — any FRED series (latest observation)",
-            "fund": "fund:SYMBOL:metric — a company's reported figure (fundamental screener), e.g. fund:AAPL:gross_margin",
+            "fund": "fund:SYMBOL:metric — a company's figure in any covered market, e.g. fund:AAPL:gross_margin, "
+                    "fund:7203.T:operating_margin, fund:SAP.DE:eps_fy",
             "news": "a keyword or phrase — fires on a new headline containing it"}
 
 
@@ -136,7 +216,7 @@ def valid_field(field: str) -> bool:
         return True
     m = FUND_RE.match(field or "")
     if m:
-        return m.group(2) in fund_metrics() and _fund_row(m.group(1)) is not None
+        return fund_source(m.group(1), m.group(2)) is not None
     b = _basket(field)
     if not b:
         return False
@@ -170,7 +250,9 @@ def field_label(field: str) -> str:
         return f"Basket {name} {BASKET_METRICS[b[2]]}"
     m = FUND_RE.match(field or "")
     if m:
-        lbl = (fund_metrics().get(m.group(2)) or {}).get("label", m.group(2))
+        src = fund_source(m.group(1), m.group(2))
+        cat = {"sec": sec_metrics, "world": world_metrics, "cons": cons_metrics}.get(src or "", fund_metrics)()
+        lbl = (cat.get(m.group(2)) or {}).get("label", m.group(2))
         if len(lbl) > 1 and lbl[1].islower():                # "Gross margin" → "gross margin"; keep "ROIC", "P/E", "EBITDA"
             lbl = lbl[0].lower() + lbl[1:]
         return f"{m.group(1)} {lbl}"
@@ -184,8 +266,7 @@ def value(field: str) -> Optional[Any]:
             return FIELDS[field][2]()
         m = FUND_RE.match(field or "")
         if m:
-            row = _fund_row(m.group(1))
-            return None if row is None else row.get(m.group(2))
+            return fund_value(m.group(1), m.group(2))
         b = _basket(field)
         if b:                                       # read inside the basket's own fund; a deleted basket reads as None
             from api import baskets
