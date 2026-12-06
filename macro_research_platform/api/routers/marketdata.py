@@ -229,6 +229,22 @@ async def mkt_event_feeds():
     return await asyncio.to_thread(ef.feeds)
 
 
+@router.get("/api/v1/mkt/events/world")
+async def mkt_events_world(kind: str = Query(..., max_length=12), region: Optional[str] = Query(None, max_length=40),
+                           country: Optional[str] = Query(None, max_length=2), days: int = Query(14, ge=1, le=60),
+                           limit: int = Query(30, ge=1, le=200), min_analysts: int = Query(3, ge=1, le=50)):
+    """Event feeds for every major market: estimate revisions, EPS surprises, the earnings calendar and price reactions
+    to reports (kind = revisions | surprises | calendar | reactions)."""
+    from api.marketdata import world_events as we
+    kw = {"limit": limit} | ({"days": days} if kind == "calendar" else {}) | ({"min_analysts": min_analysts} if kind == "revisions" else {})
+    try:
+        return await asyncio.to_thread(we.build, kind, region, country.upper() if country else None, **kw)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @router.post("/api/v1/mkt/events/feeds/refresh")
 async def mkt_event_feeds_refresh(request: Request):
     """Read any missing days of SEC filings and recompute the feeds in the background (no-op while one is running)."""

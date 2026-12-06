@@ -46,12 +46,12 @@ export interface EventFeedsResponse {
 }
 
 export const FEEDS: { key: FeedKey; label: string; desc: string }[] = [
-  { key: 'insiders', label: 'Insider buying', desc: 'Two or more officers or directors buying their own company’s shares in the open market, or one buying $500k or more (Form 4).' },
-  { key: 'activists', label: 'New 13D stakes', desc: 'Someone crossed 5% of a company and kept the right to influence it (Schedule 13D, first filings only).' },
-  { key: 'red_flags', label: '8-K red flags', desc: 'Restatements, auditor changes, bankruptcies, delisting notices, debt acceleration, impairments, restructuring and cyber incidents.' },
-  { key: 'earnings', label: 'Earnings reactions', desc: 'Every earnings release (8-K item 2.02) in the last 15 sessions: the 3-day move against SPY and the drift since.' },
-  { key: 'funds', label: 'New fund positions', desc: 'Names new in the latest 13F of concentrated fundamental funds (Berkshire, Viking, Lone Pine, Pershing Square …).' },
-  { key: 'revisions', label: 'Estimate revisions', desc: 'S&P 500 members whose consensus next-year EPS rose or fell most in 30 days.' },
+  { key: 'insiders', label: 'Insider buying (US)', desc: 'Two or more officers or directors buying their own company’s shares in the open market, or one buying $500k or more (Form 4).' },
+  { key: 'activists', label: 'New 13D stakes (US)', desc: 'Someone crossed 5% of a company and kept the right to influence it (Schedule 13D, first filings only).' },
+  { key: 'red_flags', label: '8-K red flags (US)', desc: 'Restatements, auditor changes, bankruptcies, delisting notices, debt acceleration, impairments, restructuring and cyber incidents.' },
+  { key: 'earnings', label: 'Earnings', desc: 'US: every 8-K earnings release in the last 15 sessions, the 3-day move against SPY and the drift since. Worldwide: reactions against each home index, the latest EPS surprises and who reports in the next two weeks.' },
+  { key: 'funds', label: 'New fund positions (US)', desc: 'Names new in the latest 13F of concentrated fundamental funds (Berkshire, Viking, Lone Pine, Pershing Square …).' },
+  { key: 'revisions', label: 'Estimate revisions', desc: 'The largest stocks in 49 markets whose consensus EPS for this fiscal year rose or fell most in 30 days, with breadth by market.' },
 ];
 
 /** $1.2M, $850k, $3.4B */

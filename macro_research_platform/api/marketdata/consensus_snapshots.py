@@ -29,7 +29,8 @@ logger = logging.getLogger(__name__)
 STORE = Path(__file__).resolve().parents[2] / "data" / "processed" / "consensus"
 DB = STORE / "consensus.sqlite"
 URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/{}"
-MODULES = "earningsTrend,financialData,recommendationTrend,summaryDetail,defaultKeyStatistics,summaryProfile"  # one request
+MODULES = ("earningsTrend,financialData,recommendationTrend,summaryDetail,defaultKeyStatistics,summaryProfile,"
+           "calendarEvents,earningsHistory")                                                          # one request
 # Yahoo's sector names → the GICS names the global universe uses
 SECTOR_GICS = {"Technology": "Information Technology", "Financial Services": "Financials", "Healthcare": "Health Care",
                "Consumer Cyclical": "Consumer Discretionary", "Consumer Defensive": "Consumer Staples",
@@ -59,6 +60,8 @@ FUND_COLS = ("total_revenue", "revenue_growth", "earnings_growth", "gross_margin
              "ebitda_margin", "roa", "roe", "debt_to_equity", "current_ratio", "free_cashflow", "operating_cashflow", "ebitda",
              "total_cash", "total_debt", "trailing_pe", "forward_pe", "price_to_book", "ev_to_ebitda", "ev_to_revenue",
              "enterprise_value", "dividend_yield", "payout_ratio", "trailing_eps", "forward_eps")
+# Earnings calendar and the last reported quarter (calendarEvents, earningsHistory)
+EARN_COLS = ("next_date", "last_quarter", "eps_actual", "eps_estimate", "surprise", "beats_4", "quarters")
 TARGET_COLS = ("price", "target_mean", "target_median", "target_high", "target_low", "rec_mean", "n_opinions",
                "strong_buy", "buy", "hold", "sell", "strong_sell")
 
@@ -83,6 +86,9 @@ def _conn(path: Optional[Path] = None) -> sqlite3.Connection:
             {", ".join(f"{k} REAL" for k in STAT_COLS)}, PRIMARY KEY (symbol, date));
         CREATE TABLE IF NOT EXISTS fundamentals (date TEXT NOT NULL, symbol TEXT NOT NULL, fin_currency TEXT,
             {", ".join(f"{k} REAL" for k in FUND_COLS)}, PRIMARY KEY (symbol, date));
+        CREATE TABLE IF NOT EXISTS earnings (date TEXT NOT NULL, symbol TEXT NOT NULL, next_date TEXT, last_quarter TEXT,
+            eps_actual REAL, eps_estimate REAL, surprise REAL, beats_4 REAL, quarters REAL, PRIMARY KEY (symbol, date));
+        CREATE TABLE IF NOT EXISTS fetched (date TEXT NOT NULL, symbol TEXT NOT NULL, modules TEXT, PRIMARY KEY (symbol, date));
         CREATE TABLE IF NOT EXISTS covered_none (date TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY (symbol, date));
         CREATE INDEX IF NOT EXISTS estimates_date ON estimates (date, period);
     """)
@@ -100,6 +106,28 @@ def _raw(v: Any) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return f if math.isfinite(f) else None
+
+
+def _day(ts: Any) -> Optional[str]:
+    v = _raw(ts)
+    if v is None:
+        return None
+    return datetime.fromtimestamp(v, timezone.utc).date().isoformat()
+
+
+def parse_earnings(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Next report date (UTC day) and the last reported quarter: actual vs estimated EPS and the surprise."""
+    ce = (result.get("calendarEvents") or {}).get("earnings") or {}
+    dates = sorted(d for d in (_day(x) for x in (ce.get("earningsDate") or [])) if d)
+    hist = [h for h in ((result.get("earningsHistory") or {}).get("history") or []) if _raw(h.get("epsActual")) is not None]
+    last = hist[-1] if hist else {}
+    beats = [1 if (_raw(h.get("epsActual")) or 0) > (_raw(h.get("epsEstimate")) or 0) else 0 for h in hist
+             if _raw(h.get("epsEstimate")) is not None]
+    row = {"next_date": dates[0] if dates else None, "last_quarter": _day(last.get("quarter")),
+           "eps_actual": _raw(last.get("epsActual")), "eps_estimate": _raw(last.get("epsEstimate")),
+           "surprise": _raw(last.get("surprisePercent")), "beats_4": float(sum(beats)) if beats else None,
+           "quarters": float(len(beats)) if beats else None}
+    return row if row["next_date"] or row["last_quarter"] else None
 
 
 def parse_profile(result: Dict[str, Any]) -> Optional[Dict[str, str]]:
@@ -222,8 +250,8 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
     stocks = stocks if stocks is not None else universe()
     fetcher = fetcher or fetch
     c = _conn(db)
-    done = {r[0] for r in c.execute("SELECT symbol FROM fundamentals WHERE date = ? UNION SELECT symbol FROM covered_none "
-                                    "WHERE date = ?", (day, day))}
+    # done today with the same set of modules (a new module tops the day up once)
+    done = {r[0] for r in c.execute("SELECT symbol FROM fetched WHERE date = ? AND modules = ?", (day, MODULES))}
     todo = [s for s in stocks if s["symbol"] not in done]
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     c.executemany("INSERT INTO stocks (symbol, name, country, region, market_class, sector, currency, updated) "
@@ -248,9 +276,9 @@ def run(today: Optional[date] = None, stocks: Optional[List[Dict[str, Any]]] = N
                 with _lock:
                     fails["streak"] = 0
                 if res is None:
-                    return s, [], None, None
+                    return s, [], (None, None, None, None, None), None
                 est, tgt = parse(res)
-                return s, est, (tgt, parse_stats(res), parse_fundamentals(res), parse_profile(res)), None
+                return s, est, (tgt, parse_stats(res), parse_fundamentals(res), parse_profile(res), parse_earnings(res)), None
             except Exception as e:                               # noqa: BLE001 — one stock never stops the run
                 err = f"{type(e).__name__}: {e}"
                 time.sleep(2 * (attempt + 1))
@@ -289,9 +317,12 @@ def _write(c: sqlite3.Connection, day: str, results) -> None:
     if not results:
         return
     est_rows, tgt_rows, stat_rows, fund_rows, none_rows = [], [], [], [], []
-    profiles = []
+    profiles, earn_rows, fetched_rows = [], [], []
     for s, est, parts in results:
-        tgt, st, fu, pr = parts if isinstance(parts, tuple) else (parts, None, None, None)
+        tgt, st, fu, pr, er = parts if isinstance(parts, tuple) else (parts, None, None, None, None)
+        fetched_rows.append((day, s["symbol"], MODULES))
+        if er:
+            earn_rows.append((day, s["symbol"], *[er[k] for k in EARN_COLS]))
         if pr:
             profiles.append((pr["sector"], pr["industry"], s["symbol"]))
         if st:
@@ -309,6 +340,8 @@ def _write(c: sqlite3.Connection, day: str, results) -> None:
     c.executemany(f"INSERT OR REPLACE INTO stats VALUES ({','.join('?' * (3 + len(STAT_COLS)))})", stat_rows)
     c.executemany(f"INSERT OR REPLACE INTO fundamentals VALUES ({','.join('?' * (3 + len(FUND_COLS)))})", fund_rows)
     c.executemany("INSERT OR REPLACE INTO covered_none VALUES (?,?)", none_rows)
+    c.executemany(f"INSERT OR REPLACE INTO earnings VALUES ({','.join('?' * (2 + len(EARN_COLS)))})", earn_rows)
+    c.executemany("INSERT OR REPLACE INTO fetched VALUES (?,?,?)", fetched_rows)
     c.executemany("UPDATE stocks SET sector = COALESCE(?, sector), industry = COALESCE(?, industry) WHERE symbol = ?", profiles)
     c.commit()
 

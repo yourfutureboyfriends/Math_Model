@@ -9,9 +9,10 @@ import { EmptyState, ErrorBox, Loading, MarketStatCard, Panel } from './shared';
 import { useJSON } from './shared.lib';
 import { call } from './MyTools.lib';
 import { FactorBars } from './FactorProfile';
+import { WorldEarnings, WorldRevisions } from './WorldEventPanels';
 import {
   type Company, type EarningsRow, type EventFeedsResponse, FEEDS, FLAG_SHORT, type FeedEvidence, type FeedKey, type InsiderRow,
-  type RevisionRow, daysAgo, evidenceSummary, feedCounts, filterRows, fmtBp, fmtSignedPct, fmtUsd, withoutListingOnly,
+  daysAgo, evidenceSummary, feedCounts, filterRows, fmtBp, fmtSignedPct, fmtUsd, withoutListingOnly,
 } from './EventFeeds.lib';
 
 const th = 'text-left font-normal pb-1 pr-2 whitespace-nowrap';
@@ -105,27 +106,6 @@ function EarningsTable({ rows, onOpen }: { rows: EarningsRow[]; onOpen: (s: stri
   );
 }
 
-function RevisionsTable({ rows, onOpen }: { rows: RevisionRow[]; onOpen: (s: string) => void }) {
-  return (
-    <table className="w-full text-2xs">
-      <thead><tr className="text-text-tertiary">
-        <th className={th}>Symbol</th><th className={th}>Company</th><th className={cn(th, 'hidden md:table-cell')}>Profile</th>
-        <th className={thr} title="Change in the consensus next-fiscal-year EPS over 30 days">30-day change</th>
-        <th className={cn(thr, 'hidden lg:table-cell')}>EPS now</th><th className={cn(thr, 'hidden lg:table-cell')}>30 days ago</th>
-        <th className={thr} title="Analysts revising up / down in 30 days">Up / down</th>
-      </tr></thead>
-      <tbody>{rows.map((r) => (
-        <tr key={r.symbol} className="border-t border-border-subtle hover:bg-surface-3">
-          <SymbolCell r={r} onOpen={onOpen} /><NameCell r={r} /><ProfileCell r={r} />
-          <td className={cn(tdr, tone(r.revision_pct))}>{r.revision_pct > 0 ? '+' : ''}{fixedDp(r.revision_pct, 1)}%</td>
-          <td className={cn(tdr, 'hidden lg:table-cell')}>{r.eps_next_fy == null ? '—' : fixedDp(r.eps_next_fy, 2)}</td>
-          <td className={cn(tdr, 'hidden lg:table-cell text-text-tertiary')}>{r.eps_30d_ago == null ? '—' : fixedDp(r.eps_30d_ago, 2)}</td>
-          <td className={tdr}><span className="text-green">{r.analysts_up_30d ?? '—'}</span> / <span className="text-red">{r.analysts_down_30d ?? '—'}</span></td>
-        </tr>))}</tbody>
-    </table>
-  );
-}
-
 function Split<T>({ up, down, upTitle, downTitle, render }: { up: T[]; down: T[]; upTitle: string; downTitle: string; render: (rows: T[]) => React.ReactNode }) {
   return (
     <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3">
@@ -197,7 +177,7 @@ export function EventFeedsView({ onOpen }: { onOpen: (s: string) => void }) {
         {FEEDS.map((x) => (
           <button key={x.key} role="tab" aria-selected={tab === x.key} onClick={() => setTab(x.key)} title={x.desc}
             className={cn('px-2.5 py-1 border', tab === x.key ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary hover:text-text-primary')}>
-            {x.label} <span className="text-text-tertiary">{counts[x.key]}</span></button>))}
+            {x.label}{x.key !== 'revisions' && <span className="text-text-tertiary"> {counts[x.key]}</span>}</button>))}
       </div>
       <div className="flex flex-wrap items-center gap-1 text-2xs">
         <input aria-label="Filter by symbol or name" placeholder="Symbol or name" value={query} onChange={(e) => setQuery(e.target.value)}
@@ -256,9 +236,11 @@ export function EventFeedsView({ onOpen }: { onOpen: (s: string) => void }) {
           <p className="text-[10px] text-text-tertiary mt-2">From the item numbers the company tagged on its 8-K. Delisting notices are frequent among small caps (a share price under $1 for 30 days triggers one); an impairment or restructuring can be routine at a large company.</p>
         </Panel>); })()}
 
+      {tab === 'earnings' && <div className="text-[11px] text-text-secondary">United States — every 8-K earnings release</div>}
       {tab === 'earnings' && <Split up={filterRows(f.earnings.up, opts)} down={filterRows(f.earnings.down, opts)}
         upTitle="Best reactions" downTitle="Worst reactions" render={(rows) => <EarningsTable rows={rows} onOpen={onOpen} />} />}
       {tab === 'earnings' && <p className="text-[10px] text-text-tertiary">US-listed stocks over $5 trading at least $5m a day, from the Massive daily price store. * the day after the reaction hasn&rsquo;t closed yet, so the window is shorter. {f.earnings.error ? `Prices unavailable: ${f.earnings.error}` : ''}</p>}
+      {tab === 'earnings' && <WorldEarnings onOpen={onOpen} />}
 
       {tab === 'funds' && (() => { const rows = filterRows(f.funds.names, opts); return (
         <Panel title={`New in fundamental funds’ latest 13F · ${rows.length}`}>{rows.length ? (
@@ -275,11 +257,7 @@ export function EventFeedsView({ onOpen }: { onOpen: (s: string) => void }) {
           <p className="text-[10px] text-text-tertiary mt-2">Quarter-end holdings filed up to 45 days later; the fund may have sold since. Only each filing&rsquo;s 60 largest positions are compared, so ? marks a fund with more holdings than that, where the name may have grown into its top 60. {f.funds.funds?.length ? `Funds read: ${f.funds.funds.map((x) => `${x.name} (${x.period})`).join(', ')}.` : ''}</p>
         </Panel>); })()}
 
-      {tab === 'revisions' && (f.revisions.error
-        ? <ErrorBox msg={`Estimate revisions unavailable: ${f.revisions.error}`} />
-        : <Split up={filterRows(f.revisions.up, opts)} down={filterRows(f.revisions.down, opts)} upTitle="Estimates rising" downTitle="Estimates falling"
-            render={(rows) => <RevisionsTable rows={rows} onOpen={onOpen} />} />)}
-      {tab === 'revisions' && !f.revisions.error && <p className="text-[10px] text-text-tertiary">S&amp;P 500 members, Yahoo Finance consensus{f.revisions.computed_at ? ` as of ${new Date(f.revisions.computed_at).toLocaleString()}` : ''}. A change from a tiny base (EPS near zero) looks large; check the levels.</p>}
+      {tab === 'revisions' && <WorldRevisions onOpen={onOpen} />}
 
       <p className="text-[10px] text-text-tertiary">Profile bars: value, quality, growth, momentum and low volatility within the sector, from the fundamental screener (FSCR) — descriptive, not a forecast. {d.method} Source: {d.source}.</p>
     </div>
