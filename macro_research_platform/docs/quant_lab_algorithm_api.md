@@ -134,9 +134,9 @@ due; risk models adjust them; the execution model orders the difference. Your ow
 
 | Built in | |
 |---|---|
-| Alpha | `ConstantAlphaModel`, `EmaCrossAlphaModel`, `MacdAlphaModel`, `RsiAlphaModel`, `HistoricalReturnsAlphaModel`, `NullAlphaModel` |
-| Portfolio | `EqualWeighting…`, `InsightWeighting…`, `ConfidenceWeighting…`, `RiskParity…` (inverse volatility), `Null…`; `portfolio_bias` |
-| Risk | `MaximumDrawdownPercentPerSecurity`, `MaximumUnrealizedProfitPercentPerSecurity`, `MaximumDrawdownPercentPortfolio`, `TrailingStopRiskManagementModel`, `CompositeRiskManagementModel` |
+| Alpha | `ConstantAlphaModel`, `EmaCrossAlphaModel`, `MacdAlphaModel`, `RsiAlphaModel`, `HistoricalReturnsAlphaModel`, `BasePairsTradingAlphaModel` (override `has_passed_test`), `PearsonCorrelationPairsTradingAlphaModel`, `NullAlphaModel` |
+| Portfolio | `EqualWeighting…`, `InsightWeighting…`, `ConfidenceWeighting…`, `RiskParity…` (inverse volatility), `MeanVarianceOptimization…`, `BlackLittermanOptimization…`, `SectorWeighting…`, `AccumulativeInsight…`, `MeanReversion…` (OLMAR), `Null…`; `portfolio_bias`; optimisers `MinimumVariancePortfolioOptimizer`, `MaximumSharpeRatioPortfolioOptimizer` |
+| Risk | `MaximumDrawdownPercentPerSecurity`, `MaximumUnrealizedProfitPercentPerSecurity`, `MaximumDrawdownPercentPortfolio`, `TrailingStopRiskManagementModel`, `MaximumSectorExposureRiskManagementModel`, `CompositeRiskManagementModel` |
 | Execution | `ImmediateExecutionModel`; VWAP / standard-deviation / spread models fill like it (no intraday data — reported) |
 | Universe | `ManualUniverseSelectionModel([...])` (read without running the code), `FundamentalUniverseSelectionModel(selector)` |
 

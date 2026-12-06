@@ -47,7 +47,7 @@ import ast
 import math
 from collections import deque
 from datetime import date, datetime, timedelta
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -1769,6 +1769,398 @@ class FundamentalUniverseSelectionModel(UniverseSelectionModel):
 CoarseFundamentalUniverseSelectionModel = FundamentalUniverseSelectionModel
 
 
+# ── more LEAN framework models: optimisers, sector / accumulative / mean-reversion construction, sector risk, pairs ──
+def _ql_sector_of(algorithm, t: str) -> float:
+    """The Morningstar sector code of a security (today's sector, as Fundamental), NaN when unknown."""
+    ctx = algorithm._ql_ctx
+    info = (getattr(getattr(ctx, "_data", None), "instruments", {}) or {}) if ctx is not None else {}
+    return morningstar_sector((info.get(_sym(t)) or {}).get("sector"))
+
+
+def _ql_returns(algorithm, symbols: List[str], period: int, lookback: int = 1) -> pd.DataFrame:
+    """`lookback`-session returns over the last `period` sessions, one column per symbol (rows with gaps dropped)."""
+    cols = {}
+    for t in symbols:
+        h = algorithm.history(t, period * max(1, lookback) + max(1, lookback))
+        if len(h):
+            c = h["close"].droplevel(0) if isinstance(h.index, pd.MultiIndex) else h["close"]
+            cols[t] = c.pct_change(max(1, lookback)).iloc[max(1, lookback)::max(1, lookback)]
+    return pd.DataFrame(cols).dropna() if cols else pd.DataFrame()
+
+
+class _Optimizer:
+    """Base of the portfolio optimisers: optimize(historical_returns, expected_returns=None, covariance=None) → weights
+    (an array in the returns' column order). Bounds per weight are lower..upper; the weights sum to 1."""
+
+    def __init__(self, minimum_weight: float = -1.0, maximum_weight: float = 1.0, *a, **k):
+        self.lower, self.upper = float(minimum_weight), float(maximum_weight)
+
+    def _inputs(self, historical_returns, expected_returns, covariance):
+        r = pd.DataFrame(historical_returns)
+        mu = np.asarray(expected_returns if expected_returns is not None else r.mean(), float)
+        cov = np.asarray(covariance if covariance is not None else r.cov(), float)
+        return mu, cov
+
+    def _solve(self, objective, n: int, extra=()) -> np.ndarray:
+        from scipy.optimize import minimize
+        x0 = np.full(n, 1.0 / n)
+        cons = [{"type": "eq", "fun": lambda w: np.sum(w) - 1.0}, *extra]
+        res = minimize(objective, x0, method="SLSQP", bounds=[(self.lower, self.upper)] * n, constraints=cons,
+                       options={"maxiter": 200, "ftol": 1e-10})
+        return res.x if res.success and np.all(np.isfinite(res.x)) else None
+
+
+class MinimumVariancePortfolioOptimizer(_Optimizer):
+    """LEAN's minimum-variance optimiser: minimise wᵀΣw with Σw = 1, aiming at `target_return` (per period); when the
+    target can't be met it falls back to the plain minimum-variance portfolio, then to equal weights."""
+
+    def __init__(self, minimum_weight: float = -1.0, maximum_weight: float = 1.0, target_return: float = 0.02, *a, **k):
+        super().__init__(minimum_weight, maximum_weight)
+        self.target_return = target_return
+
+    def optimize(self, historical_returns, expected_returns=None, covariance=None) -> np.ndarray:
+        """Minimum-variance weights (target return when feasible)."""
+        mu, cov = self._inputs(historical_returns, expected_returns, covariance)
+        n = len(mu)
+        if n == 0:
+            return np.array([])
+        var = lambda w: float(w @ cov @ w)
+        w = None
+        if self.target_return is not None:
+            w = self._solve(var, n, ({"type": "eq", "fun": lambda w: float(w @ mu) - self.target_return},))
+        if w is None:
+            w = self._solve(var, n)
+        return w if w is not None else np.full(n, 1.0 / n)
+
+    Optimize = optimize
+
+
+class MaximumSharpeRatioPortfolioOptimizer(_Optimizer):
+    """LEAN's maximum-Sharpe optimiser: maximise (wᵀμ − rf) / √(wᵀΣw) with Σw = 1 (equal weights if it fails)."""
+
+    def __init__(self, minimum_weight: float = -1.0, maximum_weight: float = 1.0, risk_free_rate: float = 0.0, *a, **k):
+        super().__init__(minimum_weight, maximum_weight)
+        self.risk_free_rate = float(risk_free_rate)
+
+    def optimize(self, historical_returns, expected_returns=None, covariance=None) -> np.ndarray:
+        """Maximum-Sharpe weights."""
+        mu, cov = self._inputs(historical_returns, expected_returns, covariance)
+        n = len(mu)
+        if n == 0:
+            return np.array([])
+        neg_sharpe = lambda w: -(float(w @ mu) - self.risk_free_rate) / math.sqrt(max(float(w @ cov @ w), 1e-18))
+        w = self._solve(neg_sharpe, n)
+        return w if w is not None else np.full(n, 1.0 / n)
+
+    Optimize = optimize
+
+
+def _optimise(opt, returns: pd.DataFrame, mu=None, cov=None) -> np.ndarray:
+    fn = getattr(opt, "optimize", None) or getattr(opt, "Optimize")
+    return np.asarray(fn(returns, mu, cov) if (mu is not None or cov is not None) else fn(returns), float)
+
+
+class MeanVarianceOptimizationPortfolioConstructionModel(PortfolioConstructionModel):
+    """LEAN's mean-variance model: weights from an optimiser (default MinimumVariancePortfolioOptimizer, target return
+    2%) over `period` returns of `lookback` sessions for the securities with active insights. As in LEAN the weights
+    come from the optimiser, not the insight directions; a bias other than LONG_SHORT zeroes weights of the wrong sign."""
+
+    def __init__(self, rebalance=Resolution.DAILY, portfolio_bias=PortfolioBias.LONG_SHORT, lookback: int = 1,
+                 period: int = 63, resolution=Resolution.DAILY, target_return: float = 0.02, optimizer=None, *a, **k):
+        super().__init__(rebalance, portfolio_bias)
+        self.lookback, self.period = int(lookback), int(period)
+        lo = 0.0 if portfolio_bias == PortfolioBias.LONG else -1.0
+        hi = 0.0 if portfolio_bias == PortfolioBias.SHORT else 1.0
+        self.optimizer = optimizer or MinimumVariancePortfolioOptimizer(lo, hi, target_return)
+
+    def _weights(self, algorithm, insights, syms, returns) -> np.ndarray:
+        return _optimise(self.optimizer, returns)
+
+    def create_targets(self, algorithm, insights):
+        """Optimised weights for the securities with active insights."""
+        syms = sorted({i.symbol.value for i in insights})
+        if not syms:
+            return []
+        returns = _ql_returns(algorithm, syms, self.period, self.lookback)
+        if returns.shape[0] < 3 or returns.shape[1] == 0:
+            return self._weights_to_targets(algorithm, {}, insights)       # not enough history yet → flat
+        w = self._weights(algorithm, insights, list(returns.columns), returns)
+        weights = {t: float(x) for t, x in zip(returns.columns, w) if self._bias_ok(int(np.sign(x)))}
+        return self._weights_to_targets(algorithm, weights, insights)
+
+
+class BlackLittermanOptimizationPortfolioConstructionModel(MeanVarianceOptimizationPortfolioConstructionModel):
+    """Black-Litterman: an equal-weight equilibrium prior Π = δΣw, blended with views from the insights that carry a
+    magnitude (each such insight is an absolute view: that security returns direction × |magnitude| per period), view
+    uncertainty Ω = diag(P τΣ Pᵀ); the posterior returns and covariance go to a maximum-Sharpe optimiser. Insights
+    without a magnitude are not views; with no views the prior is used."""
+
+    def __init__(self, rebalance=Resolution.DAILY, portfolio_bias=PortfolioBias.LONG_SHORT, lookback: int = 1,
+                 period: int = 63, resolution=Resolution.DAILY, risk_free_rate: float = 0.0, delta: float = 2.5,
+                 tau: float = 0.05, optimizer=None, *a, **k):
+        lo = 0.0 if portfolio_bias == PortfolioBias.LONG else -1.0
+        hi = 0.0 if portfolio_bias == PortfolioBias.SHORT else 1.0
+        super().__init__(rebalance, portfolio_bias, lookback, period, resolution, None,
+                         optimizer or MaximumSharpeRatioPortfolioOptimizer(lo, hi, risk_free_rate))
+        self.delta, self.tau = float(delta), float(tau)
+
+    def posterior(self, returns: pd.DataFrame, insights) -> Tuple[np.ndarray, np.ndarray]:
+        """Posterior expected returns and covariance for the returns' columns given the insights' views."""
+        syms = list(returns.columns)
+        cov = returns.cov().to_numpy(float)
+        n = len(syms)
+        pi = self.delta * cov @ np.full(n, 1.0 / n)
+        views = [i for i in insights if i.magnitude is not None and i.symbol.value in syms and i.direction != 0]
+        if not views:
+            return pi, cov
+        P = np.zeros((len(views), n))
+        Q = np.zeros(len(views))
+        for r, i in enumerate(views):
+            P[r, syms.index(i.symbol.value)] = 1.0
+            Q[r] = i.direction * abs(float(i.magnitude))
+        ts = self.tau * cov
+        omega = np.diag(np.maximum(np.diag(P @ ts @ P.T), 1e-12))
+        inv_ts = np.linalg.pinv(ts)
+        inv_om = np.linalg.inv(omega)
+        m = np.linalg.pinv(inv_ts + P.T @ inv_om @ P)
+        mu = m @ (inv_ts @ pi + P.T @ inv_om @ Q)
+        return mu, cov + m
+
+    def _weights(self, algorithm, insights, syms, returns):
+        mu, cov = self.posterior(returns, insights)
+        return _optimise(self.optimizer, returns, mu, cov)
+
+
+class SectorWeightingPortfolioConstructionModel(PortfolioConstructionModel):
+    """Equal weight per sector, then equal within each sector across its UP / DOWN insights (LEAN). Securities with
+    no known sector are left out. Sectors are today's (no free sector history)."""
+
+    def create_targets(self, algorithm, insights):
+        """Equal weight per sector, then equal within the sector."""
+        groups: Dict[float, List[Insight]] = {}
+        for i in insights:
+            code = _ql_sector_of(algorithm, i.symbol.value)
+            if i.direction != 0 and self._bias_ok(i.direction) and np.isfinite(code):
+                groups.setdefault(code, []).append(i)
+        w = {}
+        for members in groups.values():
+            for i in members:
+                w[i.symbol.value] = i.direction / len(groups) / len(members)
+        return self._weights_to_targets(algorithm, w, insights)
+
+
+class AccumulativeInsightPortfolioConstructionModel(PortfolioConstructionModel):
+    """Every active insight adds direction × `percent` (default 3%) to its security's weight, so repeated insights
+    accumulate (LEAN); a gross weight above 100% is scaled down."""
+
+    _ql_all_insights = True                                   # receives every active insight, not just the latest
+
+    def __init__(self, rebalance=Resolution.DAILY, portfolio_bias=PortfolioBias.LONG_SHORT, percent: float = 0.03, *a, **k):
+        super().__init__(rebalance, portfolio_bias)
+        self.percent = abs(float(percent))
+
+    def create_targets(self, algorithm, insights):
+        """Sum of direction × percent over all active insights per security."""
+        w: Dict[str, float] = {}
+        for i in insights:
+            if self._bias_ok(i.direction):
+                w[i.symbol.value] = w.get(i.symbol.value, 0.0) + i.direction * self.percent
+        gross = sum(abs(v) for v in w.values())
+        if gross > 1:
+            w = {t: v / gross for t, v in w.items()}
+        latest = {i.symbol.value: i for i in insights}
+        return self._weights_to_targets(algorithm, w, list(latest.values()))
+
+
+def _simplex(v: np.ndarray) -> np.ndarray:
+    """Euclidean projection onto the simplex {w ≥ 0, Σw = 1}."""
+    u = np.sort(v)[::-1]
+    css = np.cumsum(u)
+    rho = np.nonzero(u * np.arange(1, len(v) + 1) > (css - 1))[0][-1]
+    return np.maximum(v - (css[rho] - 1) / (rho + 1.0), 0.0)
+
+
+class MeanReversionPortfolioConstructionModel(PortfolioConstructionModel):
+    """On-Line Moving Average Reversion (OLMAR, Li & Hoi 2012), as LEAN: each security's expected price relative is
+    1 + direction × magnitude when the insight has a magnitude, else its `window_size`-session average ÷ price; the
+    weights move from the current ones towards the expected reverters by the passive-aggressive step and are projected
+    onto long-only weights summing to 1."""
+
+    def __init__(self, rebalance=Resolution.DAILY, portfolio_bias=PortfolioBias.LONG_SHORT, reversion_threshold: float = 1,
+                 window_size: int = 20, resolution=Resolution.DAILY, *a, **k):
+        super().__init__(rebalance, portfolio_bias)
+        self.epsilon, self.window = float(reversion_threshold), int(window_size)
+
+    def create_targets(self, algorithm, insights):
+        """OLMAR weights across the securities with active insights."""
+        act = [i for i in insights if i.direction != 0]
+        syms, rel = [], []
+        for i in act:
+            t = i.symbol.value
+            if i.magnitude is not None:
+                x = 1 + i.direction * float(i.magnitude)
+            else:
+                h = algorithm.history(t, self.window)
+                px = algorithm._ql_price(t)
+                x = float(h["close"].mean()) / px if len(h) >= self.window and px and np.isfinite(px) else float("nan")
+            if np.isfinite(x):
+                syms.append(t)
+                rel.append(x)
+        if not syms:
+            return self._weights_to_targets(algorithm, {}, insights)
+        x = np.array(rel)
+        tpv = algorithm.portfolio.total_portfolio_value or 1.0
+        b = np.array([max(algorithm.portfolio[t].quantity * (algorithm._ql_price(t) or 0.0), 0.0) / tpv for t in syms])
+        b = b / b.sum() if b.sum() > 0 else np.full(len(syms), 1.0 / len(syms))
+        dev = x - x.mean()
+        norm = float(dev @ dev)
+        lam = max(0.0, (self.epsilon - float(b @ x)) / norm) if norm > 0 else 0.0
+        w = _simplex(b + lam * dev)
+        return self._weights_to_targets(algorithm, dict(zip(syms, map(float, w))), insights)
+
+
+class MaximumSectorExposureRiskManagementModel(RiskManagementModel):
+    """Scales down the targets of any sector whose gross target value exceeds `maximum_sector_exposure` (default 20%)
+    of portfolio value (LEAN). Securities with no known sector are not limited."""
+
+    def __init__(self, maximum_sector_exposure: float = 0.20):
+        if maximum_sector_exposure <= 0:
+            raise ValueError("MaximumSectorExposureRiskManagementModel: maximum_sector_exposure must be positive.")
+        self.limit = float(maximum_sector_exposure)
+
+    def manage_risk(self, algorithm, targets):
+        """Proportionally smaller targets for sectors over the limit."""
+        tpv = algorithm.portfolio.total_portfolio_value
+        if not tpv or tpv <= 0:
+            return []
+        by: Dict[float, List[Tuple[Any, float]]] = {}
+        for tg in targets:
+            t = _sym(tg.symbol)
+            code, px = _ql_sector_of(algorithm, t), algorithm._ql_price(t)
+            if np.isfinite(code) and px and np.isfinite(px):
+                by.setdefault(code, []).append((tg, abs(tg.quantity) * px))
+        out = []
+        for members in by.values():
+            gross = sum(v for _, v in members)
+            if gross > self.limit * tpv:
+                ratio = self.limit * tpv / gross
+                for tg, _ in members:
+                    q = math.floor(abs(tg.quantity) * ratio) * (1 if tg.quantity >= 0 else -1)
+                    out.append(PortfolioTarget(tg.symbol, q))
+        return out
+
+
+class BasePairsTradingAlphaModel(AlphaModel):
+    """Pairs trading on the price ratio of each pair that passes has_passed_test (LEAN): above mean + threshold × std
+    → the first DOWN and the second UP; below mean − threshold × std → the reverse; back across the mean → both FLAT.
+    Mean and std are a 500-session exponential mean and standard deviation of the ratio (fewer when less history
+    exists, from 60 sessions); insights last `lookback` sessions."""
+
+    _window, _min_bars = 500, 60
+
+    def __init__(self, lookback: int = 1, resolution=Resolution.DAILY, threshold: float = 1, *a, **k):
+        super().__init__()
+        self.lookback, self.threshold = max(1, int(lookback)), float(threshold)
+        self.securities: List[str] = []
+        self.pairs: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+    def has_passed_test(self, algorithm, asset1, asset2) -> bool:
+        """Whether the pair is traded (override; every pair by default)."""
+        return True
+
+    def _rebuild(self, algorithm) -> None:
+        keep = {}
+        for a_i, a in enumerate(self.securities):
+            for b in self.securities[a_i + 1:]:
+                if _call(self, "has_passed_test", algorithm, Symbol(a), Symbol(b)):
+                    keep[(a, b)] = self.pairs.get((a, b)) or {"state": 0}
+        self.pairs = keep
+
+    def on_securities_changed(self, algorithm, changes):
+        """Track the universe and rebuild the pairs."""
+        for sec in changes.added_securities:
+            if _sym(sec) not in self.securities:
+                self.securities.append(_sym(sec))
+        for sec in changes.removed_securities:
+            if _sym(sec) in self.securities:
+                self.securities.remove(_sym(sec))
+        self._rebuild(algorithm)
+
+    def _ratio(self, algorithm, a: str, b: str) -> Optional[pd.Series]:
+        ha, hb = algorithm.history(a, self._window), algorithm.history(b, self._window)
+        if not len(ha) or not len(hb):
+            return None
+        ca = ha["close"].droplevel(0) if isinstance(ha.index, pd.MultiIndex) else ha["close"]
+        cb = hb["close"].droplevel(0) if isinstance(hb.index, pd.MultiIndex) else hb["close"]
+        r = (ca / cb).replace([np.inf, -np.inf], np.nan).dropna()
+        return r if len(r) >= self._min_bars else None
+
+    def update(self, algorithm, data):
+        """Insight pairs when a ratio leaves or returns inside its band."""
+        out = []
+        period = timedelta(days=self.lookback)
+        for (a, b), st in self.pairs.items():
+            if a not in data or b not in data:
+                continue
+            r = self._ratio(algorithm, a, b)
+            if r is None:
+                continue
+            mean = float(r.ewm(span=self._window, adjust=False).mean().iloc[-1])
+            std = float(r.std())
+            x = float(r.iloc[-1])
+            state = st["state"]
+            if x > mean + self.threshold * std and state != -1:
+                st["state"] = -1                                   # ratio rich: short the first, long the second
+                out += [Insight.price(a, period, InsightDirection.DOWN, source_model=self.name),
+                        Insight.price(b, period, InsightDirection.UP, source_model=self.name)]
+            elif x < mean - self.threshold * std and state != 1:
+                st["state"] = 1
+                out += [Insight.price(a, period, InsightDirection.UP, source_model=self.name),
+                        Insight.price(b, period, InsightDirection.DOWN, source_model=self.name)]
+            elif state != 0 and ((state == -1 and x <= mean) or (state == 1 and x >= mean)):
+                st["state"] = 0
+                out += [Insight.price(a, period, InsightDirection.FLAT, source_model=self.name),
+                        Insight.price(b, period, InsightDirection.FLAT, source_model=self.name)]
+        return out
+
+
+class PearsonCorrelationPairsTradingAlphaModel(BasePairsTradingAlphaModel):
+    """Trades the single most correlated pair (Pearson correlation of daily returns over `lookback` sessions, at least
+    `minimum_correlation`) with the base pairs model (LEAN; default lookback 15, threshold 1, minimum 0.5)."""
+
+    def __init__(self, lookback: int = 15, resolution=Resolution.DAILY, threshold: float = 1,
+                 minimum_correlation: float = 0.5, *a, **k):
+        super().__init__(lookback, resolution, threshold)
+        self.minimum_correlation = float(minimum_correlation)
+        self.best_pair: Optional[Tuple[str, str]] = None
+
+    def on_securities_changed(self, algorithm, changes):
+        """Recompute the best-correlated pair, then rebuild."""
+        for sec in changes.added_securities:
+            if _sym(sec) not in self.securities:
+                self.securities.append(_sym(sec))
+        for sec in changes.removed_securities:
+            if _sym(sec) in self.securities:
+                self.securities.remove(_sym(sec))
+        rets = _ql_returns(algorithm, self.securities, self.lookback)
+        self.best_pair = None
+        if rets.shape[0] >= 3 and rets.shape[1] >= 2:
+            corr = rets.corr().to_numpy(dtype=float, copy=True)
+            cols = list(rets.columns)
+            np.fill_diagonal(corr, -np.inf)
+            k = int(np.nanargmax(corr))
+            i, j = divmod(k, len(cols))
+            if np.isfinite(corr[i, j]) and corr[i, j] >= self.minimum_correlation:
+                a, b = sorted((cols[i], cols[j]), key=self.securities.index)
+                self.best_pair = (a, b)
+        self._rebuild(algorithm)
+
+    def has_passed_test(self, algorithm, asset1, asset2) -> bool:
+        """Only the best-correlated pair passes."""
+        return self.best_pair == (_sym(asset1), _sym(asset2))
+
+
+
 class _Framework:
     """The per-algorithm framework state: models, active insights per symbol, last targets."""
 
@@ -1778,6 +2170,7 @@ class _Framework:
         self.execution: Any = None
         self.risk: List[Any] = []
         self.active: Dict[str, Insight] = {}
+        self.all: List[Insight] = []                         # every active insight (accumulative models)
         self.emitted: List[Insight] = []
         self.targets: Dict[str, Any] = {}
         self.count = 0
@@ -1809,13 +2202,16 @@ class _Framework:
             ins.close_time = algo.time + timedelta(days=ins._bars)
             self.active[ins.symbol.value] = ins
         self.count += len(new)
+        self.all += new
+        aged = [x for x in self.all if not x.is_active(i)]
+        self.all = [x for x in self.all if x.is_active(i)]
         expired = [t for t, ins in self.active.items() if not ins.is_active(i)]
         pcm = self.pcm or NullPortfolioConstructionModel()
         due = pcm._due(algo) if isinstance(pcm, PortfolioConstructionModel) else True
-        if new or expired or due:
+        if new or expired or due or (aged and getattr(pcm, "_ql_all_insights", False)):
             for t in expired:                                   # an insight whose period ended no longer counts
                 self.active.pop(t, None)
-            live = list(self.active.values())
+            live = list(self.all) if getattr(pcm, "_ql_all_insights", False) else list(self.active.values())
             tg = _as_list(_call(pcm, "create_targets", algo, live))
             got = {_sym(t.symbol) for t in tg}
             if not isinstance(pcm, NullPortfolioConstructionModel):
@@ -2950,7 +3346,14 @@ APPROXIMATED = {
     "VolumeWeightedAveragePriceExecutionModel": "fills like ImmediateExecutionModel (next open) — no intraday volume profile",
     "StandardDeviationExecutionModel": "fills like ImmediateExecutionModel (next open) — no intraday prices",
     "SpreadExecutionModel": "fills like ImmediateExecutionModel (next open) — no quotes",
-    "MeanVarianceOptimizationPortfolioConstructionModel": "not built in — use RiskParityPortfolioConstructionModel or your own create_targets",
+    "MeanVarianceOptimizationPortfolioConstructionModel": "SciPy SLSQP; if the target return can't be met, the plain "
+                                                          "minimum-variance portfolio (then equal weights)",
+    "BlackLittermanOptimizationPortfolioConstructionModel": "equal-weight equilibrium prior; each insight with a magnitude "
+                                                            "is one absolute view (LEAN groups views by alpha model)",
+    "SectorWeightingPortfolioConstructionModel": "today's sector for every date (no free sector history)",
+    "MaximumSectorExposureRiskManagementModel": "today's sector for every date (no free sector history)",
+    "BasePairsTradingAlphaModel": "ratio band from up to 500 sessions of history, usable from 60 (LEAN waits for 500)",
+    "PearsonCorrelationPairsTradingAlphaModel": "ratio band from up to 500 sessions of history, usable from 60 (LEAN waits for 500)",
 }
 UNSUPPORTED = {
     "add_option": "no free historical option chains",
@@ -3359,6 +3762,11 @@ NAMES = {k: v for k, v in globals().items() if k in (
     "NullExecutionModel", "ImmediateExecutionModel", "VolumeWeightedAveragePriceExecutionModel",
     "StandardDeviationExecutionModel", "SpreadExecutionModel", "UniverseSelectionModel", "ManualUniverseSelectionModel",
     "FundamentalUniverseSelectionModel", "CoarseFundamentalUniverseSelectionModel",
+    "MinimumVariancePortfolioOptimizer", "MaximumSharpeRatioPortfolioOptimizer",
+    "MeanVarianceOptimizationPortfolioConstructionModel", "BlackLittermanOptimizationPortfolioConstructionModel",
+    "SectorWeightingPortfolioConstructionModel", "AccumulativeInsightPortfolioConstructionModel",
+    "MeanReversionPortfolioConstructionModel", "MaximumSectorExposureRiskManagementModel", "BasePairsTradingAlphaModel",
+    "PearsonCorrelationPairsTradingAlphaModel",
     # consolidators, object store
     "Calendar", "TradeBarConsolidator", "TradeBarConsolidatorBase", "ObjectStore", "PythonData")}
 NAMES.update({"WilderMovingAverage": WildersMovingAverage, "timedelta": timedelta, "datetime": datetime, "date": date})

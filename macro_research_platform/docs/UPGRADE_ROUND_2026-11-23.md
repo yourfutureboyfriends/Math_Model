@@ -3669,3 +3669,28 @@ answers are left alone.
 
 Tests: `test_local_proxy_note.py` (new, 2: a refusing local port is named; none without a local proxy, when it
 answers, or for a remote one).
+
+## 135. Quant Lab: the rest of LEAN's stock framework models (2026-12-06)
+
+The Algorithm Framework had the basic models only; `MeanVarianceOptimizationPortfolioConstructionModel` was reported as
+"not built in". These LEAN models now run (`api/quant/qcalgo.py`):
+
+- **Optimisers:** `MinimumVariancePortfolioOptimizer` (target return 2%; if it can't be met, plain minimum variance,
+  then equal weights) and `MaximumSharpeRatioPortfolioOptimizer`, both SciPy SLSQP with per-weight bounds and Σw = 1.
+- **Portfolio construction:**
+  - `MeanVarianceOptimization…`: the optimiser over `period` returns of the securities with active insights.
+  - `BlackLittermanOptimization…`: an equal-weight equilibrium prior Π = δΣw, blended with one absolute view per insight
+    that has a magnitude, then maximum Sharpe.
+  - `SectorWeighting…`: equal per sector, then equal within it.
+  - `AccumulativeInsight…`: each live insight adds ±3%, so every active insight now reaches it, not just the latest.
+  - `MeanReversion…`: OLMAR, with long-only weights summing to 1.
+- **Risk:** `MaximumSectorExposureRiskManagementModel` scales down any sector's targets above the cap (default 20%).
+- **Alpha:** `BasePairsTradingAlphaModel` trades a price-ratio band; `PearsonCorrelationPairsTradingAlphaModel` picks the
+  most correlated pair.
+
+Reported as approximated:
+- Sectors are today's (no free sector history).
+- Black-Litterman views are per insight; LEAN groups them by alpha model.
+- The pairs band uses up to 500 sessions and can start after 60; LEAN waits for 500.
+
+Tests: `test_qcalgo_framework_more.py` (new, 10). The framework, qcalgo, corpus, indicator and hourly suites pass (92).
