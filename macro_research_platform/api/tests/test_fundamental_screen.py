@@ -369,3 +369,50 @@ def test_company_record_flags_companies_based_abroad():
     assert fs._company_rec({"sic": "2834", "addresses": {"business": {"isForeignLocation": 1}}})["foreign_loc"]
     assert fs._company_rec({"sic": "2834", "stateOfIncorporation": "E9", "addresses": {}})["foreign_loc"]
     assert not fs._company_rec({"sic": "3571", "stateOfIncorporation": "CA", "addresses": {"business": {"stateOrCountry": "CA"}}})["foreign_loc"]
+
+
+# ── Factor profile ────────────────────────────────────────────────────────────────────────────────────────────────────
+def _factor_rows():
+    rows = []
+    for i in range(10):
+        r = {k: None for k in fs.METRIC_KEYS}
+        r.update(symbol=f"S{i}", sector="Industrials", earnings_yield=i / 100, ev_ebit=30 - i, pb=5 - i * 0.3,
+                 roic=i / 20, volatility=0.5 - i * 0.03)
+        rows.append(r)
+    fs.add_percentiles(rows)
+    fs.add_factor_scores(rows)
+    return {r["symbol"]: r for r in rows}
+
+
+def test_factor_scores_flip_lower_is_more_and_need_two_components():
+    rows = _factor_rows()
+    assert rows["S9"]["factor_value"] == 100 and rows["S0"]["factor_value"] == 0         # cheapest on all three
+    assert rows["S9"]["factor_low_vol"] == 100                                             # lowest volatility
+    assert rows["S9"]["factor_quality"] is None                                            # only ROIC known: 1 of 2 needed
+    assert rows["S5"]["factor_growth"] is None and rows["S5"]["factor_momentum"] is None
+
+
+def test_factor_evidence_verdicts(monkeypatch):
+    from api.quant import alphalab
+    runs = {"sp500": {"universe_label": "S&P 500", "as_of": "2026-12-02", "start": "2014-01",
+                      "signals": [{"id": "value", "name": "Value", "ic_mean": 0.02, "ic_t": 2.1},
+                                  {"id": "profitability", "name": "Profitability", "ic_mean": 0.01, "ic_t": 1.3},
+                                  {"id": "momentum", "name": "Momentum", "ic_mean": -0.001, "ic_t": -0.03}]},
+            "sp1000": None}
+    monkeypatch.setattr(alphalab, "saved_result", lambda uni="sp500": runs[uni])
+    ev = fs.factor_evidence()["factors"]
+    assert ev["factor_value"]["verdict"] == "supported"
+    assert ev["factor_quality"]["verdict"] == "weak"
+    assert ev["factor_momentum"]["verdict"] == "no evidence"
+    assert ev["factor_low_vol"]["tests"][0]["verdict"] == "not tested"                     # signal missing from the run
+
+
+def test_profile_lookup(monkeypatch):
+    rows = list(_factor_rows().values())
+    monkeypatch.setattr(fs, "load_table", lambda: {"rows": rows, "built_at": "b", "price_date": "d"})
+    monkeypatch.setattr(fs, "factor_evidence", lambda: {"factors": {f["key"]: {"verdict": "not tested", "tests": []} for f in fs.FACTORS}, "note": ""})
+    p = fs.profile("s9")
+    assert p["symbol"] == "S9" and p["peers"] == 10
+    value = next(f for f in p["factors"] if f["key"] == "factor_value")
+    assert value["score"] == 100 and {c["metric"] for c in value["components"]} >= {"earnings_yield", "ev_ebit"}
+    assert fs.profile("NOPE")["available"] is False

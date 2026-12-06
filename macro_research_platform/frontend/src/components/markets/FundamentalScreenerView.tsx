@@ -9,9 +9,10 @@ import { useJSON } from './shared.lib';
 import { call } from './MyTools.lib';
 import { errorMessage } from '@/lib/errors';
 import { fixedDp } from '@/lib/format';
+import { FactorBars } from './FactorProfile';
 import {
-  type FormFilter, type FsMeta, type FsMetric, type FsResult, type FsSaved, type FsSpec,
-  columnsFor, fmtMetric, fromSpec, toCsv, toSpec, unitLabel,
+  FACTOR_SHORT, type FormFilter, type FsMeta, type FsMetric, type FsResult, type FsSaved,
+  type FsSpec, columnsFor, fmtMetric, fromSpec, testsSummary, toCsv, toSpec, unitLabel, verdictText,
 } from './FundamentalScreener.lib';
 
 const inp = 'bg-surface-1 border border-border px-2 py-1 text-xs font-mono text-text-primary';
@@ -194,6 +195,16 @@ export function FundamentalScreenerView({ onOpen }: { onOpen: (s: string) => voi
           <MarketStatCard label="Largest sectors" value={data.sectors.slice(0, 2).map(([s, n]) => `${s.split(' ')[0]} ${n}`).join(' · ') || '—'} note="Where the matches cluster" />
           <MarketStatCard label="As of" value={data.price_date ?? '—'} note="Prices; fundamentals as of each company’s latest filing" />
         </div>
+        {meta.factor_evidence && (
+          <div className="flex flex-wrap items-center gap-1 text-[10px]" title={meta.factor_evidence.note}>
+            <span className="text-text-tertiary mr-1">Factor profile (V Q G M L) — what the signal lab found:</span>
+            {FACTOR_SHORT.map(([k, , label]) => {
+              const e = meta.factor_evidence?.factors[k];
+              return e ? <span key={k} title={testsSummary(e.tests)} className={cn('px-1.5 py-0.5 border', e.verdict === 'supported' ? 'border-green/50 text-green' : e.verdict === 'weak' ? 'border-amber/50 text-amber' : 'border-border text-text-tertiary')}>
+                {label}: {verdictText(e.verdict).replace('Lab: ', '')}</span> : null;
+            })}
+            <span className="text-text-tertiary ml-1">Scores describe style within the sector; they are not a return forecast.</span>
+          </div>)}
         <Panel title={`${data.matched.toLocaleString()} companies${data.matched > PAGE ? ` · ${offset + 1}–${Math.min(offset + PAGE, data.matched)}` : ''}`} right={data.matched > PAGE ? (
           <div className="flex gap-1 text-[10px]">
             <button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))} className="px-2 border border-border disabled:opacity-40">← Prev</button>
@@ -205,6 +216,7 @@ export function FundamentalScreenerView({ onOpen }: { onOpen: (s: string) => voi
                 <thead><tr className="text-text-tertiary">
                   <th className="text-left pb-1 font-normal">Symbol</th><th className="text-left font-normal">Name</th>
                   <th className="text-left font-normal hidden xl:table-cell">Sector</th>
+                  <th className="text-left font-normal pl-2" title="Value · Quality · Growth · Momentum · Low volatility, 0–100 within the sector (descriptive, not a forecast)">Profile</th>
                   {cols.map((c) => { const m = byKey.get(c); return (
                     <th key={c} className="text-right font-normal cursor-pointer hover:text-text-primary whitespace-nowrap pl-2" title={m?.desc} onClick={() => sortBy(c)}>
                       {m?.label ?? c}{sort === c ? (desc ? ' ↓' : ' ↑') : ''}</th>); })}
@@ -216,6 +228,7 @@ export function FundamentalScreenerView({ onOpen }: { onOpen: (s: string) => voi
                     <td className="py-1 font-mono text-text-primary whitespace-nowrap">{r.symbol}{fresh.has(r.symbol) && <span className="ml-1 text-[9px] text-green">NEW</span>}{typeof r.currency === 'string' && r.currency !== 'USD' && <span className="ml-1 text-[9px] text-text-tertiary" title={`Reports in ${r.currency}; valuation converted to USD at today\u2019s rate`}>{r.currency}</span>}</td>
                     <td className="text-text-secondary max-w-[14rem] truncate" title={`${r.name}${r.industry ? ` — ${r.industry}` : ''}${r.note ? ` · ${r.note}` : ''}`}>{r.name}</td>
                     <td className="text-text-tertiary hidden xl:table-cell truncate max-w-[10rem]">{r.sector}</td>
+                    <td className="pl-2"><FactorBars scores={r as unknown as Record<string, number | null>} /></td>
                     {cols.map((c) => { const m = byKey.get(c); const p = r.pct?.[c]; return (
                       <td key={c} className="text-right font-mono pl-2 whitespace-nowrap" title={p != null ? `${fixedDp(p, 0)}th percentile in ${r.sector}` : undefined}>
                         {fmtMetric(r[c], m?.unit ?? 'num')}

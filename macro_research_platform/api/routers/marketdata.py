@@ -201,6 +201,17 @@ async def mkt_fscreen(spec: str = Query("{}", max_length=8000), limit: int = Que
     return await _fs_op(fs.run_spec, parsed, None, limit, offset)
 
 
+@router.get("/api/v1/mkt/fscreen/profile/{symbol}")
+async def mkt_fscreen_profile(symbol: str):
+    """A stock's factor profile: value, quality, growth, momentum and low-volatility scores (0–100 within its sector),
+    each component's sector percentile, and what the signal lab found for each factor. Descriptive, not a forecast."""
+    import re as _re
+    from api.marketdata import fundamental_screen as fs
+    if not _re.fullmatch(r"[A-Za-z0-9.\-]{1,12}", symbol):
+        raise HTTPException(422, "Invalid symbol.")
+    return await _fs_op(fs.profile, symbol)
+
+
 @router.post("/api/v1/mkt/fscreen/refresh")
 async def mkt_fscreen_refresh(request: Request):
     """Start a rebuild of the fundamental table in the background (no-op while one is running)."""

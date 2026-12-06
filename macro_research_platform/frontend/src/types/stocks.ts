@@ -35,12 +35,18 @@ export interface StockIdea {
   pct_nav: number | null;
   notional_usd: number | null;
   upside: number | null;
+  /** Factor profile from the fundamental screener (0–100 within the sector); null when the stock isn't covered. */
+  profile?: { value: number | null; quality: number | null; growth: number | null; momentum: number | null; low_vol: number | null } | null;
 }
 
 export interface BreadthGroup { key: string; name: string; names: number; above_200d: number; strong: number; avg_setup: number }
 
 export interface StockIdeasResponse {
   available: boolean;
+  /** Ideas set aside for a quality score below the floor (bottom of their sector). */
+  quality_set_aside?: { symbol: string; name: string; verdict: string; quality: number }[];
+  quality_floor?: number;
+  profile_coverage?: number | null;
   reason?: string;
   as_of?: string;
   date?: string;

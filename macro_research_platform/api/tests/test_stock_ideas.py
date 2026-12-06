@@ -92,3 +92,12 @@ def test_macro_scenarios_separate_market_exposure_and_replay_same_week():
     assert worst["week"] == dates[-5].date().isoformat()
     assert worst["stock_pct"] == round(moves.loc[dates[-5], "A"] * 100, 4)
     assert result["B"]["USO"]["replay"]["worst"]["stock_pct"] is None
+
+
+def test_quality_floor_sets_aside_only_known_low_quality():
+    from api import stock_ideas as si
+    rows = [{"symbol": "A", "profile": {"quality": 10}}, {"symbol": "B", "profile": {"quality": 55}},
+            {"symbol": "C", "profile": None}, {"symbol": "D"}, {"symbol": "E", "profile": {"quality": None}}]
+    kept, aside = si.quality_split(rows)
+    assert [r["symbol"] for r in aside] == ["A"]
+    assert [r["symbol"] for r in kept] == ["B", "C", "D", "E"]

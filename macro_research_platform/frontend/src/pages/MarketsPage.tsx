@@ -29,6 +29,7 @@ import { MARKET_FUNCTIONS, type MktFunction, SECURITY_FUNCTIONS, findFunction, p
 import { FunctionMenu, HelpPanel, KeyBar, NewsCrawl, TitleBar, UpDownToggle, WorkspaceTabs } from '@/components/markets/Chrome';
 import { useHelp } from '@/components/markets/Chrome.lib';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
+const FactorProfileCard = lazy(() => import('@/components/markets/FactorProfile').then(m => ({ default: m.FactorProfileCard })));
 const FundamentalScreenerView = lazy(() => import('@/components/markets/FundamentalScreenerView').then(m => ({ default: m.FundamentalScreenerView })));
 const CorrView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.CorrView })));
 const FrdView = lazy(() => import('@/components/markets/AnalyticsViews').then(m => ({ default: m.FrdView })));
@@ -252,6 +253,7 @@ export function SecurityBody({ code, symbol, d, isFund, onGo,compact=false }: { 
   return (
     <Suspense fallback={<Loading label="Loading instrument analysis…"/>}><div className="mkt-page-canvas" data-market-page={code}><PageSections page={code} compact={compact}/>
         {code === 'DES' && <QuoteWorkstation q={d} onOpen={(s) => onGo('DES', s)} onGo={onGo} />}
+        {code === 'DES' && d.type === 'Stock' && /^[A-Z]{1,5}([.-][A-Z])?$/.test(symbol) && <div className="mt-3"><FactorProfileCard symbol={symbol} /></div>}
         {code === 'DES' && <div className="mt-3"><TeamNotes target={symbol} /></div>}
         {code === 'GP' && <Chart symbol={symbol} height={560} />}
         {code === 'FA' && <Financials symbol={symbol} />}

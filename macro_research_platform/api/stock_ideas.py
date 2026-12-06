@@ -41,6 +41,32 @@ STAGE2_CANDIDATES = 40
 MAX_PER_SECTOR = 3
 MAX_BUY = 12
 MAX_PULLBACK = 10
+# Quality floor: a stock in the bottom fifth of its sector on the fundamental screener's quality score (returns on
+# capital, cash conversion, accruals, leverage, F-score) is set aside from the buy and pull-back lists and listed
+# separately. Only stocks the screener covers (US-listed SEC filers) can be set aside; others carry no profile.
+QUALITY_FLOOR = 20.0
+PROFILE_KEYS = {"factor_value": "value", "factor_quality": "quality", "factor_growth": "growth",
+                "factor_momentum": "momentum", "factor_low_vol": "low_vol"}
+
+
+def factor_profiles() -> Dict[str, Dict[str, Any]]:
+    """{symbol: {value, quality, growth, momentum, low_vol}} from the fundamental screener's table (empty if not built)."""
+    try:
+        from api.marketdata import fundamental_screen as fs
+        t = fs.load_table() or {}
+    except Exception as e:                                   # noqa: BLE001 — ideas work without profiles
+        logger.info("[ideas] factor profiles unavailable: %s", e)
+        return {}
+    return {r["symbol"]: {v: r.get(k) for k, v in PROFILE_KEYS.items()} for r in t.get("rows", [])}
+
+
+def quality_split(rows: List[Dict[str, Any]], floor: float = QUALITY_FLOOR):
+    """(kept, set aside) — set aside: a known quality score below the floor."""
+    kept, aside = [], []
+    for r in rows:
+        q = (r.get("profile") or {}).get("quality")
+        (aside if q is not None and q < floor else kept).append(r)
+    return kept, aside
 _lock = threading.Lock()
 _building = {"running": False, "started": None, "error": None}
 
@@ -399,6 +425,7 @@ async def build_ideas() -> Dict[str, Any]:
         return r, a
 
     results = await asyncio.gather(*[full(r) for r in cands])
+    profiles = await asyncio.to_thread(factor_profiles)
     enriched = []
     for r, a in results:
         if not a.get("available"):
@@ -423,10 +450,12 @@ async def build_ideas() -> Dict[str, Any]:
             "target": lv.get("target"), "target_basis": lv.get("target_basis"), "reward_risk": lv.get("reward_risk"),
             "shares": lv.get("shares"), "pct_nav": lv.get("pct_nav"), "notional_usd": lv.get("notional"),
             "upside": ((a.get("components") or {}).get("analysts") or {}).get("upside"),
+            "profile": profiles.get(r["symbol"]),
         })
     caps = {"country": LIST_PER_COUNTRY, "sector": LIST_PER_SECTOR}
-    buy = cap_by([e for e in enriched if e["verdict"] == "BUY"], "setup_score", LIST_MAX, caps)
-    pullback = cap_by([e for e in enriched if e["verdict"] in ("WAIT", "BUY_SMALL")], "setup_score", LIST_MAX, caps)
+    eligible, quality_aside = quality_split([e for e in enriched if e["verdict"] in ("BUY", "WAIT", "BUY_SMALL")])
+    buy = cap_by([e for e in eligible if e["verdict"] == "BUY"], "setup_score", LIST_MAX, caps)
+    pullback = cap_by([e for e in eligible if e["verdict"] in ("WAIT", "BUY_SMALL")], "setup_score", LIST_MAX, caps)
     watch_rows = [e for e in enriched if e["watchlist"]]
     market = st.market_component(acwi.to_numpy(dtype=float), None, "MSCI ACWI") if acwi is not None else None
 
@@ -443,6 +472,10 @@ async def build_ideas() -> Dict[str, Any]:
         "stage2_verdicts": {v: sum(1 for e in enriched if e["verdict"] == v) for v in sorted({e["verdict"] for e in enriched})},
         "fundamentals_coverage": round(sum(1 for e in enriched if e.get("upside") is not None) / len(enriched), 3) if enriched else None,
         "macro_candidates": macro_candidates, "buy": buy, "pullback": pullback, "watchlist": watch_rows,
+        "quality_set_aside": [{"symbol": e["symbol"], "name": e["name"], "verdict": e["verdict"],
+                               "quality": e["profile"]["quality"]} for e in quality_aside],
+        "quality_floor": QUALITY_FLOOR,
+        "profile_coverage": round(sum(1 for e in enriched if e.get("profile")) / len(enriched), 3) if enriched else None,
         "by_class": _group_stats(snaps, "market_class"), "by_region": _group_stats(snaps, "region"),
         "by_country": _group_stats(snaps, "country", name_field="country_name"),
         "sector_counts": _sector_counts([x for x in snaps if x.get("sector")]),

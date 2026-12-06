@@ -139,7 +139,33 @@ METRICS: List[Dict[str, Any]] = [
      "desc": "Return from 12 months to 1 month ago (Jegadeesh & Titman), skipping the latest month."},
     {"key": "off_52w_high", "label": "Distance from 52w high", "group": "Momentum", "unit": "pct", "better": "high",
      "desc": "Last close vs the highest close of the last 252 sessions (0% = at the high)."},
+    {"key": "volatility", "label": "Volatility (1y)", "group": "Momentum", "unit": "pct", "better": "low",
+     "desc": "Annualised standard deviation of daily returns over the last 252 sessions."},
 ]
+
+# ── Factor profile ────────────────────────────────────────────────────────────────────────────────────────────────────
+# Five style scores, 0–100 within the sector: the average of the component metrics' sector percentiles, flipped where a
+# lower value is the "more" end (a low EV/EBIT is more value). They DESCRIBE a stock; they are not a return forecast —
+# the platform's own signal lab (api/quant/alphalab.py) finds little reliable edge in these factors, and that evidence is
+# shown next to each score (factor_evidence).
+FACTORS: List[Dict[str, Any]] = [
+    {"key": "factor_value", "label": "Value", "lab": ["value"],
+     "components": [("earnings_yield", 1), ("fcf_yield", 1), ("ev_ebit", -1), ("pb", -1)]},
+    {"key": "factor_quality", "label": "Quality", "lab": ["profitability"],
+     "components": [("roic", 1), ("roe", 1), ("gp_to_assets", 1), ("fcf_margin", 1), ("piotroski", 1), ("accruals", -1),
+                    ("net_debt_to_ebitda", -1)]},
+    {"key": "factor_growth", "label": "Growth", "lab": ["earnings"],
+     "components": [("revenue_growth", 1), ("revenue_cagr_3y", 1), ("eps_growth", 1), ("op_margin_change", 1)]},
+    {"key": "factor_momentum", "label": "Momentum", "lab": ["momentum", "high52"],
+     "components": [("ret_12_1", 1), ("off_52w_high", 1), ("ret_6m", 1)]},
+    {"key": "factor_low_vol", "label": "Low volatility", "lab": ["low_vol"], "components": [("volatility", -1)]},
+]
+_LABELS = {m["key"]: m["label"] for m in METRICS}
+for _f in FACTORS:
+    METRICS.append({"key": _f["key"], "label": f"{_f['label']} score", "group": "Factor profile", "unit": "score", "better": None,
+                    "desc": f"0–100 within the sector: the average sector percentile of "
+                            f"{', '.join(('low ' if d < 0 else '') + _LABELS[c] for c, d in _f['components'])}. "
+                            "Describes the stock's style; not a return forecast."})
 METRIC_KEYS = [m["key"] for m in METRICS]
 SECTORS = ["Communication Services", "Consumer Discretionary", "Consumer Staples", "Energy", "Financials", "Health Care",
            "Industrials", "Information Technology", "Materials", "Real Estate", "Utilities"]
@@ -744,6 +770,11 @@ def price_metrics(f: Dict[str, Any], price: Optional[float], closes: Optional[Li
         out["ret_6m"] = last / c[-127] - 1 if len(c) >= 127 else None
         out["ret_12_1"] = c[-22] / c[-253] - 1 if len(c) >= 253 else None
         out["off_52w_high"] = last / max(c[-252:]) - 1 if len(c) >= 120 else None
+        w = c[-253:]
+        if len(w) >= 121:
+            rets = [b / a - 1 for a, b in zip(w, w[1:])]
+            m = sum(rets) / len(rets)
+            out["volatility"] = math.sqrt(sum((x - m) ** 2 for x in rets) / (len(rets) - 1)) * math.sqrt(252)
     v = volumes or []
     if c and v and len(v) == len(closes or []):
         pairs = [(a, b) for a, b in zip((closes or [])[-20:], v[-20:]) if a and b and math.isfinite(a) and math.isfinite(b)]
@@ -777,6 +808,79 @@ def add_percentiles(rows: List[Dict[str, Any]]) -> None:
                 for t in range(pos, j + 1):
                     group[vals[t][1]]["pct"][k] = p
                 pos = j + 1
+
+
+def add_factor_scores(rows: List[Dict[str, Any]]) -> None:
+    """Factor scores from the sector percentiles already on each row (run add_percentiles first), in place. A score needs
+    at least two of its components (one for low volatility); otherwise it is blank."""
+    for r in rows:
+        pct = r.get("pct") or {}
+        for f in FACTORS:
+            vals = [(pct[c] if d > 0 else 100 - pct[c]) for c, d in f["components"] if pct.get(c) is not None]
+            need = 1 if len(f["components"]) == 1 else 2
+            r[f["key"]] = round(sum(vals) / len(vals), 1) if len(vals) >= need else None
+
+
+def _verdict(t: Optional[float], ic: Optional[float]) -> str:
+    if t is None or ic is None:
+        return "not tested"
+    return "supported" if t >= 2 else "weak" if t >= 1 else "no evidence"
+
+
+def factor_evidence() -> Dict[str, Any]:
+    """What the platform's signal lab found for each factor: rank IC and its t-statistic of the matching signals, per
+    universe tested (S&P 500; mid + small caps), from the lab's last saved run."""
+    from api.quant import alphalab
+    runs = []
+    for uni in ("sp500", "sp1000"):
+        try:
+            r = alphalab.saved_result(uni)
+        except Exception:                                        # noqa: BLE001
+            r = None
+        if r:
+            runs.append(r)
+    out = {}
+    for f in FACTORS:
+        tests = []
+        for r in runs:
+            by = {x.get("id"): x for x in r.get("signals") or []}
+            for sid in f["lab"]:
+                x = by.get(sid) or {}
+                ic, t = x.get("ic_mean"), x.get("ic_t")
+                tests.append({"universe": r.get("universe_label"), "as_of": r.get("as_of"), "since": r.get("start"),
+                              "signal": x.get("name") or sid, "ic": ic, "t": t, "verdict": _verdict(t, ic)})
+        best = max((x["t"] for x in tests if x["t"] is not None), default=None)
+        out[f["key"]] = {"label": f["label"], "tests": tests,
+                         "verdict": _verdict(best, 0.0 if best is not None else None) if tests else "not tested"}
+    return {"factors": out, "note": "Rank IC = correlation of the signal with next month's return across stocks; |t| ≥ 2 is "
+                                    "the usual bar for a reliable effect. Lab results: Stock signal lab (ALPHA)."}
+
+
+def profile(symbol: str) -> Dict[str, Any]:
+    """One stock's factor profile: the five scores, each component with its value and sector percentile, and the lab's
+    evidence for each factor."""
+    t = load_table()
+    if not t:
+        raise LookupError("The fundamental table hasn't been built yet.")
+    sym = symbol.strip().upper().replace(".", "-")
+    row = next((r for r in t["rows"] if r["symbol"] == sym), None)
+    if row is None:                                              # an answer, not an error: most of the world isn't covered
+        return {"symbol": sym, "available": False, "source": SOURCE,
+                "reason": f"{sym} isn't in the fundamental table (not a US-listed SEC filer with current XBRL statements)."}
+    peers = sum(1 for r in t["rows"] if r.get("sector") == row.get("sector"))
+    pct = row.get("pct") or {}
+    ev = factor_evidence()
+    factors = []
+    for f in FACTORS:
+        factors.append({"key": f["key"], "label": f["label"], "score": row.get(f["key"]),
+                        "components": [{"metric": c, "label": _LABELS[c], "direction": "higher" if d > 0 else "lower",
+                                        "value": row.get(c), "sector_pct": pct.get(c)} for c, d in f["components"]],
+                        "evidence": ev["factors"][f["key"]]})
+    return {"symbol": sym, "available": True, "name": row.get("name"), "sector": row.get("sector"), "industry": row.get("industry"),
+            "peers": peers, "period_end": row.get("period_end"), "currency": row.get("currency"), "note": row.get("note"),
+            "factors": factors, "evidence_note": ev["note"], "built_at": t.get("built_at"), "price_date": t.get("price_date"),
+            "source": SOURCE, "method": "Each score is the average of its components' percentiles within the sector (0–100); "
+                                        "a style description, not a forecast."}
 
 
 # ── Screening ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1318,6 +1422,8 @@ def build(max_api_fetch: int = MAX_API_FETCH) -> Dict[str, Any]:
             row["note"] = pm["note"]
         rows.append(row)
     add_percentiles(rows)
+    add_factor_scores(rows)
+    add_percentiles(rows)                                         # again, so the factor scores get percentiles too
     table = {"built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "price_date": price_date,
              "rows": rows, "sources": sources, "excluded": excluded, "seconds": round(time.time() - t0, 1),
              "coverage": "US-listed SEC filers with XBRL statements — US GAAP and IFRS, any reporting currency (valuation at today's "
@@ -1365,6 +1471,7 @@ SOURCE = "SEC EDGAR XBRL company facts (as filed) · Massive daily bars"
 def meta() -> Dict[str, Any]:
     st = status()
     return {"metrics": METRICS, "sectors": SECTORS, "status": st, "presets": PRESETS, "source": SOURCE,
+            "factors": [{"key": f["key"], "label": f["label"]} for f in FACTORS], "factor_evidence": factor_evidence(),
             "price_date": st.get("price_date"), "coverage": st.get("coverage")}
 
 
@@ -1389,6 +1496,11 @@ PRESETS = [
      "spec": {"filters": [{"metric": "shareholder_yield", "min": 0.05}, {"metric": "net_debt_to_ebitda", "max": 2.5},
                           {"metric": "fcf_yield", "min": 0.05}, {"metric": "market_cap", "min": 1e9}],
               "sort": "shareholder_yield", "desc": True}},
+    {"id": "value_quality_profile", "name": "Value + quality profile",
+     "desc": "Factor profile: top third of the sector on value and on quality. Value is the one factor with some support in "
+             "the signal lab; this is a style screen, not a forecast.",
+     "spec": {"filters": [{"metric": "factor_value", "min": 67}, {"metric": "factor_quality", "min": 67},
+                          {"metric": "market_cap", "min": 1e9}], "sort": "factor_value", "desc": True}},
     {"id": "red_flags", "name": "Earnings-quality red flags",
      "desc": "High accruals, heavy dilution or stock comp, weak F-score — a short-side starting list.",
      "spec": {"filters": [{"metric": "accruals", "pct_min": 85}, {"metric": "piotroski", "max": 3},

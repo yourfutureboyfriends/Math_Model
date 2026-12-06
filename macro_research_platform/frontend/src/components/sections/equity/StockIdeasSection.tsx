@@ -12,6 +12,11 @@ import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
 import { openStockAnalysis } from '@/components/sections/equity/StockIdeasSection.lib';
 import type { StockIdea, StockIdeasResponse } from '@/types/stocks';
+import { FactorBars } from '@/components/markets/FactorProfile';
+import { IDEA_PROFILE_KEYS } from '@/components/markets/FundamentalScreener.lib';
+
+/** The idea's profile under the factor keys FactorBars expects. */
+const bars = (r: StockIdea) => r.profile ? Object.fromEntries(Object.entries(IDEA_PROFILE_KEYS).map(([k, v]) => [k, (r.profile as Record<string, number | null>)[v]])) : null;
 
 const px = (v: number | null | undefined) => (v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }));
 const pct = (v: number | null | undefined, d = 0) => (v == null ? '—' : `${fixedDp((v * 100), d)}%`);
@@ -236,6 +241,7 @@ export function StockIdeasSection() {
                       <MarketTag r={r} />
                       <span className="text-[10px] text-text-tertiary truncate">{r.sector ?? '—'}</span>
                       {r.watchlist && <Star className="w-3 h-3 text-amber" fill="currentColor" aria-label="On your watchlist" />}
+                      {r.profile && <FactorBars scores={bars(r)} className="ml-1" />}
                       <span className="ml-auto text-[10px] text-text-tertiary">set-up</span>
                       <div className="w-14 h-1.5 bg-surface-3"><div className="h-1.5 bg-green/70" style={{ width: `${Math.max(0, r.setup_score) * 100}%` }} /></div>
                       <span className="font-mono text-2xs">{fixedDp(r.setup_score, 2)}</span>
@@ -272,7 +278,7 @@ export function StockIdeasSection() {
                       return (
                         <tr key={r.symbol} onClick={() => openStockAnalysis(r.symbol)} className="border-t border-border-subtle cursor-pointer hover:bg-surface-2" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click();}}}>
                           <td className="py-1"><span className="text-text-primary">{r.symbol}</span> <span className="font-sans text-[10px] text-text-tertiary">{(r.name ?? '').slice(0, 26)}</span></td>
-                          <td><MarketTag r={r} /></td>
+                          <td><MarketTag r={r} /> {r.profile && <FactorBars scores={bars(r)} className="ml-1 align-middle" />}</td>
                           <td className="font-sans text-2xs text-amber">{String(r.verdict_label).replace('Buy candidate — ', '')}</td>
                           <td className="text-right">{fixedDp(r.setup_score, 2)}</td>
                           <td className="text-right">{px(r.price)} <span className="text-[10px] text-text-tertiary">{r.currency}</span></td>
@@ -286,6 +292,17 @@ export function StockIdeasSection() {
               </div>
             </div>
           )}
+
+          {(data.quality_set_aside ?? []).length > 0 && (
+            <div className="px-3 py-2 bg-surface-1 border border-border text-2xs text-text-secondary">
+              <span className="text-text-tertiary uppercase tracking-wider mr-2">Set aside on quality</span>
+              {(data.quality_set_aside ?? []).map((w) => (
+                <button key={w.symbol} onClick={() => openStockAnalysis(w.symbol)} className="mr-3 hover:underline" title={`${w.name} — ${w.verdict}; quality ${fixedDp(w.quality, 0)} of 100 in its sector`}>
+                  <span className="font-mono text-text-primary">{w.symbol}</span> <span className="text-red">{fixedDp(w.quality, 0)}</span>
+                </button>))}
+              <div className="text-[10px] text-text-tertiary mt-1">Strong price set-ups in the bottom {fixedDp(data.quality_floor ?? 20, 0)}% of their sector on the fundamental
+                screener&rsquo;s quality score (returns on capital, cash conversion, accruals, leverage, F-score) are kept off the lists above. Only US-listed SEC filers have a score.</div>
+            </div>)}
 
           {/* Watchlist */}
           {(data.watchlist ?? []).length > 0 && (

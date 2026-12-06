@@ -11,7 +11,8 @@ export interface FsStatus {
   built_at: string | null; price_date: string | null; rows: number;
   sources: Record<string, number> | null; excluded: Record<string, number> | null; coverage: string | null;
 }
-export interface FsMeta { metrics: FsMetric[]; sectors: string[]; presets: FsPreset[]; status: FsStatus }
+export interface FsMeta { metrics: FsMetric[]; sectors: string[]; presets: FsPreset[]; status: FsStatus;
+  factor_evidence?: { factors: Record<string, FactorEvidence>; note: string } }
 export type FsRow = { symbol: string; name: string; sector: string; industry: string | null; filed: string; period_end: string;
   price: number | null; note?: string; currency?: string; foreign?: boolean; pct: Record<string, number> } & Record<string, unknown>;
 export interface FsResult { total: number; matched: number; rows: FsRow[]; symbols: string[]; sectors: [string, number][];
@@ -95,4 +96,31 @@ export function toCsv(rows: FsRow[], cols: string[], metrics: FsMetric[]): strin
     ...cols.map((c) => `${byKey.get(c)?.label ?? c} sector pct`)];
   const lines = rows.map((r) => [r.symbol, r.name, r.sector, r.industry, r.period_end, r.filed, ...cols.map((c) => r[c]), ...cols.map((c) => r.pct?.[c])].map(esc).join(','));
   return [head.map(esc).join(','), ...lines].join('\n');
+}
+
+// ── Factor profile ──────────────────────────────────────────────────────────────────────────────────────────────────
+export type FactorVerdict = 'supported' | 'weak' | 'no evidence' | 'not tested';
+export interface FactorTest { universe: string | null; as_of: string | null; since: string | null; signal: string; ic: number | null; t: number | null; verdict: FactorVerdict }
+export interface FactorEvidence { label: string; verdict: FactorVerdict; tests: FactorTest[] }
+export interface FactorComponent { metric: string; label: string; direction: 'higher' | 'lower'; value: number | null; sector_pct: number | null }
+export interface FactorScore { key: string; label: string; score: number | null; components: FactorComponent[]; evidence: FactorEvidence }
+export interface FactorProfileResponse { symbol: string; available: boolean; reason?: string; name: string; sector: string; industry: string | null; peers: number;
+  period_end: string; currency?: string; note?: string; factors: FactorScore[]; evidence_note: string; built_at: string | null;
+  price_date: string | null; method: string }
+
+/** Short labels for the five scores, in display order. */
+export const FACTOR_SHORT: [string, string, string][] = [
+  ['factor_value', 'V', 'Value'], ['factor_quality', 'Q', 'Quality'], ['factor_growth', 'G', 'Growth'],
+  ['factor_momentum', 'M', 'Momentum'], ['factor_low_vol', 'L', 'Low volatility'],
+];
+/** Stock Ideas carries the same scores under short keys. */
+export const IDEA_PROFILE_KEYS: Record<string, string> = { factor_value: 'value', factor_quality: 'quality', factor_growth: 'growth', factor_momentum: 'momentum', factor_low_vol: 'low_vol' };
+
+export function verdictText(v: FactorVerdict): string {
+  return v === 'supported' ? 'Lab: some evidence' : v === 'weak' ? 'Lab: weak evidence' : v === 'no evidence' ? 'Lab: no evidence' : 'Lab: not tested';
+}
+
+/** Plain summary of a factor's lab tests, e.g. "S&P 500 t 2.1 · S&P MidCap… t 1.6". */
+export function testsSummary(tests: FactorTest[]): string {
+  return tests.filter((x) => x.t != null).map((x) => `${x.universe ?? '?'} — ${x.signal}: t ${(x.t as number) >= 0 ? '' : '−'}${fixedDp(Math.abs(x.t as number), 1)}`).join('\n') || 'Not tested by the signal lab.';
 }
