@@ -221,6 +221,23 @@ async def mkt_fscreen_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(fs.status)}
 
 
+@router.get("/api/v1/mkt/events/feeds")
+async def mkt_event_feeds():
+    """Event-driven idea feeds: insider cluster buys, new 13D stakes, 8-K red flags, earnings reactions, new 13F fund
+    positions and estimate-revision leaders — each with the evidence for acting on it. Reads the last saved build."""
+    from api.marketdata import event_feeds as ef
+    return await asyncio.to_thread(ef.feeds)
+
+
+@router.post("/api/v1/mkt/events/feeds/refresh")
+async def mkt_event_feeds_refresh(request: Request):
+    """Read any missing days of SEC filings and recompute the feeds in the background (no-op while one is running)."""
+    from api.marketdata import event_feeds as ef
+    _owner(request)
+    started = await asyncio.to_thread(ef.start_build)
+    return {"started": started, "status": await asyncio.to_thread(ef.status)}
+
+
 @router.get("/api/v1/mkt/fscreen/saved")
 async def mkt_fscreen_saved(request: Request):
     """Your saved fundamental screens, with the stocks that entered and left at the latest rebuild."""

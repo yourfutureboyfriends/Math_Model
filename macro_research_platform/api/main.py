@@ -24,6 +24,7 @@ Scheduled jobs (UTC; APScheduler, started in `lifespan`)
     21:30 weekdays     daily_nav_snapshot          NAV, positions and model P&L of every fund (+ catch-up at start)
     21:45 weekdays     stock_ideas_post_close      stock idea screen
     07:15 tue-sat      fscreen_build               fundamental screener table (new filings only), saved-screen alerts
+    08:30 tue-sat      event_feeds_build           event feeds: the previous day's Form 4s, 8-Ks and 13Ds; watchlist alerts
     22:20 / 22:35      auto_book_run / macro_trader_run   the paper traders
     on start           catch-up pipeline, NAV catch-up, split check, if a scheduled run was missed while offline
 
@@ -601,6 +602,24 @@ async def lifespan(app: FastAPI):
             if not t.exists() or time.time() - t.stat().st_mtime > 2 * 86400:
                 _fscreen_build()
         threading.Timer(120, _fscreen_startup).start()           # after start-up work settles
+
+        # Event feeds (api/marketdata/event_feeds.py): yesterday's SEC filings once SEC has published its daily index.
+        # EVENT_FEEDS=0 disables.
+        def _event_feeds_build():
+            if os.getenv("EVENT_FEEDS") == "0" or os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1":
+                return
+            from api.marketdata import event_feeds as _ef
+            if _ef.start_build():
+                logger.info("[events] feed build started")
+        _scheduler.add_job(func=_event_feeds_build, trigger=CronTrigger(day_of_week="tue-sat", hour=8, minute=30),
+                           id="event_feeds_build", replace_existing=True, misfire_grace_time=6 * 3600, coalesce=True)
+
+        def _event_feeds_startup():
+            from api.marketdata import event_feeds as _ef
+            s = _ef.SNAPSHOT
+            if not s.exists() or time.time() - s.stat().st_mtime > 86400:
+                _event_feeds_build()
+        threading.Timer(300, _event_feeds_startup).start()       # after the screener's start-up check
 
         # Operations monitor: feed state changes every 10 minutes, the accuracy audit after each US close (api/ops_monitor.py)
         def _ops_feeds():

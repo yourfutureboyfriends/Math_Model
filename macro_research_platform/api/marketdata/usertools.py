@@ -21,8 +21,9 @@ _ready = False
 _lock = threading.Lock()
 ALERT_KINDS = {"above": "Price rises above", "below": "Price falls below", "change_up": "Day's gain exceeds %", "change_down": "Day's loss exceeds %",
                "field_above": "Field rises above", "field_below": "Field falls below", "field_changes": "Field changes",
-               "news_mentions": "News headline mentions", "screen_entry": "Saved screen gains stocks"}
-SYSTEM_KINDS = ("screen_entry",)          # raised by the system (fundamental screener rebuilds), never created by hand
+               "news_mentions": "News headline mentions", "screen_entry": "Saved screen gains stocks",
+               "watchlist_event": "Watchlist stock in an event feed"}
+SYSTEM_KINDS = ("screen_entry", "watchlist_event")   # raised by the system (screener and event-feed rebuilds), never by hand
 FIELD_KINDS = ("field_above", "field_below", "field_changes")
 MAX_WATCHLISTS, MAX_SYMBOLS, MAX_ALERTS = 30, 200, 200
 
@@ -239,7 +240,8 @@ def list_alerts(owner: str) -> List[Dict[str, Any]]:
     return [{**dict(r), "label": ALERT_KINDS.get(r["kind"], r["kind"]),
              "field_label": (fa.field_label(r["symbol"]) if r["kind"] in FIELD_KINDS else
                              f"News: “{r['symbol'][5:]}”" if r["kind"] == "news_mentions" else
-                             "Fundamental screen" if r["kind"] == "screen_entry" else None)} for r in rows]
+                             "Fundamental screen" if r["kind"] == "screen_entry" else
+                             "Event feeds" if r["kind"] == "watchlist_event" else None)} for r in rows]
 
 
 def create_alert(owner: str, symbol: str, kind: str, value: float, note: Optional[str] = None) -> Dict[str, Any]:

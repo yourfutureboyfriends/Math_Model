@@ -90,19 +90,38 @@ def _yahoo_sector(sym: str) -> Optional[str]:
         return None
 
 
+def stock_revisions() -> Dict[str, Any]:
+    """Every S&P 500 member's 30-day change in consensus next-year EPS, with its index weight and sector (cached 12 h;
+    shared by the sector view and the event feeds)."""
+    def fetch():
+        from api.marketdata.funds import index_members
+        members = [m for m in index_members("SPX")["members"] if m.get("symbol") and m.get("weight")]
+        if len(members) < 400:
+            raise NotFound("S&P 500 holdings incomplete")
+        for m in members:
+            m["yf"] = str(m["symbol"]).replace(".", "-")         # BRK.B → BRK-B
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            stocks = list(ex.map(lambda m: _safe_stock(m["yf"]), members))
+            missing = [m for m in members if not m.get("sector")]
+            for m, sec in zip(missing, ex.map(lambda m: _yahoo_sector(m["yf"]), missing)):
+                m["sector"] = sec
+        rows = [{"symbol": m["yf"], "name": m.get("name"), "sector": m.get("sector"), "weight": m["weight"],
+                 **({k: v for k, v in st.items() if k != "symbol"} if st else {"revision_pct": None})}
+                for m, st in zip(members, stocks)]
+        if not any(r.get("revision_pct") is not None for r in rows):
+            raise NotFound("No EPS-revision data (Yahoo estimates unavailable).")
+        return {"stocks": rows, "computed_at": datetime.now().isoformat(timespec="seconds"),
+                "source": "Yahoo Finance analyst estimates (eps_trend, eps_revisions); SPY holdings file"}
+    return _cached("eps:stock_revisions", 12 * 3600, fetch)
+
+
 def _index_wide() -> Dict[str, Dict[str, Any]]:
     """Per sector: index-weighted revision across all S&P 500 members."""
-    from api.marketdata.funds import index_members
-    members = [m for m in index_members("SPX")["members"] if m.get("symbol") and m.get("weight")]
-    if len(members) < 400:
-        raise NotFound("S&P 500 holdings incomplete")
-    for m in members:
-        m["yf"] = str(m["symbol"]).replace(".", "-")             # BRK.B → BRK-B
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        stocks = list(ex.map(lambda m: _safe_stock(m["yf"]), members))
-        missing = [m for m in members if not m.get("sector")]
-        for m, sec in zip(missing, ex.map(lambda m: _yahoo_sector(m["yf"]), missing)):
-            m["sector"] = sec
+    data = stock_revisions()["stocks"]
+    members = [{"symbol": r["symbol"], "name": r.get("name"), "sector": r.get("sector"), "weight": r["weight"]} for r in data]
+    stocks = [None if r.get("revision_pct") is None else
+              {k: r.get(k) for k in ("symbol", "eps_next_fy", "eps_30d_ago", "revision_pct", "analysts_up_30d", "analysts_down_30d")}
+              for r in data]
     by: Dict[str, List] = {}
     for m, st in zip(members, stocks):
         sec = _GICS.get(m.get("sector") or "")
