@@ -31,6 +31,7 @@ import { useHelp } from '@/components/markets/Chrome.lib';
 import { QuoteWorkstation, WatchColumn } from '@/components/markets/QuoteWorkstation';
 const KpiTripwires = lazy(() => import('@/components/markets/KpiTripwires').then(m => ({ default: m.KpiTripwires })));
 const FactorProfileCard = lazy(() => import('@/components/markets/FactorProfile').then(m => ({ default: m.FactorProfileCard })));
+const ConsensusView = lazy(() => import('@/components/markets/ConsensusView').then(m => ({ default: m.ConsensusView })));
 const ShortScreenView = lazy(() => import('@/components/markets/ShortScreenView').then(m => ({ default: m.ShortScreenView })));
 const ThemeSearchView = lazy(() => import('@/components/markets/ThemeSearchView').then(m => ({ default: m.ThemeSearchView })));
 const EventFeedsView = lazy(() => import('@/components/markets/EventFeedsView').then(m => ({ default: m.EventFeedsView })));
@@ -478,6 +479,7 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'EVNT' && <EventFeedsView onOpen={open} />}
     {code === 'THEME' && <ThemeSearchView onOpen={open} />}
     {code === 'SHRT' && <ShortScreenView onOpen={open} />}
+    {code === 'CONS' && <ConsensusView onOpen={open} />}
     {code === 'IMAP' && <ImapView onOpen={open} />}
     {code === 'MAP' && <WorldMap onOpen={open} onGo={onGo} />}
     {code === 'ASSETS' && <AssetDirectory onOpen={open} />}

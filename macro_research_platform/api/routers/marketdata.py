@@ -238,6 +238,49 @@ async def mkt_event_feeds_refresh(request: Request):
     return {"started": started, "status": await asyncio.to_thread(ef.status)}
 
 
+@router.get("/api/v1/mkt/consensus")
+async def mkt_consensus():
+    """Daily consensus snapshots: days recorded, the latest run and coverage per country (global universe)."""
+    from api.marketdata import consensus_snapshots as cs
+    return await asyncio.to_thread(cs.overview)
+
+
+@router.get("/api/v1/mkt/consensus/revisions")
+async def mkt_consensus_revisions(period: str = Query("0y", max_length=3), basis: str = Query("yahoo_30d", max_length=10),
+                                  region: Optional[str] = Query(None, max_length=40), country: Optional[str] = Query(None, max_length=2),
+                                  min_analysts: int = Query(3, ge=1, le=50), limit: int = Query(40, ge=1, le=200)):
+    """The largest consensus EPS revisions across the world's major markets, with breadth per country."""
+    from api.marketdata import consensus_snapshots as cs
+    try:
+        return await asyncio.to_thread(cs.revisions, period, basis, region, country, min_analysts, limit)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.get("/api/v1/mkt/consensus/history/{symbol}")
+async def mkt_consensus_history(symbol: str):
+    """Every recorded day of one stock's consensus: estimates per period, price targets and ratings."""
+    import re as _re
+    from api.marketdata import consensus_snapshots as cs
+    if not _re.fullmatch(r"[A-Za-z0-9.\-]{1,20}", symbol):
+        raise HTTPException(422, "Invalid symbol.")
+    try:
+        return await asyncio.to_thread(cs.history, symbol)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/api/v1/mkt/consensus/refresh")
+async def mkt_consensus_refresh(request: Request):
+    """Take (or complete) today's snapshot in the background; no-op while one is running."""
+    from api.marketdata import consensus_snapshots as cs
+    _owner(request)
+    started = await asyncio.to_thread(cs.start_run)
+    return {"started": started, "status": cs.status()}
+
+
 @router.get("/api/v1/mkt/tripwires/{symbol}")
 async def mkt_tripwires(symbol: str, request: Request):
     """KPI tripwires for one stock: its reported figures with current values, suggested tripwires and your existing

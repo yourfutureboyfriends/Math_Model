@@ -25,6 +25,7 @@ Scheduled jobs (UTC; APScheduler, started in `lifespan`)
     21:45 weekdays     stock_ideas_post_close      stock idea screen
     07:15 tue-sat      fscreen_build               fundamental screener table (new filings only), saved-screen alerts
     08:30 tue-sat      event_feeds_build           event feeds: the previous day's Form 4s, 8-Ks and 13Ds; watchlist alerts
+    23:00 mon-fri      consensus_snapshot          analyst consensus for the global universe (49 markets), kept daily
     22:20 / 22:35      auto_book_run / macro_trader_run   the paper traders
     on start           catch-up pipeline, NAV catch-up, split check, if a scheduled run was missed while offline
 
@@ -620,6 +621,25 @@ async def lifespan(app: FastAPI):
             if not s.exists() or time.time() - s.stat().st_mtime > 86400:
                 _event_feeds_build()
         threading.Timer(300, _event_feeds_startup).start()       # after the screener's start-up check
+
+        # Daily consensus snapshots (api/marketdata/consensus_snapshots.py): the global universe's analyst consensus,
+        # recorded every weekday after the US close. A missed day is lost for good, so start-up also fills today's
+        # if the scheduled run hasn't happened. CONSENSUS_SNAPSHOTS=0 disables.
+        def _consensus_snapshot():
+            if os.getenv("CONSENSUS_SNAPSHOTS") == "0" or os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1":
+                return
+            from api.marketdata import consensus_snapshots as _cs
+            if _cs.start_run():
+                logger.info("[consensus] snapshot started")
+        _scheduler.add_job(func=_consensus_snapshot, trigger=CronTrigger(day_of_week="mon-fri", hour=23, minute=0),
+                           id="consensus_snapshot", replace_existing=True, misfire_grace_time=8 * 3600, coalesce=True)
+
+        def _consensus_startup():
+            from api.marketdata import consensus_snapshots as _cs
+            now = datetime.now(timezone.utc)
+            if now.weekday() < 5 and now.hour >= 23 and not _cs.recorded_today():
+                _consensus_snapshot()
+        threading.Timer(420, _consensus_startup).start()
 
         # Operations monitor: feed state changes every 10 minutes, the accuracy audit after each US close (api/ops_monitor.py)
         def _ops_feeds():
