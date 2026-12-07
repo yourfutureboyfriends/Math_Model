@@ -198,6 +198,29 @@ def _ibge_unemployment() -> Dict[str, float]:
     return {f"{r['D3C'][:4]}-{r['D3C'][4:6]}": float(r["V"]) for r in rows if r.get("V") not in (None, "", "...", "-")}
 
 
+# Wage growth: (data key, source, measure) per economy; Eurostat's labour cost index for the euro area and members.
+EUROSTAT_WAGES = {"EA": ("EA21", "EA20", "EA"), "DE": ("DE",), "FR": ("FR",), "IT": ("IT",), "ES": ("ES",), "NL": ("NL",),
+                  "SE": ("SE",), "NO": ("NO",)}
+
+
+def wage_source(code: str, data: Dict[str, Any], us_wages: Optional[Dict[str, float]] = None
+                ) -> Optional[Tuple[Dict[str, float], str, str]]:
+    """({period: wage growth y/y}, source, measure) for an economy, or None. Pure."""
+    if code == "US" and us_wages:
+        return us_wages, "Atlanta Fed Wage Growth Tracker (FRED)", "Median hourly wage growth of individuals, 3-month average"
+    if code == "GB" and data.get("wages_gb"):
+        return data["wages_gb"], "ONS (KAI9)", "Average weekly earnings, regular pay, 3-month average"
+    if code == "CA" and data.get("wages_ca"):
+        return data["wages_ca"], "Statistics Canada (LFS)", "Average hourly wage, all employees 15+ (not seasonally adjusted)"
+    if code == "AU" and data.get("wages_au"):
+        return data["wages_au"], "ABS Wage Price Index", "Hourly rates of pay excl. bonuses, all sectors (SA)"
+    candidates = [(max(pts), pts) for g in EUROSTAT_WAGES.get(code, ()) if (pts := (data.get("wages_eu") or {}).get(g))]
+    if candidates:                                    # euro area: whichever aggregate (EA21/EA20/EA) is most recent
+        return max(candidates, key=lambda c: c[0])[1], "Eurostat labour cost index (lc_lci_r2_q)", \
+            "Hourly wages and salaries, business economy (calendar adjusted)"
+    return None
+
+
 # Economies outside the OECD feeds that get headline CPI, unemployment and GDP from their own statistics office.
 NATIONAL = {"HK": ("hk_stats", "Census and Statistics Department"), "SG": ("sg_stats", "SingStat")}
 
@@ -271,6 +294,12 @@ def _fetch_all(today: date) -> Dict[str, Any]:
         "cn_nbs": lambda: _ns().china_releases(),
         "unemp_in": lambda: _ns().india_unemployment(),
         "hk_stats": lambda: _ns().hong_kong(),
+        "wages_eu": lambda: _eurostat_geos("lc_lci_r2_q", {"lcstruct": "D11", "nace_r2": "B-S", "unit": "PCH_SM",
+                                                            "s_adj": "CA", "sinceTimePeriod": q_start}),
+        "wages_gb": lambda: _ns().uk_regular_pay(),
+        "wages_ca": lambda: _ns().canada_hourly_wages(),
+        "wages_au": lambda: _ns().australia_wpi(),
+        "wages_ewt": lambda: _ns().ecb_wage_tracker(),
         "sg_stats": lambda: _ns().singapore(),
         "ea_gdp": lambda: {"GY": _eurostat("namq_10_gdp", {"geo": "EA20", "unit": "CLV_PCH_SM", "s_adj": "SCA",
                                                             "na_item": "B1GQ", "sinceTimePeriod": q_start}),
@@ -288,7 +317,7 @@ def _fetch_all(today: date) -> Dict[str, Any]:
 
 # ── Release-calendar grading for each value ──────────────────────────────────
 # (frequency, publication lag after the period ends, grace) for the international sources.
-_CAL = {"policy": ("D", 3, 5), "cpi": ("M", 20, 25), "cpi_q": ("Q", 30, 20), "unemp": ("M", 35, 30),
+_CAL = {"wage_m": ("M", 45, 30), "wage_q": ("Q", 75, 30), "policy": ("D", 3, 5), "cpi": ("M", 20, 25), "cpi_q": ("Q", 30, 20), "unemp": ("M", 35, 30),
         "unemp_q": ("Q", 60, 30), "gdp": ("Q", 60, 30), "rate_m": ("M", 10, 20)}
 
 
@@ -305,7 +334,7 @@ def _grade(kind: str, period: Optional[str], today: date) -> Dict:
 # Unit contract of every cell (api/macro_units.py). OECD CPI is not seasonally adjusted; the US FRED CPI is.
 _DESC = {
     "cpi": ("pct_change", "yoy", "nsa"), "cpi_us": ("pct_change", "yoy", "sa"),
-    "unemp": ("pct", "level", "sa"), "gdp": ("pct_change", "yoy", "sa"), "rate": ("pct", "level", "n/a"),
+    "unemp": ("pct", "level", "sa"), "wage": ("pct_change", "yoy", "sa"), "gdp": ("pct_change", "yoy", "sa"), "rate": ("pct", "level", "n/a"),
 }
 
 
@@ -428,8 +457,12 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
     data = {k: v[0] for k, v in raw.items()}
     sources = {k: v[1] for k, v in raw.items()}
 
-    fred = await load_fred_series(["CPIAUCSL", "CPILFESL", "DGS10", "DGS3MO", "UNRATE", "A191RL1Q225SBEA"])
+    fred = await load_fred_series(["FRBATLWGT3MMAUMHWGO", "CPIAUCSL", "CPILFESL", "DGS10", "DGS3MO", "UNRATE", "A191RL1Q225SBEA"])
     from api.macro_units import yoy_by_date
+    us_wages = None
+    if fred.get("FRBATLWGT3MMAUMHWGO"):
+        sw = fred["FRBATLWGT3MMAUMHWGO"]
+        us_wages = {d[:7]: v for d, v in zip(sw.dates, sw.values)}
     us_core = None
     if fred.get("CPILFESL"):
         lv = {d[:7]: v for d, v in zip(fred["CPILFESL"].dates, fred["CPILFESL"].values)}
@@ -542,6 +575,21 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
         else:
             row["unemployment"] = _cell(None, None, "unemp", today, "—", desc=_desc("unemp"))
 
+        # Wage growth y/y (each economy's own measure, stated on the value)
+        w = wage_source(e["code"], data, us_wages)
+        if w:
+            pts, src_w, meas_w = w
+            p = max(pts)
+            row["wages"] = _cell(pts[p], p, "wage_q" if "-Q" in p else "wage_m", today, src_w, 1, desc=_desc("wage", meas_w))
+            row["history"]["wages"] = [{"period": k, "value": round(pts[k], 2)} for k in sorted(pts)[-24:]]
+            if e["code"] == "EA" and data.get("wages_ewt"):
+                fwd = sorted(k for k in data["wages_ewt"] if k > p)
+                if fwd:
+                    row["wages"]["note"] = (f"ECB wage tracker (negotiated wages, signed agreements): {data['wages_ewt'][fwd[0]]:.1f}% "
+                                            f"y/y for {fwd[0]}, {data['wages_ewt'][fwd[-1]]:.1f}% for {fwd[-1]}")
+        else:
+            row["wages"] = _cell(None, None, "wage_m", today, "—", desc=_desc("wage"))
+
         # Real GDP growth
         if e["code"] == "EA" and ea.get("GY"):
             p = max(ea["GY"])
@@ -624,7 +672,7 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
 
     # A value taken from a source that failed this time (served from its last good copy) is marked retained, with the
     # copy's original fetch time — it must not read as freshly retrieved.
-    _src_of = {"cpi": ("cpi18", "cpi99"), "unemployment": ("unemp",), "core_cpi": ("core_eu", "core_oecd", "core_ca"), "gdp": ("gdp", "ea_gdp"),
+    _src_of = {"wages": ("wages_eu", "wages_gb", "wages_ca", "wages_au"), "cpi": ("cpi18", "cpi99"), "unemployment": ("unemp",), "core_cpi": ("core_eu", "core_oecd", "core_ca"), "gdp": ("gdp", "ea_gdp"),
                "ten_year": ("rates",), "three_month": ("rates",)}
     for row in rows:
         for field, keys in _src_of.items():
@@ -632,6 +680,9 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
             if cell.get("value") is None or cell.get("source") in ("FRED CPIAUCSL (SA)", "FRED UNRATE", "FRED CPILFESL (SA)"):
                 continue
             keys = ("ea_gdp",) if (field == "gdp" and row["code"] == "EA") else keys
+            if field == "wages":
+                keys = {"Eurostat labour cost index (lc_lci_r2_q)": ("wages_eu",), "ONS (KAI9)": ("wages_gb",),
+                        "Statistics Canada (LFS)": ("wages_ca",), "ABS Wage Price Index": ("wages_au",)}.get(cell.get("source"), ())
             if field == "core_cpi":
                 keys = {"Eurostat HICP (prc_hicp_minr)": ("core_eu",), "OECD": ("core_oecd",),
                         "Statistics Bureau of Japan (e-Stat)": ("core_jp",), "Banco Central do Brasil (SGS 4466)": ("core_br",),
@@ -684,6 +735,11 @@ DEFINITIONS = {
                     "(BLS CPS, 16+), Brazil (IBGE PNAD Contínua, 14+, rolling three months, dated by the last month), "
                     "China (NBS urban surveyed rate) and India (MoSPI PLFS, current weekly status, 15+). Some economies "
                     "publish quarterly.",
+    "wages": "Wage growth, % y/y, each economy's own measure (stated per value): US Atlanta Fed median wage tracker; UK "
+             "regular average weekly earnings; Canada LFS average hourly wage; Australia Wage Price Index; euro area and "
+             "members Eurostat hourly wages and salaries (labour cost index, quarterly). Measures differ (individual "
+             "median vs average vs fixed-basket index), so compare direction more than level. Japan and the emerging "
+             "markets have no free current machine-readable wage series here.",
     "gdp": "Real GDP growth, % y/y (same quarter a year earlier), seasonally adjusted. The q/q figure in the tooltip "
            "is NOT annualised; the US GDP nowcast elsewhere in the app IS annualised (q/q saar) — do not compare them.",
     "policy": "Central-bank policy rate (BIS WS_CBPOL, daily). Definitions differ (target range midpoint/upper bound, "
@@ -697,10 +753,10 @@ DEFINITIONS = {
 
 def _coverage(rows: List[Dict]) -> Dict[str, Any]:
     """Which economies lack which indicators — shown, never filled from another source."""
-    fields = ("policy", "cpi", "core_cpi", "unemployment", "gdp", "ten_year", "three_month")
+    fields = ("policy", "cpi", "core_cpi", "unemployment", "wages", "gdp", "ten_year", "three_month")
     missing = {}
     for r in rows:
-        gaps = [f for f in fields if not (r[f].get("available") if f == "policy" else r[f].get("value") is not None)]
+        gaps = [f for f in fields if not ((r.get(f) or {}).get("available") if f == "policy" else (r.get(f) or {}).get("value") is not None)]
         if gaps:
             missing[r["code"]] = gaps
     return {"economies": len(rows), "indicators": list(fields), "missing": missing,

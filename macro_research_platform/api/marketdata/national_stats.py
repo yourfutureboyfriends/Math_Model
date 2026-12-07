@@ -284,3 +284,48 @@ def singapore() -> Dict[str, Dict[str, float]]:
     if not out["cpi"]:
         raise ValueError("SingStat: no CPI rows")
     return out
+
+
+# ── Wage growth ───────────────────────────────────────────────────────────────
+def uk_regular_pay() -> Dict[str, float]:
+    """ONS KAI9: average weekly earnings, regular pay, whole economy, 3-month average y/y (SA), {YYYY-MM: %}."""
+    j = _get("https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/earningsandworkinghours/timeseries/kai9/lms/data").json()
+    return {f"{m['year']}-{MONTHS[m['month']]:02d}": float(m["value"]) for m in j.get("months", [])
+            if m.get("month") in MONTHS and m.get("value") not in (None, "")}
+
+
+def canada_hourly_wages() -> Dict[str, float]:
+    """StatCan LFS average hourly wage, all employees 15+ (table 14-10-0063, vector 2132579), y/y %, {YYYY-MM: %}."""
+    import requests
+    r = requests.post("https://www150.statcan.gc.ca/t1/wds/rest/getDataFromVectorsAndLatestNPeriods",
+                      json=[{"vectorId": 2132579, "latestN": 40}], headers=UA, timeout=60)
+    r.raise_for_status()
+    pts = r.json()[0]["object"]["vectorDataPoint"]
+    return yoy({p["refPer"][:7]: float(p["value"]) for p in pts if p.get("value") is not None})
+
+
+def parse_abs_csv(text: str) -> Dict[str, float]:
+    """ABS SDMX csvfilewithlabels → {YYYY-Qn: OBS_VALUE}."""
+    out = {}
+    for r in csv.DictReader(io.StringIO(text)):
+        p, v = r.get("TIME_PERIOD", ""), r.get("OBS_VALUE")
+        if re.fullmatch(r"\d{4}-Q[1-4]", p) and v not in (None, ""):
+            out[p] = float(v)
+    return out
+
+
+def australia_wpi() -> Dict[str, float]:
+    """ABS Wage Price Index, total hourly rates excluding bonuses, all sectors and industries, SA, y/y %."""
+    from datetime import date
+    text = _get("https://data.api.abs.gov.au/rest/data/ABS,WPI,1.2.0/3.THRPEB.7.TOT.20.AUS.Q",
+                {"startPeriod": f"{date.today().year - 3}-Q1", "format": "csvfilewithlabels"}).text
+    return parse_abs_csv(text)
+
+
+def ecb_wage_tracker() -> Dict[str, float]:
+    """ECB wage tracker (negotiated wages incl. smoothed one-offs), y/y %, {YYYY-Qn: %} — includes forward quarters
+    from agreements already signed."""
+    text = _get("https://data-api.ecb.europa.eu/service/data/EWT/Q.U2.N.WT.INWS._T.4F0.GY",
+                {"format": "csvdata", "lastNObservations": 12}, timeout=90).text
+    return {r["TIME_PERIOD"]: float(r["OBS_VALUE"]) for r in csv.DictReader(io.StringIO(text))
+            if r.get("OBS_VALUE") not in (None, "")}

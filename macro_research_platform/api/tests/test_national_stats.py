@@ -84,3 +84,8 @@ def test_singstat_rows_periods_and_repeated_labels():
     assert ns.parse_singstat(data, "All Items") == {"2026-10": 1.9}
     assert ns.parse_singstat(data, "Percent Change Over Corresponding Period Of Previous Year",
                              after="MAS Core Inflation Measure") == {"2026-10": 1.5}
+
+
+def test_abs_csv_quarters():
+    text = "STRUCTURE,TIME_PERIOD,OBS_VALUE\nDATAFLOW,2026-Q2,3.2\nDATAFLOW,2026-Q3,3.5\nDATAFLOW,2026-Q4,\n"
+    assert ns.parse_abs_csv(text) == {"2026-Q2": 3.2, "2026-Q3": 3.5}

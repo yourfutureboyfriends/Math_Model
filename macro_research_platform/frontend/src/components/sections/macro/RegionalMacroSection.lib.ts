@@ -11,10 +11,10 @@ export type Cell = { value: number | null; period: string | null; source: string
                      value_period?: string | null; note?: string | null;
                      retained?: { source: string; source_status: string; fetched_at: number | null; reason?: string | null } };
 export type Point = { period: string; value: number };
-export type Row = { code: string; name: string; region: string; cpi: Cell; core_cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
+export type Row = { code: string; name: string; region: string; cpi: Cell; core_cpi: Cell; unemployment: Cell; wages?: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
                     history?: Partial<Record<Field | 'policy', Point[]>> };
 export type Mode = 'latest' | 'common';
-export type Field = 'cpi' | 'core_cpi' | 'unemployment' | 'gdp' | 'ten_year' | 'three_month';
+export type Field = 'cpi' | 'core_cpi' | 'unemployment' | 'wages' | 'gdp' | 'ten_year' | 'three_month';
 
 /**
  * Outcome of the common-period search — four different situations, never collapsed into "no shared period":
@@ -44,17 +44,17 @@ function periods(row: Row, field: Field): Map<string, number> {
 export function commonPeriod(rows: Row[], field: Field): Common {
   const withData = rows.filter((r) => r[field]?.value != null);
   if (!withData.length) return { period: null, frequency: null, excluded: [], status: 'no_data', latestDiffer: false, withoutHistory: [] };
-  const monthly = withData.filter((r) => freq(r[field].period) === 'M');
-  const quarterly = withData.filter((r) => freq(r[field].period) === 'Q');
+  const monthly = withData.filter((r) => freq(r[field]!.period) === 'M');
+  const quarterly = withData.filter((r) => freq(r[field]!.period) === 'Q');
   const [use, f, other] = monthly.length >= quarterly.length ? [monthly, 'M' as const, quarterly] : [quarterly, 'Q' as const, monthly];
   const sets = use.map((r) => periods(r, field));
   const candidates = [...sets[0].keys()].filter((p) => freq(p) === f && sets.every((s) => s.has(p))).sort();
   const period = candidates[candidates.length - 1] ?? null;
-  const latestPeriods = new Set(use.map((r) => r[field].period));
+  const latestPeriods = new Set(use.map((r) => r[field]!.period));
   const withoutHistory = use.filter((_, i) => [...sets[i].keys()].filter((p) => freq(p) === f).length < 2).map((r) => r.code);
   const status: CommonStatus = period ? 'found' : withoutHistory.length ? 'insufficient_history' : 'none_in_history';
   return { period, frequency: f, excluded: other.map((r) => r.code), status, latestDiffer: latestPeriods.size > 1, withoutHistory,
-           latest: use.map((r) => `${r.code} ${r[field].period}`).join(', ') };
+           latest: use.map((r) => `${r.code} ${r[field]!.period}`).join(', ') };
 }
 
 /** One sentence for the UI and exports describing how the common period was (or was not) established. */

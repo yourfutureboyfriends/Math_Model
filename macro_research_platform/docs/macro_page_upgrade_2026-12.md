@@ -175,6 +175,11 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   SA unemployment 2.0 % in Q3, real GDP +6.1 % y/y) went from almost empty rows to full macro rows; core inflation
   now covers **20 of 25** economies. HK/SG bond yields stay blank: HK has issued no 10-year Exchange Fund Notes since
   2015 and MAS publishes no documented yield API.
+  **Wage growth** column added for 12 economies, each with its own measure named on the value: US Atlanta Fed median
+  wage tracker (3.9 %, Sep), UK ONS regular pay KAI9 (3.5 %), Canada LFS average hourly wage (StatCan vector
+  2132579; 2.4 %, Nov), Australia ABS Wage Price Index (3.5 %, Q3), euro area and DE/FR/IT/ES/NL/SE/NO Eurostat
+  hourly wages and salaries (labour cost index; EA 3.6 % Q3), with the ECB wage tracker's forward quarters in the
+  euro-area tooltip (2.8 % for 2026-Q4). Japan's Monthly Labour Survey has no machine-readable listing reachable here.
 
 ## 5. What is left
 

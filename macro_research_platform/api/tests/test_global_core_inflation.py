@@ -50,7 +50,7 @@ def test_boc_core_parsing(monkeypatch):
 def test_core_cpi_is_a_coverage_indicator():
     rows = [{"code": "JP", "policy": {"available": True}, **{f: {"value": 1.0} for f in
              ("cpi", "unemployment", "gdp", "ten_year", "three_month")}, "core_cpi": {"value": None}}]
-    assert gm._coverage(rows)["missing"] == {"JP": ["core_cpi"]}
+    assert gm._coverage(rows)["missing"] == {"JP": ["core_cpi", "wages"]}
 
 
 def test_national_core_sources_for_japan_brazil_china():
@@ -60,3 +60,13 @@ def test_national_core_sources_for_japan_brazil_china():
     assert gm.core_cpi_source("BR", "BRA", data)[1] == "Banco Central do Brasil (SGS 4466)"
     assert gm.core_cpi_source("CN", "CHN", data)[0] == {"2026-10": 0.8}
     assert gm.core_cpi_source("IN", "IND", data) is None
+
+
+def test_wage_sources_and_euro_aggregate_choice():
+    data = {"wages_eu": {"EA20": {"2026-Q3": 3.6}, "EA": {"2026-Q2": 3.0}, "DE": {"2026-Q2": 2.9}},
+            "wages_gb": {"2026-09": 3.5}, "wages_au": {"2026-Q3": 3.5}}
+    assert gm.wage_source("EA", data)[0] == {"2026-Q3": 3.6}               # the most recent euro aggregate
+    assert gm.wage_source("DE", data)[1].startswith("Eurostat labour cost index")
+    assert gm.wage_source("GB", data)[2].startswith("Average weekly earnings, regular pay")
+    assert gm.wage_source("US", data, {"2026-09": 3.9})[0] == {"2026-09": 3.9}
+    assert gm.wage_source("JP", data) is None and gm.wage_source("US", data) is None
