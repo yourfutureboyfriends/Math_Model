@@ -9,6 +9,7 @@ import {refreshLiveState,useLiveStateQ} from './api';
 import {useStreamedPayload} from '@/store/mlStreamStore';
 import { fixedDp } from '@/lib/format';
 import type { DeepLiveResponse, TrainingProgress } from '@/types/ml';
+import { VERDICT_TEXT, rankedEffects, verdict } from './deepEvidence';
 const number=(v:unknown,d=3)=>typeof v==='number'&&Number.isFinite(v)?fixedDp(v, d):'—';
 export function LiveModularFlow(){
  // Prefer the pushed frame over the poll. The deep_live channel samples api.ml.live.status, the same
@@ -17,6 +18,7 @@ export function LiveModularFlow(){
  const streamed=useStreamedPayload<DeepLiveResponse>('deep_live'),live=streamed!==undefined;
  const q=useLiveStateQ(live),d=streamed??q.data,trace=d?.trace;
  const [focusModule,setFocusModule]=useState('');
+ const [effectTask,setEffectTask]=useState(0);
  const [expanded,setExpanded]=useState(false);
  const canvasHeight=expanded?680:500;
  const [speed,setSpeed]=useState(1),[inspection,setInspection]=useState(''),[reference,setReference]=useState<{month:string;probabilities:(number|null)[];identity:string}|null>(null);
@@ -43,6 +45,12 @@ export function LiveModularFlow(){
  const progress=[['Full research training',training],['Inspection checkpoint',preview]].filter(([,p])=>p) as [string,TrainingProgress][];
  return <Panel className="ml-signal-panel" title="Live modular signal flow" sub="Measured states from an actual saved checkpoint. Moving signals connect specialists, sequence memory, attention and task outputs. Measurements control line strength and node brightness; motion illustrates flow.">
   <div className="flex flex-wrap items-center gap-3 text-xs mb-3"><span role="status">{d?.job?.running?'Refreshing measured states':trace?'Measured checkpoint available':'Preparing first measured checkpoint'}</span><button className="ml-btn" disabled={d?.job?.running} onClick={()=>{setError('');void refreshLiveState().catch(e=>setError(e.message));}}>Refresh inputs</button>{trace&&<span>{trace.purpose==='inspection_preview'?'Bounded inspection preview · not a served model':'Full research checkpoint · promotion gates still apply'}</span>}</div>
+  {d?.evidence&&Object.keys(d.evidence.tasks).length>0&&<div className="border border-border rounded p-3 mb-3 text-xs" aria-label="Deep model track record">
+   <b>How much to trust this network · walk-forward record</b>
+   <div className="overflow-x-auto mt-2"><table className="w-full"><thead><tr className="text-text-tertiary text-left"><th className="pr-2 font-normal">Task</th><th className="px-2 font-normal text-right">Deep skill · AUC</th><th className="px-2 font-normal text-right">Best other model</th><th className="px-2 font-normal text-right">Rank</th><th className="pl-2 font-normal">Verdict</th></tr></thead>
+   <tbody>{Object.entries(d.evidence.tasks).map(([task,e])=>{const v=verdict(e);return <tr key={task} className="border-t border-border-subtle"><td className="pr-2 py-0.5">{TASK_NAMES[task]??task}</td><td className="px-2 text-right font-mono">{number(e.deep.skill,3)} · {number(e.deep.auc,2)}</td><td className="px-2 text-right font-mono" title={e.best?.name}>{e.best?`${number(e.best.skill,3)} · ${number(e.best.auc,2)}`:'—'}</td><td className="px-2 text-right font-mono">{e.rank}/{e.of}</td><td className={`pl-2 ${v==='leads'?'text-green':v==='trails'?'text-red':v==='close'?'text-amber':'text-text-tertiary'}`} title={e.best?`Best: ${e.best.name}`:undefined}>{VERDICT_TEXT[v]}</td></tr>;})}</tbody></table></div>
+   <p className="text-[10px] text-text-tertiary mt-1">{d.evidence.basis} The animation shows what the network computes, not that it is right.</p>
+  </div>}
   {progress.length>0&&<div className="grid sm:grid-cols-2 gap-2 mb-3">{progress.map(([label,p])=><div className="border border-border rounded-lg p-3 text-xs" key={label}><b>{label}</b><p className="mt-1">{p.stage?.replace(/_/g,' ')} · {p.message??''}</p>{p.epoch!=null&&<p>Seed {(p.seed as number)+1} · epoch {p.epoch} · validation loss {number(p.validation_loss,4)}</p>}<p className="text-text-tertiary mt-1">Updated {p.updated_at}</p></div>)}</div>}
   {!trace&&<p role="status" className="text-xs text-text-secondary">Waiting for measured model states. The architecture view remains available while the isolated worker reads data and fits an inspection checkpoint.</p>}
   {trace&&measurement&&<>
@@ -65,6 +73,11 @@ export function LiveModularFlow(){
     <div><p className="text-xs mb-1">Temporal attention over the available prefix</p>{measurement.attention[at]?.length?<EChart height={190} ariaLabel="Measured temporal attention" option={{grid:{left:45,right:15,top:15,bottom:45},xAxis:{type:'category',data:trace.months.slice(0,at+1),...axisStyle(theme)},yAxis:{type:'value',min:0,...axisStyle(theme),axisLabel:{...axisStyle(theme).axisLabel,formatter:(v:number)=>`${fixedDp((v*100), 0)}%`}},tooltip:{trigger:'axis',valueFormatter:(v:number)=>`${fixedDp((v*100), 1)}% of attention`},series:[{type:'bar',data:measurement.attention[at],barMaxWidth:14,itemStyle:{color:theme.series[1],borderRadius:[3,3,0,0]}}]}}/>:<p className="text-xs">Attention is disabled for this checkpoint.</p>}</div>
     <div><p className="text-xs mb-1">Measured GRU memory · first {measurement.hidden[0].length} units</p><EChart height={190} ariaLabel="Measured recurrent memory" option={{tooltip:{trigger:'item'},grid:{left:45,right:15,top:15,bottom:45},xAxis:{type:'category',data:trace.months.slice(0,at+1),...axisStyle(theme)},yAxis:{type:'category',data:measurement.hidden[0].map((_,i)=>`h${i+1}`),...axisStyle(theme)},visualMap:{show:false,min:-1,max:1,inRange:{color:[theme.series[1],theme.surface,theme.series[0]]}},series:[{type:'heatmap',data:measurement.hidden.slice(0,at+1).flatMap((row:number[],i:number)=>row.map((v,j)=>[i,j,v]))}]}}/></div>
    </div>
+   {measurement.module_effects&&<div className="border border-border rounded p-3 mt-3 text-xs" aria-label="Measured module effects">
+    <div className="flex flex-wrap items-center gap-2 mb-1"><b>What each specialist adds · {trace.months[at]}</b><label className="ml-auto">Task <select aria-label="Task for module effects" className="ml-btn" value={effectTask} onChange={e=>setEffectTask(Number(e.target.value))}>{trace.tasks.map((task:string,i:number)=><option key={task} value={i}>{TASK_NAMES[task]??task}</option>)}</select></label></div>
+    {(()=>{const rows=rankedEffects(measurement.module_effects,at,effectTask,measurement.modules);return rows.length?<EChart height={Math.max(140,rows.length*22+40)} ariaLabel="Module effect on the task probability" option={{grid:{left:120,right:40,top:8,bottom:24},xAxis:{type:'value',...axisStyle(theme),axisLabel:{...axisStyle(theme).axisLabel,formatter:(v:number)=>`${v>0?'+':''}${fixedDp(v,1)}pp`}},yAxis:{type:'category',inverse:true,data:rows.map(([m])=>MODULE_NAMES[m]??m),...axisStyle(theme)},tooltip:{trigger:'axis',valueFormatter:(v:number)=>`${v>0?'+':''}${fixedDp(v,2)} pp`},series:[{type:'bar',barMaxWidth:12,data:rows.map(([,v])=>({value:v,itemStyle:{color:v>=0?theme.series[0]:theme.series[1]}}))}]}}/>:<p>No effects measured for this month.</p>;})()}
+    <p className="text-[10px] text-text-tertiary mt-1">Occlusion: the task probability with the specialist minus the probability with its inputs set to their training average, for this checkpoint and seed. It describes the model, not the economy's causes.</p>
+   </div>}
    <p className="text-[10px] text-text-tertiary mt-3">{trace.note} {d?.cadence}</p>
   </>}
   {(error||d?.job?.error||(!live&&q.isError))&&<p role="alert" className="text-xs text-red mt-3">{error||d?.job?.error||'Live state is temporarily unreachable; the last measured state is retained.'}</p>}

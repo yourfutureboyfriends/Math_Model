@@ -65,3 +65,16 @@ it('steps measured months and compares only the same checkpoint and seed',async(
  state.data={...structuredClone(measured),trace:{...structuredClone(measured.trace),input_digest:'v2'}};
  await act(async()=>root.render(<LiveModularFlow/>));expect(host.textContent).toContain('Comparison withheld');
 });
+
+it('shows the walk-forward track record and the measured module effects beside the flow',async()=>{
+ const seed={...measured.trace.seeds[0],module_effects:[[[.01]],[[-.04]]]};
+ state.data={...measured,trace:{...measured.trace,seeds:[seed]},
+  evidence:{basis:'Walk-forward record.',tasks:{oil_up_3m:{deep:{skill:-.009,auc:.46,brier:.25},best:{model:'average',name:'Average of all models',skill:-.004,auc:.48},rank:2,of:10}}}};
+ await act(async()=>root.render(<LiveModularFlow/>));
+ const strip=host.querySelector('[aria-label="Deep model track record"]');
+ expect(strip?.textContent).toContain('How much to trust this network');
+ expect(strip?.textContent).toContain('2/10');
+ expect(strip?.textContent).toContain('No model beats the base rate');
+ expect(host.querySelector('[aria-label="Module effect on the task probability"]')).toBeTruthy();
+ expect(host.textContent).toContain('What each specialist adds · 2026-11');
+});

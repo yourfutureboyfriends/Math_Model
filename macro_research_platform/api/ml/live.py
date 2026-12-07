@@ -50,11 +50,22 @@ def _checkpoint():
     return next((folder/name for name in ('full.pt','preview.pt') if (folder/name).exists()),None)
 
 
+def _evidence():
+    # walk-forward record beside the visualization, so the flow is read with its track record (never fails the view)
+    try:
+        from api.ml import deep_evidence
+        return deep_evidence.summary()
+    except Exception:  # noqa: BLE001
+        log.debug('deep evidence unavailable', exc_info=True)
+        return None
+
+
 def status():
     folder=directory();trace=_read(folder/'trace.json')
     return {'job':dict(_job),'trace':trace,'training':_read(folder/'training.json'),
             'preview_training':_read(folder/'preview.json'),'inference':_read(folder/'inference.json'),
             'checkpoint_available':_checkpoint() is not None,
+            'evidence':_evidence(),
             'cadence':'Measured state is polled every two seconds. Input inference refreshes at most once per minute while this view is open; source publication lags still apply.'}
 
 

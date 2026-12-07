@@ -250,7 +250,9 @@ export interface TrainingProgress {
   profile?: string;
 }
 /** One seed's measured pass through the modular network. */
-export interface SeedTrace { routing: number[][]; module_rms: number[][]; hidden: number[][]; memory_rms: number[]; attention: number[][]; probabilities: number[][]; modules: string[] }
+export interface SeedTrace { routing: number[][]; module_rms: number[][]; hidden: number[][]; memory_rms: number[]; attention: number[][]; probabilities: number[][]; modules: string[];
+  /** [month][module][task]: probability with the module minus with its inputs at their training mean (occlusion). Absent on older checkpoints. */
+  module_effects?: number[][][] }
 export interface LiveTrace {
   version: string;
   run_fingerprint: string;
@@ -275,7 +277,17 @@ export interface DeepLiveResponse {
   inference: TrainingProgress | null;
   checkpoint_available: boolean;
   cadence: string;
+  /** Walk-forward record of the deep model per task vs the best other model (api/ml/deep_evidence.py). */
+  evidence?: DeepEvidence | null;
 }
+
+export interface DeepEvidenceTask {
+  deep: { skill: number | null; auc: number | null; brier: number | null };
+  best: { model: string; name: string; skill: number | null; auc: number | null } | null;
+  rank: number;
+  of: number;
+}
+export interface DeepEvidence { tasks: Record<string, DeepEvidenceTask>; basis: string }
 
 /** GET /ml/online/status — the scheduled data refresh and its source checks. */
 export interface OnlineStatusResponse {

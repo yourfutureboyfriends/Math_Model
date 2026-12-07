@@ -62,7 +62,8 @@ data:
 TORCH_TESTS = api/tests/test_advanced_autonomous.py \
               api/tests/test_autonomous_application.py \
               api/tests/test_institutional_pipeline.py \
-              api/tests/test_institutional_components.py
+              api/tests/test_institutional_components.py \
+              api/tests/test_deep_compact.py
 
 test-backend:
 	$(PYTHON) scripts/check_test_env.py offline

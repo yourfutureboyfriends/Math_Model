@@ -56,6 +56,11 @@ def make_network(d_in,d_out,cfg,groups=None):
             self.attention=nn.MultiheadAttention(cfg.hidden,cfg.attention_heads,dropout=cfg.dropout,batch_first=True) if cfg.attention_heads else None
             self.norm=nn.LayerNorm(cfg.hidden)
             self.heads=nn.ModuleList([nn.Sequential(nn.Linear(cfg.hidden,max(8,cfg.hidden//4)),nn.GELU(),nn.Dropout(cfg.dropout),nn.Linear(max(8,cfg.hidden//4),1)) for _ in range(d_out)])
+            # Wide path (Wide & Deep): the latest month's inputs straight to each task logit.
+            self.wide=nn.Linear(d_in,d_out) if getattr(cfg,'wide',False) else None
+        def logits(self,z,x):
+            out=torch.cat([head(z) for head in self.heads],dim=1)
+            return out+self.wide(x[:,-1]) if self.wide is not None else out
         def encode(self,x):
             pieces=torch.stack([self.encoders[name](x[:,:,ix]) for name,ix in self.groups.items()],dim=2)
             weights=torch.softmax(self.router(pieces).squeeze(-1),dim=-1)
@@ -67,23 +72,37 @@ def make_network(d_in,d_out,cfg,groups=None):
             if self.attention is not None:
                 context,_=self.attention(last,h,h,need_weights=False);last=last+context
             z=self.norm(last[:,0])
-            return torch.cat([head(z) for head in self.heads],dim=1)
+            return self.logits(z,x)
+        def prefix_outputs(self,x):
+            """Per month, the task probabilities from that month's prefix only, with the attention weights used."""
+            fused,_=self.encode(x);h,_=self.gru(fused)
+            outputs=[];attention=[]
+            for step in range(h.shape[1]):
+                last=h[:,step:step+1]
+                if self.attention is not None:
+                    context,att=self.attention(last,h[:,:step+1],h[:,:step+1],need_weights=True)
+                    last=last+context;attention.append(att[0,0].cpu().tolist())
+                else:attention.append([])
+                z=self.norm(last[:,0]);outputs.append(torch.sigmoid(self.logits(z,x[:,:step+1]))[0].cpu().tolist())
+            return outputs,attention,h
         def trace(self,x):
             """Measured states; prefix predictions use no later states within the window."""
             with torch.no_grad():
-                fused,weights=self.encode(x);h,_=self.gru(fused)
+                _,weights=self.encode(x)
                 pieces=torch.stack([self.encoders[name](x[:,:,ix]) for name,ix in self.groups.items()],dim=2)
-                outputs=[];attention=[]
-                for step in range(h.shape[1]):
-                    last=h[:,step:step+1]
-                    if self.attention is not None:
-                        context,att=self.attention(last,h[:,:step+1],h[:,:step+1],need_weights=True)
-                        last=last+context;attention.append(att[0,0].cpu().tolist())
-                    else:attention.append([])
-                    z=self.norm(last[:,0]);outputs.append(torch.sigmoid(torch.cat([head(z) for head in self.heads],dim=1))[0].cpu().tolist())
+                outputs,attention,h=self.prefix_outputs(x)
+                # Occlusion: each module's inputs set to their training mean (0 after standardization) for the whole
+                # window; effect = probability with the module minus without it, per month and task. Unlike the routing
+                # weights this measures what the module did to the output (still a model description, not causality).
+                per_module=[]
+                for name,ix in self.groups.items():
+                    blank=x.clone();blank[:,:,ix]=0.
+                    occluded,_,_=self.prefix_outputs(blank)
+                    per_module.append([[round(a-b,5) for a,b in zip(full,occ)] for full,occ in zip(outputs,occluded)])
+                effects=[[per_module[m][step] for m in range(len(per_module))] for step in range(len(outputs))]
                 return {'routing':weights[0].cpu().tolist(),'module_rms':pieces[0].square().mean(-1).sqrt().cpu().tolist(),
                         'hidden':h[0,:,:min(12,h.shape[-1])].cpu().tolist(),'memory_rms':h[0].square().mean(-1).sqrt().cpu().tolist(),
-                        'attention':attention,'probabilities':outputs,'modules':list(self.groups)}
+                        'attention':attention,'probabilities':outputs,'modules':list(self.groups),'module_effects':effects}
         def routing(self,x):
             # Descriptive weights, not causal importance or investment allocations.
             with torch.no_grad():

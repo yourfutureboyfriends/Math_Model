@@ -140,11 +140,13 @@ def _make_net(d_in, d_out, cfg, groups=None):
             self.attention=nn.MultiheadAttention(cfg.hidden,cfg.attention_heads,dropout=cfg.dropout,batch_first=True) if cfg.attention_heads else None
             self.norm=nn.LayerNorm(cfg.hidden)
             self.head=nn.Sequential(nn.Dropout(cfg.dropout),nn.Linear(cfg.hidden,max(16,cfg.hidden//2)),nn.GELU(),nn.Dropout(cfg.dropout),nn.Linear(max(16,cfg.hidden//2),d_out))
+            self.wide=nn.Linear(d_in,d_out) if getattr(cfg,'wide',False) else None
         def forward(self,x):
             h,_=self.gru(x);last=h[:,-1:]
             if self.attention is not None:
                 context,_=self.attention(last,h,h,need_weights=False);last=last+context
-            return self.head(self.norm(last[:,0]))
+            out=self.head(self.norm(last[:,0]))
+            return out+self.wide(x[:,-1]) if self.wide is not None else out
     return Net()
 
 
@@ -181,7 +183,9 @@ def _train(Xw: np.ndarray, Yw: np.ndarray, seed: int, cfg=None, cut=None, sample
         for b in range(0,len(xt),cfg.batch_size):
             ix=perm[b:b+cfg.batch_size]
             if not torch.isfinite(yt[ix]).any():continue
-            opt.zero_grad();l=loss(xt[ix],yt[ix],wt[ix])
+            xb=xt[ix]
+            if cfg.input_noise:xb=xb+cfg.input_noise*torch.randn_like(xb)     # training-time input noise only
+            opt.zero_grad();l=loss(xb,yt[ix],wt[ix])
             if not torch.isfinite(l):raise ValueError('Nonfinite neural training loss')
             l.backward();nn.utils.clip_grad_norm_(net.parameters(),cfg.gradient_clip);opt.step()
         epochs=epoch+1;net.eval()

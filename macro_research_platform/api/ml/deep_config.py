@@ -21,12 +21,24 @@ class DeepConfig:
     recent_half_life_months:int=120
     seed_budget_seconds:int=120
     batch_size:int=64
+    # Wide & Deep (Cheng et al. 2016): a linear path from the latest month's inputs to every task logit, so the network
+    # can always fall back on the linear signal and learns only the non-linear residual.
+    wide:bool=False
+    # Gaussian noise added to standardized inputs while training (Bishop 1995: equivalent to Tikhonov regularization).
+    input_noise:float=0.
 
 PROFILES={
  'reference':DeepConfig(profile='reference',architecture='shared',hidden=32,layers=1,attention_heads=0,dropout=.2),
  'expanded':DeepConfig(),
  'research_xl':DeepConfig(profile='research_xl',hidden=256,layers=4,attention_heads=8,dropout=.35,weight_decay=.003,batch_size=32),
+ # Small sample, non-stationary: less capacity and more regularization. Walk-forward A/B on 2026-12-07: calibrated
+ # Brier skill at least as good as 'expanded' on 6 of 9 tasks with ~20x fewer parameters; the wide linear path made it
+ # worse on all 9 and is left off (docs/neural_network_upgrade_2026-12.md).
+ 'compact':DeepConfig(profile='compact',hidden=16,layers=1,attention_heads=0,dropout=.3,weight_decay=.01,batch_size=32,input_noise=.1),
 }
+# Fields added after profiles were fingerprinted: left out of the fingerprint while at their defaults, so existing
+# profiles keep their fingerprints (and their fold caches and live-record cohorts).
+_LATER_FIELDS={'wide':False,'input_noise':0.}
 
 def validate(config:DeepConfig):
     if config.architecture not in ('shared','modular'):raise ValueError('Unknown neural architecture')
@@ -34,13 +46,14 @@ def validate(config:DeepConfig):
         value=getattr(config,key)
         if isinstance(value,bool) or not isinstance(value,int) or not low<=value<=high:raise ValueError(f'Invalid deep-model {key}')
     if config.attention_heads and config.hidden%config.attention_heads:raise ValueError('Hidden units must divide evenly among attention heads')
+    if not isinstance(config.wide,bool) or not 0<=config.input_noise<=1:raise ValueError('Invalid wide path or input noise')
     if not 0<=config.dropout<.8 or not 0<config.learning_rate<=.01 or not 0<=config.weight_decay<=.1 or not 0<config.gradient_clip<=10:raise ValueError('Invalid network optimization settings')
     return config
 
 
 def configured():
     name=os.getenv('ML_DEEP_PROFILE','expanded')
-    if name not in PROFILES:raise ValueError('ML_DEEP_PROFILE must be reference, expanded or research_xl')
+    if name not in PROFILES:raise ValueError('ML_DEEP_PROFILE must be one of '+', '.join(PROFILES))
     cfg=PROFILES[name]
     changes={}
     for field,env in [('seeds','ML_DEEP_SEEDS'),('epochs','ML_DEEP_EPOCHS'),('seed_budget_seconds','ML_DEEP_SEED_SECONDS')]:
@@ -50,7 +63,8 @@ def configured():
 
 def fingerprint(cfg=None):
     cfg=cfg or configured()
-    return hashlib.sha256(json.dumps({'protocol':'modular-terminal-context-v7','config':asdict(cfg)},sort_keys=True).encode()).hexdigest()[:12]
+    config={k:v for k,v in asdict(cfg).items() if not (k in _LATER_FIELDS and v==_LATER_FIELDS[k])}
+    return hashlib.sha256(json.dumps({'protocol':'modular-terminal-context-v7','config':config},sort_keys=True).encode()).hexdigest()[:12]
 
 
 def model_key(cfg=None):return 'deep_sequence__'+fingerprint(cfg)

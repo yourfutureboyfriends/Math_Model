@@ -1,0 +1,114 @@
+# Neural network — audit, research and upgrade plan (2026-12-07)
+
+Scope: the ML workspace's neural models and their visualizers.
+
+* **Deep sequence network** (`api/ml/deep.py`, `api/ml/modular.py`, profile `expanded`, fingerprint `63660395c106`):
+  specialist input encoders → learned routing → 2-layer GRU (64 units) → 4-head temporal attention → one head per
+  task. It reads 24 months of 93 inputs per month and answers nine questions at once (multi-task). It is trained
+  walk-forward, refit every two Januaries from 1985, with a 5-seed ensemble. Visualized by `LiveModularFlow.tsx`
+  (the ML page's "Live model" view).
+* **Native bagged network** (`engine.BaggedNet`): per task, 10 bagged MLPs with 8 tanh hidden units and strong L2
+  (`alpha=1.0`) on the task's core inputs. Visualized by `NeuralFlow.tsx`.
+
+## 1. Evidence: how good is each network?
+
+The engine's own walk-forward records (`engine.cached(task)["models"][…]["record"]`), as of the latest published
+fit. Skill = Brier skill against the training-window base rate (higher is better; 0 = no better than the base rate).
+
+| Task | Deep sequence | Bagged net (8 units) | Best model (skill) | Deep rank |
+|---|---|---|---|---|
+| Recession, 12 m | 0.077 (AUC 0.59) | 0.117 | average 0.276 (AUC 0.84) | 7/10 |
+| S&P 500 drawdown, 6 m | −0.032 | 0.029 | champion 0.052 | 8/10 |
+| 10Y yield up, 3 m | −0.028 | −0.052 | — (all ≤ 0) | 1/10 |
+| CPI inflation up, 3 m | 0.031 | 0.207 | factor network 0.215 | 8/10 |
+| Oil up, 3 m | −0.009 | −0.014 | — (all ≤ 0) | 2/10 |
+| Unemployment up, 6 m | 0.234 | 0.318 | forest 0.354 | 7/10 |
+| Fed cut, 6 m | 0.170 | 0.214 | forest 0.307 | 7/10 |
+| Industrial production down, 6 m | −0.068 | 0.145 | champion 0.172 | 10/10 |
+| Housing starts down, 6 m | — (no record) | 0.122 | factor network 0.124 | — |
+
+By era the deep model is close to the leaders in 1985–1999 (recession AUC 0.96) and falls away afterwards
+(recession AUC 0.57 in 2000–2012, 0.33 since 2013), when recessions and other positive events are rare.
+
+**Diagnosis.** The deep network over-fits a small, non-stationary sample. There are about 480 monthly windows,
+heavily overlapping (24-month sequences, labels with 3–12-month horizons), so the effective sample is far smaller
+than the row count. Meanwhile a model with tens of thousands of parameters (modular encoders, two GRU layers,
+attention) is selected on a chronological 15 % validation block that often contains few or no positive events. The
+small, heavily regularised and bagged network beats it on 7 of 8 tasks — exactly what the literature on small tabular
+and macro samples predicts.
+
+## 2. Research: what tends to work for small, noisy, non-stationary panels
+
+* **Less capacity, more regularisation.** Well-regularised small nets match or beat larger ones on tabular data
+  (Kadra et al., 2021, "Well-tuned simple nets excel on tabular datasets"); tree ensembles still lead on medium-sized
+  tabular data (Grinsztajn et al., NeurIPS 2022) — as the forest and boosting rows here show.
+* **A linear "wide" path beside the deep one** (Wide & Deep, Cheng et al., 2016): the network can always fall back on
+  the linear signal that logistic-style models capture, and learns only the residual non-linearity. Here the linear
+  factor model and the simple average are among the best performers, so the deep model should never do worse than a
+  linear read of the same inputs.
+* **Training with input noise** is equivalent to Tikhonov regularisation (Bishop, 1995) and is a cheap guard against
+  memorising a few episodes.
+* **Ensembles and forecast combination** remain hard to beat in forecasting competitions (M4/M5, Makridakis et al.);
+  the seed ensemble stays.
+* **Multi-task balancing** (uncertainty weighting, Kendall et al., 2018; PCGrad, Yu et al., 2020) can reduce negative
+  transfer between tasks. It is a second-stage idea, tested only after capacity is right.
+* Recession-forecasting studies with machine learning (e.g. Vrontos, Galakis & Vrontos, IJF 2021) find gains over
+  probits are modest and depend on regularisation and on the term spread and credit inputs — so the gains to expect
+  are modest too.
+
+## 3. Plan
+
+| Stage | Change | How it is judged |
+|---|---|---|
+| A | New opt-in profile **`compact`**: hidden 16, one GRU layer, no attention, dropout 0.3, weight decay 0.01, Gaussian input noise 0.1, and a **wide linear path** from the latest month's inputs to every task logit. The existing profiles and their fingerprints are unchanged, so the live record and fold caches of `expanded` stay valid. | Walk-forward on the same frame, origins and seeds as `expanded`: Brier skill against the expanding base rate and AUC per task, plus the share of tasks improved. |
+| B | Visualizer: an **evidence strip** on the live view — per task, the deep model's walk-forward skill and AUC beside the best alternative and its rank — so a viewer sees how much to trust the animated flow. | Browser check; unit tests. |
+| C | Visualizer: **per-module occlusion effects** in the measured trace — how much each specialist module moves each task's probability this month (inputs of that module set to their training mean). This is more informative than routing weights, which are descriptive and not causal. | Unit test on a toy network; browser check after the next measured checkpoint. |
+| D (next) | Longer chronological validation with a minimum number of positives per task (the 15 % block often has none); multi-task loss balancing; stochastic weight averaging; a significance test (block bootstrap of the Brier difference) in the A/B harness. | Same harness. Given §1, the larger gain is likely in the ensemble (the average of all models is the best recession model), not in a bigger network. |
+
+Switching the served profile from `expanded` to `compact` resets the deep live-record cohort (the fingerprint changes)
+and still goes through the existing promotion gates — that is a decision for the user, made on the Stage A evidence.
+
+## 4. Progress log
+
+(updated as stages land)
+
+* **Stage A — compact profile (done; modest result).** `scripts/deep_profile_experiment.py` runs walk-forward for
+  several profiles on the same frame, origins, refit schedule, seeds and label purge, and scores the months they all
+  forecast (442–452 per task), raw and after the engine's own walk-forward Platt recalibration. Brier skill against the
+  base rate known at each refit, calibrated:
+
+  | Task | expanded (73k params*) | compact + wide path | **compact** (no wide path) |
+  |---|---|---|---|
+  | Recession, 12 m | 0.097 | −0.014 | **0.104** |
+  | S&P drawdown, 6 m | **−0.060** | −0.098 | −0.086 |
+  | 10Y yield up, 3 m | 0.011 | 0.015 | **0.016** |
+  | Inflation up, 3 m | 0.004 | −0.024 | **0.016** |
+  | Oil up, 3 m | **0.008** | −0.234 | −0.003 |
+  | Unemployment up, 6 m | 0.184 | 0.095 | **0.188** |
+  | Fed cut, 6 m | 0.067 | 0.042 | **0.105** (AUC 0.675 vs 0.625) |
+  | Industrial production down, 6 m | **−0.102** | −0.170 | −0.128 |
+  | Housing starts down, 6 m | −0.029 | −0.032 | **−0.006** |
+
+  (*on a toy input; ~20× the compact network.) Findings: (1) the wide linear path **hurt** on every task — a linear
+  read of all 93 inputs over-fits this sample — so it is left off (the `wide` option stays for research); (2) the
+  compact network matches or beats `expanded` on 6 of 9 tasks at a fraction of the size and training time (~12 min for
+  the full walk-forward); (3) the margins are small and not significance-tested, and **every neural variant still
+  trails the best non-neural models** (simple average, forest, factor models) on most tasks. This experiment scores
+  raw walk-forward folds; the engine's own record (§1) uses a different refit cadence and pairing, so its numbers are
+  not directly comparable. Results: `data/processed/ml_experiments/deep_profiles_2026-12-07.json`.
+
+  **Recommendation.** Keep serving `expanded` for now. `compact` (`ML_DEEP_PROFILE=compact`, fingerprint
+  `bedc161b2f16`) is the better research default — same or better accuracy, far cheaper, less over-fit — but switching
+  resets the deep live-record cohort and still goes through the promotion gates, so it is the user's decision.
+
+* **Stage B — evidence strip (done).** `api/ml/deep_evidence.py` summarizes the published walk-forward records (deep
+  skill and AUC, best other model, rank, memoised 10 minutes) into `live.status()["evidence"]`; the live view shows it
+  as "How much to trust this network" with a verdict per task (best of all models / within 0.03 of the best / trails /
+  no model beats the base rate). Checked in the isolated app: it reads "Trails the best model" on six tasks and "No
+  model beats the base rate" on yields and oil.
+* **Stage C — module effects (done).** `ModularSequence.trace` now returns `module_effects[month][module][task]`:
+  the task probability minus the probability with that module's inputs at their training mean, using the same causal
+  prefix computation as the displayed probabilities (verified against a manual occlusion to 1e-4). The live view adds
+  "What each specialist adds" — a diverging bar chart for a chosen task at the displayed month. Older checkpoints
+  without the field simply don't show the chart. Readable names added for the newer modules (stock screen, valuation
+  & breadth, transport activity, options market, release surprises).
