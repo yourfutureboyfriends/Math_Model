@@ -228,7 +228,7 @@ async def get_rates_data() -> Dict[str, Any]:
     # Real curve points: FRED constant-maturity Treasury yields at every tenor (1M-30Y),
     # TIPS 10Y real yield, and OECD 3M / 10Y yields for the other countries.
     from api.handlers.dashboard_sections import (
-        rates_fred_ids, us_curve_points, foreign_curve, FOREIGN_CURVES)
+        rates_fred_ids, us_curve_points)
     from api.handlers.macro_inputs import load_fred_series
     curve_fred = await load_fred_series(rates_fred_ids())
     from api.handlers.dashboard_sections import us_curve_date
@@ -258,6 +258,11 @@ async def get_rates_data() -> Dict[str, Any]:
     dfii10 = curve_fred.get("DFII10")
     real_yield_10y = dfii10.latest if dfii10 else None
 
+    # Non-US curves: each issuer's official daily curve (BoE, Bundesbank, ECB, MoF, BoC, RBA — api/marketdata/curves.py),
+    # falling back to the monthly OECD two-point curve, labelled as such, for an issuer that fails. The official build
+    # is cached for hours; a cold build gets a time budget and, if it overruns, finishes in the background.
+    foreign = await _foreign_curves(curve_fred)
+
     # Live ICE BofA OAS credit spreads with real 1-week changes.
     credit_spreads = await asyncio.gather(
         _credit_spread("Investment Grade", "BAMLC0A0CM", 120, 200),
@@ -281,7 +286,7 @@ async def get_rates_data() -> Dict[str, Any]:
                 "asOf": {"spreads": spreads_as_of} if spreads_as_of else None,
                 "source": "FRED constant-maturity yields (spreads on a common date)",
             },
-            **{cc: foreign_curve(cc, curve_fred) for cc in FOREIGN_CURVES},
+            **foreign,
         },
         "creditSpreads": list(credit_spreads),
         "ratesTable": _rates_table(curve_fred, fed_funds, real_yield_10y),
@@ -300,6 +305,39 @@ async def get_rates_data() -> Dict[str, Any]:
         "yieldCurve": shape,
         "lastUpdated": datetime.now().isoformat()
     }
+
+
+OFFICIAL_CURVES_BUDGET_S = 15.0
+_official_build: "asyncio.Future | None" = None
+
+
+async def _foreign_curves(curve_fred) -> Dict[str, Any]:
+    """UK, DE, euro area, JP, CA, AU curves for /api/rates: official daily where the issuer answered, else OECD monthly."""
+    global _official_build
+    from api.handlers.dashboard_sections import FOREIGN_CURVES, OFFICIAL_CURVE_CODES, foreign_curve, official_curve
+    fallback = {cc: foreign_curve(cc, curve_fred) for cc in FOREIGN_CURVES}
+    official: Dict[str, Any] = {}
+    unavailable: Dict[str, str] = {}
+    try:
+        from api.marketdata import curves as _curves
+        if _official_build is None or _official_build.done():
+            _official_build = asyncio.ensure_future(asyncio.to_thread(_curves.curves))
+        got = await asyncio.wait_for(asyncio.shield(_official_build), OFFICIAL_CURVES_BUDGET_S)
+        official = got.get("curves") or {}
+        unavailable = got.get("unavailable") or {}
+    except asyncio.TimeoutError:
+        logger.warning("[rates] official curves still building after %.0fs — monthly OECD curves this time",
+                       OFFICIAL_CURVES_BUDGET_S)
+    except Exception as e:                                       # noqa: BLE001 — every issuer down: the fallback stands
+        logger.warning("[rates] official curves unavailable: %s", e)
+    out = {}
+    for cc, code in OFFICIAL_CURVE_CODES.items():
+        c = official_curve(cc, official.get(code), fallback.get(cc))
+        if c is None:      # no official curve and no monthly fallback (euro area): say why rather than drop the tab
+            why = unavailable.get(code) or "official curve still loading or not returned"
+            c = {"country": cc, "points": [], "shape": None, "basis": f"unavailable — {why[:160]}"}
+        out[cc] = c
+    return out
 
 
 def _rates_table(curve_fred, fed_funds, real_yield_10y) -> list:

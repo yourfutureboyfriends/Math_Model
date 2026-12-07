@@ -51,6 +51,11 @@ def rates(monkeypatch):
     monkeypatch.setattr(macro_inputs, "load_macro_inputs", load_inputs)
     monkeypatch.setattr(market_handler, "_yahoo_provider", _NoYahoo())
     monkeypatch.setattr(market_handler, "_credit_spread", no_credit)
+
+    def no_official_curves():                       # hermetic: no issuer is contacted (OECD fallback is used)
+        raise RuntimeError("offline")
+    monkeypatch.setattr("api.marketdata.curves.curves", no_official_curves)
+    monkeypatch.setattr(market_handler, "_official_build", None)
     return asyncio.run(market_handler.get_rates_data())
 
 

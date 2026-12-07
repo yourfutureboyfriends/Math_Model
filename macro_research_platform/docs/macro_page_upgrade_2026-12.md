@@ -110,3 +110,13 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   Asia) shown separately. Tests: `api/tests/test_business_cycle.py` (8), `BusinessCycleSection.test.tsx` (5).
   Follow-up: national surveys for the uncovered Asian markets (e.g. Taiwan's NDC indicators, Singapore EDB) if a
   free machine-readable source is found.
+* **Stage 2 — Official daily curves on the Macro Yield Curve panel (done).** `/api/rates` now builds UK, DE, euro
+  AAA (new tab), JP, CA and AU from the issuers' daily curves (`api/marketdata/curves.py`) via
+  `dashboard_sections.official_curve`, with 1W/1M-earlier curves; an issuer that fails falls back to the monthly
+  OECD curve and the panel says which basis each curve uses (green "official daily curve" / amber fallback or
+  "unavailable — reason"). The official build has a 15 s budget per request and finishes in the background when
+  it overruns. The ECB fetch was 11 parallel requests that drew 503s / 30 s timeouts; it is now one SDMX request
+  for all tenors (90 s timeout). Live check: UK = SONIA + 5/10/20Y gilts dated 2026-12-02 (was a 3M point from
+  February), DE 9 tenors, JP 15, CA 6, AU 4, all dated 2–4 Dec; euro AAA verified directly (11 tenors, 2026-12-04)
+  — the copy cached before the fix expires within 3 h. Tests: `api/tests/test_official_curves.py` (7),
+  `YieldCurveSection.test.tsx`; `test_rates_curve_consistency.py` now stubs the official fetch (hermetic).

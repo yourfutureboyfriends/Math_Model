@@ -34,6 +34,9 @@ interface YieldCurveData {
   source?: string;
   /** Observation dates of the inputs, e.g. { spreads: '2026-11-13' } (api/handlers/market_handler.py). */
   asOf?: Record<string, string> | null;
+  /** Issuer curve name and whether the curve is the official daily one or the monthly OECD fallback. */
+  name?: string | null;
+  basis?: string | null;
 }
 
 interface FixedIncomeData {
@@ -52,6 +55,7 @@ const COUNTRIES = [
   { code: 'US', name: 'United States' },
   { code: 'UK', name: 'United Kingdom' },
   { code: 'DE', name: 'Germany' },
+  { code: 'EA', name: 'Euro area AAA' },
   { code: 'JP', name: 'Japan' },
   { code: 'CA', name: 'Canada' },
   { code: 'AU', name: 'Australia' },
@@ -67,6 +71,7 @@ const KEY_TENORS = new Set([0.25, 2, 10, 30]);
 /** Yield curve on Apache ECharts: tenors evenly spaced (as on a terminal curve page), today's curve with labelled
  *  key tenors, 1M and 1Y ago dashed behind it, and a tooltip with each tenor's change in basis points. */
 const PAST_STYLE: Record<string, { color: string; dash: number[]; width: number }> = {
+  '1W ago': { color: '#c3cad4', dash: [6, 3], width: 1.5 },
   '1M ago': { color: '#9aa4b2', dash: [5, 4], width: 1.5 },
   '1Y ago': { color: '#5b6270', dash: [2, 3], width: 1.25 },
 };
@@ -103,7 +108,7 @@ function CurveChart({ points, history }: { points: YieldPoint[]; history?: Recor
       ],
     };
   }, [points, history, t]);
-  return <EChart option={option} height={230} ariaLabel="Yield curve: today against 1 month and 1 year ago" />;
+  return <EChart option={option} height={230} ariaLabel="Yield curve: today against earlier curves" />;
 }
 
 export function YieldCurveSection() {
@@ -141,6 +146,8 @@ export function YieldCurveSection() {
           {COUNTRIES.map(c => (
             <button
               key={c.code}
+              type="button"
+              title={c.name}
               onClick={() => setSelectedCountry(c.code)}
               className={cn(
                 'px-3 py-1 text-xs font-mono border transition-colors',
@@ -159,7 +166,9 @@ export function YieldCurveSection() {
           {curve && curve.points.length >= 2
             ? <CurveChart points={curve.points} history={curve.history} />
             : <div className="h-40 flex items-center justify-center text-2xs text-text-tertiary">No curve data for {selectedCountry}</div>}
-          {curve && <div className="mt-1 text-[10px] text-text-tertiary">{curve.source}
+          {curve && <div className="mt-1 text-[10px] text-text-tertiary">
+            {curve.basis && <span className={curve.basis.startsWith('official') ? 'text-green' : 'text-amber'}>{curve.basis} · </span>}
+            {curve.source}
             {curve.asOf && typeof curve.asOf === 'object' && <> · data as of {Object.entries(curve.asOf).map(([k, v]) => `${k} ${v}`).join(', ')}</>}
             {data?.lastUpdated && <> · retrieved {String(data.lastUpdated).replace('T', ' ').slice(0, 16)}</>}
             {error && <span className="text-amber"> · refresh failed, showing the last curve loaded</span>}</div>}

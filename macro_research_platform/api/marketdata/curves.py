@@ -28,9 +28,9 @@ UA = {"User-Agent": "Mozilla/5.0 (MacroTerminal research)"}
 Hist = Dict[str, Dict[float, float]]          # date → {tenor: yield}
 
 
-def _get(url: str, **kw):
+def _get(url: str, timeout: float = 30, **kw):
     import requests
-    r = requests.get(url, headers=UA, timeout=30, **kw)
+    r = requests.get(url, headers=UA, timeout=timeout, **kw)
     r.raise_for_status()
     return r
 
@@ -91,17 +91,18 @@ def _bundesbank() -> Hist:
 
 
 def _ecb() -> Hist:
+    # One request for every tenor (SDMX "+" key): the ECB API answers 503 to a burst of parallel requests and
+    # often takes 20-30 s per call.
+    tenors = ("3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "15Y", "20Y", "30Y")
+    key = "+".join(f"SR_{t}" for t in tenors)
+    txt = _get(f"https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.{key}",
+               params={"lastNObservations": 40, "format": "csvdata"}, timeout=90).text
     out: Hist = {}
-    def one(t: str):
-        txt = _get(f"https://data-api.ecb.europa.eu/service/data/YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_{t}",
-                   params={"lastNObservations": 40, "format": "csvdata"}).text
-        rows = [(r["TIME_PERIOD"], float(r["OBS_VALUE"])) for r in csv.DictReader(io.StringIO(txt)) if r.get("OBS_VALUE")]
-        tenor = int(t[:-1]) / (12 if t.endswith("M") else 1)
-        return tenor, rows
-    with ThreadPoolExecutor(6) as ex:
-        for t, rows in ex.map(one, ("3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "15Y", "20Y", "30Y")):
-            for d, v in rows:
-                out.setdefault(d, {})[t] = v
+    for r in csv.DictReader(io.StringIO(txt)):
+        t, v = (r.get("DATA_TYPE_FM") or "")[3:], r.get("OBS_VALUE")
+        if t in tenors and v:
+            tenor = int(t[:-1]) / (12 if t.endswith("M") else 1)
+            out.setdefault(r["TIME_PERIOD"], {})[tenor] = float(v)
     return out
 
 

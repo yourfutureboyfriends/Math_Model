@@ -980,6 +980,61 @@ def foreign_curve(cc: str, fred: Dict[str, DatedSeries], today: Optional[str] = 
     }
 
 
+# Official daily government curves (api/marketdata/curves.py, codes as there) → the keys /api/rates uses.
+OFFICIAL_CURVE_CODES = {"UK": "GB", "DE": "DE", "EA": "EA", "JP": "JP", "CA": "CA", "AU": "AU"}
+
+
+def official_curve(cc: str, off: Optional[Dict[str, Any]], fallback: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """A non-US curve for the Macro yield-curve panel from the issuer's official daily curve (`off`, one entry of
+    curves.curves()["curves"]), with its 1-week and 1-month-earlier curves as history. When the official curve has
+    no 2Y or 3M point (the BoE series start at 5 years) and the monthly fallback carries a daily overnight rate
+    (SONIA) dated within a week of it, that rate is the short end, labelled as overnight. Without an official
+    curve the OECD monthly fallback is returned unchanged but marked as such. Pure."""
+    if not off or len(off.get("points") or []) < 2:
+        if fallback is None:
+            return None
+        return {**fallback, "basis": "monthly OECD averages (official daily curve unavailable)"}
+    pts = [{"tenor": round(float(p["tenor"]), 4), "yield": round(float(p["yield"]), 2)} for p in off["points"]]
+    at = {p["tenor"]: p["yield"] for p in pts}
+    ten = at.get(10.0)
+    spread_2s10s = off.get("slope_2s10s_bp")
+    spread_3m10y = round((ten - at[0.25]) * 100, 1) if ten is not None and 0.25 in at else None
+    as_of = {"curve": off["date"]}
+    short_label, short_spread = ("3M" if 0.25 in at else "2Y" if 2.0 in at else None), None
+    if spread_2s10s is None and spread_3m10y is None and fallback:
+        on = next((p for p in fallback.get("points") or [] if p["tenor"] < 0.01), None)
+        on_label = fallback.get("shortRate")
+        on_date = (fallback.get("asOf") or {}).get(on_label) if on_label else None
+        if on and on_date and abs((date.fromisoformat(off["date"]) - date.fromisoformat(on_date)).days) <= 7:
+            pts.insert(0, {"tenor": on["tenor"], "yield": on["yield"]})
+            as_of[on_label] = on_date
+            short_label = on_label
+            if ten is not None:
+                short_spread = round((ten - on["yield"]) * 100, 1)
+    history = {}
+    for label, key in (("1W ago", "week_ago"), ("1M ago", "month_ago")):
+        h = off.get(key)
+        if h and h.get("points"):
+            history[label] = {"date": h["date"], "points": [{"tenor": round(float(p["tenor"]), 4),
+                                                              "yield": round(float(p["yield"]), 2)} for p in h["points"]]}
+    shape_spread = next((s for s in (spread_2s10s, spread_3m10y, short_spread) if s is not None), None)
+    return {
+        "country": cc,
+        "name": off.get("name"),
+        "points": pts,
+        "history": history or None,
+        "spread2s10s": spread_2s10s,
+        "spread3m10y": spread_3m10y,
+        "spreadShort10y": short_spread,
+        "shortRate": short_label,
+        "shape": curve_shape(shape_spread),
+        "recessionProb": None,   # the probit is estimated on US data only
+        "asOf": as_of,
+        "source": off.get("source"),
+        "basis": "official daily curve",
+    }
+
+
 # ── Reflexivity: feedback loops measured on observed moves ──────────────────────
 
 def _z_of(inp: SectionInputs, key: str, lookback: int, pct: bool = True) -> Optional[Dict[str, float]]:
