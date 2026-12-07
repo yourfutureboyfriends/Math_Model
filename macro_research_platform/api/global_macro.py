@@ -208,6 +208,12 @@ def core_cpi_source(code: str, oecd: Optional[str], data: Dict[str, Any],
     """({YYYY-MM: core y/y}, source, measure) for an economy, or None. Pure: picks from already-fetched data."""
     if code == "US" and us_core:
         return us_core, "FRED CPILFESL (SA)", "CPI-U less food and energy"
+    if code == "JP" and (data.get("core_jp") or {}).get("core_core"):
+        return data["core_jp"]["core_core"], "Statistics Bureau of Japan (e-Stat)", "CPI less fresh food and energy (core-core)"
+    if code == "BR" and data.get("core_br"):
+        return data["core_br"], "Banco Central do Brasil (SGS 4466)", "IPCA-MS, trimmed-mean core (smoothed), 12-month"
+    if code == "CN" and (data.get("cn_nbs") or {}).get("core_cpi"):
+        return data["cn_nbs"]["core_cpi"], "National Bureau of Statistics (press release)", "CPI excluding food and energy"
     if code == "CA" and data.get("core_ca"):
         return data["core_ca"], "Bank of Canada (Valet CPI_TRIM)", "CPI-trim (Bank of Canada preferred core)"
     geo = EUROSTAT_CORE.get(code)
@@ -219,6 +225,11 @@ def core_cpi_source(code: str, oecd: Optional[str], data: Dict[str, Any],
         if pts:
             return pts, "OECD", "CPI excl. food and energy (national)"
     return None
+
+
+def _ns():
+    from api.marketdata import national_stats
+    return national_stats
 
 
 def _areas(key: str = "oecd") -> str:
@@ -248,6 +259,10 @@ def _fetch_all(today: date) -> Dict[str, Any]:
                                    f"{areas}.M.N.CPI.PA._TXCP01_NRG.N.GY", m_start),
         "core_ca": _boc_core,
         "unemp_br": _ibge_unemployment,
+        "core_jp": lambda: _ns().japan_core_cpi(),
+        "core_br": lambda: _ns().brazil_core_cpi(),
+        "cn_nbs": lambda: _ns().china_releases(),
+        "unemp_in": lambda: _ns().india_unemployment(),
         "ea_gdp": lambda: {"GY": _eurostat("namq_10_gdp", {"geo": "EA20", "unit": "CLV_PCH_SM", "s_adj": "SCA",
                                                             "na_item": "B1GQ", "sinceTimePeriod": q_start}),
                            "G1": _eurostat("namq_10_gdp", {"geo": "EA20", "unit": "CLV_PCH_PRE", "s_adj": "SCA",
@@ -484,11 +499,16 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
             row["core_cpi"] = _cell(None, None, "cpi", today, "—", desc=_desc("cpi"))
 
         # Unemployment
-        if e["code"] == "BR" and data.get("unemp_br"):
-            ub = data["unemp_br"]
+        national_unemp = {
+            "BR": (data.get("unemp_br"), "IBGE PNAD Contínua", "National definition (IBGE, 14+, rolling three months)"),
+            "CN": ((data.get("cn_nbs") or {}).get("unemployment"), "National Bureau of Statistics (press release)",
+                   "Urban surveyed unemployment rate (NBS)"),
+            "IN": (data.get("unemp_in"), "MoSPI PLFS", "PLFS current weekly status, 15+, rural + urban"),
+        }.get(e["code"])
+        if national_unemp and national_unemp[0]:
+            ub, src_u, meas_u = national_unemp
             p = max(ub)
-            row["unemployment"] = _cell(ub[p], p, "unemp", today, "IBGE PNAD Contínua", 1,
-                                       desc=_desc("unemp", "National definition (IBGE, 14+, rolling three months)"))
+            row["unemployment"] = _cell(ub[p], p, "unemp", today, src_u, 1, desc=_desc("unemp", meas_u))
             row["history"]["unemployment"] = [{"period": k, "value": ub[k]} for k in sorted(ub)[-24:]]
         elif e["code"] == "US" and fred.get("UNRATE"):
             s_ = fred["UNRATE"]
@@ -588,9 +608,11 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
                 continue
             keys = ("ea_gdp",) if (field == "gdp" and row["code"] == "EA") else keys
             if field == "core_cpi":
-                keys = {"Eurostat HICP (prc_hicp_minr)": ("core_eu",), "OECD": ("core_oecd",)}.get(cell.get("source"), ("core_ca",))
-            if field == "unemployment" and row["code"] == "BR":
-                keys = ("unemp_br",)
+                keys = {"Eurostat HICP (prc_hicp_minr)": ("core_eu",), "OECD": ("core_oecd",),
+                        "Statistics Bureau of Japan (e-Stat)": ("core_jp",), "Banco Central do Brasil (SGS 4466)": ("core_br",),
+                        "National Bureau of Statistics (press release)": ("cn_nbs",)}.get(cell.get("source"), ("core_ca",))
+            if field == "unemployment" and row["code"] in ("BR", "CN", "IN"):
+                keys = {"BR": ("unemp_br",), "CN": ("cn_nbs",), "IN": ("unemp_in",)}[row["code"]]
             bad = [(k, sources.get(k) or {}) for k in keys if (sources.get(k) or {}).get("source_status") != "ok"]
             if bad:
                 k, meta = bad[0]
@@ -627,12 +649,14 @@ DEFINITIONS = {
            "in coverage (e.g. owner-occupied housing). Australia and New Zealand publish quarterly.",
     "core_cpi": "Core inflation, % y/y, each economy's own published core measure (stated per value): US CPI less food "
                 "and energy (SA); Canada CPI-trim (Bank of Canada); European economies and Turkey HICP excluding energy, "
-                "food, alcohol and tobacco (Eurostat); others OECD CPI excluding food and energy. Definitions differ "
-                "across sources, so compare levels with care. Japan, China, India and the other emerging markets have no "
-                "free machine-readable core series here.",
+                "food, alcohol and tobacco (Eurostat); Japan CPI less fresh food and energy (Statistics Bureau); China CPI "
+                "excluding food and energy (NBS); Brazil IPCA-MS trimmed-mean core (BCB); others OECD CPI excluding food "
+                "and energy. Definitions differ across sources, so compare levels with care. India publishes no official "
+                "core measure; Mexico (INEGI/Banxico) and Indonesia (BPS) need a registered API key.",
     "unemployment": "Unemployment rate, % of labour force. OECD harmonised (ILO definition, 15+) except the US "
-                    "(BLS CPS, 16+) and Brazil (IBGE PNAD Contínua, 14+, rolling three months, dated by the last "
-                    "month). Some economies publish quarterly.",
+                    "(BLS CPS, 16+), Brazil (IBGE PNAD Contínua, 14+, rolling three months, dated by the last month), "
+                    "China (NBS urban surveyed rate) and India (MoSPI PLFS, current weekly status, 15+). Some economies "
+                    "publish quarterly.",
     "gdp": "Real GDP growth, % y/y (same quarter a year earlier), seasonally adjusted. The q/q figure in the tooltip "
            "is NOT annualised; the US GDP nowcast elsewhere in the app IS annualised (q/q saar) — do not compare them.",
     "policy": "Central-bank policy rate (BIS WS_CBPOL, daily). Definitions differ (target range midpoint/upper bound, "

@@ -161,6 +161,16 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   tab shows the retry's own error meanwhile. At 2026-12-07 ~12:00 UTC the ECB data API answered 503 to every request,
   so the euro AAA curve will appear once it recovers. Tests: two cases in `api/tests/test_official_curves.py`.
 
+* **Round 3 — national sources for the gaps (in progress).** A deeper search found keyless official sources:
+  Japan CPI less fresh food and energy (Statistics Bureau 2025-base time series via e-Stat file download; 2.18 % Oct
+  2026), Brazil IPCA-MS core (BCB SGS 4466, 12-month compounded; 4.41 %), China CPI excluding food and energy and the
+  urban surveyed unemployment rate (NBS English press releases, parsed; 0.8 % and 5.1 % Oct), India PLFS monthly
+  unemployment (MoSPI API, CWS 15+; 4.9 % Oct). Module `api/marketdata/national_stats.py`; tests
+  `api/tests/test_national_stats.py` (7). Core inflation now covers **18 of 25** Global Macro economies; China and India
+  unemployment filled. Remaining core gaps: India (no official core measure), Mexico (INEGI/Banxico need a free
+  registered token), Indonesia (BPS key), South Africa (Stats SA publishes PDF/Excel only), New Zealand (quarterly,
+  Stats NZ key).
+
 ## 5. What is left
 
 * Core inflation for Japan and the large EMs, unemployment for China and India, wage growth — no free current source found.

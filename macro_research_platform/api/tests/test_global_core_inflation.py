@@ -51,3 +51,12 @@ def test_core_cpi_is_a_coverage_indicator():
     rows = [{"code": "JP", "policy": {"available": True}, **{f: {"value": 1.0} for f in
              ("cpi", "unemployment", "gdp", "ten_year", "three_month")}, "core_cpi": {"value": None}}]
     assert gm._coverage(rows)["missing"] == {"JP": ["core_cpi"]}
+
+
+def test_national_core_sources_for_japan_brazil_china():
+    data = {"core_jp": {"core": {"2026-10": 2.2}, "core_core": {"2026-10": 2.18}}, "core_br": {"2026-10": 4.41},
+            "cn_nbs": {"core_cpi": {"2026-10": 0.8}, "unemployment": {"2026-10": 5.1}}}
+    assert gm.core_cpi_source("JP", "JPN", data)[2] == "CPI less fresh food and energy (core-core)"
+    assert gm.core_cpi_source("BR", "BRA", data)[1] == "Banco Central do Brasil (SGS 4466)"
+    assert gm.core_cpi_source("CN", "CHN", data)[0] == {"2026-10": 0.8}
+    assert gm.core_cpi_source("IN", "IND", data) is None
