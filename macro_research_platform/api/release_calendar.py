@@ -87,6 +87,60 @@ def first_friday_after(d: date) -> date:
     return d
 
 
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    d = date(year, month, 1)
+    d += timedelta(days=(weekday - d.weekday()) % 7)
+    return d + timedelta(weeks=n - 1)
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> date:
+    d = date(year, month, calendar.monthrange(year, month)[1])
+    return d - timedelta(days=(d.weekday() - weekday) % 7)
+
+
+def _observed(d: date) -> date:
+    return d - timedelta(days=1) if d.weekday() == 5 else d + timedelta(days=1) if d.weekday() == 6 else d
+
+
+def us_federal_holidays(year: int) -> set:
+    """US federal holidays (observed dates) — the days federal statistical agencies do not publish."""
+    return {
+        _observed(date(year, 1, 1)), _nth_weekday(year, 1, 0, 3), _nth_weekday(year, 2, 0, 3),
+        _last_weekday(year, 5, 0), _observed(date(year, 6, 19)), _observed(date(year, 7, 4)),
+        _nth_weekday(year, 9, 0, 1), _nth_weekday(year, 10, 0, 2), _observed(date(year, 11, 11)),
+        _nth_weekday(year, 11, 3, 4), _observed(date(year, 12, 25)),
+    }
+
+
+def is_publication_day(d: date) -> bool:
+    """A weekday that is not a US federal holiday."""
+    return d.weekday() < 5 and d not in us_federal_holidays(d.year)
+
+
+def next_publication_day(d: date) -> date:
+    """`d`, or the next weekday that is not a US federal holiday (an estimated date never lands on one)."""
+    while not is_publication_day(d):
+        d += timedelta(days=1)
+    return d
+
+
+def jobs_report_date(period: date) -> date:
+    """Expected Employment Situation release for the month starting at `period` (BLS rule): the third Friday after
+    the reference week (Sunday–Saturday week containing the 12th). On New Year's Day it moves a week later (as on
+    8 Jan 2021); on another holiday to the business day before (as on 2 Jul 2020)."""
+    twelfth = period.replace(day=12)
+    week_end = twelfth + timedelta(days=(5 - twelfth.weekday()) % 7)        # Saturday of the reference week
+    release = first_friday_after(week_end) + timedelta(weeks=2)
+    if is_publication_day(release):
+        return release
+    if release.month == 1 and release.day == 1:
+        return release + timedelta(weeks=1)
+    d = release - timedelta(days=1)
+    while not is_publication_day(d):
+        d -= timedelta(days=1)
+    return d
+
+
 # ── Period arithmetic ────────────────────────────────────────────────────────
 def _is_bday(d: date) -> bool:
     return d.weekday() < 5
@@ -205,7 +259,9 @@ def assess(spec: SeriesSpec, last_obs: Optional[date], today: date) -> Dict:
     nxt = shift_period(last, f, 1)
     nxt_release = release_due(nxt, spec)
     if spec.series_id in _FIRST_FRIDAY_SERIES:
-        nxt_release = first_friday_after(period_end(nxt, f))
+        nxt_release = jobs_report_date(nxt)
+    elif f != "D":
+        nxt_release = next_publication_day(nxt_release)
     # Age tolerance in calendar days from the observation date (for older consumers).
     tol = (_grace_end(release_due(nxt, spec), spec) - last).days
     return {**base, "status": status, "state": state,

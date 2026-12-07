@@ -89,3 +89,39 @@ def test_upcoming_releases_include_fomc_and_skip_daily():
     assert "FOMC rate decision" in names and all(u["nextRelease"] >= "2026-10-04" for u in up)
     assert not any(u["frequency"] == "Daily" for u in up)
     assert up == sorted(up, key=lambda u: u["nextRelease"])
+
+
+# ── Estimated release dates are publication days (macro page audit 2026-12) ─────────────────────────────────
+from api.release_calendar import jobs_report_date, next_publication_day, us_federal_holidays  # noqa: E402
+
+
+@pytest.mark.parametrize("period,expected", [
+    (date(2026, 10, 1), date(2026, 11, 6)),
+    (date(2026, 11, 1), date(2026, 12, 4)),
+    (date(2026, 12, 1), date(2027, 1, 8)),       # third Friday is New Year's Day → a week later
+    (date(2020, 12, 1), date(2021, 1, 8)),       # BLS published the Dec-2020 report on 8 Jan 2021
+    (date(2020, 6, 1), date(2020, 7, 2)),        # 3 Jul 2020 observed Independence Day → Thursday 2 Jul
+    (date(2027, 1, 1), date(2027, 2, 5)),
+])
+def test_jobs_report_follows_the_bls_rule(period, expected):
+    assert jobs_report_date(period) == expected
+
+
+def test_december_jobs_report_is_not_on_new_years_day():
+    r = assess(SPEC["PAYEMS"], date(2026, 11, 1), date(2026, 12, 7))
+    assert r["next_expected_release"] == "2027-01-08"
+
+
+def test_estimated_monthly_dates_skip_weekends_and_holidays():
+    assert next_publication_day(date(2027, 1, 2)) == date(2027, 1, 4)        # Saturday → Monday
+    assert next_publication_day(date(2026, 12, 25)) == date(2026, 12, 28)    # Christmas (Fri) → Monday
+    assert next_publication_day(date(2026, 12, 8)) == date(2026, 12, 8)
+    r = assess(SPEC["FEDFUNDS"], date(2026, 11, 1), date(2026, 12, 7))
+    d = date.fromisoformat(r["next_expected_release"])
+    assert d.weekday() < 5 and d not in us_federal_holidays(d.year)
+
+
+def test_federal_holidays_observed_dates():
+    h = us_federal_holidays(2026)
+    assert date(2026, 7, 3) in h and date(2026, 7, 4) not in h               # 4 July 2026 is a Saturday
+    assert date(2026, 11, 26) in h and date(2026, 1, 19) in h                # Thanksgiving, MLK day

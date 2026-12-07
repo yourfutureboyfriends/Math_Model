@@ -120,3 +120,18 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   February), DE 9 tenors, JP 15, CA 6, AU 4, all dated 2–4 Dec; euro AAA verified directly (11 tenors, 2026-12-04)
   — the copy cached before the fix expires within 3 h. Tests: `api/tests/test_official_curves.py` (7),
   `YieldCurveSection.test.tsx`; `test_rates_curve_consistency.py` now stubs the official fetch (hermetic).
+* **Stage 3 — Release dates on publication days (done).** `api/release_calendar.py`: the jobs report (payrolls,
+  unemployment, real-time Sahm) follows the BLS rule — third Friday after the reference week, a week later on New
+  Year's Day, the business day before on another holiday (reproduces 8 Jan 2021 and 2 Jul 2020); every other
+  estimated monthly/quarterly/weekly date rolls off weekends and US federal holidays (observed). Agency-scheduled
+  dates from FRED's release calendar are unchanged. Live check: next payrolls 2027-01-08 (was New Year's Day),
+  fed funds monthly average 2027-01-04 (was Saturday 2 Jan). Tests: 11 new cases in `test_release_calendar.py`.
+
+## 5. What is left
+
+* Stage 4 — US net liquidity (WALCL − RRP − TGA, reserves) in Financial Conditions, reweighting the DXY-heavy score.
+* Stage 5 — Global core inflation and wage detail; unemployment for CN / IN / BR from national sources.
+* Stage 6 — Housekeeping: "Deflation" vs "Slowdown" wording between the quadrant and transition panels; retire or
+  relabel Regional Equity Regimes (equity momentum only); cold-start "FRED / Yahoo is down" toasts.
+* Business-cycle coverage for the 13 markets the OECD does not publish (mostly Asia and the Gulf).
+* Non-US nowcasts: no free model output exists; the business-cycle board is the stand-in.
