@@ -48,9 +48,9 @@ import { mlQueryClient, send, useFeaturesQ, useHistoryQ, useInputsQ, useKnowledg
 import { KNOWN_TASKS, ML_TABS, type Weights, ensemble, forward, setMlTab, setMlTask, skillText, useMlTab, useMlTask, validWeights } from '@/components/ml/mlShared';
 import { errorMessage } from '@/lib/errors';
 
-const MODEL_ORDER = ['champion', 'network', 'factor_logit', 'factor_network', 'forest', 'boosting', 'regime_switch', 'deep_sequence', 'sections', 'autonomous_tft', 'average'];
+const MODEL_ORDER = ['champion', 'network', 'factor_logit', 'factor_network', 'forest', 'boosting', 'regime_switch', 'deep_sequence', 'sections', 'autonomous_tft', 'average', 'top5'];
 const SHORT: Record<string, string> = { champion: 'Logistic', network: 'Neural net', factor_logit: 'Factor', factor_network: 'Factor NN', forest: 'Forest',
-  boosting: 'Boosting', regime_switch: 'Regime', deep_sequence: 'Deep GRU', sections: 'Sections', autonomous_tft: 'Autonomous TFT', average: 'Average' };
+  boosting: 'Boosting', regime_switch: 'Regime', deep_sequence: 'Deep GRU', sections: 'Sections', autonomous_tft: 'Autonomous TFT', average: 'Average', top5: 'Best five' };
 /** A model's short label; unknown keys are shown as sent rather than as a blank. */
 const short = (m: string | undefined | null) => (m ? SHORT[m] ?? m : '—');
 const PICK_KEY = 'ml_compare';

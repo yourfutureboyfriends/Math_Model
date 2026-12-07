@@ -59,7 +59,13 @@ MIN_LIVE_MONTHS = 24
 BACKTEST_TTL = 30 * 24 * 3600
 ROSTER = ["champion", "network", "factor_logit", "factor_network", "forest", "boosting", "regime_switch", "deep_sequence", "sections"]
 LOCAL = [k for k in ROSTER if k not in ("deep_sequence", "sections")]   # fitted per task here; deep and sections bring their own refits
-CANDIDATES = ROSTER[1:] + ["average"]
+CANDIDATES = ROSTER[1:] + ["average", "top5"]
+# Combinations that include the deep model: their records and promotions are versioned by its fingerprint.
+DEEP_DEPENDENT = ("deep_sequence", "average", "top5")
+# Best-five average: equal weights over the models with the lowest Brier on the last ten years of known outcomes,
+# re-chosen each year (docs/neural_network_upgrade_2026-12.md, Stage D: beat the all-model average on 5 of 9 tasks in
+# the combination experiment; selected after trying eight rules, so it earns its place only through the usual gate).
+TOP_K, TOP_WINDOW = 5, 120
 MODEL_INFO = {
     "champion": ("Logistic (core inputs)", "Regularised logistic regression on the task's few chosen inputs — the baseline."),
     "network": ("Neural network (core, tuned)", "Ten one-hidden-layer networks on the core inputs, averaged; size and regularisation chosen each refit."),
@@ -72,6 +78,8 @@ MODEL_INFO = {
     "sections": ("Section experts + situation gate", "One expert per economic section (rates, credit, financial conditions, labour, activity, housing, inflation, money, markets, sentiment) on every input incl. newer series; a gate weights them by the situation (curve, credit stress, inflation, labour, volatility)."),
     "autonomous_tft": ("Autonomous TFT / GAT", "Temporal fusion transformer with a graph-attention layer, trained by the autonomous pipeline; serves automatically once its prospective evidence gates pass, without a PM/risk sign-off."),
     "average": ("Average of all models", "Equal-weight average of every model, recalibrated."),
+    "top5": ("Best-five average", "Equal-weight average of the five models with the lowest Brier score over the last ten "
+                                  "years of known outcomes, re-chosen each year."),
 }
 _ready: set = set()      # database files whose tables this process has already ensured
 # Bump when forecasting logic outside the functions hashed in model_definition_digest changes (for example the
@@ -433,6 +441,28 @@ def _parallel_origins(args: List[tuple]) -> List[Dict[str, List[float]]]:
         return Parallel(n_jobs=n)(delayed(_fit_origin)(*a) for a in args)
 
 
+def trailing_best(cal: Dict[str, Any], y: np.ndarray, known: List[int], names: List[str], k: int = TOP_K) -> List[str]:
+    """The k models with the lowest Brier over the last TOP_WINDOW known months (all of them with under 60). Pure."""
+    idx = list(known)[-TOP_WINDOW:]
+    if len(idx) < 60:
+        return list(names)
+    brier = {n: float(np.mean((np.asarray(cal[n], float)[idx] - y[idx]) ** 2)) for n in names}
+    return sorted(names, key=lambda n: (brier[n], n))[:k]
+
+
+def top_k_series(cal: Dict[str, Any], y: np.ndarray, tm: List[str], known_after: int,
+                 names: List[str]) -> Tuple[np.ndarray, Dict[int, List[str]]]:
+    """Best-k average per month, members re-chosen each year from months whose outcome was known by its cutoff."""
+    out, chosen = np.empty(len(tm)), {}
+    for i, m in enumerate(tm):
+        yr = int(m[:4])
+        if yr not in chosen:
+            cut = cutoff(yr, known_after)
+            chosen[yr] = trailing_best(cal, y, [j for j in range(i) if tm[j] < cut], names)
+        out[i] = float(np.mean([cal[n][i] for n in chosen[yr]]))
+    return out, chosen
+
+
 def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[str]] = None,
                  panel_keys_: Optional[List[str]] = None, deep: Optional[Dict[str, float]] = None,
                  sections: Optional[Dict[str, float]] = None) -> Optional[Dict[str, Any]]:
@@ -476,6 +506,9 @@ def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[s
             raw[k] = [c if not np.isfinite(d) else d for d, c in zip(raw[k], raw["champion"])]
     cal = {k: _platt_series(raw[k], ys, tm, task.known_after) for k in roster}
     cal["average"] = np.mean([cal[k] for k in roster], axis=0)
+    cal["top5"], _ = top_k_series(cal, np.array(ys), tm, task.known_after, roster)
+    now_cut = cutoff(datetime.now(timezone.utc).year, task.known_after)
+    top5_members = trailing_best(cal, np.array(ys), [j for j, m in enumerate(tm) if m < now_cut], roster)
     base = []
     for i, m in enumerate(tm):
         cut = cutoff(int(m[:4]), task.known_after)
@@ -502,7 +535,7 @@ def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[s
         d = (cal["champion"] - y) ** 2 - (cal[k] - y) ** 2
         gains[k] = {"brier": round(float(d.mean()), 5), "p_no_gain": round(_block_p(d, tm), 3)}
     return {"from": tm[0], "to": tm[-1], "forecasts": len(tm), "positive_share": round(float(y.mean()), 3),
-            "overall": {k: score(v, allm) for k, v in cal.items()}, "by_era": eras, "gains": gains,
+            "overall": {k: score(v, allm) for k, v in cal.items()}, "by_era": eras, "gains": gains, "top5_members": top5_members,
             "history": {"months": tm, "y": ys, "raw": {k: [round(float(v), 5) for v in raw[k]] for k in roster}}}
 
 
@@ -544,7 +577,7 @@ def artifact_version(task: str, model: str, month: str, backtest_key: Optional[s
     from api.ml.deep_config import fingerprint
     body = json.dumps({'task': task, 'model': model, 'month': month, 'backtest': backtest_key,
                        'engine': hashlib.sha256(open(__file__, 'rb').read()).hexdigest(),
-                       'deep': fingerprint() if model in ('deep_sequence', 'average') else None}, sort_keys=True, separators=(',', ':'))
+                       'deep': fingerprint() if model in DEEP_DEPENDENT else None}, sort_keys=True, separators=(',', ':'))
     return f"{month}-{hashlib.sha256(body.encode()).hexdigest()[:12]}"
 
 
@@ -552,7 +585,7 @@ def log_forecast(task: str, model: str, month: str, p: float, *, artifact: Optio
                  info_cutoff: Optional[str] = None) -> None:
     from api.ml.forecast_contract import target_version
     _init()
-    if model in ('deep_sequence','average'):
+    if model in DEEP_DEPENDENT:
         from api.ml.deep_config import fingerprint
         model=model+'__'+fingerprint()
     with _conn() as c:
@@ -575,7 +608,7 @@ def live_record(task: Task, target: Optional[Dict[str, int]] = None) -> Dict[str
     month_index=datetime.now(timezone.utc).year*12+datetime.now(timezone.utc).month-1-task.known_after
     known_before=f"{month_index//12}-{month_index%12+1:02d}"
     for r in rows:
-        for versioned in ('deep_sequence','average'):
+        for versioned in DEEP_DEPENDENT:
             if r['model']==versioned or r['model'].startswith(versioned+'__'):
                 if r['model']!=versioned+'__'+deep_key.split('__',1)[1]:r['model']='obsolete_version'
                 else:r['model']=versioned
@@ -602,7 +635,7 @@ def previous_forecast(task: str, model: str, month: str, probability: Optional[f
     """The latest forecast logged for an earlier month by the same model key, and the change to `probability` (in
     percentage points). Logged forecasts are never rewritten, so this is what the page said then — the change includes
     any refit or model change in between, not only new data. Versioned deep models have no stable key: None."""
-    if model in ("deep_sequence", "average"):
+    if model in DEEP_DEPENDENT:
         return None
     _init()
     with _conn() as c:
@@ -621,7 +654,7 @@ def promoted(task: str) -> Optional[Dict[str, Any]]:
     with _conn() as c:
         r = c.execute("SELECT * FROM ml_promotions WHERE task = ?", (task,)).fetchone()
     result=dict(r) if r else None
-    if result and result['model'] in ('deep_sequence','average'):
+    if result and result['model'] in DEEP_DEPENDENT:
         from api.ml.deep_config import fingerprint
         if result.get('model_version')!=fingerprint():return None
     return result
@@ -644,7 +677,7 @@ def promote(task_name: str, user: str, model: Optional[str] = None, note: str = 
     with _conn() as c:
         from api.ml.deep_config import fingerprint
         c.execute("INSERT OR REPLACE INTO ml_promotions (task,model,approved_by,approved_at,note,model_version) VALUES (?,?,?,?,?,?)",
-                  (task_name,model,user,datetime.now(timezone.utc).isoformat(timespec="seconds"),note[:500],fingerprint() if model in ('deep_sequence','average') else None))
+                  (task_name,model,user,datetime.now(timezone.utc).isoformat(timespec="seconds"),note[:500],fingerprint() if model in DEEP_DEPENDENT else None))
     return {"task": task_name, "promoted": model, "by": user}
 
 
@@ -759,6 +792,9 @@ def compute(task: Task) -> Dict[str, Any]:
         coef = R.learned_platt(hist.get("raw", {}).get(k, []), hist.get("y", [])) if hist else None
         probs[k] = R.platt_apply(coef, raw)
     probs["average"] = float(np.mean([probs[k] for k in raws]))
+    members = [k for k in ((bt or {}).get("top5_members") or []) if k in probs]
+    if members:
+        probs["top5"] = float(np.mean([probs[k] for k in members]))
     net: BaggedNet = models["network"].m
     each = net.predict_each(c_now)[:, 0]
     net_cal = R.learned_platt(hist.get("raw", {}).get("network", []), hist.get("y", [])) if hist else None
@@ -1215,6 +1251,8 @@ def history(name: str) -> Optional[Dict[str, Any]]:
     cal = {k: [round(float(v), 4) for v in _platt_series(raw, ys, tm, task.known_after)] for k, raw in h["raw"].items()}
     if cal:
         cal["average"] = [round(float(np.mean([cal[k][i] for k in h["raw"]])), 4) for i in range(len(tm))]
+        top5, _ = top_k_series({k: cal[k] for k in h["raw"]}, np.array(ys, float), tm, task.known_after, list(h["raw"]))
+        cal["top5"] = [round(float(v), 4) for v in top5]
     from api.ml.campaigns import mask_months
     shown, masked = mask_months(name, tm, list(ys))
     return {"task": name, "months": tm, "outcome": shown, "models": cal, "restricted_outcomes_masked": masked,
@@ -1234,12 +1272,12 @@ def registry() -> Dict[str, Any]:
         r["flags"] = json.loads(r.get("flags") or "[]")
     from api.ml.deep_config import fingerprint
     version=fingerprint()
-    for p in promos:p['active']=p['model'] not in ('deep_sequence','average') or p.get('model_version')==version
+    for p in promos:p['active']=p['model'] not in DEEP_DEPENDENT or p.get('model_version')==version
     model_counts={}
     with _conn() as c:cohorts=[dict(r) for r in c.execute('SELECT task,model,month FROM ml_forecasts')]
     for r in cohorts:
         key=r['model']
-        for v in ('deep_sequence','average'):
+        for v in DEEP_DEPENDENT:
             if key==v+'__'+version:key=v
         model_counts.setdefault((r['task'],key),set()).add(r['month'])
     stages = []
@@ -1248,7 +1286,7 @@ def registry() -> Dict[str, Any]:
         d = cached(name)
         # the autonomous model serves without a promotion record once its own gates pass; show it as production then
         auto = ((d or {}).get("signal") or {}).get("model") == "autonomous_tft"
-        for k in ROSTER + (["autonomous_tft"] if auto else []) + ["average"]:
+        for k in ROSTER + (["autonomous_tft"] if auto else []) + ["average", "top5"]:
             stage = ("production" if k == "autonomous_tft" else "shadow") if auto else \
                     "production" if (prom and prom["model"] == k) or (not prom and k == "champion") else "shadow"
             rec = ((d or {}).get("models") or {}).get(k) or {}

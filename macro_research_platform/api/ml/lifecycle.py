@@ -77,7 +77,7 @@ def incumbent_log(task, model):
         return [FC.factor_forecast(r, r.get('model_digest')) for r in L.events('forecast', 100000) if r.get('candidate_id') == cid]
     from api.ml import engine
     from api.ml.deep_config import fingerprint
-    keys = [model] + ([model + '__' + fingerprint()] if model in ('deep_sequence', 'average') else [])
+    keys = [model] + ([model + '__' + fingerprint()] if model in engine.DEEP_DEPENDENT else [])
     engine._init()
     with engine._conn() as c:
         rows = c.execute('SELECT * FROM ml_forecasts WHERE task=? AND model IN (%s) ORDER BY logged_at'

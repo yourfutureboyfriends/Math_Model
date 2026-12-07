@@ -72,6 +72,36 @@ and still goes through the existing promotion gates — that is a decision for t
 
 (updated as stages land)
 
+* **Stage D1 — forecast combination (done; new gated candidate).** `scripts/ml_combination_experiment.py` re-scores
+  the engine's stored walk-forward predictions (no refits; campaign-restricted months excluded via
+  `campaigns.mask_months`), recalibrated with the engine's walk-forward Platt map, under eight combination rules, each
+  using only outcomes known before its yearly cutoff. Brier skill against the base rate:
+
+  | Rule | Recession | Inflation | Unemployment | Fed cut | Ind. prod. | Mean of 9 tasks |
+  |---|---|---|---|---|---|---|
+  | **average** (current) | 0.276 | 0.194 | 0.320 | 0.251 | 0.117 | 0.138 |
+  | average, recalibrated | 0.107 | 0.208 | 0.298 | 0.229 | 0.069 | — |
+  | logit pool, recalibrated | 0.179 | 0.203 | 0.287 | 0.235 | 0.071 | — |
+  | inverse-Brier weights | 0.156 | 0.213 | 0.299 | 0.232 | 0.070 | — |
+  | stacking (L2 logistic) | −0.017 | 0.217 | 0.311 | 0.310 | 0.065 | — |
+  | top-3 | 0.253 | 0.236 | 0.307 | 0.248 | 0.087 | — |
+  | **top-5** | **0.301** | **0.231** | **0.334** | **0.258** | **0.138** | **0.146** |
+  | screened (positive trailing skill) | 0.254 | 0.211 | 0.324 | 0.269 | 0.132 | — |
+
+  The equal-weight average is hard to beat — estimated weights (inverse-Brier, stacking) and recalibrating the pool all
+  lose, the "forecast combination puzzle" (Stock & Watson, 2004; Smith & Wallis, 2009). The exception is **top-5**: an
+  equal-weight average of the five models with the lowest Brier over the trailing 120 known months, re-chosen each year.
+  It beats the average on 5 of 9 tasks (inflation p < 0.0005 by year-block bootstrap, which survives a Bonferroni
+  correction for the ~72 comparisons; the others individually do not), is level on yields and housing, and slightly
+  worse on equity drawdown and oil, where no model has skill.
+
+  Because it was chosen after trying eight rules, it is **added as a candidate, not served**: `engine` now computes a
+  `top5` walk-forward series (`trailing_best`, `top_k_series`; members from known outcomes only) and a live forecast
+  from the current members, logs it, and puts it through the existing gate — Bonferroni-adjusted significance against
+  the champion, not worse since 2013, 24 live-scored months, human approval. It is versioned with the deep model like
+  `average` (`DEEP_DEPENDENT`). Shown on the ML page as "Best five". Takes effect at the next native fit (the model
+  code digest changed). Tests: `api/tests/test_ml_top5.py` (3), `test_ml_engine.py` updated.
+
 * **Stage A — compact profile (done; modest result).** `scripts/deep_profile_experiment.py` runs walk-forward for
   several profiles on the same frame, origins, refit schedule, seeds and label purge, and scores the months they all
   forecast (442–452 per task), raw and after the engine's own walk-forward Platt recalibration. Brier skill against the

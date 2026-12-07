@@ -12,7 +12,7 @@ import { fitStateText } from './SignalBoard.lib';
 
 const MODEL_LABEL: Record<string, string> = {
   champion: 'Logistic', network: 'Neural net', factor_logit: 'Factor', factor_network: 'Factor NN', forest: 'Forest', boosting: 'Boosting',
-  regime_switch: 'Regime', deep_sequence: 'Deep GRU', sections: 'Sections', autonomous_tft: 'Autonomous TFT', average: 'Average',
+  regime_switch: 'Regime', deep_sequence: 'Deep GRU', sections: 'Sections', autonomous_tft: 'Autonomous TFT', average: 'Average', top5: 'Best five',
 };
 const modelLabel = (m?: string | null) => (m ? MODEL_LABEL[m] ?? m : '—');
 const clamp = (v: number) => Math.max(0, Math.min(100, v * 100));

@@ -58,7 +58,8 @@ def test_walk_forward_scores_both_models_out_of_sample():
     bt = E.walk_forward(task, E.dataset(task, feats, _panel(months))["rows"], roster=["champion", "factor_logit", "boosting"])
     assert bt and bt["forecasts"] >= 60 and bt["from"] >= "1987-01"           # first refit after 12 years of history
     assert bt["overall"]["champion"]["auroc"] > 0.7                            # the signal in `a` is learned
-    assert set(bt["gains"]) == {"factor_logit", "boosting", "average"} and 0 <= bt["gains"]["boosting"]["p_no_gain"] <= 1
+    assert set(bt["gains"]) == {"factor_logit", "boosting", "average", "top5"} and 0 <= bt["gains"]["boosting"]["p_no_gain"] <= 1
+    assert set(bt["top5_members"]) <= {"champion", "factor_logit", "boosting"}
 
 
 def test_data_checks_flag_extrapolation_and_drift():
