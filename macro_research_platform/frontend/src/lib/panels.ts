@@ -119,7 +119,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'fx-monitor': 'FX',
   'commodities-dashboard': 'Commodities',
   'fixed-income-dashboard': 'Fixed Income',
-  international: 'International Macro',
+  international: 'Regional Equity Regimes',
   reflexivity: 'Cross-Asset Feedback Loops',
   transmission: 'Policy Transmission',
   'event-dataset': 'Macro Event Dataset',

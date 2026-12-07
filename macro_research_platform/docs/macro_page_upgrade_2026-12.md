@@ -146,10 +146,17 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   current data was found (OECD/ECB wage series are quarterly and lag 1–2 quarters). Tests:
   `api/tests/test_global_core_inflation.py` (6), a core-definition case in `RegionalMacroSection.lib.test.ts`.
 
+* **Stage 6 — Housekeeping (done).** The Quadrants panel shows the API's "Deflation" state as "Slowdown" (with the
+  definition on hover), matching the regime engine, transition matrix and playbook. "International Macro" is renamed
+  "Regional Equity Regimes" in the sidebar, command palette and labels, moved from Economies to Cross-asset, and its
+  help says it reads equity momentum only. The "FRED / Yahoo is down" alerts were checked against
+  `data/processed/monitor/events.jsonl`: they were real failures of the live server's 10-minute feed probe
+  (11:15–11:29 and 11:35–11:39 UTC), coinciding with restarts and heavy test runs against FRED/Yahoo from the same
+  machine, already filtered by the 45 s confirmation in `api/ops_monitor.py` — so no change: muting them would also
+  hide real outages.
+
 ## 5. What is left
 
 * Core inflation for Japan and the large EMs, unemployment for China and India, wage growth — no free current source found.
-* Stage 6 — Housekeeping: "Deflation" vs "Slowdown" wording between the quadrant and transition panels; retire or
-  relabel Regional Equity Regimes (equity momentum only); cold-start "FRED / Yahoo is down" toasts.
 * Business-cycle coverage for the 13 markets the OECD does not publish (mostly Asia and the Gulf).
 * Non-US nowcasts: no free model output exists; the business-cycle board is the stand-in.

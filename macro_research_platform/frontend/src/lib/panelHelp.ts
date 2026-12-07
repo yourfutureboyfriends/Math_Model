@@ -355,8 +355,8 @@ export const PANEL_HELP: Record<string, PanelHelp> = {
     read: 'Spreads = extra yield over Treasuries; widening means more credit stress. Breakeven = market-implied inflation.',
   },
   international: {
-    what: 'Equity regime for the US, Europe, UK and Japan, and how in-sync they are.',
-    read: 'Divergence shows how far each region is from the others. High sync = less regional diversification.',
+    what: 'Equity-market regime for the US, Europe, UK and Japan (read from index momentum only), and how in-sync they are.',
+    read: 'Divergence shows how far each region is from the others. High sync = less regional diversification. For the economies themselves use Global Macro and Global Business Cycle.',
   },
   reflexivity: {
     what: 'Self-reinforcing feedback loops across markets (e.g. falling stocks → wider credit spreads → more selling).',

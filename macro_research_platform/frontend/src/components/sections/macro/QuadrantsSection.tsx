@@ -2,7 +2,7 @@
  * QuadrantsSection — Bridgewater Four Quadrants (Phase 1).
  *
  * Classifies the environment on two independent axes — growth surprise × inflation surprise —
- * into Reflation / Goldilocks / Stagflation / Deflation, shows the favored/unfavored asset
+ * into Reflation / Goldilocks / Stagflation / Slowdown (the API's "Deflation"), shows the favored/unfavored asset
  * playbook, and cross-validates against the app's 6-regime label. Reads /api/v1/quadrants.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -13,6 +13,11 @@ import { errorMessage } from '@/lib/errors';
 import type { QuadrantsResponse } from '@/types/macro';
 
 const CELLS = ['Reflation', 'Goldilocks', 'Stagflation', 'Deflation'];
+// The API calls growth ↓ / inflation ↓ "Deflation"; the regime engine, transition matrix and playbook call the same
+// state "Slowdown". Show one word everywhere, with the definition on hover.
+const LABEL: Record<string, string> = { Deflation: 'Slowdown' };
+const HINT: Record<string, string> = { Reflation: 'growth ↑, inflation ↑', Goldilocks: 'growth ↑, inflation ↓',
+  Stagflation: 'growth ↓, inflation ↑', Deflation: 'growth ↓, inflation ↓ (deflationary slowdown)' };
 
 export function QuadrantsSection() {
   const [data, setData] = useState<QuadrantsResponse | null>(null);
@@ -62,8 +67,8 @@ export function QuadrantsSection() {
             {CELLS.map((c) => {
               const active = c === current;
               return (
-                <div key={c} className={`p-2 border text-center ${active ? 'border-bloomberg bg-bloomberg/10' : 'border-border-subtle bg-surface-1'}`}>
-                  <div className={`text-xs font-bold ${active ? 'text-bloomberg' : 'text-text-tertiary'}`}>{c}</div>
+                <div key={c} title={HINT[c]} className={`p-2 border text-center ${active ? 'border-bloomberg bg-bloomberg/10' : 'border-border-subtle bg-surface-1'}`}>
+                  <div className={`text-xs font-bold ${active ? 'text-bloomberg' : 'text-text-tertiary'}`}>{LABEL[c] ?? c}</div>
                 </div>
               );
             })}

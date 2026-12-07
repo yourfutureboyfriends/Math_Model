@@ -65,7 +65,7 @@ const PRIORITISED = [
   { id: 'gmo-forecasts', label: 'Long-Run Return Assumptions', priority: 'medium' },
   { id: 'valuation', label: 'Valuation', priority: 'medium' },
   { id: 'expected-returns', label: 'Expected Returns', priority: 'high' },
-  { id: 'international', label: 'International Macro', priority: 'low' },
+  { id: 'international', label: 'Regional Equity Regimes', priority: 'low' },
   { id: 'reflexivity', label: 'Reflexivity Monitor', priority: 'low' },
   { id: 'transmission', label: 'Transmission', priority: 'low' },
   { id: 'factor-decomposition', label: 'Factor Decomp', priority: 'low' },
