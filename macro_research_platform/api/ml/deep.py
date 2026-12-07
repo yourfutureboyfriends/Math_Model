@@ -229,11 +229,24 @@ def _labels_known(fr: Dict[str, Any], upto: str) -> np.ndarray:
     return Y
 
 
+def validation_cut(Yw: np.ndarray, min_positives: int = 0, share: float = .85, floor: float = .65) -> int:
+    """Start of the chronological validation block: the last 15% of windows, extended back (never past `floor`) until
+    every task with positives before the block has `min_positives` positives inside it. Pure."""
+    n=len(Yw);cut=int(n*share)
+    if min_positives<=0:return cut
+    low=int(n*floor)
+    def short(c):
+        tr,va=Yw[:c],Yw[c:]
+        return any(np.nansum(tr[:,j]==1)>0 and np.nansum(va[:,j]==1)<min_positives for j in range(Yw.shape[1]))
+    while cut>low and short(cut):cut-=1
+    return cut
+
+
 def _prepare(fr,train_end,origin,cfg):
     Y=_labels_known(fr,origin)
     idx=[i for i in range(SEQ-1,train_end) if np.isfinite(Y[i]).any()]
     if len(idx)<120:raise ValueError('Need at least 120 labelled sequence windows')
-    cut=int(len(idx)*.85);validation_origin=fr['months'][idx[cut]]
+    cut=validation_cut(Y[idx],getattr(cfg,'min_val_positives',0));validation_origin=fr['months'][idx[cut]]
     # Inner-validation transformations see training features only, not holdout features.
     X=_features(fr,idx[cut]);Yw=Y[idx].astype(np.float32)
     inner_known=_labels_known(fr,validation_origin)

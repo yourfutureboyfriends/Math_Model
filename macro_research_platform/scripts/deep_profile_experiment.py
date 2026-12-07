@@ -9,7 +9,8 @@ months every profile forecast, per task:
   Brier, Brier skill against the base rate known at each refit (the share of positive labels known by its origin),
   AUC, and the same by era (1985–1999, 2000–2012, 2013–now) — for the raw probabilities and after the engine's own
   walk-forward Platt recalibration (`engine._platt_series`, fitted only on earlier months whose labels were known),
-  which is how every model is scored and served.
+  which is how every model is scored and served. Each variant also gets the year-block bootstrap probability that it is
+  no better than the first profile's same variant (`engine._block_p`, as the engine's own gate uses).
 
 Writes data/processed/ml_experiments/deep_profiles_<date>.json and prints a table. Research evidence only: nothing is
 promoted or served from here.
@@ -79,7 +80,12 @@ def score(fr, preds_by_profile):
             raw = [preds[t][m] for m in common]
             variants[name] = np.array(raw)
             variants[name + "_calibrated"] = _platt_series(raw, [int(v) for v in y], common, fr["known_after"][j])
+        from api.ml.engine import _block_p
+        first = list(preds_by_profile)[0]
         for name, p in variants.items():
+            ref = variants[first + ("_calibrated" if name.endswith("_calibrated") else "")]
+            d = (ref[ok] - y[ok]) ** 2 - (p[ok] - y[ok]) ** 2
+            p_vs_first = None if name in (first, first + "_calibrated") else round(_block_p(d, [m for m, k in zip(common, ok) if k]), 3)
             brier, brier_base = float(np.mean((p[ok] - y[ok]) ** 2)), float(np.mean((b[ok] - y[ok]) ** 2))
             eras = {}
             for label, a, z in ERAS:
@@ -89,6 +95,7 @@ def score(fr, preds_by_profile):
                     eras[label] = {"skill": round(1 - float(np.mean((p[sel] - y[sel]) ** 2)) / bb, 3) if bb else None,
                                    "auc": round(auc(p[sel], y[sel]), 3) if auc(p[sel], y[sel]) is not None else None}
             row[name] = {"brier": round(brier, 4), "skill": round(1 - brier / brier_base, 3) if brier_base else None,
+                         "p_no_gain_vs_first": p_vs_first,
                          "auc": round(auc(p[ok], y[ok]), 3) if auc(p[ok], y[ok]) is not None else None, "by_era": eras}
         result[t] = row
     return result

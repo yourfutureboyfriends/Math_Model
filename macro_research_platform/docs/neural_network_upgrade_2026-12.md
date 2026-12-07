@@ -63,7 +63,7 @@ and macro samples predicts.
 | A | New opt-in profile **`compact`**: hidden 16, one GRU layer, no attention, dropout 0.3, weight decay 0.01, Gaussian input noise 0.1, and a **wide linear path** from the latest month's inputs to every task logit. The existing profiles and their fingerprints are unchanged, so the live record and fold caches of `expanded` stay valid. | Walk-forward on the same frame, origins and seeds as `expanded`: Brier skill against the expanding base rate and AUC per task, plus the share of tasks improved. |
 | B | Visualizer: an **evidence strip** on the live view — per task, the deep model's walk-forward skill and AUC beside the best alternative and its rank — so a viewer sees how much to trust the animated flow. | Browser check; unit tests. |
 | C | Visualizer: **per-module occlusion effects** in the measured trace — how much each specialist module moves each task's probability this month (inputs of that module set to their training mean). This is more informative than routing weights, which are descriptive and not causal. | Unit test on a toy network; browser check after the next measured checkpoint. |
-| D (next) | Longer chronological validation with a minimum number of positives per task (the 15 % block often has none); multi-task loss balancing; stochastic weight averaging; a significance test (block bootstrap of the Brier difference) in the A/B harness. | Same harness. Given §1, the larger gain is likely in the ensemble (the average of all models is the best recession model), not in a bigger network. |
+| D | Done: forecast combination (D1, best-five candidate), validation block and significance test (D2, negative). Still open: multi-task loss balancing, stochastic weight averaging. | Same harness, with its significance test. Expect little: the evidence so far says the network's size and training details matter less than combining models. |
 
 Switching the served profile from `expanded` to `compact` resets the deep live-record cohort (the fingerprint changes)
 and still goes through the existing promotion gates — that is a decision for the user, made on the Stage A evidence.
@@ -71,6 +71,16 @@ and still goes through the existing promotion gates — that is a decision for t
 ## 4. Progress log
 
 (updated as stages land)
+
+* **Stage D2 — validation block and significance (done; negative result).** The deep network early-stops on the last
+  15 % of each training window, which often holds no positives for rare events. New opt-in `min_val_positives`
+  (`deep.validation_cut`: extend the block back, at most to 35 %, until each task with training positives has that
+  many to validate on; off by default, outside existing fingerprints). With 5, the compact network got **worse** on 7 of
+  9 tasks (recession, calibrated: 0.104 → 0.029) — moving the most recent windows out of training costs more than the
+  better checkpoint choice gains. Left off. The A/B harness now reports a year-block bootstrap p-value against the
+  first profile: compact vs expanded, calibrated, p ≥ 0.17 on every task — **no significant difference either way**,
+  so "compact is as good at ~1/20 the size" is the defensible reading, not "compact is better". Tests:
+  `api/tests/test_deep_validation.py` (5).
 
 * **Stage D1 — forecast combination (done; new gated candidate).** `scripts/ml_combination_experiment.py` re-scores
   the engine's stored walk-forward predictions (no refits; campaign-restricted months excluded via
