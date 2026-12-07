@@ -89,3 +89,9 @@ def test_singstat_rows_periods_and_repeated_labels():
 def test_abs_csv_quarters():
     text = "STRUCTURE,TIME_PERIOD,OBS_VALUE\nDATAFLOW,2026-Q2,3.2\nDATAFLOW,2026-Q3,3.5\nDATAFLOW,2026-Q4,\n"
     assert ns.parse_abs_csv(text) == {"2026-Q2": 3.2, "2026-Q3": 3.5}
+
+
+def test_ndc_csv_trend_removed_leading_index():
+    text = ('"Date","領先指標綜合指數","領先指標不含趨勢指數","同時指標綜合指數"\n'
+            "202609,144.84,104.16,146.37\n202610,147.69,104.64,149.13\n")
+    assert ns.parse_ndc_csv(text) == {"2026-09": 104.16, "2026-10": 104.64}

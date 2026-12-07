@@ -329,3 +329,39 @@ def ecb_wage_tracker() -> Dict[str, float]:
                 {"format": "csvdata", "lastNObservations": 12}, timeout=90).text
     return {r["TIME_PERIOD"]: float(r["OBS_VALUE"]) for r in csv.DictReader(io.StringIO(text))
             if r.get("OBS_VALUE") not in (None, "")}
+
+
+# ── Business-cycle indicators for markets the OECD does not publish ───────────
+def parse_ndc_csv(text: str) -> Dict[str, float]:
+    """NDC '景氣指標與燈號.csv' → {YYYY-MM: leading index excluding trend (100 = trend)}."""
+    rows = list(csv.reader(io.StringIO(text)))
+    header = rows[0]
+    col = header.index("領先指標不含趨勢指數")
+    return {f"{r[0][:4]}-{r[0][4:6]}": float(r[col]) for r in rows[1:]
+            if r and re.fullmatch(r"\d{6}", r[0].strip()) and col < len(r) and r[col].strip()}
+
+
+def taiwan_leading() -> Dict[str, float]:
+    """Taiwan NDC leading index, trend removed (data.gov.tw dataset 6099 zip), {YYYY-MM: index}."""
+    import zipfile
+    meta = _get("https://data.gov.tw/api/v2/rest/dataset/6099").json()["result"]
+    url = next(d.get("resourceDownloadUrl") or d.get("resourceAccessURL") for d in meta["distribution"])
+    z = zipfile.ZipFile(io.BytesIO(_get(url).content))
+    name = next(n for n in z.namelist() if n.endswith("景氣指標與燈號.csv") and not n.startswith("schema"))
+    return parse_ndc_csv(z.read(name).decode("utf-8-sig"))
+
+
+def malaysia_leading() -> Dict[str, Dict[str, float]]:
+    """DOSM composite indices (OpenDOSM API): {"leading_yoy": {YYYY-MM: %}, "leading_diffusion": {YYYY-MM: %}}."""
+    rows = _get("https://api.data.gov.my/data-catalogue", {"id": "economic_indicators", "sort": "-date", "limit": 40}).json()
+    lead = {r["date"][:7]: float(r["leading"]) for r in rows if r.get("leading") is not None}
+    diff = {r["date"][:7]: float(r["leading_diffusion"]) for r in rows if r.get("leading_diffusion") is not None}
+    return {"leading_yoy": yoy(lead), "leading_diffusion": diff}
+
+
+def singapore_business_expectations() -> Dict[str, Dict[str, float]]:
+    """SingStat quarterly business expectations (net weighted balance, next 6 months): manufacturing and services."""
+    man = _get(SINGSTAT + "M250141").json()["Data"]
+    srv = _get(SINGSTAT + "M250431").json()["Data"]
+    return {"manufacturing": parse_singstat(man, "General Business Expectations (Forecast For Next 6 Months)"),
+            "services": parse_singstat(srv, "Total Services Sector")}

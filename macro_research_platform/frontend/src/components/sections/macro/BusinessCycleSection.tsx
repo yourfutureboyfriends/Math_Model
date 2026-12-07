@@ -49,8 +49,9 @@ function Cell({ r, spark }: { r: IndicatorReading | null; spark?: boolean }) {
   const tone = r.value >= 100 ? 'text-green' : 'text-red';
   return (
     <td className="px-2 py-1 text-right font-mono whitespace-nowrap"
-      title={`${monthLabel(r.period)} · 1m ${signed(r.change_1m)} · 3m ${signed(r.change_3m)} · ${r.status} (${r.months_behind} months behind)`}>
+      title={`${monthLabel(r.period)} · 1m ${signed(r.change_1m)} · 3m ${signed(r.change_3m)} · ${r.status} (${r.months_behind} months behind)${r.source && r.source !== 'OECD' ? ` · ${r.source}` : ''}`}>
       <span className={tone}>{fixedDp(r.value, 1)}</span>
+      {r.source && r.source !== 'OECD' && <span className="text-[9px] text-text-tertiary align-super" aria-label="national source">†</span>}
       <span className={`ml-1 text-2xs ${(r.change_1m ?? 0) >= 0 ? 'text-green' : 'text-red'}`}>{signed(r.change_1m, 1)}</span>
       {spark && <MiniSpark r={r} />}
       {r.status !== 'FRESH' && <span className={`ml-1 text-2xs ${STATUS_TONE[r.status]}`}>{monthLabel(r.period).slice(0, 3)}</span>}
@@ -110,7 +111,8 @@ export function BusinessCycleSection() {
     <div>
       {header}
       <p className="text-2xs text-text-tertiary mb-2">
-        Latest month {monthLabel(data.as_of)} · {data.coverage.covered} of {data.coverage.universe} markets covered. {data.note}
+        Latest month {monthLabel(data.as_of)} · {data.coverage.covered} of {data.coverage.universe} markets on the OECD scale
+        {data.coverage.national_only ? ` (+${data.coverage.national_only} with national indicators below)` : ''}; † = national leading index on the same 100 = trend basis. {data.note}
       </p>
 
       <div className="flex flex-wrap gap-2 mb-3" aria-label="World breadth">
@@ -187,6 +189,26 @@ export function BusinessCycleSection() {
         </table>
       </div>
 
+      {(data.national?.length ?? 0) > 0 && (
+        <div className="mt-3">
+          <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">National indicators (own units — not in the world breadth)</div>
+          <table className="w-full text-xs" aria-label="National business-cycle indicators">
+            <tbody>
+              {data.national!.flatMap((n) => n.indicators.map((i, k) => (
+                <tr key={`${n.code}-${i.label}`} className="border-b border-border-subtle">
+                  <td className="px-2 py-1 whitespace-nowrap">{k === 0 && <><span className="font-mono text-text-tertiary mr-1">{n.code}</span>{n.name}</>}</td>
+                  <td className="px-2 py-1 text-text-secondary" title={i.source}>{i.label} <span className="text-2xs text-text-tertiary">· {i.unit}</span></td>
+                  <td className="px-2 py-1 text-right font-mono whitespace-nowrap">{fixedDp(i.value, 1)}
+                    <span className={`ml-1 text-2xs ${(i.change ?? 0) >= 0 ? 'text-green' : 'text-red'}`} title={i.change_label}>{signed(i.change, 1)}</span></td>
+                  <td className={`px-2 py-1 text-2xs whitespace-nowrap ${STATUS_TONE[i.status]}`} title={`${i.months_behind} months behind`}>
+                    {i.period.includes('-Q') ? i.period : monthLabel(i.period)}{i.status !== 'FRESH' ? ` · ${i.status.toLowerCase()}` : ''}</td>
+                </tr>
+              )))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {focus && (
         <div className="mt-3 p-2 border border-border bg-surface-1" aria-label={`${focus.name} detail`}>
           <div className="flex items-center justify-between text-2xs mb-1">
@@ -212,7 +234,7 @@ export function BusinessCycleSection() {
 
       <p className="mt-2 text-2xs text-text-tertiary">
         {data.phase_rule} {data.freshness_rule}{' '}
-        {data.coverage.uncovered.length > 0 && <>Not published by the OECD: {data.coverage.uncovered.map((u) => u.name).join(', ')}.</>}
+        {data.coverage.uncovered.length > 0 && <>No free machine-readable survey found: {data.coverage.uncovered.map((u) => u.name).join(', ')}.</>}
         {(data.unavailable_indicators?.length ?? 0) > 0 && <> Could not load: {data.unavailable_indicators!.join(', ')}.</>}
       </p>
     </div>

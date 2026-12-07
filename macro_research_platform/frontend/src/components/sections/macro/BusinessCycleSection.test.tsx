@@ -62,7 +62,10 @@ const payload: BusinessCycleResponse = {
     cli_above_100: { pct: null, n: 0, count: 0 }, basis: '',
   },
   phases: { expansion: 1, slowdown: 1 },
-  coverage: { covered: 3, universe: 4, uncovered: [{ code: 'HK', name: 'Hong Kong' }] },
+  coverage: { covered: 3, national_only: 1, universe: 4, uncovered: [{ code: 'HK', name: 'Hong Kong' }] },
+  national: [{ code: 'SG', name: 'Singapore', indicators: [{ label: 'Manufacturing business expectations', unit: 'net balance, %',
+    source: 'SingStat', value: 24, period: '2026-Q3', change: 12, change_label: 'vs previous quarter', months_behind: 2,
+    status: 'FRESH', history: [] }] }],
   freshness_rule: 'rule', phase_rule: 'phases', source: 'OECD', note: 'PMI proxy.',
 };
 
@@ -79,11 +82,14 @@ describe('BusinessCycleSection', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     const text = host.textContent ?? '';
     expect(text).toContain('Global Business Cycle');
-    expect(text).toContain('3 of 4 markets covered');
+    expect(text).toContain('3 of 4 markets on the OECD scale');
     expect(text).toContain('Business conf. rising');
     expect(text).toContain('1 of 2 economies');
-    expect(text).toContain('Not published by the OECD: Hong Kong');
-    const names = [...host.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')?.textContent);
+    expect(text).toContain('(+1 with national indicators below)');
+    expect(text).toContain('Manufacturing business expectations');
+    expect(text).toContain('2026-Q3');
+    expect(text).toContain('No free machine-readable survey found: Hong Kong');
+    const names = [...host.querySelectorAll('table[aria-label="Business cycle by economy"] tbody tr')].map((tr) => tr.querySelector('td')?.textContent);
     expect(names).toEqual(['USUnited States', 'DEGermany', 'JPJapan']);
     await act(async () => { root.unmount(); });
   });

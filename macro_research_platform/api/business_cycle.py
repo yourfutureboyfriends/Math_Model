@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ def _grade(period: str, today: date) -> Dict[str, Any]:
     return {"months_behind": behind, "status": status}
 
 
-def _indicator(obs: Dict[str, float], today: date) -> Optional[Dict[str, Any]]:
+def _indicator(obs: Dict[str, float], today: date, source: str = "OECD") -> Optional[Dict[str, Any]]:
     """Latest value, month, 1m/3m change, history and freshness for one {YYYY-MM: value} series."""
     pts = sorted((p[:7], float(v)) for p, v in (obs or {}).items() if v is not None and v == v)
     if not pts:
@@ -88,7 +88,7 @@ def _indicator(obs: Dict[str, float], today: date) -> Optional[Dict[str, Any]]:
             "change_1m": round(value - p1, 2) if p1 is not None else None,
             "change_3m": round(value - p3, 2) if p3 is not None else None,
             "history": [{"period": p, "value": round(v, 2)} for p, v in pts[-HISTORY_MONTHS:]],
-            **_grade(period, today)}
+            "source": source, **_grade(period, today)}
 
 
 def phase(level: Optional[float], change: Optional[float]) -> Optional[str]:
@@ -100,9 +100,16 @@ def phase(level: Optional[float], change: Optional[float]) -> Optional[str]:
     return "recovery" if change >= 0 else "slowdown"
 
 
+# Leading indicators from national agencies on the same basis as the OECD CLI (trend removed, 100 = trend): used as the
+# CLI for an economy the OECD does not cover.
+NATIONAL_CLI = {"TW": "National Development Council (Taiwan) leading index, trend removed"}
+
+
 def _row(code: str, name: str, region: Optional[str], raw: Dict[str, Dict[str, Dict[str, float]]], area: str,
-         today: date) -> Dict[str, Any]:
+         today: date, national_cli: Optional[Dict[str, Dict[str, float]]] = None) -> Dict[str, Any]:
     ind = {k: _indicator(raw.get(k, {}).get(area, {}), today) for k in INDICATORS}
+    if ind["cli"] is None and (national_cli or {}).get(code):
+        ind["cli"] = _indicator(national_cli[code], today, source=NATIONAL_CLI.get(code, "national"))
     usable = [k for k in ("cli", "bci") if ind[k] and ind[k]["change_1m"] is not None and ind[k]["status"] != "STALE"]
     basis = usable[0] if usable else None
     ph = phase(ind[basis]["value"], ind[basis]["change_1m"]) if basis else None
@@ -117,15 +124,36 @@ def _share(rows: List[Dict[str, Any]], key: str, test) -> Dict[str, Any]:
     return {"pct": round(100 * hits / n, 1) if n else None, "n": n, "count": hits}
 
 
+def national_row(code: str, name: str, indicators: List[Dict[str, Any]], today: date) -> Optional[Dict[str, Any]]:
+    """A national-indicators row: each {label, unit, points {period: value}, note} → latest, changes, grade. Pure."""
+    out = []
+    for ind in indicators:
+        pts = sorted((p, v) for p, v in (ind.get("points") or {}).items() if v is not None and v == v)
+        if not pts:
+            continue
+        period, value = pts[-1]
+        quarterly = "-Q" in period
+        prev = pts[-2][1] if len(pts) > 1 else None
+        behind = ((today.year * 12 + today.month - 1) - (int(period[:4]) * 12 + (int(period[-1]) * 3 if quarterly else int(period[5:7])) - 1))
+        status = ("FRESH" if behind <= (4 if quarterly else 2) else "LAGGING" if behind <= (6 if quarterly else 3) else "STALE")
+        out.append({"label": ind["label"], "unit": ind["unit"], "source": ind["source"], "note": ind.get("note"),
+                    "value": round(value, 2), "period": period, "change": round(value - prev, 2) if prev is not None else None,
+                    "change_label": "vs previous quarter" if quarterly else "vs previous month", "months_behind": behind,
+                    "status": status, "history": [{"period": p, "value": round(v, 2)} for p, v in pts[-HISTORY_MONTHS:]]})
+    return {"code": code, "name": name, "indicators": out} if out else None
+
+
 def build(raw: Dict[str, Dict[str, Dict[str, float]]], today: date,
-          countries: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
-    """The business-cycle board from raw OECD observations {indicator: {REF_AREA: {YYYY-MM: value}}}. Pure."""
+          countries: Optional[Dict[str, Dict[str, Any]]] = None, national_cli: Optional[Dict[str, Dict[str, float]]] = None,
+          national: Optional[Dict[str, List[Dict[str, Any]]]] = None) -> Dict[str, Any]:
+    """The business-cycle board from raw OECD observations {indicator: {REF_AREA: {YYYY-MM: value}}}, plus national
+    leading indicators on the CLI basis (`national_cli`) and other national indicators (`national`). Pure."""
     if countries is None:
         from api.markets import COUNTRIES as countries
     rows, uncovered = [], []
     for code, meta in countries.items():
         area = ISO3.get(code)
-        row = _row(code, meta.get("name", code), meta.get("region"), raw, area, today) if area else None
+        row = _row(code, meta.get("name", code), meta.get("region"), raw, area, today, national_cli) if area else None
         if row and any(row[k] for k in INDICATORS):
             rows.append(row)
         else:
@@ -148,6 +176,10 @@ def build(raw: Dict[str, Dict[str, Dict[str, float]]], today: date,
     for r in rows:
         if r["phase"]:
             phases[r["phase"]] = phases.get(r["phase"], 0) + 1
+    national_rows = [r for r in (national_row(c, (countries.get(c) or {}).get("name", c), inds, today)
+                                 for c, inds in (national or {}).items()) if r]
+    nat_codes = {r["code"] for r in national_rows}
+    uncovered = [u for u in uncovered if u["code"] not in nat_codes]
     periods = [r[k]["period"] for r in rows for k in INDICATORS if r[k]]
     return {
         "available": bool(rows),
@@ -159,7 +191,9 @@ def build(raw: Dict[str, Dict[str, Dict[str, float]]], today: date,
         "economies": rows,
         "diffusion": diffusion,
         "phases": phases,
-        "coverage": {"covered": len(rows), "universe": len(countries), "uncovered": uncovered},
+        "national": national_rows,
+        "coverage": {"covered": len(rows), "national_only": len(national_rows), "universe": len(countries),
+                     "uncovered": uncovered},
         "freshness_rule": "FRESH ≤ 2 months behind the current month, LAGGING 3, STALE ≥ 4 (OECD publishes ~5–8 weeks after the month).",
         "phase_rule": "OECD convention on the leading indicator (business confidence where no CLI): expansion ≥ 100 and rising, "
                       "downturn ≥ 100 and falling, slowdown < 100 and falling, recovery < 100 and rising (month-on-month).",
@@ -183,10 +217,42 @@ def _fetch_all() -> Dict[str, Dict[str, Dict[str, float]]]:
     return raw
 
 
+def _national() -> Tuple[Dict[str, Dict[str, float]], Dict[str, List[Dict[str, Any]]], Dict[str, str]]:
+    """National leading indicators on the CLI basis, other national indicators, and per-source errors (cached 12 h)."""
+    from api.marketdata import national_stats as ns
+    from api.model import sources as src
+    cli, nat, errors = {}, {}, {}
+    try:
+        tw = src._cached("bc_tw_ndc", ns.taiwan_leading)
+        if tw:
+            cli["TW"] = tw
+    except Exception as e:                                         # noqa: BLE001 — reported, not fatal
+        errors["TW"] = str(e)[:160]
+    try:
+        my = src._cached("bc_my_dosm", ns.malaysia_leading)
+        nat["MY"] = [{"label": "Leading index (DOSM)", "unit": "% y/y", "source": "DOSM via OpenDOSM API",
+                      "points": my.get("leading_yoy") or {}},
+                     {"label": "Leading diffusion index", "unit": "% of components rising (50 = neutral)",
+                      "source": "DOSM via OpenDOSM API", "points": my.get("leading_diffusion") or {}}]
+    except Exception as e:                                         # noqa: BLE001
+        errors["MY"] = str(e)[:160]
+    try:
+        sg = src._cached("bc_sg_bes", ns.singapore_business_expectations)
+        nat["SG"] = [{"label": "Manufacturing business expectations, next 6 months", "unit": "net weighted balance, %",
+                      "source": "SingStat (EDB survey)", "points": sg.get("manufacturing") or {}},
+                     {"label": "Services business outlook, next 6 months", "unit": "net weighted balance, %",
+                      "source": "SingStat (DOS survey)", "points": sg.get("services") or {}}]
+    except Exception as e:                                         # noqa: BLE001
+        errors["SG"] = str(e)[:160]
+    return cli, nat, errors
+
+
 def business_cycle(today: Optional[date] = None) -> Dict[str, Any]:
     """Fetch (cached) and build the global business-cycle board."""
     raw = _fetch_all()
-    out = build(raw, today or date.today())
+    cli, nat, nat_errors = _national()
+    out = build(raw, today or date.today(), national_cli=cli, national=nat)
+    out["national_errors"] = nat_errors
     out["unavailable_indicators"] = [k for k in INDICATORS if not raw.get(k)]
     if not out["available"]:
         out["reason"] = "The OECD indicators could not be loaded and no cached copy exists."

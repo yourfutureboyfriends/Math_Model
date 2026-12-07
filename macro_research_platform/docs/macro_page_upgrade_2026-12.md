@@ -186,13 +186,22 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   0.75, week of 2 Nov), each with its scale, 4/13-week change and a one-year sparkline. Checked and left out: OECD
   Weekly Tracker (under revision, no data since 2023), WIFO weekly index (file ends July 2026), NIESR GDP tracker (PDF
   only). Tests: `api/tests/test_activity_trackers.py` (4), `ActivityTrackersSection.test.tsx` (2).
+  **Business cycle outside the OECD:** Taiwan's NDC leading index with the trend removed (data.gov.tw dataset 6099;
+  104.6 in Oct, expansion) joins the main table and the world breadth, since it is on the same 100 = trend basis as the
+  OECD CLI (marked †). Malaysia (OpenDOSM leading index y/y and its diffusion index; latest Aug, graded stale) and
+  Singapore (SingStat quarterly business expectations, net balances; manufacturing +24, services +15 in Q3) appear in a
+  separate "national indicators" block with their own units, kept out of the breadth figures. Board coverage: 38 of 50
+  on the OECD scale plus 2 national. Still uncovered: Hong Kong (the C&SD business tendency survey downloads only
+  through a JavaScript page), Thailand (Bank of Thailand API needs a registered key), Philippines (BSP surveys are
+  quarterly PDFs), Saudi Arabia, Qatar, Kuwait, Egypt (only licensed PMIs), Iceland, Vietnam, Argentina (the
+  datos.gob.ar API returned HTTP 521 on 2026-12-07; its UTDT consumer-confidence series is worth retrying).
 
 ## 5. What is left
 
-* Core inflation for Japan and the large EMs, unemployment for China and India, wage growth — no free current source found.
-* Business-cycle coverage for the 13 markets the OECD does not publish (HK, SG, TW, MY, TH, PH, SA, QA, KW, EG, IS,
-  VN, AR). Checked 2026-12-07: Taiwan's NDC indicators refuse automated requests (403); Singapore's SingStat survey
-  is quarterly on a net-balance scale, not comparable with the OECD's 100-based monthly series; the Bank of Thailand
-  business-sentiment API needs a registered key; the others have no free machine-readable monthly survey found.
-  Adding them would mean a separate "national surveys" block with its own units, kept out of the world breadth.
-* Non-US nowcasts: no free model output exists; the business-cycle board is the stand-in.
+* Needs a free registered key (your call to register): Mexico core inflation (INEGI or Banxico SIE token), Indonesia
+  core inflation and unemployment (BPS Web API key), Thailand business sentiment (Bank of Thailand API key), New
+  Zealand core inflation (Stats NZ API key), Japan wages (e-Stat API app ID).
+* No official source: India core inflation (MoSPI publishes no core measure); Gulf and Egypt business surveys (licensed
+  PMIs only).
+* Retry later: Argentina (datos.gob.ar API down), Hong Kong business tendency survey (JavaScript download page).
+* HK and SG bond yields (no current 10-year Exchange Fund Notes; no documented MAS yield API).

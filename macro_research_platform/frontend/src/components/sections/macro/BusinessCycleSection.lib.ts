@@ -16,7 +16,15 @@ export interface IndicatorReading {
   history: IndicatorPoint[];
   months_behind: number;
   status: Freshness;
+  /** "OECD", or the national agency when a national leading index stands in for the CLI. */
+  source?: string;
 }
+export interface NationalIndicator {
+  label: string; unit: string; source: string; note?: string | null;
+  value: number; period: string; change: number | null; change_label: string;
+  months_behind: number; status: Freshness; history: IndicatorPoint[];
+}
+export interface NationalRow { code: string; name: string; indicators: NationalIndicator[] }
 export interface CycleRow {
   code: string;
   oecd_code: string;
@@ -42,7 +50,8 @@ export interface BusinessCycleResponse {
     cli_rising_1m: DiffusionStat; cli_above_100: DiffusionStat; basis: string;
   };
   phases: Partial<Record<Phase, number>>;
-  coverage: { covered: number; universe: number; uncovered: { code: string; name: string }[] };
+  coverage: { covered: number; national_only?: number; universe: number; uncovered: { code: string; name: string }[] };
+  national?: NationalRow[];
   freshness_rule: string;
   phase_rule: string;
   source: string;

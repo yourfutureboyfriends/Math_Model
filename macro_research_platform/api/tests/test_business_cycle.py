@@ -75,7 +75,7 @@ def test_diffusion_counts_countries_only_and_skips_stale():
 def test_coverage_lists_uncovered_markets_and_aggregates_separately():
     out = build(_raw(), TODAY, COUNTRIES)
     assert out["available"] is True
-    assert out["coverage"] == {"covered": 3, "universe": 4, "uncovered": [{"code": "HK", "name": "Hong Kong"}]}
+    assert out["coverage"] == {"covered": 3, "national_only": 0, "universe": 4, "uncovered": [{"code": "HK", "name": "Hong Kong"}]}
     assert [a["code"] for a in out["aggregates"]] == ["OECD"]
     assert out["as_of"] == "2026-10"
 
@@ -88,3 +88,32 @@ def test_empty_input_is_unavailable_not_invented():
 def test_every_platform_market_has_an_oecd_code():
     from api.markets import COUNTRIES as ALL
     assert set(ALL) <= set(ISO3)
+
+
+def test_national_leading_index_fills_the_cli_with_its_source():
+    countries = {**COUNTRIES, "TW": {"name": "Taiwan", "region": "Asia-Pacific"}}
+    out = build(_raw(), TODAY, countries, national_cli={"TW": _months([104.2, 104.4, 104.6])})
+    tw = next(r for r in out["economies"] if r["code"] == "TW")
+    assert tw["cli"]["value"] == 104.6 and tw["cli"]["source"].startswith("National Development Council")
+    assert tw["phase"] == "expansion"
+    us = next(r for r in out["economies"] if r["code"] == "US")
+    assert us["cli"]["source"] == "OECD"
+    assert out["diffusion"]["cli_above_100"] == {"pct": 66.7, "n": 3, "count": 2}   # Taiwan counted: same 100 = trend basis
+
+
+def test_national_indicator_block_is_kept_out_of_breadth_and_coverage_gaps():
+    nat = {"HK": [{"label": "Manufacturing expectations", "unit": "net balance, %", "source": "SingStat",
+                   "points": {"2026-Q2": 12.0, "2026-Q3": 24.0}}]}
+    out = build(_raw(), TODAY, COUNTRIES, national=nat)
+    assert out["coverage"]["uncovered"] == [] and out["coverage"]["national_only"] == 1
+    ind = out["national"][0]["indicators"][0]
+    assert ind["value"] == 24.0 and ind["change"] == 12.0 and ind["status"] == "FRESH" and ind["change_label"] == "vs previous quarter"
+    assert out["diffusion"]["bci_rising_1m"]["n"] == 3                    # unchanged by the national block
+
+
+def test_national_monthly_indicator_staleness():
+    from api.business_cycle import national_row
+    r = national_row("MY", "Malaysia", [{"label": "Leading index", "unit": "% y/y", "source": "DOSM",
+                                         "points": {"2026-07": 2.0, "2026-08": 2.2}}], TODAY)
+    assert r["indicators"][0]["months_behind"] == 4 and r["indicators"][0]["status"] == "STALE"
+    assert national_row("XX", "None", [{"label": "x", "unit": "u", "source": "s", "points": {}}], TODAY) is None
