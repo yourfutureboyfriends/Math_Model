@@ -158,5 +158,9 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
 ## 5. What is left
 
 * Core inflation for Japan and the large EMs, unemployment for China and India, wage growth — no free current source found.
-* Business-cycle coverage for the 13 markets the OECD does not publish (mostly Asia and the Gulf).
+* Business-cycle coverage for the 13 markets the OECD does not publish (HK, SG, TW, MY, TH, PH, SA, QA, KW, EG, IS,
+  VN, AR). Checked 2026-12-07: Taiwan's NDC indicators refuse automated requests (403); Singapore's SingStat survey
+  is quarterly on a net-balance scale, not comparable with the OECD's 100-based monthly series; the Bank of Thailand
+  business-sentiment API needs a registered key; the others have no free machine-readable monthly survey found.
+  Adding them would mean a separate "national surveys" block with its own units, kept out of the world breadth.
 * Non-US nowcasts: no free model output exists; the business-cycle board is the stand-in.
