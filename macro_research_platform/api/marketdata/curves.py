@@ -17,6 +17,8 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -235,4 +237,50 @@ def curves() -> Dict[str, Any]:
         return {"curves": out, "unavailable": errors, "order": [c for c in SOURCES if c in out],
                 "note": "Official daily curves from each issuer (a day or two behind the market). Tenors in years; changes in basis points.",
                 "source": "; ".join(f"{v[0]}: {v[1]}" for k, v in SOURCES.items() if k in out)}
-    return _cached("gc:curves", 3 * 3600, build)
+    return _retry_missing(_cached("gc:curves", 3 * 3600, build))
+
+
+# An issuer that failed in a build would otherwise stay missing until the whole build expires (3 h): the ECB API often
+# takes 20-30 s and drops requests. Each missing issuer is retried on its own, in the background (callers never wait),
+# at most every RETRY_S seconds, and a curve it returns is merged into the answer until the next full build has it.
+RETRY_S = 600
+_retry: Dict[str, Tuple[float, Optional[Dict[str, Any]], Optional[str]]] = {}   # code -> (attempted at, curve, error)
+_retrying: set = set()
+_retry_lock = threading.Lock()
+
+
+def _retry_one(code: str) -> None:
+    try:
+        c, err = _curve(code), None
+    except Exception as e:                                       # noqa: BLE001 — recorded, shown as the reason
+        c, err = None, str(e)
+    with _retry_lock:
+        _retry[code] = (time.time(), c, err)
+        _retrying.discard(code)
+
+
+def _retry_missing(out: Dict[str, Any], now: Optional[float] = None, start=None) -> Dict[str, Any]:
+    """`out` with any issuer missing from it filled from a background retry, and retries started for the rest."""
+    missing = dict(out.get("unavailable") or {})
+    if not missing:
+        return out
+    now = time.time() if now is None else now
+    start = start or (lambda code: threading.Thread(target=_retry_one, args=(code,), name=f"gc-retry-{code}", daemon=True).start())
+    got, still = {}, {}
+    for code, reason in missing.items():
+        with _retry_lock:
+            ts, c, err = _retry.get(code, (0.0, None, None))
+            due = now - ts >= RETRY_S and code not in _retrying
+            if due:
+                _retrying.add(code)
+        if due:
+            start(code)
+        if c:
+            got[code] = c
+        else:
+            still[code] = err or reason
+    if not got:
+        return {**out, "unavailable": still}
+    merged = {**out["curves"], **got}
+    return {**out, "curves": merged, "unavailable": still, "order": [c for c in SOURCES if c in merged],
+            "source": "; ".join(f"{v[0]}: {v[1]}" for k, v in SOURCES.items() if k in merged)}

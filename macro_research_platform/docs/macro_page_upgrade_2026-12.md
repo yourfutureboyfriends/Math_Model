@@ -155,6 +155,12 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   machine, already filtered by the 45 s confirmation in `api/ops_monitor.py` — so no change: muting them would also
   hide real outages.
 
+* **Follow-up — curve retries.** A curve build missing an issuer was cached for 3 h, so one slow ECB answer blanked
+  the euro-area tab for hours. `curves.curves()` now retries each missing issuer on its own in a background thread
+  (callers never wait), at most every 10 minutes, and merges a curve it gets until the next full build has it; the
+  tab shows the retry's own error meanwhile. At 2026-12-07 ~12:00 UTC the ECB data API answered 503 to every request,
+  so the euro AAA curve will appear once it recovers. Tests: two cases in `api/tests/test_official_curves.py`.
+
 ## 5. What is left
 
 * Core inflation for Japan and the large EMs, unemployment for China and India, wage growth — no free current source found.

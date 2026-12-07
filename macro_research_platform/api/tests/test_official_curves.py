@@ -85,3 +85,34 @@ def test_slow_official_build_falls_back_within_the_budget(monkeypatch):
     out = asyncio.run(market_handler._foreign_curves({}))
     assert all(c["basis"].startswith("monthly OECD") for k, c in out.items() if k != "EA")
     assert out["EA"]["basis"] == "unavailable — official curve still loading or not returned"
+
+
+def test_missing_issuer_is_retried_in_background_and_merged(monkeypatch):
+    from api.marketdata import curves
+    monkeypatch.setattr(curves, "_retry", {})
+    monkeypatch.setattr(curves, "_retrying", set())
+    out = {"curves": {"JP": {"code": "JP"}}, "unavailable": {"EA": "Read timed out"}, "order": ["JP"]}
+    started = []
+    first = curves._retry_missing(out, now=1000.0, start=started.append)
+    assert started == ["EA"] and "EA" not in first["curves"] and first["unavailable"] == {"EA": "Read timed out"}
+    # a second call while the retry is running does not start another
+    curves._retry_missing(out, now=1001.0, start=started.append)
+    assert started == ["EA"]
+    # the retry succeeded: merged into the answer, in issuer order, without waiting for the 3-hour rebuild
+    curves._retry["EA"] = (1002.0, {"code": "EA"}, None)
+    curves._retrying.discard("EA")
+    merged = curves._retry_missing(out, now=1003.0, start=started.append)
+    assert merged["curves"]["EA"] == {"code": "EA"} and merged["unavailable"] == {} and merged["order"] == ["EA", "JP"]
+    assert started == ["EA"]                                     # not due again for RETRY_S
+
+
+def test_failed_retry_reports_its_own_error_and_waits_before_trying_again(monkeypatch):
+    from api.marketdata import curves
+    monkeypatch.setattr(curves, "_retry", {"EA": (1000.0, None, "503 Service Unavailable")})
+    monkeypatch.setattr(curves, "_retrying", set())
+    out = {"curves": {}, "unavailable": {"EA": "old"}, "order": []}
+    started = []
+    assert curves._retry_missing(out, now=1100.0, start=started.append)["unavailable"] == {"EA": "503 Service Unavailable"}
+    assert started == []
+    curves._retry_missing(out, now=1000.0 + curves.RETRY_S, start=started.append)
+    assert started == ["EA"]
