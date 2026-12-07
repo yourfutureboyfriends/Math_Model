@@ -25,7 +25,7 @@ interface Economy {
   code: string; name: string; region: string; cb: string; target: number | null; ccy: string; note?: string;
   policy: { available: boolean; rate?: number; as_of?: string; change_12m_bp?: number | null; stance?: string;
             last_move?: { date: string; from: number; to: number; bp: number } | null; state?: string; reason?: string };
-  cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
+  cpi: Cell; core_cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
   ten_year_live?: { value: number; date: string };
   real_policy_rate: number | null; policy_vs_fed_bp: number | null; inflation_gap: number | null;
   ten_year_vs_us_bp: number | null; curve_bp: number | null; ten_year_vs_us_period?: string | null; curve_period?: string | null; quadrant: string | null; trend_growth: number | null;
@@ -122,8 +122,8 @@ export function RegionalMacroSection() {
   const toggle = useCallback((code: string) => setSelected(selected.includes(code) ? selected.filter((c) => c !== code) : [...selected, code]), [selected, setSelected]);
   const rows = useMemo(() => (data?.economies ?? []).filter((e) => (region === 'All' || e.region === region)
     && (!onlySelected || !selected.length || selected.includes(e.code))), [data, region, onlySelected, selected]);
-  const fields: Field[] = tab === 'rates' ? ['three_month', 'ten_year'] : ['cpi', 'unemployment', 'gdp'];
-  const commons = useMemo(() => Object.fromEntries((['cpi', 'unemployment', 'gdp', 'ten_year', 'three_month'] as Field[])
+  const fields: Field[] = tab === 'rates' ? ['three_month', 'ten_year'] : ['cpi', 'core_cpi', 'unemployment', 'gdp'];
+  const commons = useMemo(() => Object.fromEntries((['cpi', 'core_cpi', 'unemployment', 'gdp', 'ten_year', 'three_month'] as Field[])
     .map((f) => [f, commonPeriod(rows, f)])) as Record<Field, Common>, [rows]);
   const degraded = data ? Object.entries(data.sources).filter(([, s]) => s.source_status !== 'ok') : [];
   const multiples = (selected.length ? rows.filter((r) => selected.includes(r.code)) : rows).slice(0, 12);
@@ -222,6 +222,7 @@ export function RegionalMacroSection() {
                     <th className="text-right font-normal pb-1 px-1.5">Policy</th>
                     <th className="text-left font-normal pb-1 px-1.5">Stance</th>
                     <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.cpi}>CPI % y/y</th>
+                    <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.core_cpi}>Core % y/y</th>
                     <th className="text-right font-normal pb-1 px-1.5" title="CPI minus the central bank's target">vs tgt</th>
                     <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.real_policy_rate}>Real rate pp</th>
                     <th className="text-right font-normal pb-1 px-1.5" title={data.definitions?.unemployment}>Unemp. %</th>
@@ -337,7 +338,7 @@ function RegionRows({ region, rows, tab, mode, commons, selected, toggle }: {
             // No macro coverage (HK peg, SG FX-based policy): say so instead of a row of dashes.
             <>
               <td className="text-right px-1.5">{num(e.policy.rate, 2, e.policy.rate != null ? '%' : '')}</td>
-              <td colSpan={7} className="px-1.5 font-sans text-2xs text-text-tertiary">{e.note}</td>
+              <td colSpan={8} className="px-1.5 font-sans text-2xs text-text-tertiary">{e.note}</td>
             </>
           )}
           {tab === 'macro' && !(e.note && e.cpi?.value == null && e.unemployment?.value == null) && <>
@@ -347,6 +348,7 @@ function RegionRows({ region, rows, tab, mode, commons, selected, toggle }: {
               {e.policy.available ? `${e.policy.stance}${e.policy.last_move ? ` ${e.policy.last_move.date.slice(2, 7)}` : ''}` : '—'}
             </td>
             <td className="text-right px-1.5"><V c={e.cpi} shown={sh(e, 'cpi')} /></td>
+            <td className="text-right px-1.5">{e.core_cpi ? <V c={e.core_cpi} shown={sh(e, 'core_cpi')} /> : '—'}</td>
             <td className={`text-right px-1.5 ${e.inflation_gap == null ? 'text-text-tertiary' : e.inflation_gap > 0.5 ? 'text-red' : e.inflation_gap < -0.5 ? 'text-blue' : ''}`}>{signed(e.inflation_gap, 1, 'pp')}</td>
             <td className={`text-right px-1.5 ${tone(e.real_policy_rate)}`} title={e.real_policy_rate_basis ?? undefined}>{signed(e.real_policy_rate, 2, 'pp')}</td>
             <td className="text-right px-1.5"><V c={e.unemployment} shown={sh(e, 'unemployment')} /></td>

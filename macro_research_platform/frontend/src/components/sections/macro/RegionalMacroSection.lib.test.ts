@@ -6,7 +6,7 @@ const cell = (value: number | null, period: string | null, measure = 'National C
   ({ value, period, source: 'OECD', state: 'CURRENT', status: 'FRESH', unit: unit(measure) });
 const empty = cell(null, null);
 const row = (code: string, cpi: Cell, history: { period: string; value: number }[] = []): Row =>
-  ({ code, name: code, region: 'Europe', cpi, unemployment: empty, gdp: empty, ten_year: empty, three_month: empty, history: { cpi: history } });
+  ({ code, name: code, region: 'Europe', cpi, core_cpi: empty, unemployment: empty, gdp: empty, ten_year: empty, three_month: empty, history: { cpi: history } });
 
 describe('Global Macro comparison', () => {
   const de = row('DE', cell(2.3, '2026-10', 'HICP'), [{ period: '2026-09', value: 2.1 }, { period: '2026-10', value: 2.3 }]);
@@ -79,5 +79,14 @@ describe('Global Macro comparison', () => {
     expect(commonStatusText(thin)).toContain('refer to different periods');
     const t = exportTable([q('DE', '2026-Q3', ['2026-Q3']), q('AU', '2026-Q2', [])], ['gdp'], 'common');
     expect(t.rows[0][t.columns.indexOf('common_period_status')]).toContain('insufficient_history');
+  });
+
+  it('flags core inflation compared across different definitions and exports the core column', () => {
+    const withCore = (r: Row, c: Cell): Row => ({ ...r, core_cpi: c });
+    const rows = [withCore(de, cell(2.3, '2026-11', 'HICP excl. energy, food, alcohol & tobacco')),
+                  withCore(us, cell(2.57, '2026-10', 'CPI-U less food and energy'))];
+    expect(definitionNotes(rows, 'core_cpi')).toEqual(['HICP excl. energy, food, alcohol & tobacco: DE', 'CPI-U less food and energy: US']);
+    const t = exportTable(rows, ['core_cpi'], 'latest');
+    expect(t.rows.map((r) => [r[1], r[3], r[4]])).toEqual([['DE', 'core_cpi', 2.3], ['US', 'core_cpi', 2.57]]);
   });
 });

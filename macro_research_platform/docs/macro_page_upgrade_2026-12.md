@@ -135,9 +135,20 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   $5.77tn for the week of 2026-12-02 (= 6,737.8 − 962.7 − 0.9, matches the raw H.4.1 figures), −$17bn over 4
   weeks, +$178bn over 52, reserves $2.91tn. Tests: `api/tests/test_net_liquidity.py` (4), `NetLiquidityCard.test.tsx` (3).
 
+* **Stage 5 — Core inflation and labour gaps (done).** Global Macro gains a "Core % y/y" column with each
+  economy's own published core measure, stated on the value: US CPI-U less food and energy (FRED; the October value
+  uses the documented Oct-2025 shutdown fallback), Canada CPI-trim (Bank of Canada Valet), euro area + DE, FR, IT, ES,
+  NL, SE, NO, CH and TR HICP excl. energy, food, alcohol & tobacco (Eurostat `prc_hicp_minr`, the ECOICOP-2 dataset),
+  GB, AU, KR from the OECD. **15 of 25 economies covered**; JP, NZ, HK, SG, CN, IN, BR, MX, ID, ZA have no free
+  machine-readable core series and are listed as gaps. Brazil unemployment now comes from IBGE (PNAD Contínua, 14+,
+  rolling quarter; 5.1 % for Aug–Oct 2026). China (NBS blocks automated requests; DBnomics' copy stops at Feb 2026)
+  and India (MoSPI API errors) stay uncovered. Wage growth was not added: no free cross-country monthly source with
+  current data was found (OECD/ECB wage series are quarterly and lag 1–2 quarters). Tests:
+  `api/tests/test_global_core_inflation.py` (6), a core-definition case in `RegionalMacroSection.lib.test.ts`.
+
 ## 5. What is left
 
-* Stage 5 — Global core inflation and wage detail; unemployment for CN / IN / BR from national sources.
+* Core inflation for Japan and the large EMs, unemployment for China and India, wage growth — no free current source found.
 * Stage 6 — Housekeeping: "Deflation" vs "Slowdown" wording between the quadrant and transition panels; retire or
   relabel Regional Equity Regimes (equity momentum only); cold-start "FRED / Yahoo is down" toasts.
 * Business-cycle coverage for the 13 markets the OECD does not publish (mostly Asia and the Gulf).

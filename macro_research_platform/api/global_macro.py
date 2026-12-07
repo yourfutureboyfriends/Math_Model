@@ -170,6 +170,57 @@ def _eurostat(dataset: str, params: Dict[str, str]) -> Dict[str, float]:
     return {inv[int(k)]: float(v) for k, v in (j.get("value") or {}).items() if int(k) in inv}
 
 
+def _eurostat_geos(dataset: str, params: Dict[str, str]) -> Dict[str, Dict[str, float]]:
+    """{geo: {period: value}} for every geo a JSON-stat query returns (one series per geo)."""
+    j = _get(f"{EUROSTAT}/{dataset}", {**params, "format": "JSON", "lang": "EN"}).json()
+    dims = j["dimension"]
+    geo = {v: k for k, v in dims["geo"]["category"]["index"].items()}
+    tim = {v: k for k, v in dims["time"]["category"]["index"].items()}
+    nt = len(tim)
+    out: Dict[str, Dict[str, float]] = {}
+    for k, v in (j.get("value") or {}).items():
+        i = int(k)
+        if v is not None:
+            out.setdefault(geo[i // nt], {})[tim[i % nt]] = float(v)
+    return out
+
+
+def _boc_core() -> Dict[str, float]:
+    """Bank of Canada CPI-trim (its preferred core measure), % y/y, {YYYY-MM: value}."""
+    j = _get("https://www.bankofcanada.ca/valet/observations/CPI_TRIM/json", {"recent": 30}).json()
+    return {o["d"][:7]: float(o["CPI_TRIM"]["v"]) for o in j.get("observations", [])
+            if (o.get("CPI_TRIM") or {}).get("v") not in (None, "")}
+
+
+def _ibge_unemployment() -> Dict[str, float]:
+    """Brazil unemployment (IBGE PNAD Contínua, rolling three months, 14+), {YYYY-MM of the quarter's last month: %}."""
+    rows = _get("https://apisidra.ibge.gov.br/values/t/6381/n1/all/v/4099/p/last%2030").json()[1:]
+    return {f"{r['D3C'][:4]}-{r['D3C'][4:6]}": float(r["V"]) for r in rows if r.get("V") not in (None, "", "...", "-")}
+
+
+# Core inflation: which source each economy's core measure comes from (first match wins).
+EUROSTAT_CORE = {"EA": "EA", "DE": "DE", "FR": "FR", "IT": "IT", "ES": "ES", "NL": "NL", "SE": "SE", "NO": "NO",
+                 "CH": "CH", "TR": "TR"}
+
+
+def core_cpi_source(code: str, oecd: Optional[str], data: Dict[str, Any],
+                    us_core: Optional[Dict[str, float]] = None) -> Optional[Tuple[Dict[str, float], str, str]]:
+    """({YYYY-MM: core y/y}, source, measure) for an economy, or None. Pure: picks from already-fetched data."""
+    if code == "US" and us_core:
+        return us_core, "FRED CPILFESL (SA)", "CPI-U less food and energy"
+    if code == "CA" and data.get("core_ca"):
+        return data["core_ca"], "Bank of Canada (Valet CPI_TRIM)", "CPI-trim (Bank of Canada preferred core)"
+    geo = EUROSTAT_CORE.get(code)
+    if geo and (data.get("core_eu") or {}).get(geo):
+        return data["core_eu"][geo], "Eurostat HICP (prc_hicp_minr)", "HICP excl. energy, food, alcohol & tobacco"
+    if oecd:
+        pts = {r["TIME_PERIOD"]: float(r["OBS_VALUE"]) for r in (data.get("core_oecd") or [])
+               if r.get("REF_AREA") == oecd and r.get("OBS_VALUE") not in (None, "", "NaN") and "-Q" not in r.get("TIME_PERIOD", "")}
+        if pts:
+            return pts, "OECD", "CPI excl. food and energy (national)"
+    return None
+
+
 def _areas(key: str = "oecd") -> str:
     return "+".join(sorted({e.get(key) or e.get("oecd") for e in ECONOMIES if e.get("oecd")}))
 
@@ -191,6 +242,12 @@ def _fetch_all(today: date) -> Dict[str, Any]:
         "gdp": lambda: _oecd("OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1",
                              f"Q..{areas}...B1GQ......GY+G1.", q_start),
         "rates": lambda: _oecd("OECD.SDD.STES,DSD_STES@DF_FINMARK,4.0", f"{areas_fin}.M.IRLT+IR3TIB.PA.....", m_start),
+        "core_eu": lambda: _eurostat_geos("prc_hicp_minr", {"coicop18": "TOT_X_NRG_FOOD", "unit": "RCH_A",
+                                                             "sinceTimePeriod": m_start}),
+        "core_oecd": lambda: _oecd("OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0",
+                                   f"{areas}.M.N.CPI.PA._TXCP01_NRG.N.GY", m_start),
+        "core_ca": _boc_core,
+        "unemp_br": _ibge_unemployment,
         "ea_gdp": lambda: {"GY": _eurostat("namq_10_gdp", {"geo": "EA20", "unit": "CLV_PCH_SM", "s_adj": "SCA",
                                                             "na_item": "B1GQ", "sinceTimePeriod": q_start}),
                            "G1": _eurostat("namq_10_gdp", {"geo": "EA20", "unit": "CLV_PCH_PRE", "s_adj": "SCA",
@@ -347,7 +404,12 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
     data = {k: v[0] for k, v in raw.items()}
     sources = {k: v[1] for k, v in raw.items()}
 
-    fred = await load_fred_series(["CPIAUCSL", "DGS10", "DGS3MO", "UNRATE", "A191RL1Q225SBEA"])
+    fred = await load_fred_series(["CPIAUCSL", "CPILFESL", "DGS10", "DGS3MO", "UNRATE", "A191RL1Q225SBEA"])
+    from api.macro_units import yoy_by_date
+    us_core = None
+    if fred.get("CPILFESL"):
+        lv = {d[:7]: v for d, v in zip(fred["CPILFESL"].dates, fred["CPILFESL"].values)}
+        us_core = {k: round(y, 2) for k in sorted(lv) if (y := yoy_by_date(lv, k)) is not None}
     tickers = sorted({e["index"] for e in ECONOMIES} | {e["fx"] for e in ECONOMIES if e["fx"]})
     closes = dict(zip(tickers, await asyncio.gather(*[_fetch_dated_closes_literal(t) for t in tickers])))
 
@@ -405,8 +467,30 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
         else:
             row["cpi"] = _cell(None, None, "cpi", today, "—", desc=_desc("cpi"))
 
+        # Core CPI y/y (each economy's own core definition; the measure is stated on the cell)
+        core = core_cpi_source(e["code"], o, data, us_core)
+        if core:
+            pts, src, measure = core
+            p = max(pts)
+            row["core_cpi"] = _cell(pts[p], p, "cpi", today, src,
+                                    desc=_desc("cpi_us" if e["code"] == "US" else "cpi", measure))
+            row["history"]["core_cpi"] = [{"period": k, "value": round(pts[k], 2)} for k in sorted(pts)[-24:]]
+            released = fred["CPILFESL"].latest_date[:7] if e["code"] == "US" and fred.get("CPILFESL") else None
+            if released and released > p:      # released, but its y/y needs the never-published Oct-2025 index
+                row["core_cpi"] = cpi_yoy_fallback(
+                    _cell(None, released, "cpi", today, src, desc=_desc("cpi_us", measure)),
+                    row["history"]["core_cpi"], released)
+        else:
+            row["core_cpi"] = _cell(None, None, "cpi", today, "—", desc=_desc("cpi"))
+
         # Unemployment
-        if e["code"] == "US" and fred.get("UNRATE"):
+        if e["code"] == "BR" and data.get("unemp_br"):
+            ub = data["unemp_br"]
+            p = max(ub)
+            row["unemployment"] = _cell(ub[p], p, "unemp", today, "IBGE PNAD Contínua", 1,
+                                       desc=_desc("unemp", "National definition (IBGE, 14+, rolling three months)"))
+            row["history"]["unemployment"] = [{"period": k, "value": ub[k]} for k in sorted(ub)[-24:]]
+        elif e["code"] == "US" and fred.get("UNRATE"):
             s_ = fred["UNRATE"]
             row["unemployment"] = _cell(s_.latest, s_.latest_date[:7], "unemp", today, "FRED UNRATE", 1,
                                        desc=_desc("unemp", "National definition (BLS CPS, 16+)"))
@@ -495,14 +579,18 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
 
     # A value taken from a source that failed this time (served from its last good copy) is marked retained, with the
     # copy's original fetch time — it must not read as freshly retrieved.
-    _src_of = {"cpi": ("cpi18", "cpi99"), "unemployment": ("unemp",), "gdp": ("gdp", "ea_gdp"),
+    _src_of = {"cpi": ("cpi18", "cpi99"), "unemployment": ("unemp",), "core_cpi": ("core_eu", "core_oecd", "core_ca"), "gdp": ("gdp", "ea_gdp"),
                "ten_year": ("rates",), "three_month": ("rates",)}
     for row in rows:
         for field, keys in _src_of.items():
             cell = row.get(field) or {}
-            if cell.get("value") is None or cell.get("source") in ("FRED CPIAUCSL (SA)", "FRED UNRATE"):
+            if cell.get("value") is None or cell.get("source") in ("FRED CPIAUCSL (SA)", "FRED UNRATE", "FRED CPILFESL (SA)"):
                 continue
             keys = ("ea_gdp",) if (field == "gdp" and row["code"] == "EA") else keys
+            if field == "core_cpi":
+                keys = {"Eurostat HICP (prc_hicp_minr)": ("core_eu",), "OECD": ("core_oecd",)}.get(cell.get("source"), ("core_ca",))
+            if field == "unemployment" and row["code"] == "BR":
+                keys = ("unemp_br",)
             bad = [(k, sources.get(k) or {}) for k in keys if (sources.get(k) or {}).get("source_status") != "ok"]
             if bad:
                 k, meta = bad[0]
@@ -537,8 +625,14 @@ DEFINITIONS = {
     "cpi": "Headline CPI, % y/y. OECD values are not seasonally adjusted; the US value is FRED CPI-U (SA). Euro-area "
            "members report the EU-harmonised HICP where no national CPI is published — HICP and national CPI differ "
            "in coverage (e.g. owner-occupied housing). Australia and New Zealand publish quarterly.",
+    "core_cpi": "Core inflation, % y/y, each economy's own published core measure (stated per value): US CPI less food "
+                "and energy (SA); Canada CPI-trim (Bank of Canada); European economies and Turkey HICP excluding energy, "
+                "food, alcohol and tobacco (Eurostat); others OECD CPI excluding food and energy. Definitions differ "
+                "across sources, so compare levels with care. Japan, China, India and the other emerging markets have no "
+                "free machine-readable core series here.",
     "unemployment": "Unemployment rate, % of labour force. OECD harmonised (ILO definition, 15+) except the US "
-                    "(BLS CPS, 16+). Some economies publish quarterly.",
+                    "(BLS CPS, 16+) and Brazil (IBGE PNAD Contínua, 14+, rolling three months, dated by the last "
+                    "month). Some economies publish quarterly.",
     "gdp": "Real GDP growth, % y/y (same quarter a year earlier), seasonally adjusted. The q/q figure in the tooltip "
            "is NOT annualised; the US GDP nowcast elsewhere in the app IS annualised (q/q saar) — do not compare them.",
     "policy": "Central-bank policy rate (BIS WS_CBPOL, daily). Definitions differ (target range midpoint/upper bound, "
@@ -552,7 +646,7 @@ DEFINITIONS = {
 
 def _coverage(rows: List[Dict]) -> Dict[str, Any]:
     """Which economies lack which indicators — shown, never filled from another source."""
-    fields = ("policy", "cpi", "unemployment", "gdp", "ten_year", "three_month")
+    fields = ("policy", "cpi", "core_cpi", "unemployment", "gdp", "ten_year", "three_month")
     missing = {}
     for r in rows:
         gaps = [f for f in fields if not (r[f].get("available") if f == "policy" else r[f].get("value") is not None)]

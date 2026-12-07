@@ -11,10 +11,10 @@ export type Cell = { value: number | null; period: string | null; source: string
                      value_period?: string | null; note?: string | null;
                      retained?: { source: string; source_status: string; fetched_at: number | null; reason?: string | null } };
 export type Point = { period: string; value: number };
-export type Row = { code: string; name: string; region: string; cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
+export type Row = { code: string; name: string; region: string; cpi: Cell; core_cpi: Cell; unemployment: Cell; gdp: Cell; ten_year: Cell; three_month: Cell;
                     history?: Partial<Record<Field | 'policy', Point[]>> };
 export type Mode = 'latest' | 'common';
-export type Field = 'cpi' | 'unemployment' | 'gdp' | 'ten_year' | 'three_month';
+export type Field = 'cpi' | 'core_cpi' | 'unemployment' | 'gdp' | 'ten_year' | 'three_month';
 
 /**
  * Outcome of the common-period search — four different situations, never collapsed into "no shared period":
