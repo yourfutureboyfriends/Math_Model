@@ -245,6 +245,37 @@ async def mkt_events_world(kind: str = Query(..., max_length=12), region: Option
         raise HTTPException(422, str(e))
 
 
+@router.get("/api/v1/mkt/events/announcements")
+async def mkt_events_announcements(kind: Optional[str] = Query(None, max_length=12), region: Optional[str] = Query(None, max_length=40),
+                                   country: Optional[str] = Query(None, max_length=2), days: int = Query(14, ge=1, le=35),
+                                   notable: bool = Query(True), limit: int = Query(200, ge=1, le=1000)):
+    """Company announcements outside the US from the exchanges' own disclosure services (Japan, Hong Kong, China, Australia,
+    UK, Nordics, Norway, Korea), each given an event type, with the price reaction to notable ones."""
+    from api.marketdata import world_announcements as wa
+    try:
+        return await asyncio.to_thread(wa.build, kind=kind or None, region=region or None,
+                                       country=country.upper() if country else None, days=days, notable=notable, limit=limit)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@router.post("/api/v1/mkt/events/announcements/refresh")
+async def mkt_events_announcements_refresh(request: Request):
+    """Read new announcements from every exchange in the background (no-op while a run is going)."""
+    from api.marketdata import world_announcements as wa
+    _owner(request)
+    started = await asyncio.to_thread(wa.start_run)
+    return {"started": started, "status": await asyncio.to_thread(wa.status)}
+
+
+@router.get("/api/v1/mkt/events/announcements/status")
+async def mkt_events_announcements_status():
+    from api.marketdata import world_announcements as wa
+    return {"status": await asyncio.to_thread(wa.status), "last_run": await asyncio.to_thread(wa.last_run)}
+
+
 @router.post("/api/v1/mkt/events/feeds/refresh")
 async def mkt_event_feeds_refresh(request: Request):
     """Read any missing days of SEC filings and recompute the feeds in the background (no-op while one is running)."""

@@ -10,6 +10,7 @@ import { useJSON } from './shared.lib';
 import { call } from './MyTools.lib';
 import { FactorBars } from './FactorProfile';
 import { WorldEarnings, WorldRevisions } from './WorldEventPanels';
+import { WorldAnnouncements } from './WorldAnnouncements';
 import {
   type Company, type EarningsRow, type EventFeedsResponse, FEEDS, FLAG_SHORT, type FeedEvidence, type FeedKey, type InsiderRow,
   daysAgo, evidenceSummary, feedCounts, filterRows, fmtBp, fmtSignedPct, fmtUsd, withoutListingOnly,
@@ -177,8 +178,9 @@ export function EventFeedsView({ onOpen }: { onOpen: (s: string) => void }) {
         {FEEDS.map((x) => (
           <button key={x.key} role="tab" aria-selected={tab === x.key} onClick={() => setTab(x.key)} title={x.desc}
             className={cn('px-2.5 py-1 border', tab === x.key ? 'border-bloomberg text-bloomberg' : 'border-border text-text-secondary hover:text-text-primary')}>
-            {x.label}{x.key !== 'revisions' && <span className="text-text-tertiary"> {counts[x.key]}</span>}</button>))}
+            {x.label}{x.key !== 'revisions' && x.key !== 'announcements' && <span className="text-text-tertiary"> {counts[x.key]}</span>}</button>))}
       </div>
+      {tab !== 'revisions' && tab !== 'announcements' && (
       <div className="flex flex-wrap items-center gap-1 text-2xs">
         <input aria-label="Filter by symbol or name" placeholder="Symbol or name" value={query} onChange={(e) => setQuery(e.target.value)}
           className="bg-surface-1 border border-border px-2 py-0.5 text-xs font-mono text-text-primary w-40 mr-2" />
@@ -188,7 +190,7 @@ export function EventFeedsView({ onOpen }: { onOpen: (s: string) => void }) {
         {sectors.length > 0 && <button onClick={() => setSectors([])} className="text-text-tertiary hover:text-text-primary ml-1">All sectors</button>}
         <label className="ml-3 inline-flex items-center gap-1 text-[11px] text-text-secondary" title="Only companies in the fundamental screener (US-listed SEC filers with current statements), which have a sector and factor profile">
           <input type="checkbox" checked={coveredOnly} onChange={(e) => setCoveredOnly(e.target.checked)} />With fundamentals only</label>
-      </div>
+      </div>)}
       <p className="text-[11px] text-text-secondary">{feed.desc}</p>
       <Evidence e={ev} />
 
@@ -258,6 +260,7 @@ export function EventFeedsView({ onOpen }: { onOpen: (s: string) => void }) {
         </Panel>); })()}
 
       {tab === 'revisions' && <WorldRevisions onOpen={onOpen} />}
+      {tab === 'announcements' && <WorldAnnouncements onOpen={onOpen} />}
 
       <p className="text-[10px] text-text-tertiary">Profile bars: value, quality, growth, momentum and low volatility within the sector, from the fundamental screener (FSCR) — descriptive, not a forecast. {d.method} Source: {d.source}.</p>
     </div>

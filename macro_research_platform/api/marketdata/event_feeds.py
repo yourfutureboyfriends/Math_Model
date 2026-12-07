@@ -603,6 +603,9 @@ RESEARCH = {
                 "Kishore, Santa-Clara & Venkatachalam 2008). The effect has weakened in large caps since the 2000s.",
     "funds": "Managers' highest-conviction positions beat the rest of their portfolios (Cohen, Polk & Silli 2010), but 13F "
              "filings arrive up to 45 days after quarter end, and the position may already have changed.",
+    "announcements": "Large price moves that come with company news tended to continue over the following month, while "
+                     "moves without news tended to reverse (Chan 2003). The reaction shown is one window around the "
+                     "announcement; the event types come from keyword rules and are a guide, not a reading of the document.",
     "revisions": "Stocks with rising consensus estimates outperformed those with falling ones in many samples (Chan, "
                  "Jegadeesh & Lakonishok 1996), partly because analysts revise gradually.",
 }
@@ -807,4 +810,6 @@ def feeds() -> Dict[str, Any]:
         return {"available": False, "status": status(), "source": SOURCE,
                 "reason": "The event feeds haven't been built yet — the first build reads 30 days of SEC filings "
                           "(about an hour at SEC's request limit)."}
-    return {"available": True, **snap, "status": status()}
+    # a feed added since the snapshot was built still shows its published research
+    ev = {k: {"research": RESEARCH[k], "tested": [], "tested_here": False} for k in RESEARCH} | (snap.get("evidence") or {})
+    return {"available": True, **snap, "evidence": ev, "status": status()}

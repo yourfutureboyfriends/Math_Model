@@ -41,8 +41,14 @@ export interface Tearsheet {
     events: Section<{ insiders: { buyers: number; value: number; last_date: string }[]; activists: { filer: string | null; filed: string; url: string }[];
       red_flags: { labels: string[]; filed: string; url: string }[]; earnings: { excess_return_3d: number; drift_since: number | null; reaction_day: string; url: string }[];
       fund_adds: { funds: { name: string }[] }[]; revision: { revision_pct: number; analysts_up_30d: number | null; analysts_down_30d: number | null } | null;
-      coverage: { first: string | null; last: string | null; days_read: number | null; business_days: number | null } }>;
+      coverage: { first: string | null; last: string | null; days_read: number | null; business_days: number | null };
+      announcements?: TearAnnouncement[]; announcements_total?: number; routine_left_out?: number }>;
   };
+}
+
+export interface TearAnnouncement {
+  day: string; title: string; kind: string; kind_label: string; direction: string | null; sensitive: boolean; url: string | null; lang: string; repeats?: number;
+  reaction: { excess_return: number; reaction_day: string; benchmark: string; window_complete: boolean; drift_since: number | null } | null;
 }
 
 /** 0.0412 → "+4.1%" (signed) or "4.1%". */

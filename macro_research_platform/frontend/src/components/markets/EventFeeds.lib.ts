@@ -1,7 +1,7 @@
 // Event-driven idea feeds (EVNT): types and pure helpers for the view.
 import { fixedDp } from '@/lib/format';
 
-export type FeedKey = 'insiders' | 'activists' | 'red_flags' | 'earnings' | 'funds' | 'revisions';
+export type FeedKey = 'insiders' | 'activists' | 'red_flags' | 'earnings' | 'funds' | 'revisions' | 'announcements';
 export type Profile = Record<string, number | null>;
 
 export interface Company {
@@ -51,6 +51,7 @@ export const FEEDS: { key: FeedKey; label: string; desc: string }[] = [
   { key: 'red_flags', label: '8-K red flags (US)', desc: 'Restatements, auditor changes, bankruptcies, delisting notices, debt acceleration, impairments, restructuring and cyber incidents.' },
   { key: 'earnings', label: 'Earnings', desc: 'US: every 8-K earnings release in the last 15 sessions, the 3-day move against SPY and the drift since. Worldwide: reactions against each home index, the latest EPS surprises and who reports in the next two weeks.' },
   { key: 'funds', label: 'New fund positions (US)', desc: 'Names new in the latest 13F of concentrated fundamental funds (Berkshire, Viking, Lone Pine, Pershing Square …).' },
+  { key: 'announcements', label: 'Announcements (world)', desc: 'What companies outside the US told their exchange — results, guidance, M&A, capital raising, director dealings, buybacks, board changes and risks — from the disclosure services of Japan, Hong Kong, China, Australia, the UK, the Nordics, Norway and Korea, with the price reaction to notable ones.' },
   { key: 'revisions', label: 'Estimate revisions', desc: 'The largest stocks in 49 markets whose consensus EPS for this fiscal year rose or fell most in 30 days, with breadth by market.' },
 ];
 
@@ -91,7 +92,7 @@ export function feedCounts(f: EventFeedsResponse['feeds']): Record<FeedKey, numb
   return {
     insiders: f?.insiders.length ?? 0, activists: f?.activists.length ?? 0, red_flags: f?.red_flags.length ?? 0,
     earnings: (f?.earnings.up.length ?? 0) + (f?.earnings.down.length ?? 0), funds: f?.funds.names.length ?? 0,
-    revisions: (f?.revisions.up.length ?? 0) + (f?.revisions.down.length ?? 0),
+    revisions: (f?.revisions.up.length ?? 0) + (f?.revisions.down.length ?? 0), announcements: 0,
   };
 }
 

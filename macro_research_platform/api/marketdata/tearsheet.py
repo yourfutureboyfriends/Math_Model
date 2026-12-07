@@ -292,9 +292,36 @@ def ownership(sym: str) -> Dict[str, Any]:
     return out
 
 
+def world_events(sym: str) -> Dict[str, Any]:
+    """Outside the US: the last 30 days of the company's exchange announcements (routine filings left out)."""
+    from api.marketdata import world_announcements as wa
+    src = wa.source_of(sym)
+    if not src:
+        raise LookupError("No free exchange announcement feed for this market yet (covered: Japan, Hong Kong, China, "
+                          "Australia, UK, Nordics, Norway, Korea).")
+    f = wa.feed(symbol=sym, days=30, notable=False, limit=200)
+    rows = [r for r in f["rows"] if r["kind"] != "routine"]
+    keep = ("day", "title", "kind", "kind_label", "direction", "sensitive", "url", "lang", "reaction")
+    # a repeated headline (daily buyback notices, holdings forms) shows once, newest, with how many times it was filed
+    out: List[Dict[str, Any]] = []
+    first: Dict[tuple, Dict[str, Any]] = {}
+    for r in rows:
+        k = (r["kind"], r["title"].strip().lower())
+        if k in first:
+            first[k]["repeats"] += 1
+            continue
+        first[k] = {**{x: r[x] for x in keep}, "repeats": 1}
+        out.append(first[k])
+    return {"insiders": [], "activists": [], "red_flags": [], "earnings": [], "fund_adds": [], "revision": None,
+            "announcements": out[:12], "announcements_total": len(rows),
+            "routine_left_out": f["count"] - len(rows),
+            "coverage": {"first": None, "last": None, "days_read": None, "business_days": None},
+            "_source": f"{wa.SOURCES[src]['label']}; event types by keyword rules"}
+
+
 def events(sym: str) -> Dict[str, Any]:
     if not is_us(sym):
-        raise LookupError("Filing events come from SEC filings (Form 4, 8-K, 13D) — US-listed companies only.")
+        return world_events(sym)
     from api.marketdata import event_feeds as ef
     snap = ef.load_snapshot()
     if not snap:
@@ -397,6 +424,13 @@ def highlights(s: Dict[str, Dict[str, Any]]) -> List[Dict[str, str]]:
                 f"Earnings reaction {r['excess_return_3d'] * 100:+.0f}% vs SPY ({r['reaction_day']})")
         for r in ev["fund_adds"]:
             add("neutral", f"New position for {', '.join(x['name'] for x in r['funds'][:3])} (13F)")
+        for r in (ev.get("announcements") or [])[:12]:
+            rx = (r.get("reaction") or {}).get("excess_return")
+            if rx is not None and abs(rx) >= 0.05 and (r.get("reaction") or {}).get("window_complete"):
+                add("positive" if rx > 0 else "negative",
+                    f"{r['kind_label']} announcement ({r['day']}): {rx * 100:+.0f}% vs the home index")
+            elif r["kind"] in ("risk", "guidance") and rx is None:
+                add("neutral", f"{r['kind_label']} announcement ({r['day']})")
     es = (s.get("estimates") or {}).get("data")
     if es:
         fy = es["periods"].get("0y") or {}

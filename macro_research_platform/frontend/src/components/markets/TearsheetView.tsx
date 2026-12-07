@@ -174,8 +174,21 @@ export function TearsheetView({ symbol }: { symbol: string }) {
                 : <div className="text-[11px] text-text-tertiary">None of the 21 tracked funds in its top 60</div>}</>}
           </>}
         </Block>
-        <Block title="Recent filings (30 days)" s={ev}>
-          {ev.data && (() => { const e = ev.data; const any = e.insiders.length + e.activists.length + e.red_flags.length + e.earnings.length + e.fund_adds.length + (e.revision ? 1 : 0); return (<>
+        <Block title={ev.data?.announcements ? 'Recent announcements (30 days)' : 'Recent filings (30 days)'} s={ev}>
+          {ev.data?.announcements && (() => { const e = ev.data; const a = e.announcements ?? []; return (<>
+            {a.map((r, i) => (
+              <div key={`a${i}`} className="text-[11px] leading-5 flex gap-2">
+                <span className="text-text-tertiary font-mono shrink-0">{r.day.slice(5)}</span>
+                <span className={cn('shrink-0', r.kind === 'risk' ? 'text-red' : r.sensitive ? 'text-amber' : 'text-text-tertiary')}>{r.kind_label}</span>
+                {r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="text-text-secondary hover:text-text-primary truncate" lang={r.lang} title={r.title}>{r.title}</a>
+                  : <span className="text-text-secondary truncate" lang={r.lang} title={r.title}>{r.title}</span>}
+                {(r.repeats ?? 1) > 1 && <span className="text-text-tertiary shrink-0" title={`Filed ${r.repeats} times in 30 days; latest shown`}>×{r.repeats}</span>}
+                {r.reaction && <span className={cn('font-mono shrink-0 ml-auto', signTone(r.reaction.excess_return))} title={`Close before to close after, minus ${r.reaction.benchmark}`}>{pct(r.reaction.excess_return, true)}</span>}
+              </div>))}
+            {a.length === 0 && <div className="text-[11px] text-text-tertiary">No announcements beyond routine filings</div>}
+            <p className="text-[10px] text-text-tertiary mt-1">{e.announcements_total ?? 0} announcements{(e.announcements_total ?? 0) > a.length ? `, latest ${a.length} headlines shown` : ''}; {e.routine_left_out ?? 0} routine filings left out. Headlines as filed.</p>
+          </>); })()}
+          {ev.data && !ev.data.announcements && (() => { const e = ev.data; const any = e.insiders.length + e.activists.length + e.red_flags.length + e.earnings.length + e.fund_adds.length + (e.revision ? 1 : 0); return (<>
             {e.insiders.map((r, i) => <div key={`i${i}`} className="text-[11px] text-green">{r.buyers} insider{r.buyers > 1 ? 's' : ''} bought {fmtUsd(r.value)} (to {r.last_date})</div>)}
             {e.activists.map((r) => <div key={r.url} className="text-[11px] text-text-secondary">13D stake: {r.filer} ({r.filed})</div>)}
             {e.red_flags.map((r) => <div key={r.url} className="text-[11px] text-red">{r.labels.join('; ')} ({r.filed})</div>)}

@@ -139,8 +139,22 @@ def test_non_us_sections(monkeypatch):
     assert {x["key"]: x["score"] for x in f["factors"]}["factor_low_vol"] == 90.0
     o = ts.ownership("7203.T")
     assert o["institutions_pct"] == 0.26 and o["funds"] == [] and o["insiders"] is None
-    with pytest.raises(LookupError, match="US-listed"):
-        ts.events("7203.T")
+    from api.marketdata import world_announcements as wa
+    ann = [{"day": "2026-12-03", "title": "業績予想の修正", "kind": "guidance", "kind_label": "Guidance / profit warning",
+            "direction": None, "sensitive": False, "url": "u", "lang": "ja",
+            "reaction": {"excess_return": -0.08, "window_complete": True, "reaction_day": "2026-12-04", "benchmark": "^N225", "drift_since": None}},
+           {"day": "2026-12-02", "title": "月次", "kind": "routine", "kind_label": "Routine filings", "direction": None,
+            "sensitive": False, "url": None, "lang": "ja", "reaction": None}]
+    monkeypatch.setattr(wa, "feed", lambda **kw: {"rows": ann, "count": 2})
+    ev = ts.events("7203.T")
+    assert [a["kind"] for a in ev["announcements"]] == ["guidance"] and ev["routine_left_out"] == 1
+    monkeypatch.setattr(wa, "feed", lambda **kw: {"rows": [{**ann[0], "kind": "buyback", "title": "Transaction in Own Shares"},
+                                                           {**ann[0], "kind": "buyback", "title": "Transaction in own shares"}], "count": 2})
+    ev = ts.events("7203.T")
+    assert len(ev["announcements"]) == 1 and ev["announcements"][0]["repeats"] == 2 and ev["announcements_total"] == 2
+    assert ev["_source"].startswith("TDnet")
+    with pytest.raises(LookupError, match="No free exchange announcement feed"):
+        ts.events("SAP.DE")
 
 
 def test_estimates_section_and_basis_guard(monkeypatch):

@@ -25,6 +25,7 @@ Scheduled jobs (UTC; APScheduler, started in `lifespan`)
     21:45 weekdays     stock_ideas_post_close      stock idea screen
     07:15 tue-sat      fscreen_build               fundamental screener table (new filings only), saved-screen alerts
     08:30 tue-sat      event_feeds_build           event feeds: the previous day's Form 4s, 8-Ks and 13Ds; watchlist alerts
+    09:15 / 19:15      world_announcements         company announcements from 8 non-US exchanges (after the Asian / European close)
     23:00 mon-fri      consensus_snapshot          analyst consensus for the global universe (49 markets), kept daily
     22:20 / 22:35      auto_book_run / macro_trader_run   the paper traders
     on start           catch-up pipeline, NAV catch-up, split check, if a scheduled run was missed while offline
@@ -621,6 +622,24 @@ async def lifespan(app: FastAPI):
             if not s.exists() or time.time() - s.stat().st_mtime > 86400:
                 _event_feeds_build()
         threading.Timer(300, _event_feeds_startup).start()       # after the screener's start-up check
+
+        # Company announcements outside the US (api/marketdata/world_announcements.py): each exchange's disclosure list,
+        # twice a day, 09:15 and 19:15 UTC (after the Asian close and after the European close). WORLD_ANNOUNCEMENTS=0 disables.
+        def _world_announcements():
+            if os.getenv("WORLD_ANNOUNCEMENTS") == "0" or os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1":
+                return
+            from api.marketdata import world_announcements as _wa
+            if _wa.start_run():
+                logger.info("[wann] announcement run started")
+        _scheduler.add_job(func=_world_announcements, trigger=CronTrigger(day_of_week="mon-sat", hour="9,19", minute=15),
+                           id="world_announcements", replace_existing=True, misfire_grace_time=4 * 3600, coalesce=True)
+
+        def _world_announcements_startup():
+            from api.marketdata import world_announcements as _wa
+            last = _wa.last_run()
+            if not last or (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() > 12 * 3600:
+                _world_announcements()
+        threading.Timer(360, _world_announcements_startup).start()
 
         # Daily consensus snapshots (api/marketdata/consensus_snapshots.py): the global universe's analyst consensus,
         # recorded every weekday after the US close. A missed day is lost for good, so start-up also fills today's
