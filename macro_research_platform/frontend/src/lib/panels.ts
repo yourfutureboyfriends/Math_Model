@@ -21,6 +21,7 @@ export const PANEL_LABELS: Record<string, string> = {
   'global-correlation': 'Global Equity Correlations',
   'regional-macro': 'Global Macro',
   'business-cycle': 'Global Business Cycle',
+  'activity-trackers': 'Weekly Activity Trackers',
   'macro-releases': 'Release Ledger',
   'macro-models': 'Models & Uncertainty',
   'macro-studio': 'Macro Studio',

@@ -106,6 +106,10 @@ export const RegionalMacroSection = lazy(() =>
   import('./macro/RegionalMacroSection').then(m => ({ default: m.RegionalMacroSection }))
 );
 
+export const ActivityTrackersSection = lazy(() =>
+  import('./macro/ActivityTrackersSection').then(m => ({ default: m.ActivityTrackersSection }))
+);
+
 export const BusinessCycleSection = lazy(() =>
   import('./macro/BusinessCycleSection').then(m => ({ default: m.BusinessCycleSection }))
 );

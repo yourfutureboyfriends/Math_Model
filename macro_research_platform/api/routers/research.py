@@ -882,6 +882,14 @@ async def get_business_cycle():
     return await asyncio.to_thread(business_cycle)
 
 
+@router.get("/api/v1/macro/activity-trackers")
+@ttl_cache(1800)
+async def get_activity_trackers():
+    """Weekly activity trackers: US WEI, Bundesbank WAI, CNB Rushin. See api/activity_trackers.py."""
+    from api.activity_trackers import activity_trackers
+    return await activity_trackers()
+
+
 @router.get("/api/regional-macro")
 @ttl_cache(900)
 async def get_regional_macro():

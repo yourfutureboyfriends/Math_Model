@@ -30,6 +30,7 @@ import { MacroModelsSection } from '@/components/sections/macro/workspace/MacroM
 import { MacroScenariosSection } from '@/components/sections/macro/workspace/MacroScenariosSection';
 import { AllWeatherPanel, DebtCyclesPanel, EnvironmentsPanel, HolyGrailPanel, WorldOrderPanel } from '@/components/markets/BridgewaterViews';
 import {
+  ActivityTrackersSection,
   AdvancedIndicatorsSection,
   AltDataSection,
   AnomaliesStripSection,
@@ -715,6 +716,14 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Nowcast"><WhenNear label="Nowcast">
           <Suspense fallback={<SectionSkeleton />}>
             <NowcastSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="activity-trackers" className="terminal-section">
+        <ErrorBoundary sectionName="Weekly Activity Trackers"><WhenNear label="Weekly Activity Trackers">
+          <Suspense fallback={<SectionSkeleton />}>
+            <ActivityTrackersSection />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

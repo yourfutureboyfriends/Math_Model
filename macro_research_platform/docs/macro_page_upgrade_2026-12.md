@@ -180,6 +180,12 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   2132579; 2.4 %, Nov), Australia ABS Wage Price Index (3.5 %, Q3), euro area and DE/FR/IT/ES/NL/SE/NO Eurostat
   hourly wages and salaries (labour cost index; EA 3.6 % Q3), with the ECB wage tracker's forward quarters in the
   euro-area tooltip (2.8 % for 2026-Q4). Japan's Monthly Labour Survey has no machine-readable listing reachable here.
+  **Weekly Activity Trackers** panel (Models, after GDP Nowcast; `api/activity_trackers.py`,
+  `GET /api/v1/macro/activity-trackers`): US Weekly Economic Index (FRED WEI; 3.75 for the week of 28 Nov),
+  Bundesbank Weekly Activity Index (SDMX API; 0.73, week of 23 Nov) and the Czech National Bank Rushin index (xlsx;
+  0.75, week of 2 Nov), each with its scale, 4/13-week change and a one-year sparkline. Checked and left out: OECD
+  Weekly Tracker (under revision, no data since 2023), WIFO weekly index (file ends July 2026), NIESR GDP tracker (PDF
+  only). Tests: `api/tests/test_activity_trackers.py` (4), `ActivityTrackersSection.test.tsx` (2).
 
 ## 5. What is left
 
