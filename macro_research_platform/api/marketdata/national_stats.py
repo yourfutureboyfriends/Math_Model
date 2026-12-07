@@ -204,3 +204,83 @@ def india_unemployment(years: Optional[List[int]] = None) -> Dict[str, float]:
     if not out:
         raise ValueError("MoSPI PLFS: no monthly unemployment rows")
     return out
+
+
+# ── Hong Kong (Census and Statistics Department web table API) ────────────────
+CENSTATD = "https://www.censtatd.gov.hk/api/get.php"
+
+
+def parse_censtatd(rows: List[dict], sv: str, desc: str, freq: str = "M", **dims: str) -> Dict[str, float]:
+    """{YYYY-MM or YYYY-Qn: figure} for one series of a C&SD table (`dims` pins extra dimensions, e.g. SEX="")."""
+    out = {}
+    for r in rows:
+        if r.get("freq") != freq or r.get("sv") != sv or r.get("svDesc") != desc or r.get("figure") in (None, ""):
+            continue
+        if any(r.get(k, "") != v for k, v in dims.items()):
+            continue
+        p = str(r["period"])
+        key = f"{p[:4]}-Q{int(p[4:6]) // 3}" if freq == "Q" else f"{p[:4]}-{p[4:6]}"
+        out[key] = float(r["figure"])
+    return out
+
+
+def hong_kong() -> Dict[str, Dict[str, float]]:
+    """Composite CPI and underlying composite CPI (y/y), seasonally adjusted unemployment (3-month moving), real GDP."""
+    def table(tid):
+        return _get(CENSTATD, {"id": tid, "lang": "en", "full_series": 1}).json().get("dataSet") or []
+    cpi, under, lab, gdp = table("510-60001"), table("510-60002"), table("210-06101"), table("310-31001")
+    out = {"cpi": parse_censtatd(cpi, "CC_CM_1920", "Year-on-year % change"),
+           "core": parse_censtatd(under, "UCC_CM_1920", "Year-on-year % change"),
+           "unemployment": parse_censtatd(lab, "SAUR", "(%)", freq="M3M", SEX=""),
+           "gdp": parse_censtatd(gdp, "CON", "Year-on-year % change", freq="Q"),
+           "gdp_qoq": parse_censtatd(gdp, "SA1", "Quarter-to-quarter % change", freq="Q")}
+    if not out["cpi"]:
+        raise ValueError("C&SD: no composite CPI rows")
+    return out
+
+
+# ── Singapore (SingStat Table Builder API) ────────────────────────────────────
+SINGSTAT = "https://tablebuilder.singstat.gov.sg/api/table/tabledata/"
+_MON = {m[:3]: i for m, i in MONTHS.items()}
+
+
+def singstat_period(key: str) -> Optional[str]:
+    """'2026 Oct' → '2026-10'; '2026 3Q' → '2026-Q3'."""
+    m = re.fullmatch(r"(\d{4}) (\w{3})", key.strip())
+    if m and m.group(2) in _MON:
+        return f"{m.group(1)}-{_MON[m.group(2)]:02d}"
+    q = re.fullmatch(r"(\d{4}) ([1-4])Q", key.strip())
+    return f"{q.group(1)}-Q{q.group(2)}" if q else None
+
+
+def parse_singstat(data: dict, row_text: str, after: Optional[str] = None) -> Dict[str, float]:
+    """{period: value} of the row named `row_text` (the first one after a row named `after`, for repeated labels)."""
+    rows, seen = data.get("row") or [], after is None
+    for r in rows:
+        if not seen:
+            seen = r.get("rowText") == after
+            continue
+        if r.get("rowText") == row_text:
+            return {p: float(c["value"]) for c in r.get("columns", [])
+                    if (p := singstat_period(c.get("key", ""))) and c.get("value") not in (None, "", "na", "-")}
+    return {}
+
+
+def singapore() -> Dict[str, Dict[str, float]]:
+    """Headline CPI and MAS core inflation (y/y), overall unemployment (SA, quarterly), real GDP (y/y, q/q SA)."""
+    def table(tid):
+        return _get(SINGSTAT + tid).json()["Data"]
+    cpi, extra, unemp, gdp = table("M213781"), table("M213891"), table("M182342"), table("M015661")
+    levels = parse_singstat(gdp, "GDP In Chained (2015) Dollars")
+    gdp_yy = {}
+    for p, v in levels.items():
+        prior = f"{int(p[:4]) - 1}{p[4:]}"
+        if levels.get(prior):
+            gdp_yy[p] = round((v / levels[prior] - 1) * 100, 2)
+    out = {"cpi": parse_singstat(cpi, "All Items"),
+           "core": parse_singstat(extra, "Percent Change Over Corresponding Period Of Previous Year", after="MAS Core Inflation Measure"),
+           "unemployment": parse_singstat(unemp, "Total Unemployment Rate, (SA)"),
+           "gdp": gdp_yy}
+    if not out["cpi"]:
+        raise ValueError("SingStat: no CPI rows")
+    return out

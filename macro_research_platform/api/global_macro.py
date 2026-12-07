@@ -80,10 +80,10 @@ ECONOMIES: List[Dict[str, Any]] = [
      "cb": "BoK", "target": 2.0, "index": "^KS11", "index_name": "KOSPI", "fx": "USDKRW=X", "usd_base": True, "ccy": "KRW"},
     {"code": "HK", "name": "Hong Kong", "region": "Asia-Pacific", "oecd": None, "bis": "HK",
      "cb": "HKMA", "target": None, "index": "^HSI", "index_name": "Hang Seng", "fx": "USDHKD=X", "usd_base": True, "ccy": "HKD",
-     "note": "USD peg: HKMA base rate tracks the Fed; no OECD macro coverage"},
+     "note": "USD peg: HKMA base rate tracks the Fed; macro data from the Census and Statistics Department"},
     {"code": "SG", "name": "Singapore", "region": "Asia-Pacific", "oecd": None, "bis": None,
      "cb": "MAS", "target": None, "index": "^STI", "index_name": "STI", "fx": "USDSGD=X", "usd_base": True, "ccy": "SGD",
-     "note": "MAS steers the exchange rate, not a policy rate; no OECD macro coverage"},
+     "note": "MAS steers the exchange rate, not a policy rate; macro data from SingStat"},
     # Emerging markets: OECD covers CPI and GDP for the G20 non-members (unemployment only
     # for Mexico and Turkey); BIS has every policy rate. Targets are the central banks'
     # stated inflation targets (point or midpoint).
@@ -198,6 +198,9 @@ def _ibge_unemployment() -> Dict[str, float]:
     return {f"{r['D3C'][:4]}-{r['D3C'][4:6]}": float(r["V"]) for r in rows if r.get("V") not in (None, "", "...", "-")}
 
 
+# Economies outside the OECD feeds that get headline CPI, unemployment and GDP from their own statistics office.
+NATIONAL = {"HK": ("hk_stats", "Census and Statistics Department"), "SG": ("sg_stats", "SingStat")}
+
 # Core inflation: which source each economy's core measure comes from (first match wins).
 EUROSTAT_CORE = {"EA": "EA", "DE": "DE", "FR": "FR", "IT": "IT", "ES": "ES", "NL": "NL", "SE": "SE", "NO": "NO",
                  "CH": "CH", "TR": "TR"}
@@ -214,6 +217,10 @@ def core_cpi_source(code: str, oecd: Optional[str], data: Dict[str, Any],
         return data["core_br"], "Banco Central do Brasil (SGS 4466)", "IPCA-MS, trimmed-mean core (smoothed), 12-month"
     if code == "CN" and (data.get("cn_nbs") or {}).get("core_cpi"):
         return data["cn_nbs"]["core_cpi"], "National Bureau of Statistics (press release)", "CPI excluding food and energy"
+    if code == "HK" and (data.get("hk_stats") or {}).get("core"):
+        return data["hk_stats"]["core"], "Census and Statistics Department", "Underlying composite CPI (netting out one-off relief measures)"
+    if code == "SG" and (data.get("sg_stats") or {}).get("core"):
+        return data["sg_stats"]["core"], "SingStat (MAS core inflation)", "MAS core inflation (excl. accommodation and private transport)"
     if code == "CA" and data.get("core_ca"):
         return data["core_ca"], "Bank of Canada (Valet CPI_TRIM)", "CPI-trim (Bank of Canada preferred core)"
     geo = EUROSTAT_CORE.get(code)
@@ -263,6 +270,8 @@ def _fetch_all(today: date) -> Dict[str, Any]:
         "core_br": lambda: _ns().brazil_core_cpi(),
         "cn_nbs": lambda: _ns().china_releases(),
         "unemp_in": lambda: _ns().india_unemployment(),
+        "hk_stats": lambda: _ns().hong_kong(),
+        "sg_stats": lambda: _ns().singapore(),
         "ea_gdp": lambda: {"GY": _eurostat("namq_10_gdp", {"geo": "EA20", "unit": "CLV_PCH_SM", "s_adj": "SCA",
                                                             "na_item": "B1GQ", "sinceTimePeriod": q_start}),
                            "G1": _eurostat("namq_10_gdp", {"geo": "EA20", "unit": "CLV_PCH_PRE", "s_adj": "SCA",
@@ -479,6 +488,12 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
             row["history"]["cpi"] = hist
             row["cpi"] = _cell(v, p, "cpi_q" if "-Q" in p else "cpi", today, "OECD",
                               desc=_desc("cpi", cpi_measures.get(o, "National CPI")))
+        elif e["code"] in NATIONAL and (data.get(NATIONAL[e["code"]][0]) or {}).get("cpi"):
+            key, src_n = NATIONAL[e["code"]]
+            pts = data[key]["cpi"]
+            p = max(pts)
+            row["cpi"] = _cell(pts[p], p, "cpi", today, src_n, desc=_desc("cpi", "National CPI (composite / all items)"))
+            row["history"]["cpi"] = [{"period": k, "value": pts[k]} for k in sorted(pts)[-24:]]
         else:
             row["cpi"] = _cell(None, None, "cpi", today, "—", desc=_desc("cpi"))
 
@@ -504,11 +519,14 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
             "CN": ((data.get("cn_nbs") or {}).get("unemployment"), "National Bureau of Statistics (press release)",
                    "Urban surveyed unemployment rate (NBS)"),
             "IN": (data.get("unemp_in"), "MoSPI PLFS", "PLFS current weekly status, 15+, rural + urban"),
+            "HK": ((data.get("hk_stats") or {}).get("unemployment"), "Census and Statistics Department",
+                   "Seasonally adjusted, three-month moving period (dated by its last month)"),
+            "SG": ((data.get("sg_stats") or {}).get("unemployment"), "SingStat", "Overall unemployment rate, seasonally adjusted"),
         }.get(e["code"])
         if national_unemp and national_unemp[0]:
             ub, src_u, meas_u = national_unemp
             p = max(ub)
-            row["unemployment"] = _cell(ub[p], p, "unemp", today, src_u, 1, desc=_desc("unemp", meas_u))
+            row["unemployment"] = _cell(ub[p], p, "unemp_q" if "-Q" in p else "unemp", today, src_u, 1, desc=_desc("unemp", meas_u))
             row["history"]["unemployment"] = [{"period": k, "value": ub[k]} for k in sorted(ub)[-24:]]
         elif e["code"] == "US" and fred.get("UNRATE"):
             s_ = fred["UNRATE"]
@@ -530,6 +548,13 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
             row["gdp"] = _cell(ea["GY"][p], p, "gdp", today, "Eurostat", 1, qoq=ea.get("G1", {}).get(p),
                               desc=_desc("gdp", "Real GDP, chain-linked volumes (EA20)"))
             row["history"]["gdp"] = [{"period": k, "value": ea["GY"][k]} for k in sorted(ea["GY"])][-8:]
+        elif e["code"] in NATIONAL and (data.get(NATIONAL[e["code"]][0]) or {}).get("gdp"):
+            key, src_n = NATIONAL[e["code"]]
+            g = data[key]["gdp"]
+            p = max(g)
+            row["gdp"] = _cell(g[p], p, "gdp", today, src_n, 1, qoq=(data[key].get("gdp_qoq") or {}).get(p),
+                              desc=_desc("gdp", "Real GDP, chained volumes (national accounts)"))
+            row["history"]["gdp"] = [{"period": k, "value": g[k]} for k in sorted(g)[-8:]]
         elif o and o in gdp_yy:
             p, v = gdp_yy[o]
             row["gdp"] = _cell(v, p, "gdp", today, "OECD", 1, qoq=round(gdp_qq[o][1], 2) if o in gdp_qq else None,
@@ -611,8 +636,10 @@ async def build_global_macro(today: Optional[date] = None) -> Dict[str, Any]:
                 keys = {"Eurostat HICP (prc_hicp_minr)": ("core_eu",), "OECD": ("core_oecd",),
                         "Statistics Bureau of Japan (e-Stat)": ("core_jp",), "Banco Central do Brasil (SGS 4466)": ("core_br",),
                         "National Bureau of Statistics (press release)": ("cn_nbs",)}.get(cell.get("source"), ("core_ca",))
-            if field == "unemployment" and row["code"] in ("BR", "CN", "IN"):
-                keys = {"BR": ("unemp_br",), "CN": ("cn_nbs",), "IN": ("unemp_in",)}[row["code"]]
+            if field == "unemployment" and row["code"] in ("BR", "CN", "IN", "HK", "SG"):
+                keys = {"BR": ("unemp_br",), "CN": ("cn_nbs",), "IN": ("unemp_in",), "HK": ("hk_stats",), "SG": ("sg_stats",)}[row["code"]]
+            if row["code"] in NATIONAL and field in ("cpi", "gdp", "core_cpi"):
+                keys = (NATIONAL[row["code"]][0],)
             bad = [(k, sources.get(k) or {}) for k in keys if (sources.get(k) or {}).get("source_status") != "ok"]
             if bad:
                 k, meta = bad[0]

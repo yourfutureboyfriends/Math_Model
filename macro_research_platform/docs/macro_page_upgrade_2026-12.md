@@ -170,6 +170,11 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   unemployment filled. Remaining core gaps: India (no official core measure), Mexico (INEGI/Banxico need a free
   registered token), Indonesia (BPS key), South Africa (Stats SA publishes PDF/Excel only), New Zealand (quarterly,
   Stats NZ key).
+  Hong Kong (Census and Statistics Department web-table API: composite CPI 2.2 %, underlying CPI 2.0 %, SA
+  unemployment 3.8 %, real GDP +5.2 % y/y in Q3) and Singapore (SingStat Table Builder API: CPI 1.9 %, MAS core 1.5 %,
+  SA unemployment 2.0 % in Q3, real GDP +6.1 % y/y) went from almost empty rows to full macro rows; core inflation
+  now covers **20 of 25** economies. HK/SG bond yields stay blank: HK has issued no 10-year Exchange Fund Notes since
+  2015 and MAS publishes no documented yield API.
 
 ## 5. What is left
 

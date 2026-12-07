@@ -60,3 +60,27 @@ def test_plfs_keeps_only_all_persons_15_plus_rural_urban():
             {"year": "2026", "month": "October", "gender": "person", "sector": "urban", "AgeGroup": "15 years and above", "value": "6.5"},
             {"year": "2026", "month": "September", "gender": "person", "sector": "rural + urban", "AgeGroup": "15-29 years", "value": "14.0"}]
     assert ns.parse_plfs(rows) == {"2026-10": 4.9}
+
+
+def test_censtatd_series_selection_and_quarter_labels():
+    rows = [{"freq": "M", "period": "202610", "sv": "CC_CM_1920", "svDesc": "Year-on-year % change", "figure": 2.2},
+            {"freq": "M", "period": "202610", "sv": "CC_CM_1920", "svDesc": "Index", "figure": 111.8},
+            {"freq": "M3M", "period": "202610", "sv": "SAUR", "svDesc": "(%)", "SEX": "", "figure": 3.8},
+            {"freq": "M3M", "period": "202610", "sv": "SAUR", "svDesc": "(%)", "SEX": "F", "figure": 3.1},
+            {"freq": "Q", "period": "202609", "sv": "CON", "svDesc": "Year-on-year % change", "figure": 5.2}]
+    assert ns.parse_censtatd(rows, "CC_CM_1920", "Year-on-year % change") == {"2026-10": 2.2}
+    assert ns.parse_censtatd(rows, "SAUR", "(%)", freq="M3M", SEX="") == {"2026-10": 3.8}
+    assert ns.parse_censtatd(rows, "CON", "Year-on-year % change", freq="Q") == {"2026-Q3": 5.2}
+
+
+def test_singstat_rows_periods_and_repeated_labels():
+    assert ns.singstat_period("2026 Oct") == "2026-10" and ns.singstat_period("2026 3Q") == "2026-Q3"
+    assert ns.singstat_period("2026") is None
+    data = {"row": [{"rowText": "All Items", "columns": [{"key": "2026 Oct", "value": "1.9"}, {"key": "2026 Nov", "value": "na"}]},
+                    {"rowText": "Services Inflation Measure", "columns": []},
+                    {"rowText": "Percent Change Over Corresponding Period Of Previous Year", "columns": [{"key": "2026 Oct", "value": "1.1"}]},
+                    {"rowText": "MAS Core Inflation Measure", "columns": []},
+                    {"rowText": "Percent Change Over Corresponding Period Of Previous Year", "columns": [{"key": "2026 Oct", "value": "1.5"}]}]}
+    assert ns.parse_singstat(data, "All Items") == {"2026-10": 1.9}
+    assert ns.parse_singstat(data, "Percent Change Over Corresponding Period Of Previous Year",
+                             after="MAS Core Inflation Measure") == {"2026-10": 1.5}
