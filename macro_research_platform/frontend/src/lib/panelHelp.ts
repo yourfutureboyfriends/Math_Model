@@ -78,6 +78,16 @@ export const PANEL_HELP: Record<string, PanelHelp> = {
     read: 'Real policy rate = policy rate − inflation: positive means policy is restrictive. Inflation vs target shows who is above (red) or below (blue) their goal. Off-scale bars are cut with a break mark.',
     use: 'Countries far above target with negative real rates are candidates for hikes; the reverse for cuts.',
   },
+  'fiscal': {
+    what: "IMF general-government gross debt and overall balance (% of GDP) for every covered market, this year and next, with the projected 5-year change in debt.",
+    read: "Balance below zero = deficit. Projections are the IMF's latest WEO vintage; the trend line runs 10 years back and 5 forward.",
+    use: "High and rising debt with large deficits is where term premia and sovereign spreads build.",
+  },
+  'us-fiscal': {
+    what: "Rolling 12-month federal deficit, total public debt outstanding, average interest rate on marketable debt and federal interest payments.",
+    read: "Deficit in Treasury's sign convention (negative = deficit); % of GDP uses the latest quarter.",
+    use: "Bigger deficits mean more Treasury supply at auctions; rising average rates show higher rates feeding into the budget.",
+  },
   'global-liquidity': {
     what: "Total assets of the Fed, ECB, Bank of Japan and SNB in local currency and USD, with 3- and 12-month change.",
     read: "Changes are in each bank's own currency (so FX moves don't show up as QT or QE); the USD total uses the latest exchange rates.",

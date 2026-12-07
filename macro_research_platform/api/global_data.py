@@ -30,9 +30,10 @@ UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit
 Series = Dict[str, float]
 
 
-def _get(url: str, params: Optional[dict] = None, timeout: float = 90):
+def _get(url: str, params: Optional[dict] = None, timeout: float = 90, browser_ua: bool = True):
     import requests
-    r = requests.get(url, params=params, headers=UA, timeout=timeout)
+    # most sources want a browser-like User-Agent; the IMF API refuses it (403) and accepts the library default
+    r = requests.get(url, params=params, headers=UA if browser_ua else None, timeout=timeout)
     r.raise_for_status()
     return r
 
@@ -444,9 +445,141 @@ def commodities(today: Optional[date] = None) -> Dict[str, Any]:
     return build_commodities(prices, units, today or date.today())
 
 
+# ── 7. Fiscal positions (IMF) ─────────────────────────────────────────────────
+def build_fiscal(debt: Dict[str, Series], balance: Dict[str, Series], year: int, names: Dict[str, str],
+                 iso3: Dict[str, str], today: date) -> Dict[str, Any]:
+    """Government debt and overall balance, % of GDP, this year and next, and the projected 5-year change in debt.
+    `debt`/`balance` are {ISO3: {year: value}} from the IMF DataMapper. Pure."""
+    rows = []
+    for code, name in names.items():
+        a3 = iso3.get(code)
+        d, b = debt.get(a3) or {}, balance.get(a3) or {}
+        y, y1, y5 = str(year), str(year + 1), str(year + 5)
+        if y not in d and y not in b:
+            continue
+        rows.append({"code": code, "name": name, "period": f"{year}", "status": "FRESH",
+                     "cells": {"debt": d.get(y), "debt_next": d.get(y1),
+                               "debt_5y": round(d[y5] - d[y], 1) if y5 in d and y in d else None,
+                               "balance": b.get(y), "balance_next": b.get(y1)},
+                     "history": [{"period": k, "value": d[k]} for k in sorted(d) if int(k) >= year - 10 and int(k) <= year + 5]})
+    rows.sort(key=lambda r: r["cells"]["debt"] if r["cells"]["debt"] is not None else -1, reverse=True)
+    return table("fiscal", "Government debt and deficits (IMF)",
+                 "General-government gross debt and overall balance (net lending/borrowing), % of GDP, for this year and "
+                 "next, and the change in debt the IMF projects over five years. The trend line runs ten years back and "
+                 "five forward.",
+                 "IMF World Economic Outlook via the IMF DataMapper API (GGXWDG_NGDP, GGXCNL_NGDP)",
+                 [{"key": "debt", "label": f"Debt {year}", "unit": "% GDP"}, {"key": "debt_next", "label": f"Debt {year + 1}", "unit": "% GDP"},
+                  {"key": "debt_5y", "label": "Debt Δ 5y (proj.)", "unit": "pp"},
+                  {"key": "balance", "label": f"Balance {year}", "unit": "% GDP"}, {"key": "balance_next", "label": f"Balance {year + 1}", "unit": "% GDP"}],
+                 rows, notes=["IMF estimates and projections from the latest WEO vintage; national definitions of general "
+                              "government differ. Balance below zero = deficit."])
+
+
+def _imf_fiscal() -> Dict[str, Series]:
+    out = {}
+    for ind in ("GGXWDG_NGDP", "GGXCNL_NGDP"):
+        y = date.today().year
+        j = _get(f"https://www.imf.org/external/datamapper/api/v1/{ind}",
+                 {"periods": ",".join(str(x) for x in range(y - 10, y + 6))}, timeout=60, browser_ua=False).json()
+        for a3, vals in (j.get("values", {}).get(ind) or {}).items():
+            out[f"{ind}:{a3}"] = {k: float(v) for k, v in vals.items() if v is not None}
+    return out
+
+
+def fiscal(today: Optional[date] = None) -> Dict[str, Any]:
+    from api.business_cycle import ISO3
+    today = today or date.today()
+    raw = _cached("imf_fiscal", _imf_fiscal)
+    debt = {k.split(":")[1]: v for k, v in raw.items() if k.startswith("GGXWDG_NGDP:")}
+    bal = {k.split(":")[1]: v for k, v in raw.items() if k.startswith("GGXCNL_NGDP:")}
+    names = {c: n for c, n in _names().items() if c in ISO3}
+    return build_fiscal(debt, bal, today.year, names, ISO3, today)
+
+
+# ── 8. US federal finances ────────────────────────────────────────────────────
+def build_us_fiscal(deficit_m: Series, gdp_q: Series, debt_daily: Series, avg_rate: Series, interest_q: Series,
+                    today: date) -> Dict[str, Any]:
+    """US federal finances: 12-month deficit (and % of GDP), debt outstanding, average rate on marketable debt,
+    federal interest payments. Inputs in $mn (deficit), $bn (GDP, interest, SAAR), $ (debt), % (rate). Pure."""
+    rows = []
+    if len(deficit_m) >= 24:
+        keys = sorted(deficit_m)
+        last12, prev12 = sum(deficit_m[k] for k in keys[-12:]) / 1e3, sum(deficit_m[k] for k in keys[-24:-12]) / 1e3
+        g = gdp_q[max(gdp_q)] if gdp_q else None
+        roll = {keys[i]: sum(deficit_m[k] for k in keys[i - 11:i + 1]) / 1e3 for i in range(11, len(keys))}
+        rows.append({"code": "DEFICIT", "name": "Federal deficit, last 12 months ($bn)", "period": keys[-1][:7],
+                     "status": grade(keys[-1][:7], today, 2, 3),
+                     "cells": {"value": round(last12, 0), "chg_12m": round(last12 - prev12, 0),
+                               "pct_gdp": round(last12 / g * 100, 1) if g else None},
+                     "history": [{"period": k[:7], "value": round(v, 0)} for k, v in sorted(roll.items())[-24:]]})
+    if debt_daily:
+        p = max(debt_daily)
+        a = value_ago(debt_daily, p, days=365)
+        g = gdp_q[max(gdp_q)] if gdp_q else None
+        rows.append({"code": "DEBT", "name": "Total public debt outstanding ($bn)", "period": p,
+                     "status": "FRESH" if (today - date.fromisoformat(p)).days <= 10 else "STALE",
+                     "cells": {"value": round(debt_daily[p] / 1e9, 0), "chg_12m": round((debt_daily[p] - a) / 1e9, 0) if a else None,
+                               "pct_gdp": round(debt_daily[p] / 1e9 / g * 100, 1) if g else None},
+                     "history": history({k: v / 1e9 for k, v in debt_daily.items()}, 24)})
+    if avg_rate:
+        p = max(avg_rate)
+        rows.append({"code": "RATE", "name": "Average interest rate on marketable debt (%)", "period": p[:7],
+                     "status": grade(p[:7], today, 1, 2),
+                     "cells": {"value": avg_rate[p], "chg_12m": diff(avg_rate[p], value_ago(avg_rate, p, days=365)), "pct_gdp": None},
+                     "history": history(avg_rate, 24)})
+    if interest_q:
+        p = max(interest_q)
+        g = gdp_q.get(p) if gdp_q else None
+        rows.append({"code": "INTEREST", "name": "Federal interest payments, annualised ($bn)", "period": p[:7],
+                     "status": grade(p[:7], today, 5, 7),
+                     "cells": {"value": round(interest_q[p], 0), "chg_12m": round(interest_q[p] - (value_ago(interest_q, p, 12) or interest_q[p]), 0),
+                               "pct_gdp": round(interest_q[p] / g * 100, 1) if g else None},
+                     "history": history(interest_q, 16)})
+    return table("us-fiscal", "US federal finances",
+                 "The numbers a rates desk watches for supply: the rolling 12-month deficit, debt outstanding, the "
+                 "average rate the Treasury pays and federal interest payments.",
+                 "US Treasury Fiscal Data API (debt to the penny, average interest rates); Monthly Treasury Statement and "
+                 "BEA via FRED (MTSDS133FMS, A091RC1Q027SBEA, GDP)",
+                 [{"key": "value", "label": "Latest", "unit": ""}, {"key": "chg_12m", "label": "12m Δ", "unit": ""},
+                  {"key": "pct_gdp", "label": "% of GDP", "unit": "%"}],
+                 rows, notes=["The deficit is the sum of the last 12 Monthly Treasury Statements, in Treasury's sign convention "
+                              "(negative = deficit). GDP is the latest quarter, annualised."])
+
+
+def _treasury() -> Dict[str, Series]:
+    base = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service"
+    since = (date.today() - timedelta(days=800)).isoformat()
+    debt = _get(f"{base}/v2/accounting/od/debt_to_penny",
+                {"filter": f"record_date:gte:{since}", "page[size]": 1000, "fields": "record_date,tot_pub_debt_out_amt"}).json()
+    rate = _get(f"{base}/v2/accounting/od/avg_interest_rates",
+                {"filter": f"record_date:gte:{since},security_desc:eq:Total Marketable", "page[size]": 100,
+                 "fields": "record_date,avg_interest_rate_amt"}).json()
+    return {"debt": {r["record_date"]: float(r["tot_pub_debt_out_amt"]) for r in debt.get("data", [])
+                     if r.get("tot_pub_debt_out_amt") not in (None, "null")},
+            "rate": {r["record_date"]: float(r["avg_interest_rate_amt"]) for r in rate.get("data", [])
+                     if r.get("avg_interest_rate_amt") not in (None, "null")}}
+
+
+async def us_fiscal(today: Optional[date] = None) -> Dict[str, Any]:
+    import asyncio
+    from api.handlers.macro_inputs import load_fred_series
+    fred = await load_fred_series(["MTSDS133FMS", "A091RC1Q027SBEA", "GDP"], days=1000)
+    f = {k: dict(zip(v.dates, v.values)) for k, v in fred.items() if v}
+    errors, tr = {}, {}
+    try:
+        tr = await asyncio.to_thread(_cached, "treasury", _treasury)
+    except Exception as e:                                         # noqa: BLE001
+        errors["Treasury"] = str(e)[:160]
+    out = build_us_fiscal(f.get("MTSDS133FMS", {}), f.get("GDP", {}), tr.get("debt", {}), tr.get("rate", {}),
+                          f.get("A091RC1Q027SBEA", {}), today or date.today())
+    out["errors"] = errors
+    return out
+
+
 # ── registry ──────────────────────────────────────────────────────────────────
 DATASETS = {"global-liquidity": liquidity, "supply-uncertainty": stress, "job-postings": postings,
-            "fx-valuation": reer, "house-prices": houses, "commodity-prices": commodities}
+            "fx-valuation": reer, "house-prices": houses, "commodity-prices": commodities, "fiscal": fiscal,
+            "us-fiscal": us_fiscal}
 
 
 async def dataset(name: str) -> Dict[str, Any]:

@@ -117,3 +117,31 @@ def test_pink_sheet_parsing_and_table():
 def test_unknown_dataset_is_unavailable():
     import asyncio
     assert asyncio.run(gd.dataset("nope"))["available"] is False
+
+
+def test_fiscal_table_years_projection_and_sort():
+    debt = {"JPN": {"2026": 199.4, "2027": 196.4, "2031": 188.9}, "USA": {"2026": 126.8, "2027": 128.7, "2031": 145.0}}
+    bal = {"JPN": {"2026": -1.4, "2027": -2.1}, "USA": {"2026": -8.5}}
+    t = gd.build_fiscal(debt, bal, 2026, {"JP": "Japan", "US": "United States", "HK": "Hong Kong"},
+                        {"JP": "JPN", "US": "USA", "HK": "HKG"}, TODAY)
+    _shape(t)
+    assert [r["code"] for r in t["rows"]] == ["JP", "US"]                  # HK has no IMF row: left out, not invented
+    us = t["rows"][1]["cells"]
+    assert us == {"debt": 126.8, "debt_next": 128.7, "debt_5y": 18.2, "balance": -8.5, "balance_next": None}
+
+
+def test_us_fiscal_rolling_deficit_debt_and_rate():
+    deficit = {f"{2024 + (i // 12)}-{i % 12 + 1:02d}-01": -100_000.0 for i in range(24)}     # $mn per month
+    deficit.update({f"2026-{m:02d}-01": -200_000.0 for m in range(1, 13)})
+    gdp = {"2026-07-01": 30_000.0}
+    debt = {"2025-12-01": 38e12, "2026-12-01": 40e12}
+    rate = {"2025-11-30": 3.4, "2026-11-30": 3.6}
+    interest = {"2025-07-01": 1200.0, "2026-07-01": 1320.0}
+    t = gd.build_us_fiscal(deficit, gdp, debt, rate, interest, TODAY)
+    _shape(t)
+    by = {r["code"]: r["cells"] for r in t["rows"]}
+    assert by["DEFICIT"] == {"value": -2400.0, "chg_12m": -1200.0, "pct_gdp": -8.0}
+    assert by["DEBT"]["value"] == 40000.0 and by["DEBT"]["chg_12m"] == 2000.0
+    assert by["RATE"]["chg_12m"] == 0.2
+    assert by["INTEREST"]["value"] == 1320.0 and by["INTEREST"]["pct_gdp"] == 4.4
+    assert gd.build_us_fiscal({}, {}, {}, {}, {}, TODAY)["available"] is False

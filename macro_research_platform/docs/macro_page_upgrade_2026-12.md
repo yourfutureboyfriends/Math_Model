@@ -211,8 +211,10 @@ keyless; they share one module (`api/global_data.py`, `GET /api/v1/macro/dataset
 | House Prices | BIS WS_SPP real and nominal y/y | 44 economies, 2026-Q2 |
 | Currency Valuation (REER) | BIS WS_EER real broad, vs 10-year average | 47 economies, Oct |
 | Commodity Prices (World Bank) | Pink Sheet xlsx (link scraped from the WB page) | 26 series incl. LNG, iron ore, fertilisers, Nov |
+| Government Debt & Deficits | IMF WEO via the DataMapper API (debt and overall balance, % GDP, with projections) | all 50 markets, 2026–2031 |
+| US Federal Finances | Treasury Fiscal Data API (debt to the penny, average rates); MTS and BEA via FRED | 12 m deficit $2.1tn (6.4 % GDP), debt $40.8tn, avg rate 3.63 %, interest 4.0 % GDP |
 
-Two bugs found by the tests before commit: a one-cell spreadsheet row broke the Pink Sheet header search, and a prior
+The IMF API refuses a browser-style User-Agent (403) and accepts the library default, so that call sends none. Two bugs found by the tests before commit: a one-cell spreadsheet row broke the Pink Sheet header search, and a prior
 value of exactly 0 (common for the GSCPI) was treated as missing in the change columns. Tests:
 `api/tests/test_global_data.py` (9), `GlobalDatasetSection.test.tsx` (2). Checked and not used: ICI money-market fund
 assets (site refuses automated requests), CPB World Trade Monitor (no stable data URL found), BoJ Time-Series API (works

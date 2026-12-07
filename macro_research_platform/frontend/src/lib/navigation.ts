@@ -41,6 +41,8 @@ export const navigation: NavSection[] = [
       { id: 'business-cycle', label: 'Global Business Cycle', icon: '◈', permission: 'master_signal', highlight: true },
       { id: 'activity-trackers', label: 'Weekly Activity Trackers', icon: '◈', permission: 'master_signal' },
       { id: 'global-liquidity', label: 'Central-Bank Balance Sheets', icon: '◈', permission: 'master_signal' },
+      { id: 'fiscal', label: 'Government Debt & Deficits', icon: '◈', permission: 'master_signal' },
+      { id: 'us-fiscal', label: 'US Federal Finances', icon: '◈', permission: 'master_signal' },
       { id: 'supply-uncertainty', label: 'Supply Chain & Policy Uncertainty', icon: '◈', permission: 'master_signal' },
       { id: 'job-postings', label: 'Job Postings (Indeed)', icon: '◈', permission: 'master_signal' },
       { id: 'house-prices', label: 'House Prices', icon: '◈', permission: 'master_signal' },
@@ -198,7 +200,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
     // existing deep link, desk focus list and saved layout still resolves.
     { title: 'OVERVIEW', ids: ['macro-glance', 'morning-brief', 'key-metrics', 'master-signal', 'anomalies', 'market-clock'] },
     { title: 'RELEASES', ids: ['economic-calendar', 'macro-releases', 'event-dataset', 'macro-monitor'] },
-    { title: 'ECONOMIES', ids: ['regional-macro', 'business-cycle', 'global-markets', 'global-correlation', 'liquidity', 'global-liquidity', 'supply-uncertainty', 'job-postings', 'house-prices', 'debt-cycle'] },
+    { title: 'ECONOMIES', ids: ['regional-macro', 'business-cycle', 'global-markets', 'global-correlation', 'liquidity', 'global-liquidity', 'supply-uncertainty', 'job-postings', 'house-prices', 'fiscal', 'us-fiscal', 'debt-cycle'] },
     { title: 'MODELS', ids: ['macro-models', 'macro-model', 'regime', 'regime-playbook', 'regime-transition', 'regime-outlook', 'quadrants', 'nowcast', 'activity-trackers',
       'ensemble', 'signal-stack', 'signal-story', 'signals', 'alt-data', 'stream-agreement', 'valuation', 'expected-returns', 'gmo-forecasts', 'sentiment'] },
     { title: 'CROSS-ASSET', ids: ['yield-curve', 'international', 'fx-monitor', 'fx-valuation', 'commodities-dashboard', 'commodity-prices', 'fixed-income-dashboard', 'cycle-risk', 'risk-indicators',

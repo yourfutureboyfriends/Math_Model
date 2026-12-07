@@ -23,6 +23,8 @@ export const PANEL_LABELS: Record<string, string> = {
   'business-cycle': 'Global Business Cycle',
   'activity-trackers': 'Weekly Activity Trackers',
   'global-liquidity': 'Central-Bank Balance Sheets',
+  'fiscal': 'Government Debt & Deficits',
+  'us-fiscal': 'US Federal Finances',
   'supply-uncertainty': 'Supply Chain & Policy Uncertainty',
   'job-postings': 'Job Postings (Indeed)',
   'house-prices': 'House Prices',

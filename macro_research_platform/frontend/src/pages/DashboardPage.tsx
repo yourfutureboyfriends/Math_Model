@@ -761,6 +761,22 @@ const DashboardPanels = memo(function DashboardPanels() {
         </WhenNear></ErrorBoundary>
       </div>
 
+      <div id="fiscal" className="terminal-section">
+        <ErrorBoundary sectionName="Government Debt & Deficits"><WhenNear label="Government Debt & Deficits">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="fiscal" />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="us-fiscal" className="terminal-section">
+        <ErrorBoundary sectionName="US Federal Finances"><WhenNear label="US Federal Finances">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="us-fiscal" />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
       <div id="fx-valuation" className="terminal-section">
         <ErrorBoundary sectionName="Currency Valuation (REER)"><WhenNear label="Currency Valuation (REER)">
           <Suspense fallback={<SectionSkeleton />}>
