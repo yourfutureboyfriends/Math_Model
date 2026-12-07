@@ -1042,6 +1042,7 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
     # FOMC target's actual moves and credit availability from HY spreads (each was previously
     # inferred from the 10Y level or from the liquidity score itself).
     from api.calculations.global_macro import policy_stats as _policy_stats
+    from api.handlers.dashboard_sections import net_liquidity as _net_liquidity
     _liq_regime = "Loose" if liquidity_score > 0.6 else "Tight" if liquidity_score < 0.4 else "Neutral"
     _nfci = _sections.series("NFCI")
     _tgt = _sections.series("DFEDTARU")
@@ -1070,6 +1071,9 @@ async def _build_dashboard_data(mode: str = "live") -> DashboardData:
         "fedLastMove": _fed.get("last_move"),
         "creditAvailability": (None if _hy is None else "Ample" if _hy < 4.0 else "Normal" if _hy < 6.0 else "Tight"),
         "hyOas": round(_hy, 2) if _hy is not None else None,
+        # Fed balance-sheet liquidity, the reading desks use alongside the score (not blended into it: the score
+        # feeds the signal stack and ensemble, whose evaluations were run on its current definition).
+        "netLiquidity": _net_liquidity(_sections),
         "description": (f"Model liquidity score {liquidity_score:.2f} ({_liq_regime.lower()}): DXY {dxy_level:.1f}, "
                         f"Fed funds − 10Y {_policy_minus_10y:+.2f}pp. {_nfci_desc}."
                         if _policy_minus_10y is not None else f"Model liquidity score {liquidity_score:.2f}. {_nfci_desc}."),

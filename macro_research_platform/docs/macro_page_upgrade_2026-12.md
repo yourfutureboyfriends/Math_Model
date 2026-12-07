@@ -127,9 +127,16 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   dates from FRED's release calendar are unchanged. Live check: next payrolls 2027-01-08 (was New Year's Day),
   fed funds monthly average 2027-01-04 (was Saturday 2 Jan). Tests: 11 new cases in `test_release_calendar.py`.
 
+* **Stage 4 — US net liquidity (done).** `dashboard_sections.net_liquidity` (Fed total assets − TGA − overnight
+  reverse repo, $bn on H.4.1 Wednesdays, with reserve balances; 4/13/52-week changes; trend by the 13-week change
+  ±$100bn) → `liquidity.netLiquidity` in the dashboard payload → a card at the top of Financial Conditions. The
+  DXY/curve model score is **not** reweighted: it feeds the signal stack and the ensemble, whose evaluations were
+  run on its current definition; it is now labelled "dollar & curve" and sits under net liquidity. Live check:
+  $5.77tn for the week of 2026-12-02 (= 6,737.8 − 962.7 − 0.9, matches the raw H.4.1 figures), −$17bn over 4
+  weeks, +$178bn over 52, reserves $2.91tn. Tests: `api/tests/test_net_liquidity.py` (4), `NetLiquidityCard.test.tsx` (3).
+
 ## 5. What is left
 
-* Stage 4 — US net liquidity (WALCL − RRP − TGA, reserves) in Financial Conditions, reweighting the DXY-heavy score.
 * Stage 5 — Global core inflation and wage detail; unemployment for CN / IN / BR from national sources.
 * Stage 6 — Housekeeping: "Deflation" vs "Slowdown" wording between the quadrant and transition panels; retire or
   relabel Regional Equity Regimes (equity momentum only); cold-start "FRED / Yahoo is down" toasts.

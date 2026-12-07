@@ -59,6 +59,9 @@ DEBT_SERIES = {"private": "QUSPAM770A", "public": "QUSGAM770A", "total": "QUSCAM
 # NFCI: Chicago Fed National Financial Conditions Index (weekly; < 0 = looser than average).
 # DFEDTARU: FOMC target range upper bound (changes only on policy decisions).
 OTHER_FRED = ["DFII10", "GDPNOW", "TOTBKCR", "GDP", "BAMLH0A0HYM2", "NFCI", "DFEDTARU", "CFNAIMA3", "CFNAI", "WEI"]
+# Fed balance-sheet liquidity (H.4.1): total assets, Treasury General Account, overnight reverse repo, reserve balances.
+NET_LIQUIDITY_FRED = {"assets": "WALCL", "tga": "WTREGEN", "rrp": "RRPONTSYD", "reserves": "WRESBAL"}
+OTHER_FRED += list(NET_LIQUIDITY_FRED.values())
 
 _PE_CACHE: Dict[str, tuple] = {}          # ETF -> (ts, trailing P/E)
 _PE_TTL = 3600
@@ -977,6 +980,44 @@ def foreign_curve(cc: str, fred: Dict[str, DatedSeries], today: Optional[str] = 
         "recessionProb": None,   # the probit is estimated on US data only
         "asOf": dates,
         "source": "FRED / OECD MEI (" + ", ".join(sources) + ")",
+    }
+
+
+def net_liquidity(inp: "SectionInputs", weeks: int = 52) -> Optional[Dict[str, Any]]:
+    """US net liquidity = Fed total assets (WALCL) − Treasury General Account (WTREGEN) − overnight reverse repo
+    (RRPONTSYD), in $bn, on the H.4.1 Wednesday dates, with reserve balances (WRESBAL) alongside; 4-, 13- and
+    52-week changes and a weekly history. A component missing within a week of the date leaves that week out. Pure."""
+    a, t, r, res = (inp.series(NET_LIQUIDITY_FRED[k]) for k in ("assets", "tga", "rrp", "reserves"))
+    if not a or not t or not r:
+        return None
+    rows = []
+    for d, assets in zip(a.dates, a.values):
+        tga, rrp = t.asof(d), r.asof(d)
+        if tga is None or rrp is None:
+            continue
+        rv = res.asof(d) if res else None
+        rows.append({"date": d, "net": round((assets - tga) / 1000 - rrp, 1), "assets": round(assets / 1000, 1),
+                     "tga": round(tga / 1000, 1), "rrp": round(rrp, 1),
+                     "reserves": round(rv / 1000, 1) if rv is not None else None})
+    if not rows:
+        return None
+    last = rows[-1]
+    def chg(n: int, key: str = "net") -> Optional[float]:
+        if len(rows) <= n or rows[-1 - n][key] is None or last[key] is None:
+            return None
+        return round(last[key] - rows[-1 - n][key], 1)
+    c13 = chg(13)
+    trend = None if c13 is None else "Expanding" if c13 > 100 else "Contracting" if c13 < -100 else "Stable"
+    return {
+        "available": True, "asOf": last["date"], "unit": "$bn",
+        "net": last["net"], "assets": last["assets"], "tga": last["tga"], "rrp": last["rrp"], "reserves": last["reserves"],
+        "change4w": chg(4), "change13w": c13, "change52w": chg(52),
+        "reservesChange13w": chg(13, "reserves"),
+        "trend": trend,
+        "history": [{"date": x["date"], "net": x["net"], "reserves": x["reserves"]} for x in rows[-weeks:]],
+        "formula": "Fed total assets (WALCL) − Treasury General Account (WTREGEN) − overnight reverse repo (RRPONTSYD)",
+        "trendRule": "13-week change above +$100bn = expanding, below −$100bn = contracting",
+        "source": "Federal Reserve H.4.1 via FRED (WALCL, WTREGEN, WRESBAL weekly; RRPONTSYD daily)",
     }
 
 

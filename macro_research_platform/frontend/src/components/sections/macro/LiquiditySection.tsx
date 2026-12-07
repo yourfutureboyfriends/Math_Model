@@ -7,6 +7,8 @@ import { ComputedTag } from '@/components/ui/ComputedTag';
 import type { LiquidityConditionsData } from '@/types';
 import { useMacroStore } from '@/store/macroStore';
 import { fixedDp } from '@/lib/format';
+import { NetLiquidityCard } from './NetLiquidityCard';
+import type { NetLiquidity } from './NetLiquidityCard.lib';
 
 interface LiquiditySectionProps {
   data?: LiquidityConditionsData;
@@ -70,13 +72,16 @@ export function LiquiditySection({ data }: LiquiditySectionProps) {
       </div>
 
       <div className="space-y-3">
+        {/* Fed balance-sheet liquidity: the reading a desk starts from (not blended into the model score below). */}
+        <NetLiquidityCard data={(data as { netLiquidity?: NetLiquidity | null }).netLiquidity} />
+
         {/* Composite Score */}
         <div className="p-3 bg-surface-1 border border-border">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Droplets className="w-3 h-3 text-text-secondary" />
               <div>
-                <div className="text-2xs text-text-tertiary">Model score (0–1)</div>
+                <div className="text-2xs text-text-tertiary" title="Dollar index 60%, Fed funds − 10Y 40%. Feeds the signal stack and ensemble; net liquidity above is shown alongside, not blended in.">Model score (0–1) · dollar &amp; curve</div>
                 <div className={`text-xl font-mono font-bold ${compositeScore == null ? 'text-text-tertiary' : compositeScore > 0 ? 'text-green' : compositeScore < 0 ? 'text-red' : 'text-text-secondary'}`}>
                   {compositeScore == null ? '—' : fixedDp(Number(compositeScore), 2)}
                 </div>
