@@ -73,6 +73,7 @@ import {
   FundCockpitSection,
   GMOForecastsSection,
   GlobalCorrelationSection,
+  GlobalDatasetSection,
   GlobalMarketsSection,
   GovernanceSection,
   HorizonTensionSection,
@@ -724,6 +725,54 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ErrorBoundary sectionName="Weekly Activity Trackers"><WhenNear label="Weekly Activity Trackers">
           <Suspense fallback={<SectionSkeleton />}>
             <ActivityTrackersSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="global-liquidity" className="terminal-section">
+        <ErrorBoundary sectionName="Central-Bank Balance Sheets"><WhenNear label="Central-Bank Balance Sheets">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="global-liquidity" />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="supply-uncertainty" className="terminal-section">
+        <ErrorBoundary sectionName="Supply Chain & Policy Uncertainty"><WhenNear label="Supply Chain & Policy Uncertainty">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="supply-uncertainty" />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="job-postings" className="terminal-section">
+        <ErrorBoundary sectionName="Job Postings (Indeed)"><WhenNear label="Job Postings (Indeed)">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="job-postings" />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="house-prices" className="terminal-section">
+        <ErrorBoundary sectionName="House Prices"><WhenNear label="House Prices">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="house-prices" />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="fx-valuation" className="terminal-section">
+        <ErrorBoundary sectionName="Currency Valuation (REER)"><WhenNear label="Currency Valuation (REER)">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="fx-valuation" />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
+      </div>
+
+      <div id="commodity-prices" className="terminal-section">
+        <ErrorBoundary sectionName="Commodity Prices (World Bank)"><WhenNear label="Commodity Prices (World Bank)">
+          <Suspense fallback={<SectionSkeleton />}>
+            <GlobalDatasetSection datasetId="commodity-prices" />
           </Suspense>
         </WhenNear></ErrorBoundary>
       </div>

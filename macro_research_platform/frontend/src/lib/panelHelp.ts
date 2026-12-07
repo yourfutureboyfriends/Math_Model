@@ -78,6 +78,36 @@ export const PANEL_HELP: Record<string, PanelHelp> = {
     read: 'Real policy rate = policy rate − inflation: positive means policy is restrictive. Inflation vs target shows who is above (red) or below (blue) their goal. Off-scale bars are cut with a break mark.',
     use: 'Countries far above target with negative real rates are candidates for hikes; the reverse for cuts.',
   },
+  'global-liquidity': {
+    what: "Total assets of the Fed, ECB, Bank of Japan and SNB in local currency and USD, with 3- and 12-month change.",
+    read: "Changes are in each bank's own currency (so FX moves don't show up as QT or QE); the USD total uses the latest exchange rates.",
+    use: "A shrinking total drains liquidity from markets; compare with US net liquidity on Financial Conditions.",
+  },
+  'supply-uncertainty': {
+    what: "The NY Fed Global Supply Chain Pressure Index and the Global Economic Policy Uncertainty index.",
+    read: "GSCPI is in standard deviations from its average (0 = normal); the percentile places today against the whole history.",
+    use: "Rising supply pressure feeds goods inflation with a lag; uncertainty spikes coincide with weaker investment.",
+  },
+  'job-postings': {
+    what: "Indeed's daily job-postings index for 11 economies (1 Feb 2020 = 100), seasonally adjusted.",
+    read: "Compare changes, not levels: Indeed's coverage differs by country. A falling 4-week change is an early sign of cooling labour demand.",
+    use: "Leads official vacancy and payroll data by weeks.",
+  },
+  'house-prices': {
+    what: "BIS residential property prices: real and nominal year-on-year change for ~45 economies.",
+    read: "Real = deflated by consumer prices. Quarterly, about a quarter behind.",
+    use: "Falling real house prices weigh on consumption and bank credit; housing is the main collateral in most economies.",
+  },
+  'fx-valuation': {
+    what: "BIS real effective exchange rates: each currency against 64 trading partners, adjusted for inflation.",
+    read: "\u2018vs 10y avg\u2019 above zero = expensive in real terms, below = cheap. Sorted cheapest first.",
+    use: "A long-horizon valuation anchor; it says little about the next month's move.",
+  },
+  'commodity-prices': {
+    what: "World Bank Pink Sheet monthly prices: energy, metals, grains, softs and fertilisers.",
+    read: "Monthly averages, so they lag spot futures; they cover series with no liquid future (LNG Japan, iron ore, fertilisers, rice).",
+    use: "Fertiliser and LNG prices feed food and energy inflation abroad with a lag.",
+  },
   'activity-trackers': {
     what: 'Free weekly nowcasts published by central banks: the US Weekly Economic Index, the Bundesbank Weekly Activity Index and the Czech National Bank Rushin index.',
     read: 'Each tracker has its own scale (shown under its name): the WEI is scaled to 4-quarter GDP growth, the WAI to roughly quarter-on-quarter GDP growth, Rushin is a standardised index. Compare direction and the 4- and 13-week changes, not levels.',

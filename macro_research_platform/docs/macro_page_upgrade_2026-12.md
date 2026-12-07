@@ -196,6 +196,28 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
   quarterly PDFs), Saudi Arabia, Qatar, Kuwait, Egypt (only licensed PMIs), Iceland, Vietnam, Argentina (the
   datos.gob.ar API returned HTTP 521 on 2026-12-07; its UTDT consumer-confidence series is worth retrying).
 
+## 4b. Round 4 — new global datasets (Bloomberg-gap sources)
+
+The terminal already covers ~200 Bloomberg-style functions in Markets mode (WIRP, BTMM, AUCT, ECFC, CDSX, SPF, GC,
+FWCV, CRED, EIA, TIC…). A gap check found six cross-country datasets a macro desk uses that were missing, all free and
+keyless; they share one module (`api/global_data.py`, `GET /api/v1/macro/dataset/{id}`) and one panel component
+(`GlobalDatasetSection`):
+
+| Panel | Source | Latest (2026-12-07) |
+|---|---|---|
+| Central-Bank Balance Sheets | FRED (WALCL, ECBASSETSW, JPNASSETS), SNB data portal, FX FRED H.10 | Fed/ECB/BoJ/SNB $18.2tn, −2.5 % in 12 m at constant FX |
+| Supply Chain & Policy Uncertainty | NY Fed GSCPI (xls); Davis Global EPU (xlsx) | GSCPI 1.08σ (Nov, 89th pctile); GEPU Jul |
+| Job Postings (Indeed) | Indeed Hiring Lab GitHub CSVs, 11 economies | to 13 Nov (tracker updates ~monthly) |
+| House Prices | BIS WS_SPP real and nominal y/y | 44 economies, 2026-Q2 |
+| Currency Valuation (REER) | BIS WS_EER real broad, vs 10-year average | 47 economies, Oct |
+| Commodity Prices (World Bank) | Pink Sheet xlsx (link scraped from the WB page) | 26 series incl. LNG, iron ore, fertilisers, Nov |
+
+Two bugs found by the tests before commit: a one-cell spreadsheet row broke the Pink Sheet header search, and a prior
+value of exactly 0 (common for the GSCPI) was treated as missing in the change columns. Tests:
+`api/tests/test_global_data.py` (9), `GlobalDatasetSection.test.tsx` (2). Checked and not used: ICI money-market fund
+assets (site refuses automated requests), CPB World Trade Monitor (no stable data URL found), BoJ Time-Series API (works
+keyless since Feb 2026 — FRED's BoJ mirror used instead for consistency; the BoJ API is the fallback).
+
 ## 5. What is left
 
 * Needs a free registered key (your call to register): Mexico core inflation (INEGI or Banxico SIE token), Indonesia

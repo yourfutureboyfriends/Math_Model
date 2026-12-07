@@ -890,6 +890,18 @@ async def get_activity_trackers():
     return await activity_trackers()
 
 
+@router.get("/api/v1/macro/dataset/{name}")
+@ttl_cache(1800)
+async def get_global_dataset(name: str):
+    """Global datasets for the Macro page (central-bank balance sheets, supply-chain pressure and policy uncertainty,
+    job postings, real exchange rates, house prices, World Bank commodity prices). See api/global_data.py."""
+    from api.global_data import DATASETS, dataset
+    if name not in DATASETS:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404, detail=f"unknown dataset '{name}'")
+    return await dataset(name)
+
+
 @router.get("/api/regional-macro")
 @ttl_cache(900)
 async def get_regional_macro():
