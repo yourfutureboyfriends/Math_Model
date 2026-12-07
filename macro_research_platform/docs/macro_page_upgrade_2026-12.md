@@ -1,0 +1,103 @@
+# Macro page — audit and staged upgrade plan (2026-12-07)
+
+Scope: the Macro workspace of the Macro Terminal (`?mode=macro`, `frontend/src/lib/navigation.ts` `AREAS[0]`:
+53 panels in six groups — Overview, Releases, Economies, Models, Cross-asset, Scenarios) and the backend paths
+that feed it. Earlier audits (`MACRO_UPGRADE_AUDIT.md`, 2026-11-15, findings F1–F20) fixed most data-state and
+labelling problems; this round looks at **coverage and correctness against what an institutional macro desk
+expects**, with the constraint that every source must be free and every new feature must cover the major
+markets worldwide, not just the US.
+
+Method: an isolated app (own SQLite DB, API on :8031, Vite on :5191, `scripts/isolated_env.sh` with
+`MACRO_ISOLATED_*` overrides — the live server on :8000 was not touched), each workspace tab read in the
+browser, every backing endpoint called directly, and the code read for each panel's source. Today = 2026-12-07.
+
+## 1. What each section shows, its source and freshness
+
+Freshness below is what the isolated app returned on 2026-12-07 (latest observation / build).
+
+### Overview
+| Panel | Shows | Source → API | Freshness / state | Verdict |
+|---|---|---|---|---|
+| At a Glance (`macro-glance`) | Regime, 12-mo recession prob., composite, GDP nowcast, US 10Y, VIX, What-changed, upcoming releases | `/api/dashboard` (FRED, Yahoo) + `/api/v1/freshness` | Built 10:42 UTC; 17/17 US series graded FRESH | Works. **Bug:** the upcoming-release list shows *Nonfarm payrolls / Unemployment / Sahm 2027-01-01* (New Year's Day) and *Fed funds monthly avg 2027-01-02* (a Saturday) — estimated dates are not business days and the jobs-report rule ignores holidays (BLS will publish on 2027-01-08). |
+| Daily Brief, Key Metrics, Composite Signal, Anomalies, Market Hours | Model outputs from the dashboard payload; `/api/v1/anomalies`, `/api/market-hours` | dashboard | Current | Works. Key-metric "growth 16%" is the equity-momentum growth score, not GDP — labelled as a score, fine. |
+
+### Releases
+| Panel | Shows | Source | Freshness | Verdict |
+|---|---|---|---|---|
+| Economic Calendar (ECO / WECO) | World + US calendar, consensus, previous, actual, surprise | Forex Factory weekly feed (recorded since 2026-10-10), actuals from ALFRED, StatCan, ONS/BoE, UMich | This week; past 2 weeks 43 events | Good. World view covers 8 economies only (feed limit). |
+| Release Ledger, Macro Monitoring | User-entered expectations, rule alerts | `workflow/macro` ledger | — | Works (empty in a fresh DB, as expected). |
+| Macro Event Dataset | US CPI/payroll events since 2015, surprise proxy, reactions, CPI ridge nowcast | ALFRED + Yahoo, `/api/v1/research/events*` | Built 06:44 UTC, latest event 2026-11-10 | Works; surprise is an honest proxy (no licensed consensus). US-only by design. |
+
+### Economies
+| Panel | Shows | Source | Freshness | Verdict |
+|---|---|---|---|---|
+| Global Macro (`regional-macro`) | 25 economies: policy rate, CPI, unemployment, GDP, 10Y, 3M, real policy rate, quadrant | BIS (policy, CPI), OECD, national sources → `/api/v1/global-macro` | Mostly FRESH. **Gaps:** HK and SG almost empty; unemployment missing for CN, IN, BR, ID, ZA; UK unemployment CRITICAL (2026-08) and UK 3M CRITICAL (2026-02); KR, IN policy CRITICAL; ID 3M CRITICAL (2025-12) | Correct where present; coverage is 25 of the 50 markets in `api/markets.COUNTRIES`. **No business-survey / PMI-type indicator for any economy.** |
+| Regional Equity Regimes (`international`) | US/EU/UK/JP "regime" | Equity momentum only | Current | Weak: four regions, equity momentum labelled as a macro regime (it says so). Superseded by Global Macro. |
+| Global Markets, Global Correlations | Index levels/returns, correlations | Yahoo | Current | Works. |
+| Financial Conditions (`liquidity`) | "Liquidity score" 0.56 | 60 % DXY, 40 % fed funds − 10Y; NFCI shown as reference only | Current | **Weak model:** a desk reads liquidity from the Fed balance sheet, reserves, RRP and the TGA (net liquidity), not from DXY. |
+| Debt Cycle | BIS credit/debt cycles (~40 economies) | BIS | Quarterly | Works. |
+
+### Models
+Macro Model (US / euro area / RoW, walk-forward), Regime Engine, Playbook, Transition Matrix, Regime Outlook,
+Four Quadrants, GDP Nowcast, Ensemble, Signal Stack/Story/Interpretation, Alt-data, Stream Agreement, Valuation,
+Expected Returns, Long-run returns, Sentiment.
+
+* GDP Nowcast: Atlanta Fed GDPNow 3.1 % and NY Fed 2.97 % for 2026Q4, bias-adjusted error band from 182 past
+  GDPNow vintages — institutional quality. **US only**; no nowcast for any other economy.
+* Regime labels disagree and the page says so: headline regime *Stagflation* (equity-momentum growth score),
+  Macro Model *Reflation 59 %*, quadrant model *Reflation*. The quadrant panel calls its fourth state
+  "Deflation" while the transition matrix calls the same state "Slowdown" (Low, wording).
+* Recession: ensemble 7.2 % (AUROC 0.88 OOS per the model card), components and history present. Good.
+
+### Cross-asset
+| Panel | Source | Verdict |
+|---|---|---|
+| Yield Curve (`yield-curve`) | `/api/rates`: US = FRED CMT, 11 tenors, daily. **UK, DE, JP, CA, AU = two points (3M, 10Y) from OECD MEI monthly averages** — UK 3M last 2026-02, JP 3M 2026-09, 10Y 2026-10 | **High-value gap.** The app already has official *daily* curves for US, DE, euro AAA, UK, JP, CA, AU (`api/marketdata/curves.py`, `/api/v1/mkt/gc`, Markets mode) — the Macro panel does not use them. |
+| Fixed Income | `/api/rates`: credit spreads (IG 93 bp, HY 348 bp), breakevens 2.11 %, 5y5y 2.10 % | Works. |
+| FX Monitor, Commodities | Yahoo + `/api/fx-rates`, `/api/commodities` | Works (Yahoo FX lag handled by `market_dates.align_daily`). |
+| Cycle & Systemic Risk | NTFS, EBP, turbulence, absorption ratio | Works; turbulence 15.8 above 75th pct flagged in My Desk. |
+| Risk Indicators, Correlation, Advanced, Reflexivity, Transmission, Sector/Factor rotation, COT, CTA, News, Event Vol | dashboard payload / own endpoints | Load without errors; not individually re-verified beyond loading in this round. |
+
+### Scenarios
+Macro Scenarios and Macro Studio (thesis → screen → trade bridge, UK pilot desk). Work; out of scope here.
+
+### Cross-cutting
+* A "FRED is down / Yahoo quotes are down" toast appeared at first load of the isolated app while every FRED
+  series graded FRESH a minute later — the toast fires on the first failed request of a cold start (Low).
+* Central banks: next meeting + market-implied move for the Fed (fed funds futures) and BoJ (curve), dates for
+  ECB/BoE/BoJ from their own pages; statement tone and speeches for the Fed and others (`/api/v1/mkt/cbwatch`).
+  Good. Implied paths are missing for ECB/BoE (no free futures feed) — acceptable.
+
+## 2. Gap analysis against an institutional macro desk
+
+| Desk expectation | Status | Gap |
+|---|---|---|
+| ECO / WECO calendar with consensus & surprises | Present (8 economies, free weekly feed) | Coverage limited by feed — acceptable |
+| GDP nowcasts | US (GDPNow + NY Fed) | No non-US nowcast; no free source → use leading indicators instead |
+| Central-bank tracking | Present (dates, implied Fed/BoJ, tone) | OK |
+| Inflation & labour detail | US detail rich; global headline CPI + unemployment for 25 | Core CPI abroad missing (later stage) |
+| **Yield curves** | US daily; others monthly two-point | **Daily official curves exist but are unused on the Macro page** |
+| Credit | US IG/HY/EM OAS | OK |
+| FX | Present | OK |
+| **Liquidity** | DXY-weighted score | **No Fed balance-sheet / reserves / RRP / TGA net-liquidity view** |
+| **Global PMIs / business cycle** | **None** | **No survey or leading indicator by country; no global diffusion** |
+| Recession & regime models | Present, evaluated, disagreements disclosed | OK |
+
+## 3. Staged upgrade plan (ranked by value)
+
+Each stage: backend + frontend tests (pytest; vitest, tsc, eslint), a check in the isolated app, its own commit.
+
+| Stage | What | Why it ranks here | Size |
+|---|---|---|---|
+| **1. Global business cycle (PMI proxy)** | New `api/business_cycle.py` + `GET /api/v1/macro/business-cycle` + Macro panel "Global Business Cycle" (Economies group). Per economy: OECD Composite Leading Indicator, OECD Business Confidence (manufacturing survey, the PMI-type series) and Consumer Confidence — level vs the long-run 100, 1- and 3-month change, OECD cycle phase (expansion / slowdown / contraction / recovery), observation month and freshness. World diffusion: share of economies with rising business confidence, CLI above 100. Covers every market in `api/markets.COUNTRIES` that the OECD publishes (~44 of 50) and lists the rest as uncovered. | Fills the largest gap (no PMI / survey data anywhere) and is global by construction. One free SDMX request per indicator. | M |
+| **2. Official daily curves on the Macro Yield Curve panel** | `/api/rates` takes non-US curves from `api/marketdata/curves.py` (BoE, Bundesbank, ECB AAA, MoF JGB, BoC, RBA; daily, many tenors, 1W/1M change) and falls back to the OECD two-point monthly curve only when an issuer fails, labelled as such. | Removes stale data (UK 3M from February) from a core desk screen; code already exists. | S |
+| **3. Release dates on business days** | Estimated release dates roll off weekends and US federal holidays; the jobs report follows the BLS rule (third Friday after the reference week, a week later when that is New Year's Day, the day before for other holidays). | Correctness: today the page tells a user payrolls are due on New Year's Day. | S |
+| 4. US net liquidity | Fed total assets (WALCL) − reverse repo (RRPONTSYD) − Treasury General Account (WTREGEN), reserves (WRESBAL), 4/13-week change, in the Financial Conditions panel; score reweighted with disclosure. | Fixes a weak model on a core panel; FRED-only. | M |
+| 5. Global core inflation & labour detail | Core CPI (OECD/BIS where published), wage growth for G10; unemployment for CN/IN/BR via national sources. | Rounds out inflation/labour coverage. | M |
+| 6. Housekeeping | Quadrant "Deflation"/"Slowdown" wording; retire or relabel Regional Equity Regimes; cold-start provider toasts. | Low. | S |
+
+Stages 1–3 are implemented in this round (see §4); 4–6 are left.
+
+## 4. Progress log
+
+(updated as stages land)
