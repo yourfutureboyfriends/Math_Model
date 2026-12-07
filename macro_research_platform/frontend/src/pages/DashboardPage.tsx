@@ -35,6 +35,7 @@ import {
   AnomaliesStripSection,
   BestExecutionSection,
   BreachesSection,
+  BusinessCycleSection,
   BusinessLayerSection,
   COTPositioningSection,
   CTATrendSection,
@@ -409,6 +410,14 @@ const DashboardPanels = memo(function DashboardPanels() {
         <ResearchExpander title="World power index: the changing world order" subtitle="Dalio, Principles for Dealing with the Changing World Order">
           <WorldOrderPanel />
         </ResearchExpander>
+      </div>
+
+      <div id="business-cycle" className="terminal-section">
+        <ErrorBoundary sectionName="Global Business Cycle"><WhenNear label="Global Business Cycle">
+          <Suspense fallback={<SectionSkeleton />}>
+            <BusinessCycleSection />
+          </Suspense>
+        </WhenNear></ErrorBoundary>
       </div>
 
       <div id="ensemble" className="terminal-section">

@@ -101,3 +101,12 @@ Stages 1–3 are implemented in this round (see §4); 4–6 are left.
 ## 4. Progress log
 
 (updated as stages land)
+
+* **Stage 1 — Global Business Cycle (done).** `api/business_cycle.py`, `GET /api/v1/macro/business-cycle`, panel
+  `business-cycle` (Economies group, after Global Macro). Live check 2026-12-07 in the isolated app: latest month
+  Oct 2026, **37 of 50 markets covered** (OECD does not publish HK, SG, TW, MY, TH, PH, SA, QA, KW, EG, IS, VN, AR —
+  listed in the panel, not filled in), business confidence rising in 58 % of 33 fresh economies, 49 % above 100,
+  phases 14 expansion / 8 downturn / 9 slowdown / 5 recovery. Aggregates (OECD, G20, G7, euro area, major-five
+  Asia) shown separately. Tests: `api/tests/test_business_cycle.py` (8), `BusinessCycleSection.test.tsx` (5).
+  Follow-up: national surveys for the uncovered Asian markets (e.g. Taiwan's NDC indicators, Singapore EDB) if a
+  free machine-readable source is found.

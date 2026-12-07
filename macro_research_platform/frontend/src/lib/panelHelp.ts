@@ -78,6 +78,12 @@ export const PANEL_HELP: Record<string, PanelHelp> = {
     read: 'Real policy rate = policy rate − inflation: positive means policy is restrictive. Inflation vs target shows who is above (red) or below (blue) their goal. Off-scale bars are cut with a break mark.',
     use: 'Countries far above target with negative real rates are candidates for hikes; the reverse for cuts.',
   },
+  'business-cycle': {
+    what: 'The PMI-style view of every covered market: OECD leading indicator, business confidence (the national manufacturing survey, standing in for the licensed PMIs) and consumer confidence.',
+    read: 'Each survey is scaled so 100 = its long-run average — above 100 reads like a PMI above 50. The small number is the change on the month; a month name means the reading is late. Phase: expansion (above 100, rising), downturn (above 100, falling), slowdown (below 100, falling), recovery (below 100, rising).',
+    use: 'Breadth — the share of economies with business confidence rising — turns before global earnings and industrial metals. Click a row for 24-month history.',
+    terms: [['Leading indicator', 'OECD composite of forward-looking series built to turn 6–9 months before activity.']],
+  },
   ensemble: {
     what: 'An equal-weighted vote of the main models (growth, recession, risk appetite, liquidity).',
     read: 'The score is the average (0–1); bars show each model’s contribution. Agreement is the share of models pointing the same way.',

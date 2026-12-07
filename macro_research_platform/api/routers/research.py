@@ -872,6 +872,16 @@ async def get_global_macro_v1():
     return await build_global_macro()
 
 
+@router.get("/api/v1/macro/business-cycle")
+@ttl_cache(900)
+async def get_business_cycle():
+    """Global business cycle: OECD leading indicator, business confidence (PMI proxy) and consumer confidence for
+    every covered market, with OECD cycle phases and world diffusion. See api/business_cycle.py."""
+    import asyncio
+    from api.business_cycle import business_cycle
+    return await asyncio.to_thread(business_cycle)
+
+
 @router.get("/api/regional-macro")
 @ttl_cache(900)
 async def get_regional_macro():

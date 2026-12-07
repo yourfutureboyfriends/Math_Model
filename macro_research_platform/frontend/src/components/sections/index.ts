@@ -106,6 +106,10 @@ export const RegionalMacroSection = lazy(() =>
   import('./macro/RegionalMacroSection').then(m => ({ default: m.RegionalMacroSection }))
 );
 
+export const BusinessCycleSection = lazy(() =>
+  import('./macro/BusinessCycleSection').then(m => ({ default: m.BusinessCycleSection }))
+);
+
 export const StreamAgreementSection = lazy(() =>
   import('./signals/StreamAgreementSection').then(m => ({ default: m.StreamAgreementSection }))
 );
