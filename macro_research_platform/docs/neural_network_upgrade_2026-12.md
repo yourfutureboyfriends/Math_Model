@@ -72,6 +72,45 @@ and still goes through the existing promotion gates — that is a decision for t
 
 (updated as stages land)
 
+* **Stage G — what moved each forecast (2026-12-08).** `api/ml/forecast_moves.py` rebuilds the served champion
+  logistic of every task from the engine's own dataset. Its probability is checked against the published one and
+  matched on all 9 tasks (`reproduces_served`).
+
+  *Change breakdown.* The logistic and the engine's Platt map are both linear in the log-odds, so a change between
+  two months splits exactly into one piece per input: Platt slope × coefficient × change in the input / its
+  standard deviation. The pieces are shown in probability points, scaled to sum to the change. The model is held
+  fixed, so only the inputs move. When the earlier month's published forecast is in the audit log, the gap between
+  it and today's model on the same inputs is shown as the refit effect. Comparisons cover 1, 3, 6 and 12 months, and
+  fall back to the nearest complete month where inputs have holes (the missing October 2025 CPI left October 2025 to
+  January 2026 without complete rows).
+
+  *Band.* A 90% estimation band for the served probability, by the delta method with a Newey–West sandwich
+  covariance (lag = horizon − 1, because outcomes overlap). It covers estimation uncertainty only. The ends are
+  sorted, because a negative Platt slope (yields, where no model has skill) reverses the map.
+
+  *Where it appears.*
+  * Overview: "What moved this month" ranks all tasks by the size of the move, with the main driver.
+  * Explainability: "What moved this forecast" is a waterfall from the earlier probability to the latest, plus a
+    driver table and a one-sentence summary.
+  * API: `GET /api/v1/ml/moves`, `/api/v1/ml/moves/{task}`.
+  * MCP: tool `ml_forecast_moves`.
+
+  Results are kept on disk per published backtest (cold 15 s for all tasks, reload 0.12 s) and warmed by the daily
+  diagnostics job.
+
+  *On 2026-12-08 (inputs September → October 2026):*
+  * Inflation up: +5.0 pp, from 3-month annualised CPI (+4.6 pp).
+  * Oil up: +2.6 pp.
+  * Fed cut: +2.4 pp.
+  * S&P drawdown: +2.3 pp.
+  * Unemployment up: +1.5 pp.
+  * Recession: +0.6 pp; band 5.5–11.4% around 7.9%.
+
+  The excess bond premium was the main driver on five tasks. Over 12 months, recession risk fell 4.1 pp, mostly from
+  the 10Y–3M spread (−3.3 pp).
+
+  Tests: `api/tests/test_forecast_moves.py` (4), `frontend/src/components/ml/movesLib.test.ts` (3).
+
 * **Stage F — whole-system visualizer (2026-12-08).** The Network visualizer now opens on **Whole system**, with
   the deep network ("Deep network") and the research map kept as the other two views. For the selected task and any
   month since 1985, or the current reading, it draws the whole forecasting system in one diagram:

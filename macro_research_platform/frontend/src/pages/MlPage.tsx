@@ -10,6 +10,7 @@ import { ArchitectureOperations, DecisionThresholds, InputAudit } from '@/compon
 import { DiagnosticsSummaryPanel, ForecastDiagnostics } from '@/components/ml/ForecastDiagnostics';
 import { GlobalVolatility } from '@/components/ml/GlobalVolatility';
 import { SystemFlow } from '@/components/ml/SystemFlow';
+import { ForecastMoves, MovesSummaryPanel } from '@/components/ml/ForecastMoves';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
  * Apache ECharts (zoomable, linked charts with export), TanStack Table (sortable, filterable grids), TanStack Query
@@ -175,6 +176,7 @@ function Overview({ tasks }: { tasks: TaskRow[] | undefined }) {
   return (
     <div className="space-y-3">
       <SignalBoard tasks={tasks} />
+      <MovesSummaryPanel />
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">
         <Stat label="Tasks live" value={`${ready.length}/${rows.length}`} delta={ready.length < rows.length ? 'training or queued' : 'all trained this month'} />
         <Stat label="Models per task" value={models.length || '—'} delta={models.length ? 'simple → deep, walk-forward' : 'none trained yet'} />
@@ -482,6 +484,7 @@ function Explain() {
   ];
   return (
     <div className="space-y-2.5">
+      <ForecastMoves task={sel} />
       <div className="ml-grid-12">
         <div style={span(6)} className="ml-span-6"><Panel title="What moved today's network forecast" sub="Forecast minus forecast with the input at its average (occlusion ≈ Shapley). Red raises, green lowers; points of probability.">
           <EChart option={diverging('network', d.attributions.network)} height={280} ariaLabel="Network attributions" /></Panel></div>

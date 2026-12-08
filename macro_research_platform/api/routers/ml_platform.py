@@ -595,6 +595,30 @@ async def ml_system(task: str, request: Request):
     return out
 
 
+@router.get('/api/v1/ml/moves')
+async def ml_moves(request: Request, lag: int = Query(1, ge=1, le=12)):
+    """Every task ranked by how much its served forecast moved over `lag` months, with the top driver and a 90% band."""
+    from api.ml import forecast_moves
+    _user(request)
+    if lag not in forecast_moves.LAGS:
+        raise HTTPException(400, f'lag must be one of {forecast_moves.LAGS}')
+    return await asyncio.to_thread(forecast_moves.summary, lag)
+
+
+@router.get('/api/v1/ml/moves/{task}')
+async def ml_moves_task(task: str, request: Request):
+    """What moved one task's served forecast over 1, 3, 6 and 12 months, input by input, plus its 90% band."""
+    from api.ml import forecast_moves
+    from api.ml.tasks import TASKS
+    _user(request)
+    if task not in TASKS:
+        raise HTTPException(404, 'Unknown task')
+    out = await asyncio.to_thread(forecast_moves.task_moves, task)
+    if out is None:
+        raise HTTPException(404, 'No published forecast for this task yet')
+    return out
+
+
 @router.get('/api/v1/ml/global-vol')
 async def ml_global_vol(request: Request):
     """Global volatility-regime shadow forecast: latest issue, preview, walk-forward record by market, prospective

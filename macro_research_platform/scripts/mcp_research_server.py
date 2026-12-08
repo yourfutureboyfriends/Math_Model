@@ -72,6 +72,12 @@ TOOLS: Dict[str, Tuple[str, str, Dict[str, Any], List[str], bool]] = {
                 {"task": {"type": "string", "description": "recession_12m, spx_drawdown_6m, yields_up_3m, inflation_up_3m, oil_up_3m, "
                           "unemployment_up_6m, fed_cut_6m, indpro_down_6m or housing_down_6m"}},
                 ["task"], True),
+    "ml_forecast_moves": ("/api/v1/ml/moves/{task}", "What moved one ML task's served forecast over the last 1, 3, 6 and 12 "
+                          "months, split exactly into each input's contribution (in probability points), with the "
+                          "served probability's 90% estimation band (needs MACRO_API_TOKEN).",
+                          {"task": {"type": "string", "description": "recession_12m, spx_drawdown_6m, yields_up_3m, inflation_up_3m, "
+                                    "oil_up_3m, unemployment_up_6m, fed_cut_6m, indpro_down_6m or housing_down_6m"}},
+                          ["task"], True),
     "ml_model_significance": ("/api/v1/ml/diagnostics/{task}", "Statistical tests on one ML task's walk-forward record: which "
                               "models are tied for best (Model Confidence Set), which significantly beat the baseline "
                               "(Diebold-Mariano), calibration vs discrimination (Murphy), when an edge held (fluctuation "

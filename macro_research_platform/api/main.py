@@ -880,6 +880,8 @@ async def lifespan(app: FastAPI):
         def _ml_diagnostics():
             from api.ml import forecast_diagnostics as _fd
             logger.info("[ml] forecast diagnostics warm: %s", _fd.warm())   # reads published records; never fits
+            from api.ml import forecast_moves as _fm
+            logger.info("[ml] forecast moves warm: %s tasks", len(_fm.summary()["tasks"]))   # rebuilds the served logistic only
         # daily after the 07:00 task check, and once after start-up (results are also kept on disk per published fit)
         _scheduler.add_job(func=_ml_diagnostics, trigger=CronTrigger(hour=7, minute=40), id="ml_diagnostics",
                            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=12 * 3600)
