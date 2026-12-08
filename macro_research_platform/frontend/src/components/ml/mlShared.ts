@@ -16,7 +16,7 @@ export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'lab', label: 'Model lab', desc: 'Leaderboard and head-to-head comparison: forecasts over time, ROC, calibration, skill by era' },
   { id: 'global', label: 'Global volatility', desc: 'Pooled shadow forecast for 13 equity markets: will the next quarter be unusually turbulent?' },
   { id: 'sections', label: 'Sections & situations', desc: 'One expert per economic section, weighted by the current situation — what each section says and how much it is trusted' },
-  { id: 'visualizer', label: 'Network visualizer', desc: 'The neural networks drawn and run in your browser; the deep sequence and regime models' },
+  { id: 'visualizer', label: 'Network visualizer', desc: 'How each forecast is made: every model, the combinations and the served path, month by month; plus the deep network and the research map' },
   { id: 'explain', label: 'Explainability', desc: 'What drives each forecast: attributions, importance by series and data group, coefficients' },
   { id: 'monitoring', label: 'Monitoring', desc: 'Input drift and range checks, retraining log, feature store and panel coverage' },
   { id: 'registry', label: 'Registry', desc: 'Stages (production / shadow), promotions with approvals, the forecast audit log' },

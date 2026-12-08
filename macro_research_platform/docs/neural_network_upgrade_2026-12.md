@@ -72,6 +72,29 @@ and still goes through the existing promotion gates — that is a decision for t
 
 (updated as stages land)
 
+* **Stage F — whole-system visualizer (2026-12-08).** The Network visualizer now opens on **Whole system**, with
+  the deep network ("Deep network") and the research map kept as the other two views. For the selected task and any
+  month since 1985, or the current reading, it draws the whole forecasting system in one diagram:
+  * the inputs: core inputs, the data panel, text & news, and the panel factors and activity composite built from the
+    panel;
+  * every model, coloured by its probability, with a dashed border when the Model Confidence Set finds it worse than
+    the best;
+  * the two combinations: the average of all models, and the best five with that year's members linked;
+  * the served forecast and, for past months, the realised answer.
+
+  Below the diagram a timeline shows the served forecast, both combinations and the spread of all models, with
+  yes-months shaded; click it to jump to a month. You can play the sequence from 1985, step with the arrow keys, or
+  follow one model to light up its input paths and see its skill, test result and best-five membership. Reduced
+  motion is respected.
+
+  The data comes from `GET /api/v1/ml/system/{task}` (`api/ml/system_view.py`), which reads published results only.
+  `engine.history` now also returns `top5_members` by year; the forecasting code and its digest are unchanged.
+
+  What it shows that the old view could not: in November 2007 the served logistic said 18% for a recession within 12
+  months while the factor neural net said 79%, with the models spread from 15% to 79%; the answer was yes.
+
+  Tests: `api/tests/test_system_view.py` (2), `frontend/src/components/ml/systemFlowLib.test.ts` (5).
+
 * **Stage E — forecast diagnostics (done, 2026-12-08).** `api/ml/forecast_diagnostics.py` runs four tests on the
   engine's recalibrated walk-forward record (`engine.history`; nothing is refitted): the **Model Confidence Set**
   (Hansen, Lunde & Nason 2011; T_max, circular block bootstrap with blocks of max(12, horizon) months, 2,000 draws,

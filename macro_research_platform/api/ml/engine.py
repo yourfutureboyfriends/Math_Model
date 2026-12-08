@@ -1251,12 +1251,15 @@ def history(name: str) -> Optional[Dict[str, Any]]:
     cal = {k: [round(float(v), 4) for v in _platt_series(raw, ys, tm, task.known_after)] for k, raw in h["raw"].items()}
     if cal:
         cal["average"] = [round(float(np.mean([cal[k][i] for k in h["raw"]])), 4) for i in range(len(tm))]
-        top5, _ = top_k_series({k: cal[k] for k in h["raw"]}, np.array(ys, float), tm, task.known_after, list(h["raw"]))
+        top5, members = top_k_series({k: cal[k] for k in h["raw"]}, np.array(ys, float), tm, task.known_after, list(h["raw"]))
         cal["top5"] = [round(float(v), 4) for v in top5]
+    else:
+        members = {}
     from api.ml.campaigns import mask_months
     shown, masked = mask_months(name, tm, list(ys))
     return {"task": name, "months": tm, "outcome": shown, "models": cal, "restricted_outcomes_masked": masked,
-            "names": {k: MODEL_INFO.get(k, (k,))[0] for k in cal}}
+            "names": {k: MODEL_INFO.get(k, (k,))[0] for k in cal},
+            "top5_members": {str(y): v for y, v in members.items()}}
 
 
 def registry() -> Dict[str, Any]:

@@ -580,6 +580,21 @@ async def ml_diagnostics_task(task: str, request: Request):
     return out
 
 
+@router.get('/api/v1/ml/system/{task}')
+async def ml_system(task: str, request: Request):
+    """Whole-system view of one task for the visualizer: inputs, every model's monthly probability, combinations
+    (with best-five membership by year), the served model and each model's standing in the statistical tests."""
+    from api.ml import system_view
+    from api.ml.tasks import TASKS
+    _user(request)
+    if task not in TASKS:
+        raise HTTPException(404, 'Unknown task')
+    out = await asyncio.to_thread(system_view.system, task)
+    if out is None:
+        raise HTTPException(404, 'No published walk-forward record for this task yet')
+    return out
+
+
 @router.get('/api/v1/ml/global-vol')
 async def ml_global_vol(request: Request):
     """Global volatility-regime shadow forecast: latest issue, preview, walk-forward record by market, prospective

@@ -9,6 +9,7 @@ import '@/styles/ml-workbench.css';
 import { ArchitectureOperations, DecisionThresholds, InputAudit } from '@/components/ml/AuditPages';
 import { DiagnosticsSummaryPanel, ForecastDiagnostics } from '@/components/ml/ForecastDiagnostics';
 import { GlobalVolatility } from '@/components/ml/GlobalVolatility';
+import { SystemFlow } from '@/components/ml/SystemFlow';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
  * Apache ECharts (zoomable, linked charts with export), TanStack Table (sortable, filterable grids), TanStack Query
@@ -308,10 +309,16 @@ function ModelLab({ period, picked }: { period: string; picked: string[] }) {
 
 // ── Network visualizer ────────────────────────────────────────────────────────
 function Visualizer() {
- const [view,setView]=useState(()=>{try{return localStorage.getItem('ml_viz_view')==='research'?'research':'live';}catch{return 'live';}});
+ // Three views of the same task: how the whole forecast is made, the deep network's measured internals, and the
+ // research evidence map. The choice is remembered per browser.
+ const [view,setView]=useState<'system'|'live'|'research'>(()=>{try{const v=localStorage.getItem('ml_viz_view');return v==='live'||v==='research'?v:'system';}catch{return 'system';}});
  useEffect(()=>{try{localStorage.setItem('ml_viz_view',view);}catch{/* storage unavailable */}},[view]);
- return <div className="space-y-3"><div className="flex flex-wrap items-center gap-3"><Segmented label="Research workspace" value={view} onChange={setView} options={[{value:'live',label:'Live model'},{value:'research',label:'Research map'}]}/><p className="text-xs text-text-tertiary">{view==='live'?'Measured signal moving through the deep modular network, month by month.':'The evidence trail from data sources to saved forecasts; signals flow along each link.'} Specialist modules are parts of the same model; baseline models remain for validation.</p></div>{view==='research'?<ResearchNetwork/>:<><LiveModularFlow/><details className="rounded border p-3"><summary className="cursor-pointer text-xs">Model architecture and baseline diagnostics</summary><ModularNetwork/><ShallowVisualizer/></details></>}</div>;
-
+ const blurb={system:'Every model, how they are combined and which one is served, month by month since 1985.',live:'Measured signal moving through the deep modular network, month by month. It is one of the models in the whole system.',research:'The evidence trail from data sources to saved forecasts; signals flow along each link.'}[view];
+ return <div className="space-y-3"><div className="flex flex-wrap items-center gap-3"><Segmented label="Visualizer view" value={view} onChange={setView} options={[{value:'system',label:'Whole system'},{value:'live',label:'Deep network'},{value:'research',label:'Research map'}]}/><p className="text-xs text-text-tertiary">{blurb}</p></div>
+  {view==='system'&&<SystemFlow/>}
+  {view==='research'&&<ResearchNetwork/>}
+  {view==='live'&&<><LiveModularFlow/><details className="rounded border p-3"><summary className="cursor-pointer text-xs">Model architecture and baseline diagnostics</summary><ModularNetwork/><ShallowVisualizer/></details></>}
+ </div>;
 }
 function ShallowVisualizer() {
   const sel = useMlTask();
