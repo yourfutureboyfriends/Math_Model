@@ -30,3 +30,23 @@
 @media(max-width:640px) { .ml-shell { padding:12px 8px 24px; gap:12px; } .ml-playback-controls,.ml-analysis-controls { padding:10px; } .ml-analysis-controls label { flex-wrap:wrap; } }
 @media(prefers-reduced-motion:reduce) { .ml-value-track span { transition:none; } }
 .terminal-reduce-motion .ml-value-track span { transition:none; }
+
+/* Long panels (job history, lifecycle, readiness, factor lab) scroll inside a bounded body instead of stretching the
+   page to 5–13k px; table headers stay visible and a fade marks that more content follows. */
+.ml-shell .ml-panel-body.ml-scroll { max-height: min(72vh, 760px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 28px; }
+.ml-shell .ml-panel-body.ml-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); }
+
+/* Sticky header: one slim row once the page scrolls, so it never covers a fifth of the screen. */
+.ml-shell .ml-toolbar { transition: padding .18s ease; }
+.ml-shell .ml-toolbar[data-compact="true"] { padding-top: 6px; padding-bottom: 6px; }
+.ml-shell .ml-toolbar[data-compact="true"] .ml-toolbar-title span,
+.ml-shell .ml-toolbar[data-compact="true"] .ml-toolbar-chips { display: none; }
+.ml-shell .ml-toolbar[data-compact="true"] .ml-toolbar-title h1 { font-size: 15px; }
+.ml-shell .ml-toolbar-controls { flex-wrap: nowrap; }
+@media (max-width: 900px) { .ml-shell .ml-toolbar-controls { flex-wrap: wrap; } }
+
+/* Chart tools appear on hover or focus only; the charts read cleaner and the legend never collides with them. */
+.ml-chart { position: relative; }
+@media (prefers-reduced-motion: reduce) { .ml-shell .ml-toolbar { transition: none; } }
+.ml-shell .ml-toolbar .ml-btn { white-space: nowrap; }

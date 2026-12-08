@@ -31,7 +31,7 @@ export function OperationsPanel() {
   const open = (inc.data?.incidents ?? []).filter((i) => i.state !== 'resolved');
   const resolved = (inc.data?.incidents ?? []).filter((i) => i.state === 'resolved');
   return (
-    <Panel title="Operational status" sub="Each component is healthy, degraded, unavailable, waiting for data or paused, with a link to its evidence. Optional providers never make the platform unavailable.">
+    <Panel bodyClass="ml-scroll" title="Operational status" sub="Each component is healthy, degraded, unavailable, waiting for data or paused, with a link to its evidence. Optional providers never make the platform unavailable.">
       {msg && <p role="status" className="text-xs mb-2">{msg}</p>}
       {st.isError ? <Failed what="operational status" error={st.error} /> : !st.data ? <p className="text-xs text-text-tertiary" role="status">Loading status…</p> : <>
         <p className="text-xs mb-2">Overall: <Pill s={st.data.overall} /> <span className="text-text-tertiary">checked {when(st.data.checked_at)} UTC · {st.data.note}</span></p>
@@ -83,7 +83,7 @@ export function ReadinessPanel() {
   const q = useReadinessQ(); const d = q.data;
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <Panel title="Data readiness by task" sub="Whether each task's current inputs support development, shadow forecasting or production use, and exactly what blocks the next level. Revised history is never counted as recorded vintages.">
+    <Panel bodyClass="ml-scroll" title="Data readiness by task" sub="Whether each task's current inputs support development, shadow forecasting or production use, and exactly what blocks the next level. Revised history is never counted as recorded vintages.">
       {q.isError ? <Failed what="data readiness" error={q.error} /> : !d ? <p className="text-xs text-text-tertiary" role="status">Loading readiness…</p> : <div className="text-xs">
         <table className="w-full"><thead><tr>{['Task', 'Development', 'Shadow', 'Production', 'Blocking'].map((h) => <th key={h} className="text-left p-1">{h}</th>)}</tr></thead>
           <tbody>{d.tasks.map((t) => <tr key={t.task} className="border-t border-border align-top cursor-pointer" tabIndex={0} onClick={() => setOpen(open === t.task ? null : t.task)}

@@ -76,7 +76,7 @@ export function JobsHealth() {
         <div className="flex flex-wrap gap-2">{SUBMIT.map((s) => <button key={s.kind} className="ml-btn" aria-description={s.hint} title={s.hint} disabled={!!pending} onClick={() => void submit(s.kind, s.config)}>{pending === s.kind ? 'Submitting…' : s.label}</button>)}</div>
         {message && <p role="status" className="text-xs mt-2">{message}</p>}
       </Panel>
-      <Panel title="Jobs" sub="Persisted job history. States: queued, running, completed, failed, cancelled, interrupted. Select a job for its timeline and worker output.">
+      <Panel bodyClass="ml-scroll" title="Jobs" sub="Persisted job history. States: queued, running, completed, failed, cancelled, interrupted. Select a job for its timeline and worker output.">
         {jobs.isError ? <Failed what="jobs" error={jobs.error} /> : !jobs.data ? <Loading what="jobs" /> : !rows.length
           ? <Unavailable fallback="No jobs recorded yet. Start one above, or wait for the schedule (discovery on the 3rd at 07:30 UTC, shadow update daily at 08:30 UTC)." className="text-xs text-text-tertiary" />
           : <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr>{['Job', 'State', 'Stage / progress', 'Attempts', 'Owner', 'Created', 'Finished', 'Reason'].map((x) => <th key={x} className="text-left p-2">{x}</th>)}</tr></thead>

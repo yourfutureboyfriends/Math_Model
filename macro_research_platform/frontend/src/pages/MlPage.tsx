@@ -95,10 +95,18 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
   // tasks nobody is fitting: a warm-up in progress marks its tasks training or queued
   const notReady = (tasks ?? []).filter((x) => !x.ready && !x.training && !x.queued);
   const perTask = !['overview', 'global', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
+  // Collapse to one slim row once the page scrolls (hysteresis avoids flicker as the header's height changes).
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const on = () => setCompact((c) => (c ? window.scrollY > 40 : window.scrollY > 160));
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
   return (
-    <div className="ml-toolbar">
+    <div className="ml-toolbar" data-compact={compact}>
       <div className="ml-toolbar-title"><h1>Machine learning</h1><span>{t.desc}</span></div>
-      <div className="ml-auto flex flex-wrap items-center gap-2 ml-auto" style={{ marginLeft: 'auto' }}>
+      <div className="ml-toolbar-controls flex items-center gap-2" style={{ marginLeft: 'auto' }}>
         {perTask && <select value={sel} onChange={(e) => setMlTask(e.target.value)} aria-label="Forecast task" className="ml-btn pr-6">
           {(tasks?.length ? tasks : KNOWN_TASKS as TaskRow[]).map((x) => <option key={x.task} value={x.task}>{x.title}{x.ready === false ? ' (training)' : ''}</option>)}</select>}
         {tab === 'lab' && <Segmented label="Period" value={period} onChange={(v) => setPeriod(v as Period)} options={[{ value: 'all', label: 'All' }, { value: '2000', label: '2000–' }, { value: '2013', label: '2013–' }]} />}
@@ -108,7 +116,7 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
         <StreamBadge {...stream} />
         <button className="ml-btn" onClick={() => mlQueryClient.invalidateQueries({ queryKey: ['ml'] })} aria-label="Refresh"><RefreshCw className="w-3 h-3" /></button>
       </div>
-      {tab === 'lab' && models.length > 0 && <div className="w-full flex flex-wrap items-center gap-1.5">
+      {tab === 'lab' && models.length > 0 && <div className="ml-toolbar-chips w-full flex flex-wrap items-center gap-1.5">
         <span className="text-2xs text-text-tertiary mr-1">Compare (up to 4)</span>
         {models.map((m) => <button key={m} className="ml-model-chip" aria-pressed={picked.includes(m)} onClick={() => toggle(m)}>
           <span className="ml-dot" style={{ background: picked.includes(m) ? colourFor(picked, m) : 'var(--border)' }} />{SHORT[m]}</button>)}
@@ -570,7 +578,7 @@ function Registry() {
       <Panel title="Model registry" sub="Production serves the signal; shadow models are trained, logged and scored monthly without serving. Promotion needs the gate and a PM or risk approval; demotion is the kill switch.">
         <DataGrid data={rows} columns={stageCols} filterPlaceholder="Filter tasks…" />
       </Panel>
-      <Panel title="Unified lifecycle" sub="Every artifact across the three serving owners — native tasks, the autonomous institutional stack and discovered factor candidates — under one identity contract, with the evidence each stands on and the transitions its owner will actually accept.">
+      <Panel bodyClass="ml-scroll" title="Unified lifecycle" sub="Every artifact across the three serving owners — native tasks, the autonomous institutional stack and discovered factor candidates — under one identity contract, with the evidence each stands on and the transitions its owner will actually accept.">
         <UnifiedRegistry />
       </Panel>
       <div className="ml-grid-12">
