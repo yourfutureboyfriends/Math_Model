@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -53,7 +53,10 @@ class ModelParams:
     min_history_months: int = 120       # before an asset is admitted to estimation
     momentum_months: int = 3            # regime direction window
     cost_bps: float = 10.0              # one-way transaction cost in the backtest
-    max_gross: float = 1.0              # 1.0 = no leverage; >1 lets the strategic portfolio reach the vol target
+    max_gross: float = 1.0              # 1.0 = no leverage; >1 lets tactical/strategic reach the vol target
+    use_joint_quadrants: bool = False   # True: 4-class multinomial joint (g, i, g*i) quadrant model
+    allow_short: bool = False           # True: leveraged long/short optimize_macro()
+    regime_conditional_cov: bool = False  # True: probability-weighted regime covariance Σ = Σ_q p_q Σ_q
 
     @classmethod
     def from_dict(cls, d: Optional[Dict]) -> "ModelParams":
@@ -61,9 +64,15 @@ class ModelParams:
         p = cls()
         for k, v in (d or {}).items():
             if k in cls.__dataclass_fields__ and v is not None:
+                cur = getattr(p, k)
+                if isinstance(cur, bool):
+                    if not isinstance(v, bool):
+                        raise ValueError(f'{k} requires a boolean')
+                    setattr(p, k, v)
+                    continue
                 if isinstance(v,bool) or not math.isfinite(float(v)):raise ValueError(f'{k} requires a finite number')
-                if isinstance(getattr(p,k),int) and float(v)!=int(float(v)):raise ValueError(f'{k} requires a whole number')
-                setattr(p, k, type(getattr(p, k))(v))
+                if isinstance(cur,int) and float(v)!=int(float(v)):raise ValueError(f'{k} requires a whole number')
+                setattr(p, k, type(cur)(v))
         bounds={'vol_target':(.001,2),'max_weight':(.001,1),'risk_aversion':(.001,100),'tau':(.000001,10),
                 'view_confidence':(.000001,10000),'shrinkage_months':(0,1200),'cov_months':(24,600),
                 'min_history_months':(36,1200),'momentum_months':(1,24),'cost_bps':(0,1000),'max_gross':(.001,3)}
@@ -141,6 +150,34 @@ def quadrant_probabilities(p_growth_up: float, p_infl_up: float) -> Dict[str, fl
     """
     return {QUADRANT_OF[(g, i)]: (p_growth_up if g else 1 - p_growth_up) * (p_infl_up if i else 1 - p_infl_up)
             for g in (True, False) for i in (True, False)}
+
+
+def joint_quadrant_probabilities(g: pd.Series, i: pd.Series, k: int = 3, horizon: int = 1) -> Optional[Dict[str, Any]]:
+    """4-class multinomial L2 logistic regression predicting the joint growth × inflation quadrant directly
+    from [g_level, g_change, i_level, i_change, g_change * i_change] — removing the independence assumption."""
+    from sklearn.linear_model import LogisticRegression
+    gs, is_ = g.asfreq("MS"), i.asfreq("MS")
+    idx = gs.index.union(is_.index)
+    gs, is_ = gs.reindex(idx), is_.reindex(idx)
+    dg, di = gs - gs.shift(k), is_ - is_.shift(k)
+    X = pd.DataFrame({"g_lvl": gs, "g_chg": dg, "i_lvl": is_, "i_chg": di, "interact": dg * di})
+    fg = gs.shift(-horizon) - gs.shift(-horizon + k)
+    fi = is_.shift(-horizon) - is_.shift(-horizon + k)
+    y = pd.Series(index=idx, dtype=object)
+    ok = fg.notna() & fi.notna()
+    y[ok] = [QUADRANT_OF[(a > 0, b > 0)] for a, b in zip(fg[ok], fi[ok])]
+    train = pd.concat([X, y.rename("y")], axis=1).dropna()
+    if len(train) < 60 or train["y"].nunique() < 2:
+        return None
+    x_now = X.iloc[[-1]].values
+    if np.isnan(x_now).any():
+        return None
+    clf = LogisticRegression(C=0.5, max_iter=500).fit(train[X.columns].values, train["y"].values)
+    raw_p = clf.predict_proba(x_now)[0]
+    probs = {q: 0.0 for q in QUADRANTS}
+    for cls, pr in zip(clf.classes_, raw_p):
+        probs[str(cls)] = float(pr)
+    return {"probabilities": probs, "n": len(train), "method": "joint_multinomial_logit"}
 
 
 def realized_regimes(g: pd.Series, i: pd.Series, k: int = 3) -> pd.Series:
@@ -245,8 +282,29 @@ def scale_to_target(w: np.ndarray, cov: np.ndarray, vol_target_monthly: float, m
     vol = math.sqrt(max(w @ cov @ w, 0))
     if vol <= 0:
         return w
-    k = min(vol_target_monthly / vol, max_gross / max(w.sum(), 1e-12))
+    k = min(vol_target_monthly / vol, max_gross / max(float(np.abs(w).sum()), 1e-12))
     return w * k
+
+
+def optimize_macro(mu: np.ndarray, cov: np.ndarray, delta: float, max_w: float, vol_target_monthly: float,
+                   allow_short: bool = False, max_gross: float = 1.0, min_w: Optional[float] = None) -> np.ndarray:
+    """Mean-variance macro allocation supporting both unlevered long-only and leveraged long/short mandates."""
+    if not allow_short and max_gross <= 1.0 + 1e-12:
+        return optimize(mu, cov, delta, max_w, vol_target_monthly)
+    from scipy.optimize import minimize
+    n = len(mu)
+    lo = -max_w if (allow_short and min_w is None) else (0.0 if not allow_short else float(min_w))
+    eps = 1e-8
+    obj = lambda w: -(float(w @ mu) - 0.5 * delta * float(w @ cov @ w))       # noqa: E731
+    w0 = np.zeros(n, dtype=float)
+    constraints = [{"type": "ineq", "fun": lambda w: float(max_gross) - float(np.sum(np.sqrt(w * w + eps)))}]
+    res = minimize(obj, w0, method="SLSQP", bounds=[(lo, max_w)] * n,
+                   constraints=constraints, options={"maxiter": 500, "ftol": 1e-10})
+    w = np.clip(res.x if res.success else w0, lo, max_w)
+    vol = math.sqrt(max(float(w @ cov @ w), 0.0))
+    if vol > vol_target_monthly > 0:
+        w = w * (vol_target_monthly / vol)
+    return w
 
 
 def risk_contributions(w: np.ndarray, cov: np.ndarray) -> np.ndarray:
@@ -301,6 +359,30 @@ def decision_factors(panel: pd.DataFrame, blocks: Dict[str,str], as_of: pd.Times
     return g,i,{"growth":gl,"inflation":il}
 
 
+def regime_weighted_covariance(
+    rets_assets: pd.DataFrame,
+    labels: pd.Series,
+    probs: Dict[str, float],
+    fallback_cov: np.ndarray,
+    min_regime_obs: int = 18,
+) -> np.ndarray:
+    """Probability-weighted regime-conditional covariance Σ = Σ_q p_q Σ_q.
+    Falls back to `fallback_cov` for any regime with fewer than `min_regime_obs` observations."""
+    aligned = rets_assets.join(labels.rename("_reg"), how="inner").dropna()
+    if aligned.empty:
+        return fallback_cov
+    cov_mix = np.zeros_like(fallback_cov, dtype=float)
+    for q in QUADRANTS:
+        pq = float(probs.get(q, 0.0))
+        if pq <= 0.0:
+            continue
+        sub = aligned.loc[aligned["_reg"] == q, rets_assets.columns]
+        c_q = shrunk_covariance(sub) if len(sub) >= min_regime_obs else fallback_cov
+        cov_mix += pq * c_q
+    cov_mix = 0.5 * (cov_mix + cov_mix.T)
+    return cov_mix if np.isfinite(cov_mix).all() else fallback_cov
+
+
 def decide(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str], env_class: Dict[str, str],
            as_of: pd.Timestamp, p: ModelParams, anchors: Tuple[str, str] = ("INDPRO", "CPIAUCSL")) -> Optional[Decision]:
     """The model's allocation for the month after `as_of`, using only data up to `as_of`.
@@ -317,7 +399,11 @@ def decide(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str], env_
     pi_ = direction_probability(i, p.momentum_months)
     if not pg or not pi_:
         return None
-    probs = quadrant_probabilities(pg["probability"], pi_["probability"])
+    if p.use_joint_quadrants:
+        jp = joint_quadrant_probabilities(g, i, p.momentum_months)
+        probs = jp["probabilities"] if jp else quadrant_probabilities(pg["probability"], pi_["probability"])
+    else:
+        probs = quadrant_probabilities(pg["probability"], pi_["probability"])
 
     r = rets[rets.index <= as_of]
     assets = [a for a in r.columns if r[a].count() >= p.min_history_months and not r.empty and np.isfinite(r[a].iloc[-1])]
@@ -330,11 +416,19 @@ def decide(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str], env_
     if len(window) < 24:
         return None
     cov = shrunk_covariance(window)
+    if p.regime_conditional_cov:
+        cov = regime_weighted_covariance(r[assets], labels, probs, cov)
     vols = np.sqrt(np.diag(cov))
     prior = environment_prior(assets, env_class, vols)
-    mu_bl, _ = black_litterman(cov, prior, mu_model, p.risk_aversion, p.tau, p.view_confidence)
+    # When regime_conditional_cov is enabled, supply empirical view variances so BL tau does not cancel
+    view_vars = (np.diag(cov) / max(len(window) / 12.0, 1.0)) if p.regime_conditional_cov else None
+    mu_bl, _ = black_litterman(cov, prior, mu_model, p.risk_aversion, p.tau, p.view_confidence, view_variances=view_vars)
     target_m = p.vol_target / math.sqrt(12)
-    w = optimize(mu_bl, cov, p.risk_aversion, p.max_weight, target_m)
+    if p.allow_short or p.max_gross > 1.0:
+        w = optimize_macro(mu_bl, cov, p.risk_aversion, p.max_weight, target_m,
+                           allow_short=p.allow_short, max_gross=p.max_gross)
+    else:
+        w = optimize(mu_bl, cov, p.risk_aversion, p.max_weight, target_m)
     strategic = scale_to_target(prior, cov, target_m, p.max_gross)
     return Decision(as_of, assets, w, float(1 - w.sum()), probs, pg, pi_, mu_model, mu_bl, prior, strategic,
                     cov, cond, counts, g, i, loadings)

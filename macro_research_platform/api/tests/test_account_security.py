@@ -105,6 +105,11 @@ def test_admin_user_management(c):
                   json={"username": "trader1", "role": "analyst"}).status_code == 400
     assert c.post("/api/admin/users", headers=_h(admin),
                   json={"username": "x2", "role": "god"}).status_code == 400
+    assert _login(c, "trader1", temp).status_code == 403
+    from api import funds
+    members = funds.get(funds.MAIN)["members"]
+    granted = c.put("/api/v1/funds/main", headers=_h(admin), json={"members": [*members, "trader1"]})
+    assert granted.status_code == 200
     login = _login(c, "trader1", temp).json()
     assert login["role"] == "analyst" and login["must_change_password"] is True
 

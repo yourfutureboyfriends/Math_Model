@@ -1,6 +1,7 @@
 """Data health: every contracted series (source chain, units, frequency, release lag, range, freshness) with its last
 resolution and provenance, per-source telemetry (calls, error rate, cache hit rate, latency, last success / error),
 and the scheduled free-source monitor (api/source_monitor.py)."""
+from api.core.app_db import connect as connect_db
 import asyncio
 
 from fastapi import APIRouter, HTTPException, Request
@@ -48,7 +49,7 @@ async def ready():
 
     def _db():
         from api.core.app_db import app_db_path
-        c = sqlite3.connect(app_db_path(), timeout=2)
+        c = connect_db(app_db_path(), timeout=2)
         try:
             c.execute("SELECT 1").fetchone()
             c.execute("BEGIN IMMEDIATE"); c.execute("ROLLBACK")      # write lock obtainable (not read-only / locked)
@@ -74,3 +75,20 @@ async def ready():
         checks["disk"] = {"ok": False, "error": str(e)[:200]}
     ok = all(c["ok"] for c in checks.values())
     return JSONResponse({"ready": ok, "checks": checks}, status_code=200 if ok else 503)
+
+
+@router.get("/api/v1/data/institutional-feeds")
+async def institutional_feeds_status():
+    """Readiness status of the five institutional macro/multi-asset data domains (licensed vs. free_official vs. unconfigured)."""
+    from api.providers import institutional_feeds
+    return institutional_feeds.status()
+
+
+@router.post("/api/v1/data/institutional-feeds/bootstrap-free")
+async def institutional_feeds_bootstrap_free(request: Request):
+    """Register the five verified free official public-data adapters (ALFRED/Philly+ECB SPF, DTCC FOREX/NY Fed/BIS,
+    EIA/vintage curves, CBOE Vol/archive, SEC Form 25) without overriding any licensed vendor provider."""
+    from api.core.access import require_roles
+    from api.providers.free_institutional_adapters import register_free_official_providers
+    require_roles(request, {"admin", "pm", "risk", "quant"})
+    return register_free_official_providers()

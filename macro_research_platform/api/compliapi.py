@@ -21,6 +21,7 @@ The key is read from COMPLIAPI_KEY (the .env file); it is never logged or return
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import hashlib
 import json
 import logging
@@ -64,7 +65,7 @@ def enabled() -> bool:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api.core.app_db import app_db_path
     path = app_db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:
@@ -142,16 +143,25 @@ def interpret(raw: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
-def lookup(name: str, get=None, now: Optional[datetime] = None) -> Dict[str, Any]:
+def lookup(name: str, get=None, now: Optional[datetime] = None, fail_closed: bool = False) -> Dict[str, Any]:
     """The extra lists' answer for a company name: {"checked": bool, "matches": [...], "note": str, "cached": bool}.
-    `get` is requests.get (tests pass a fake)."""
+    When `fail_closed=True` (pre-trade compliance mode), quota exhaustion or API outage returns
+    `decision='BLOCK'` instead of failing open. `get` is requests.get (tests pass a fake)."""
     from api.sanctions import norm
     now = now or datetime.now(timezone.utc)
+
+    def _unavailable(note: str) -> Dict[str, Any]:
+        out: Dict[str, Any] = {"checked": False, "matches": [], "note": note}
+        if fail_closed:
+            out["decision"] = "BLOCK"
+            out["fail_closed"] = True
+        return out
+
     if not enabled():
-        return {"checked": False, "matches": [], "note": "extra lists (EU, UN …) not configured"}
+        return _unavailable("extra lists (EU, UN …) not configured")
     nk = norm(name)
     if len(nk) < 2:
-        return {"checked": False, "matches": [], "note": "no usable company name for the extra lists"}
+        return _unavailable("no usable company name for the extra lists")
     with _conn() as c:
         r = c.execute("SELECT result, fetched_at FROM compliapi_cache WHERE name_key = ?", (nk,)).fetchone()
     if r and datetime.fromisoformat(r["fetched_at"]) > now - timedelta(days=CACHE_DAYS):
@@ -159,7 +169,7 @@ def lookup(name: str, get=None, now: Optional[datetime] = None) -> Dict[str, Any
                 "note": f"EU, UN and other lists checked {r['fetched_at'][:10]} (CompliAPI)"}
     u = usage(now)
     if u["exhausted"] or u["used"] >= u["budget"]:
-        return {"checked": False, "matches": [], "note": f"extra lists (EU, UN …) not checked — this month's {u['budget']} CompliAPI lookups are used"}
+        return _unavailable(f"extra lists (EU, UN …) not checked — this month's {u['budget']} CompliAPI lookups are used")
     if get is None:
         import requests
         get = requests.get
@@ -168,22 +178,22 @@ def lookup(name: str, get=None, now: Optional[datetime] = None) -> Dict[str, Any
                    headers={"Authorization": f"Bearer {_key()}", "Accept": "application/json"}, timeout=12)
     except Exception as e:                                                     # noqa: BLE001
         logger.warning("[compliapi] lookup failed: %s", type(e).__name__)
-        return {"checked": False, "matches": [], "note": "extra lists (EU, UN …) not checked — CompliAPI didn't answer"}
+        return _unavailable("extra lists (EU, UN …) not checked — CompliAPI didn't answer")
     if resp.status_code == 429:
         _count(now, exhausted=True)
-        return {"checked": False, "matches": [], "note": "extra lists (EU, UN …) not checked — CompliAPI's monthly quota is used"}
+        return _unavailable("extra lists (EU, UN …) not checked — CompliAPI's monthly quota is used")
     if resp.status_code in (401, 403):
         logger.warning("[compliapi] key refused (HTTP %s)", resp.status_code)
-        return {"checked": False, "matches": [], "note": "extra lists (EU, UN …) not checked — CompliAPI refused the key"}
+        return _unavailable("extra lists (EU, UN …) not checked — CompliAPI refused the key")
     if resp.status_code != 200:
         if resp.status_code < 500:
             _count(now)                                                        # may have been metered
-        return {"checked": False, "matches": [], "note": f"extra lists (EU, UN …) not checked — CompliAPI returned HTTP {resp.status_code}"}
+        return _unavailable(f"extra lists (EU, UN …) not checked — CompliAPI returned HTTP {resp.status_code}")
     _count(now)
     try:
         raw = resp.json()
     except ValueError:
-        return {"checked": False, "matches": [], "note": "extra lists (EU, UN …) not checked — CompliAPI's answer wasn't readable"}
+        return _unavailable("extra lists (EU, UN …) not checked — CompliAPI's answer wasn't readable")
     keep = {"matches": raw.get("matches") or [], "lists_checked": raw.get("lists_checked")}
     ts = now.isoformat(timespec="seconds")
     with _conn() as c:

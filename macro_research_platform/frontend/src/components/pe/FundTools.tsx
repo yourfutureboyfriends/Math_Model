@@ -1,8 +1,11 @@
 // Fund tools: the carry waterfall (LP / GP split under a hurdle, catch-up and carry) and fund performance (IRR, TVPI,
 // DPI, RVPI and public-market equivalents vs an index) from dated cash flows typed or pasted in.
 // Reads /api/v1/pe/fund/{waterfall,performance}.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
 import { Loader2 } from 'lucide-react';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
 import { Card, Kpi, NumField } from './peShared';
 import { xx } from './peShared.lib';
 import { spct } from './peShared.lib';
@@ -43,6 +46,31 @@ export function Waterfall() {
   const [res, setRes] = useState<WaterfallResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const theme = useChartTheme();
+  const tierOption = useMemo<EChartsCoreOption | null>(() => {
+    if (!res) return null;
+    const rows = [
+      { label: 'Return of capital', val: res.totals.return_of_capital, col: theme.series[0] },
+      { label: 'Preferred return', val: res.totals.preferred, col: theme.green },
+      { label: 'GP catch-up', val: res.totals.catch_up, col: theme.amber },
+      { label: 'Split to LPs', val: res.totals.split_lp, col: theme.series[2] },
+      { label: 'Split to GP', val: res.totals.split_gp, col: theme.accent },
+    ];
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 48, right: 16, top: 18, bottom: 28 },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { ...ax, type: 'category', data: rows.map((r) => r.label), splitLine: { show: false } },
+      yAxis: { ...ax, type: 'value' },
+      series: [{
+        type: 'bar',
+        barMaxWidth: 34,
+        data: rows.map((r) => ({ value: Number(fixedDp(r.val, 1)), itemStyle: { borderRadius: [4, 4, 0, 0], color: alpha(r.col, 0.85) } })),
+        label: { show: true, position: 'top', fontSize: 10, fontFamily: theme.mono, color: theme.textStrong },
+      }],
+    };
+  }, [res, theme]);
   const run = async () => {
     const c = parseFlows(contrib), d = parseFlows(dist);
     if (c.bad || d.bad) { setErr(`${c.bad + d.bad} line(s) not understood — use "YYYY-MM-DD, amount".`); return; }
@@ -80,6 +108,7 @@ export function Waterfall() {
             <Kpi label="Still owed to LPs" value={(res.unreturned_capital + res.pref_outstanding).toLocaleString(undefined, { maximumFractionDigits: 1 })} sub="capital + preferred return outstanding" />
           </div>
           <Card title="Tiers">
+            {tierOption && <div className="mb-2"><EChart height={175} ariaLabel="Carry waterfall distribution tiers" option={tierOption} /></div>}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-[11.5px]">
               {[['Return of capital', res.totals.return_of_capital], ['Preferred return', res.totals.preferred], ['GP catch-up', res.totals.catch_up],
                 ['Split to LPs', res.totals.split_lp], ['Split to GP', res.totals.split_gp]].map(([l, v]) => (
@@ -91,8 +120,8 @@ export function Waterfall() {
               <thead><tr className="text-text-tertiary text-left"><th className="font-normal">Date</th><th className="font-normal text-right">Distribution</th><th className="font-normal text-right">Capital</th>
                 <th className="font-normal text-right">Pref</th><th className="font-normal text-right">Catch-up</th><th className="font-normal text-right">Split LP</th><th className="font-normal text-right">Split GP</th>
                 <th className="font-normal text-right">To LPs</th><th className="font-normal text-right">To GP</th></tr></thead>
-              <tbody>{res.rows.map((r) => (
-                <tr key={r.date} className="border-t border-border-subtle">{[r.date, r.amount, r.return_of_capital, r.preferred, r.catch_up_gp, r.split_lp, r.split_gp, r.lp, r.gp].map((v, i) => (
+              <tbody>{res.rows.map((r, rowIdx) => (
+                <tr key={`${r.date}-${rowIdx}`} className="border-t border-border-subtle">{[r.date, r.amount, r.return_of_capital, r.preferred, r.catch_up_gp, r.split_lp, r.split_gp, r.lp, r.gp].map((v, i) => (
                   <td key={i} className={i ? 'text-right py-1' : 'py-1'}>{typeof v === 'number' ? v.toLocaleString(undefined, { maximumFractionDigits: 1 }) : v}</td>))}</tr>))}</tbody>
             </table></div>
           </Card>
@@ -109,6 +138,46 @@ export function Performance() {
   const [res, setRes] = useState<FundPerformanceResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const theme = useChartTheme();
+  const jCurveOption = useMemo<EChartsCoreOption | null>(() => {
+    const parsed = parseFlows(flows).flows.sort((a, b) => a.date.localeCompare(b.date));
+    if (!parsed.length) return null;
+    let cum = 0;
+    const pts = parsed.map((f) => {
+      cum += f.amount;
+      return { date: f.date, flow: f.amount, cum: Number(fixedDp(cum, 1)) };
+    });
+    if (nav != null && nav > 0) {
+      pts.push({ date: `${navDate} (NAV)`, flow: nav, cum: Number(fixedDp(cum + nav, 1)) });
+    }
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 48, right: 16, top: 28, bottom: 26 },
+      toolbox: { show: false },
+      legend: { show: true, top: 0, left: 0 },
+      tooltip: { trigger: 'axis' },
+      xAxis: { ...ax, type: 'category', data: pts.map((pt) => pt.date), splitLine: { show: false } },
+      yAxis: { ...ax, type: 'value' },
+      series: [
+        {
+          name: 'Cash Flow',
+          type: 'bar',
+          barMaxWidth: 22,
+          data: pts.map((pt) => ({ value: Number(fixedDp(pt.flow, 1)), itemStyle: { color: pt.flow >= 0 ? alpha(theme.green, 0.72) : alpha(theme.red, 0.72), borderRadius: pt.flow >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] } })),
+        },
+        {
+          name: 'Cumulative Net Value (J-Curve)',
+          type: 'line',
+          smooth: 0.25,
+          symbolSize: 6,
+          lineStyle: { width: 2.4, color: theme.accent },
+          itemStyle: { color: theme.accent },
+          data: pts.map((pt) => pt.cum),
+          markLine: { silent: true, symbol: 'none', lineStyle: { color: theme.borderStrong, type: 'dashed' }, label: { show: false }, data: [{ yAxis: 0 }] },
+        },
+      ],
+    };
+  }, [flows, nav, navDate, theme]);
   const run = async () => {
     const f = parseFlows(flows);
     if (f.bad) { setErr(`${f.bad} line(s) not understood — use "YYYY-MM-DD, amount" (negative = capital called).`); return; }
@@ -146,6 +215,11 @@ export function Performance() {
             <Kpi label="DPI" value={xx(res.dpi)} sub="distributed / paid-in" />
             <Kpi label="RVPI" value={xx(res.rvpi)} sub="NAV / paid-in" />
           </div>
+          {jCurveOption && (
+            <Card title="Fund J-Curve & Cash Flow Profile">
+              <EChart height={200} ariaLabel="Private equity fund J-curve and cumulative net cash flows" option={jCurveOption} />
+            </Card>
+          )}
           {p && !p.error && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
               <Kpi label="KS-PME" value={xx(p.ks_pme)} tone={(p.ks_pme ?? 0) >= 1 ? 'text-green' : 'text-red'} sub={(p.ks_pme ?? 0) >= 1 ? `beat ${res.index_symbol}` : `lagged ${res.index_symbol}`} />

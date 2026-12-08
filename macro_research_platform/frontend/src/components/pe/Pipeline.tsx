@@ -1,7 +1,11 @@
 // Deal pipeline: the fund's saved LBO cases by stage — headline returns from their last run, stage moves, notes and
 // the activity log; "Open" loads a deal back into the workbench. Reads /api/v1/pe/deals.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
 import { Loader2, MessageSquarePlus } from 'lucide-react';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
+import { fixedDp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { irrTone } from './peShared.lib';
 import { unitFor } from './peShared.lib';
@@ -21,6 +25,44 @@ export function Pipeline() {
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState('');
+  const theme = useChartTheme();
+
+  const irrOption = useMemo<EChartsCoreOption | null>(() => {
+    const scored = (deals ?? []).filter((d) => d.stage !== 'Passed' && typeof d.summary?.irr === 'number');
+    if (!scored.length) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 8, right: 44, top: 18, bottom: 20, containLabel: true },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${v}%` },
+      xAxis: { ...ax, type: 'value', axisLabel: { formatter: '{value}%', color: theme.mutedText, fontSize: 10 } },
+      yAxis: { ...ax, type: 'category', inverse: true, data: scored.map((d) => d.name), axisLine: { show: false }, splitLine: { show: false } },
+      series: [{
+        name: 'Projected IRR',
+        type: 'bar',
+        barMaxWidth: 15,
+        data: scored.map((d) => {
+          const irrPct = Number(fixedDp((d.summary?.irr ?? 0) * 100, 1));
+          const hurdle = (d.summary?.hurdle ?? 0.2) * 100;
+          return {
+            value: irrPct,
+            itemStyle: {
+              borderRadius: [0, 4, 4, 0],
+              color: irrPct >= hurdle ? alpha(theme.green, 0.82) : irrPct >= hurdle * 0.75 ? alpha(theme.amber, 0.82) : alpha(theme.red, 0.82),
+            },
+          };
+        }),
+        label: { show: true, position: 'right', formatter: '{c}%', fontSize: 10, fontFamily: theme.mono, color: theme.textStrong },
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { color: theme.accent, type: 'dashed', width: 1.3 },
+          label: { formatter: '20% Hurdle', fontSize: 9, color: theme.accent, position: 'insideEndTop' },
+          data: [{ xAxis: 20 }],
+        },
+      }],
+    };
+  }, [deals, theme]);
 
   const load = useCallback(() => api<DealsResponse>('/api/v1/pe/deals').then((j) => { setDeals(j.deals); setStages(j.stages); setErr(null); }).catch((e) => setErr(e.message)), []);
   useEffect(() => { load(); }, [load]);
@@ -48,11 +90,17 @@ export function Pipeline() {
       {/* Funnel: count per stage */}
       <div className="flex flex-wrap gap-2">
         {stages.map((s) => { const k = deals.filter((d) => d.stage === s).length; return (
-          <button type="button" aria-pressed={stageFilter===s} onClick={()=>setStageFilter(stageFilter===s?'':s)} key={s} className={cn('text-left px-3 py-2 rounded-xl border border-border bg-surface-1 min-w-[110px]', !k && 'opacity-60')}>
+          <button type="button" aria-pressed={stageFilter===s} onClick={()=>setStageFilter(stageFilter===s?'':s)} key={s} className={cn('text-left px-3 py-2 rounded-xl border bg-surface-1 min-w-[110px] transition-colors hover:border-bloomberg/50', stageFilter===s ? 'border-bloomberg bg-bloomberg/10' : 'border-border', !k && 'opacity-60')}>
             <div className="text-[10px] uppercase tracking-[0.06em] text-text-tertiary">{s}</div>
             <div className="text-lg font-semibold tabular-nums">{k}</div>
           </button>); })}
       </div>
+      {irrOption && (
+        <div className="rounded-xl border border-border bg-surface-1 p-3 shadow-sm">
+          <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-text-secondary">Active Deal IRR vs Hurdle (%)</div>
+          <EChart height={Math.max(135, deals.filter((d) => d.stage !== 'Passed' && typeof d.summary?.irr === 'number').length * 26 + 34)} ariaLabel="Active private equity deals IRR versus hurdle" option={irrOption} />
+        </div>
+      )}
       {deals.length === 0 ? (
         <div className="p-6 rounded-xl border border-dashed border-border text-xs text-text-tertiary">No deals yet — build a case in the LBO workbench and press <b>Save to pipeline</b>. Deals are kept in this fund’s own database.</div>
       ) : (

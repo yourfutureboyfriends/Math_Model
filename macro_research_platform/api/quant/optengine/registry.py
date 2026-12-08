@@ -1,4 +1,5 @@
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 import json
 from datetime import datetime,timezone
 from pathlib import Path
@@ -32,7 +33,7 @@ class Registry:
             CREATE INDEX IF NOT EXISTS oe_event_book ON oe_events(book_id,seq);""")
     @contextmanager
     def connection(self):
-        db=sqlite3.connect(self.path,timeout=30)
+        db=connect_db(self.path,timeout=30)
         db.row_factory=sqlite3.Row
         db.execute("PRAGMA journal_mode=WAL")
         try:

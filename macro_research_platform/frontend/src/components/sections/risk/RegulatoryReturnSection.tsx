@@ -86,10 +86,24 @@ export function RegulatoryReturnSection() {
     setView(r);                                       // show the approved state now, without waiting for the list to reload
     setNote(''); return `${p} approved for filing.`;
   });
+  const [pack, setPack] = useState<{ kind: string; data: Record<string, unknown> } | null>(null);
   const download = (data: Draft) => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = `annex-iv-${data.period}.json`; a.click(); URL.revokeObjectURL(url);
   };
+  const downloadXml = (p: string) => run(async () => {
+    const r = await fetch(`/api/v1/regulatory/annex-iv/${encodeURIComponent(p)}/xml`);
+    if (!r.ok) throw new Error(`XML export failed (HTTP ${r.status})`);
+    const xml = await r.text();
+    const url = URL.createObjectURL(new Blob([xml], { type: 'application/xml' }));
+    const a = document.createElement('a'); a.href = url; a.download = `annex-iv-${p}.xml`; a.click(); URL.revokeObjectURL(url);
+    return `Downloaded ESMA Annex IV XML for ${p}.`;
+  });
+  const loadPack = (kind: string) => run(async () => {
+    const res = await apiCall<Record<string, unknown>>(`/api/v1/regulatory/packs/${encodeURIComponent(kind)}`);
+    setPack({ kind, data: res });
+    return `Compiled ${kind.toUpperCase()} regulatory pack.`;
+  });
   return (
     <section id="regulatory-return" className="terminal-section">
       <div className="section-header"><h2 className="section-title">Regulatory Return</h2>
@@ -110,6 +124,7 @@ export function RegulatoryReturnSection() {
         {view ? <div className="border border-border-subtle p-2">
           <div className="flex items-center gap-2 mb-1 text-xs"><b>{view.period}</b><span className={cn('uppercase text-2xs', view.status === 'approved' ? 'text-green' : 'text-amber')}>{view.status}</span>
             <button type="button" className={cn(button, 'ml-auto')} onClick={() => download(view.data)}>Download JSON</button>
+            <button type="button" className={button} onClick={() => void downloadXml(view.period)}>Export ESMA XML</button>
             <button type="button" className={button} onClick={() => setView(null)}>Back to preview</button></div>
           <DraftView d={view.data} />
           {view.status === 'draft' && compliance && d.returns.find((r) => r.period === view.period)?.prepared_by !== user?.username &&
@@ -121,6 +136,21 @@ export function RegulatoryReturnSection() {
         </div> : d.preview ? <div className="border border-border-subtle p-2">
           <div className="text-2xs uppercase tracking-wider text-text-tertiary mb-1">Preview from today&apos;s data</div>
           <DraftView d={d.preview} /></div> : <div className="text-xs text-text-tertiary">The preview took too long to compile — refresh to try again.</div>}
+        <div className="mt-3 border-t border-border-subtle pt-2 space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="text-2xs uppercase tracking-wider text-text-tertiary mr-1">Institutional Filing Packs:</span>
+            {(['form_pf', 'cpo_pqr', 'form_13f', 'mar_surveillance'] as const).map((k) => (
+              <button key={k} type="button" className={button} disabled={busy} onClick={() => void loadPack(k)}>
+                {k.replace(/_/g, ' ').toUpperCase()}
+              </button>
+            ))}
+          </div>
+          {pack && (
+            <pre className="max-h-48 overflow-auto border border-border bg-surface-2 p-2 text-[11px] font-mono text-text-secondary">
+              {JSON.stringify(pack.data, null, 2)}
+            </pre>
+          )}
+        </div>
         <p className="text-2xs text-text-tertiary mt-2">A draft to check against the regulator&apos;s current form — this screen files nothing. Figures are as at the
           time the period is prepared, so prepare it promptly after the period ends. Compliance approves a prepared return for filing; never the person who
           prepared it, and an approved return is frozen.</p>

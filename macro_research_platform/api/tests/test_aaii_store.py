@@ -65,6 +65,8 @@ def test_entry_route(app_db, monkeypatch):
     from api.main import app
     import api.core.auth as auth
     from api.core import app_db as adb
+    from api import funds
+    funds.update(funds.MAIN, members=["analyst"])
     path = adb.app_db_path()
     monkeypatch.setattr(auth, "get_db_path", lambda: path)
     accounts.invalidate_cache(); accounts.migrate()

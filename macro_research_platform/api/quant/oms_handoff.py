@@ -59,10 +59,15 @@ def plan(deployment: Dict[str, Any], decision: Optional[Dict[str, Any]], account
     asof = decision.get("inputs_asof")
     rows: List[Dict[str, Any]] = []
     held = {s.upper(): q for s, q in positions.items() if q}
+    from api.quant import futures as fut_mod
     for sym in sorted(set(weights) | set(held)):
         w = weights.get(sym, 0.0)
         rec = identify(sym)
         why = support(rec, mode) if rec.get("asset_class") not in (None, "unknown") else f"{sym}: instrument not identified"
+        if not why:
+            ok_fut, fut_why = fut_mod.promotion_eligible(sym)
+            if not ok_fut:
+                why = fut_why
         px = prices.get(sym)
         row = {"intent_id": intent_id(did, asof, sym), "symbol": sym, "target_weight": round(w, 6),
                "current_qty": held.get(sym, 0.0), "price": px, "instrument": rec, "refusal": why}

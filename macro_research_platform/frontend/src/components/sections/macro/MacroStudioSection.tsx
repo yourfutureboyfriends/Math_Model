@@ -187,12 +187,17 @@ export function MacroStudioSection() {
       time_horizon_days: parseInt(thesisForm.time_horizon_days) || 30,
       suggested_tilt_pct: parseFloat(thesisForm.suggested_tilt_pct) || 0,
     };
-    const r = await fetch('/api/v1/macro-studio/theses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...actorHeaders() },
-      body: JSON.stringify(payload),
-    });
-    if (r.ok) {
+    try {
+      const r = await fetch('/api/v1/macro-studio/theses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...actorHeaders() },
+        body: JSON.stringify(payload),
+      });
+      if (!r.ok) {
+        const errBody = await r.json().catch(() => ({}));
+        setStageResult(`Error saving thesis: ${errBody?.detail ?? `HTTP ${r.status}`}`);
+        return;
+      }
       setShowThesisForm(false);
       setThesisForm({
         target_asset_class: 'EQUITY', thesis_summary: '', catalyst_event: '',
@@ -200,12 +205,23 @@ export function MacroStudioSection() {
         time_horizon_days: '30', suggested_tilt_pct: '0',
       });
       loadReport();
+    } catch {
+      setStageResult('Error: network failure saving thesis');
     }
   };
 
   const archiveThesis = async (id: string) => {
-    await fetch(`/api/v1/macro-studio/theses/${id}/archive`, { method: 'POST', headers: actorHeaders() });
-    loadReport();
+    try {
+      const r = await fetch(`/api/v1/macro-studio/theses/${id}/archive`, { method: 'POST', headers: actorHeaders() });
+      if (!r.ok) {
+        const errBody = await r.json().catch(() => ({}));
+        setStageResult(`Error archiving thesis: ${errBody?.detail ?? `HTTP ${r.status}`}`);
+        return;
+      }
+      loadReport();
+    } catch {
+      setStageResult('Error: network failure archiving thesis');
+    }
   };
 
   const stageAllTrades = async () => {
@@ -216,7 +232,11 @@ export function MacroStudioSection() {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...actorHeaders() },
         body: JSON.stringify({}),
       });
-      const data = await r.json();
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setStageResult(`Error staging trades: ${data?.detail ?? `HTTP ${r.status}`}`);
+        return;
+      }
       setStageResult(data.message ?? 'Done');
       loadReport();
     } catch (e) { setStageResult('Error: failed to stage trades'); }

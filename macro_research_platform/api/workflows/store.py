@@ -1,4 +1,5 @@
 """Versioned research records; all access is scoped explicitly to fund AND owner."""
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -14,7 +15,7 @@ def now():
 
 def connect():
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     c.executescript('''
     CREATE TABLE IF NOT EXISTS workflow_records (

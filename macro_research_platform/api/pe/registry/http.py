@@ -7,6 +7,7 @@ answer, "not found" and "no results". Successes and failures update a small pers
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import threading
 import time
@@ -56,7 +57,7 @@ def bucket(provider: str, rate_per_s: float) -> Bucket:
 def _health_db():
     import sqlite3
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=5)
+    c = connect_db(app_db_path(), timeout=5)
     c.execute("CREATE TABLE IF NOT EXISTS registry_provider_health (provider TEXT PRIMARY KEY, last_success TEXT, "
               "last_failure TEXT, last_error_code TEXT, last_error TEXT, consecutive_failures INTEGER NOT NULL DEFAULT 0)")
     return c

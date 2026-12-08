@@ -143,6 +143,7 @@ describe('WebSocket connectivity vs macro freshness', () => {
     readyState = 0;
     onopen: (() => void) | null = null; onclose: ((e: unknown) => void) | null = null;
     onmessage: ((e: unknown) => void) | null = null; onerror: ((e: unknown) => void) | null = null;
+    send = vi.fn();
     constructor() { FakeWS.last = this; }
     close() { this.readyState = 3; }
   }
@@ -153,6 +154,7 @@ describe('WebSocket connectivity vs macro freshness', () => {
     useMacroStore.getState().startWebSocket();
     FakeWS.last!.readyState = 1;
     FakeWS.last!.onopen?.();
+    expect(FakeWS.last!.send).toHaveBeenCalledOnce();
     const s = useMacroStore.getState();
     expect(s.health.connection).toBe('connected');
     expect(s.wsConnected).toBe(true);

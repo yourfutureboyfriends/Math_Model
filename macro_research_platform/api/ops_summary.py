@@ -8,6 +8,7 @@ strings are stored: route keys are FastAPI templates and counters have fixed nam
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import os
 import sqlite3
@@ -25,7 +26,7 @@ MAX_ROWS = 2000                          # ≈ 3 weeks at one row per 15 minutes
 
 def _db() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     c.execute("CREATE TABLE IF NOT EXISTS ops_windows (id INTEGER PRIMARY KEY AUTOINCREMENT, process_id TEXT NOT NULL, "
               "process_started TEXT NOT NULL, window_from TEXT NOT NULL, window_to TEXT NOT NULL, data TEXT NOT NULL)")

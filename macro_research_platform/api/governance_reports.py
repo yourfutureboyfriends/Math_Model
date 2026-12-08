@@ -26,10 +26,15 @@ def _month_bounds(month: str):
 
 
 def _flows() -> Dict[str, float]:
-    """Capital changes by date (from the audit log of fund-settings changes) — the account's cash flows."""
+    """Capital changes by date — prefers the dedicated immutable `capital_flow_ledger` (Phase 3),
+    falling back to legacy `decision_log` fund-settings diffs when no dedicated ledger entries exist."""
     out: Dict[str, float] = {}
     with _conn() as c:
         tabs = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "capital_flow_ledger" in tabs:
+            rows = c.execute("SELECT flow_date, SUM(amount_base) AS net FROM capital_flow_ledger GROUP BY flow_date").fetchall()
+            if rows:
+                return {str(r["flow_date"])[:10]: float(r["net"]) for r in rows}
         if "decision_log" not in tabs:
             return out
         for r in c.execute("SELECT ts, before_state, after_state FROM decision_log WHERE action = 'fund_settings_update' ORDER BY id"):

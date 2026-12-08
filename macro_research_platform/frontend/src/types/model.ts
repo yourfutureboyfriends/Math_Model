@@ -120,7 +120,7 @@ export interface ModelResponse {
   run_at?: string;
   run_id?: string;
   as_of: string;
-  params: Record<string, number>;
+  params: Record<string, number | boolean>;
   params_hash: string;
   state: {
     growth_factor: number;
@@ -175,7 +175,7 @@ export interface WorldModelRow {
 }
 
 /** GET /api/v1/model/params. */
-export interface ModelParamsMeta { defaults: Record<string, number>; descriptions: Record<string, string> }
+export interface ModelParamsMeta { defaults: Record<string, number | boolean>; descriptions: Record<string, string> }
 
 /** POST /api/v1/model/orders/preview: the orders that move the sleeve to the model's weights. */
 export interface ModelOrderPreview {

@@ -58,10 +58,19 @@ def make_network(d_in,d_out,cfg,groups=None):
             self.heads=nn.ModuleList([nn.Sequential(nn.Linear(cfg.hidden,max(8,cfg.hidden//4)),nn.GELU(),nn.Dropout(cfg.dropout),nn.Linear(max(8,cfg.hidden//4),1)) for _ in range(d_out)])
             # Wide path (Wide & Deep): the latest month's inputs straight to each task logit.
             self.wide=nn.Linear(d_in,d_out) if getattr(cfg,'wide',False) else None
+            # Optional RevIN across the temporal lookback window to stabilize macro regime level shifts
+            self.use_revin=bool(getattr(cfg,'use_revin',False))
+            if self.use_revin:
+                self.revin_gamma=nn.Parameter(torch.ones(d_in))
+                self.revin_beta=nn.Parameter(torch.zeros(d_in))
         def logits(self,z,x):
             out=torch.cat([head(z) for head in self.heads],dim=1)
             return out+self.wide(x[:,-1]) if self.wide is not None else out
         def encode(self,x):
+            if self.use_revin:
+                mu=x.mean(dim=1,keepdim=True)
+                sd=torch.sqrt(x.var(dim=1,unbiased=False,keepdim=True)+1e-5)
+                x=((x-mu)/sd)*self.revin_gamma.view(1,1,-1)+self.revin_beta.view(1,1,-1)
             pieces=torch.stack([self.encoders[name](x[:,:,ix]) for name,ix in self.groups.items()],dim=2)
             weights=torch.softmax(self.router(pieces).squeeze(-1),dim=-1)
             pooled=(pieces*weights[:,:,:,None]).sum(2)

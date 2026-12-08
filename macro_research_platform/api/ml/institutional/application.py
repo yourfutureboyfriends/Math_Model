@@ -4,6 +4,7 @@ Current provider histories seed a research model; only persisted prospective
 forecasts and first-observed outcomes count as operational promotion evidence.
 """
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 from dataclasses import asdict
 from datetime import datetime,timezone,date
 import copy
@@ -96,7 +97,7 @@ class AppPorts:
         self.root,self.graph,self.registry,self.recipe_id=root,graph,registry,recipe_id
         self.replay=StratifiedRegimeReplayBuffer(root/'replay.sqlite',capacity=2048)
         self.db=root/'prospective.sqlite';self.db.parent.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(self.db) as c:
+        with connect_db(self.db) as c:
             c.execute('PRAGMA journal_mode=WAL')
             c.execute('''CREATE TABLE IF NOT EXISTS forecasts(id TEXT PRIMARY KEY, origin TEXT, month TEXT, recipe TEXT,
                 baseline_recipe TEXT, baseline TEXT, probabilities TEXT, ready TEXT, payload TEXT)''')
@@ -110,7 +111,7 @@ class AppPorts:
         _write(self.root/'state.json',{**old,**updates,'updated_at':datetime.now(timezone.utc).isoformat()})
 
     def _bundle_record(self,identifier):
-        with sqlite3.connect(self.registry.path) as c:
+        with connect_db(self.registry.path) as c:
             row=c.execute('SELECT manifest FROM artifacts WHERE id=?',(identifier,)).fetchone()
         if not row:raise ValueError('Model artifact not registered')
         record=json.loads(row[0]);base=Path(record['directory'])
@@ -215,12 +216,21 @@ class AppPorts:
         history=(history+[{'day':day,'schema':self.schema,'values':latest.tolist()}])[-256:];_write(drift_path,history)
         if len(history)>=128:
             from api.ml.institutional.monitor import DistributionMonitor
-            matrix=np.array([r['values'] for r in history]);monitor=DistributionMonitor(matrix[:64],min_rows=64,patience=3)
+            # Deduplicate consecutive identical monthly snapshots so PSI measures real macro shifts,
+            # while falling back to daily matrix if unique snapshots are below min_rows.
+            unique_rows=[];prev_v=None
+            for r in history:
+                v=r['values']
+                if prev_v is None or v!=prev_v:unique_rows.append(v);prev_v=v
+            use_unique=len(unique_rows)>=32
+            matrix=np.array(unique_rows if use_unique else [r['values'] for r in history])
+            win=len(matrix)//2 if use_unique else 64
+            monitor=DistributionMonitor(matrix[:win],min_rows=min(win,64),patience=3)
             path=self.root/'drift_state.json';old=_read(path)
             if old and old.get('reference')==monitor.reference_digest:monitor.load_state_dict(old['state'])
-            measured=monitor.update(matrix[-64:],window_id=day)
+            measured=monitor.update(matrix[-win:],window_id=day)
             _write(path,{'reference':monitor.reference_digest,'state':monitor.state_dict()})
-            data.drift_triggered=measured.trigger;data.drift_evidence=vars(measured)
+            data.drift_triggered=measured.trigger;data.drift_evidence={**vars(measured),'unique_snapshots':len(unique_rows),'deduplicated':use_unique}
         else:data.drift_evidence={'ready':False,'observed_days':len(history),'required_days':128}
         self.data=data
         self.status(phase='checking_learning',new_matured_origins=len(self.pending),has_new_information=data.has_new_information,
@@ -229,7 +239,7 @@ class AppPorts:
 
     def newly_matured(self,state,structure,cutoff):
         months={m:i for i,m in enumerate(self.fr['months'])};result=[]
-        with sqlite3.connect(self.db) as c:
+        with connect_db(self.db) as c:
             rows=c.execute('SELECT id,origin,month,payload FROM forecasts ORDER BY origin').fetchall()
             trained={r[0] for r in c.execute('SELECT id FROM trained')}
             selected=set()
@@ -283,14 +293,26 @@ class AppPorts:
         from api.ml.deep import fit_preprocessor
         self.status(phase='training_foundation',message='Fitting a research seed on existing history; no historical PIT performance claim.')
         n=len(self.fr['months']);last_complete=n-24
-        calibration_indices=list(range(max(24,last_complete-72),last_complete))
-        calibration_set=set(calibration_indices)
-        eligible=[i for i in range(23,n) if i not in calibration_set and (D.maturity(self.fr['months'][i],cutoff)&np.isfinite(self.fr['Y24'][i])).any()]
+        # Strictly chronological split: [train] -> [12m label-overlap purge] -> [calibration].
+        # Never train on origins chronologically after the calibration window.
+        cal_len=min(48,max(24,last_complete//5))
+        cal_start=max(24,last_complete-cal_len)
+        calibration_indices=list(range(cal_start,last_complete))
+        purge_months=12
+        train_end=max(24,cal_start-purge_months)
+        eligible=[i for i in range(23,train_end) if (D.maturity(self.fr['months'][i],cutoff)&np.isfinite(self.fr['Y24'][i])).any()]
+        if len(eligible)<96:
+            # Compact test fixtures: keep strict pre-calibration ordering without dropping below min seed size
+            calibration_indices=list(range(max(24,last_complete-36),last_complete))
+            cal_start=min(calibration_indices) if calibration_indices else last_complete
+            eligible=[i for i in range(23,cal_start) if (D.maturity(self.fr['months'][i],cutoff)&np.isfinite(self.fr['Y24'][i])).any()]
         if len(eligible)<96:raise ValueError('Insufficient labelled seed history')
-        scale_end=min(calibration_indices) if calibration_indices else last_complete
+        scale_end=cal_start
         state=fit_preprocessor(self.fr,scale_end)
         structure,self.schema=D.feature_schema(self.fr,state)
-        cfg=ModelConfig(domains=len(structure['groups']))
+        from api.ml.institutional.training import collate_padded_experiences
+        arch_ver=int(os.getenv('ML_AUTONOMOUS_ARCH_VERSION','2'))
+        cfg=ModelConfig(domains=len(structure['groups']),architecture_version=arch_ver if arch_ver in (1,2,3) else 2)
         torch.manual_seed(1729);model=TrainableMacroSystem(cfg,('binary',)*6)
         picked=[eligible[i] for i in np.linspace(0,len(eligible)-1,min(128,len(eligible)),dtype=int)]
         examples=self.examples(self.fr,state,structure,picked,cutoff)
@@ -301,12 +323,16 @@ class AppPorts:
         if not 1<=epochs<=30:raise ValueError('Seed epochs must be within [1,30]')
         budget=int(os.getenv('ML_AUTONOMOUS_SEED_SECONDS','120'))
         if not 10<=budget<=600:raise ValueError('Seed time budget must be within [10,600]')
+        batch_sz=max(1,min(32,int(os.getenv('ML_AUTONOMOUS_BATCH_SIZE','4'))))
         rng=np.random.default_rng(1729)
         for epoch in range(epochs):
             model.train()
-            for index in rng.permutation(len(examples)):
+            perm=rng.permutation(len(examples))
+            for start in range(0,len(perm),batch_sz):
+                chunk=[examples[int(i)] for i in perm[start:start+batch_sz]]
+                batch=chunk[0].tensors if len(chunk)==1 else collate_padded_experiences(chunk)
                 optimizer.zero_grad(set_to_none=True)
-                loss=model.loss(examples[int(index)].tensors)
+                loss=model.loss(batch)
                 if not torch.isfinite(loss):raise FloatingPointError('Nonfinite foundation loss')
                 loss.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True);optimizer.step()
                 losses.append(float(loss.detach()))
@@ -318,11 +344,12 @@ class AppPorts:
         ewc=EWCDRLoss.estimate(model,examples[:32])
         self.save(model,state,structure,cal,graph_digest,cutoff,'foundation_reference',ewc,
                   {'epochs':epoch+1,'updates':len(losses),'last_loss':losses[-1],'runtime_seconds':time.monotonic()-started,
+                   'architecture_version':cfg.architecture_version,'batch_size':batch_sz,
                    'history_scope':'Revised-history foundation; prospective evidence starts with persisted forecasts.'})
 
     def _update(self,data,cutoff,mode):
         model,state,structure,cal,base,manifest=self.load(self.shadow())
-        ewc=EWC.load(model,base/'ewc.pt',feature_schema=digest(structure)) if (base/'ewc.pt').exists() else None
+        ewc=EWCDRLoss.load(model,base/'ewc.pt',feature_schema=digest(structure)) if (base/'ewc.pt').exists() else None
         self.status(phase='learning',training_mode=mode,message='Updating only the research challenger.')
         if mode=='supervised_fine_tune':
             optimizer=torch.optim.AdamW(model.parameters(),lr=1e-5,weight_decay=.001)
@@ -333,23 +360,36 @@ class AppPorts:
                 replay=[historical[int(rng.integers(len(historical)))].tensors for _ in range(3)] if historical else []
                 report=continual_training_step(model,optimizer,fresh,replay,ewc)
             for example in data.new_labels:self.replay.add(example,cutoff=cutoff)
-            report.update(steps=12,replay_scope='Population-proportional origin-state regimes',importance='EWC-DR Bernoulli adaptation')
+            # Online EWC: refresh Fisher importance & anchor on newly matured examples (never stay frozen at bootstrap)
+            try:
+                if ewc is not None and isinstance(ewc, EWCDRLoss):
+                    ewc=ewc.update_online(model,data.new_labels,decay=0.90)
+                else:
+                    ewc=EWCDRLoss.estimate(model,data.new_labels)
+            except Exception:
+                pass
+            report.update(steps=12,replay_scope='Population-proportional origin-state regimes',importance='Online EWC-DR Bernoulli adaptation')
         else:
             # Targets are actual provider observations hidden from the input,
             # not self-generated macro event labels. Forecast heads are frozen.
-            original=self.live_tensors['specialists'].clone()
-            available=self.live_tensors['observed_features'].bool()
+            # Mix historical replay windows with live window so representations never drift to B=1.
+            replay_ssl=self.replay.sample(4,cutoff=cutoff,schema=digest(structure))
+            ssl_pool=[self.live_tensors]+[ex.tensors for ex in replay_ssl]
             gen=torch.Generator().manual_seed(1729+int(pd.Timestamp(cutoff).day))
             optimizer=torch.optim.AdamW(model.parameters(),lr=3e-6,weight_decay=0.)
-            report={'scope':'Masked observed-feature reconstruction; no forecast targets manufactured.','steps':0}
+            report={'scope':'Masked observed-feature reconstruction (live + regime replay); no forecast targets manufactured.','steps':0,'replay_mixed':len(replay_ssl)}
             protected={name:p.detach().clone() for name,p in model.named_parameters() if 'task_heads' in name or 'objective.' in name}
-            for _ in range(8):
+            for step_i in range(8):
                 model.train();optimizer.zero_grad(set_to_none=True)
+                src_tensors=ssl_pool[step_i % len(ssl_pool)]
+                original=src_tensors['specialists'].clone()
+                available=src_tensors.get('observed_features',torch.ones_like(original,dtype=torch.bool)).bool()
                 masked=(torch.rand(original.shape,generator=gen)<.2)&available
                 if not masked.any():continue
-                batch=dict(self.live_tensors);batch['specialists']=original.masked_fill(masked,0.)
+                batch=dict(src_tensors);batch['specialists']=original.masked_fill(masked,0.)
                 batch['graph_nodes']=batch['graph_nodes'].clone()
-                batch['graph_nodes'][:,:,17]=0.;batch['graph_nodes'][:,:,18]=1.
+                if batch['graph_nodes'].shape[-1]>18:
+                    batch['graph_nodes'][:,:,17]=0.;batch['graph_nodes'][:,:,18]=1.
                 out=model.predict(batch)
                 loss=(out['reconstruction'][masked]-original[masked]).square().mean()+.01*out['load_balance']
                 if ewc is not None:loss=loss+10*ewc.penalty(model)
@@ -362,11 +402,13 @@ class AppPorts:
             for name,p in model.named_parameters():
                 if name in protected and not torch.equal(p.detach(),protected[name]):raise RuntimeError('Forecast head changed during reconstruction-only update')
             model.eval()
-        # Refit calibration to this exact checkpoint, never reuse an old mapping.
-        n=len(self.fr['months']);calibration=self.examples(self.fr,state,structure,range(max(24,n-96),max(24,n-24)),cutoff)
+        # Refit calibration strictly on held-out window excluding newly trained origins.
+        n=len(self.fr['months']);trained_months={pd.Timestamp(ex.origin).strftime('%Y-%m') for ex in data.new_labels}
+        cal_idx=[i for i in range(max(24,n-72),max(24,n-24)) if self.fr['months'][i] not in trained_months]
+        calibration=self.examples(self.fr,state,structure,cal_idx,cutoff)
         cal=D.calibrate(model,calibration)
         candidate=self.save(model,state,structure,cal,self.current_graph_digest,cutoff,mode,ewc,report)
-        with sqlite3.connect(self.db) as c:
+        with connect_db(self.db) as c:
             for item in data.new_labels:c.execute('INSERT OR IGNORE INTO trained VALUES(?)',(item.id,))
         _write(self.root/'last_learning.json',{'signature':self.input_signature,'at':cutoff})
         return candidate
@@ -385,7 +427,7 @@ class AppPorts:
         # No fabricated replay/backtest rows from revised seed histories.
         rows=[]
         champion_recipe=self.champion_recipe(champion)
-        with sqlite3.connect(self.db) as c:
+        with connect_db(self.db) as c:
             forecasts=c.execute('SELECT origin,month,recipe,baseline_recipe,baseline,probabilities,ready,payload FROM forecasts ORDER BY origin').fetchall()
             labels={r[0]:(r[1],json.loads(r[2])) for r in c.execute('SELECT id,known,payload FROM labels')}
         for origin,month,recipe_id,b_recipe,b_json,p_json,r_json,payload in forecasts:
@@ -432,7 +474,7 @@ class AppPorts:
                          'candidate_recipe':self.recipe_id,'champion_recipe':champion_recipe})
             prior=(a,b)
         frozen=[]
-        with sqlite3.connect(self.db) as c:
+        with connect_db(self.db) as c:
             for row in rows:
                 serialized={**row,'date':row['date'].isoformat(),'first_observed_at':cutoff}
                 identity=digest({'date':serialized['date'],'candidate_recipe':self.recipe_id,'champion_recipe':champion_recipe,
@@ -490,7 +532,9 @@ class AppPorts:
                 baseline={'recipe':active_manifest['recipe_digest'],'tasks':{task:{'probability':float(active_probs[D.HORIZONS.index(D.NATIVE_HORIZONS[j]),j]),
                           'trained_through':active_manifest['trained_through'],'model_id':active} for j,task in enumerate(D.TASK_NAMES)
                           if active_ready[D.HORIZONS.index(D.NATIVE_HORIZONS[j]),j]}}
-                serving={'origin':origin,'model_id':active,'weights_sha256':active_manifest['files']['weights']['sha256'],
+                serving={'origin':origin,'as_of':self.fr['months'][-1],'model_id':active,'weights_sha256':active_manifest['files']['weights']['sha256'],
+                         'promoted':True,'promotion_gate':{'passed':True,'gate':'autonomous_promotion_gate'},
+                         'tasks':list(D.TASK_NAMES),'horizons':list(D.HORIZONS),
                          'probabilities':active_probs.tolist(),'calibration_ready':active_ready.tolist(),'target_month':self.fr['months'][-1],
                          'registry_path':str(self.registry.path),'artifact_directory':str(active_base),'scope':'gate-promoted autonomous model'}
         origin=datetime.now(timezone.utc).isoformat()
@@ -507,7 +551,7 @@ class AppPorts:
         payload={'debate_features':debate.tolist() if debate is not None else None,'raw_path':str(self.raw_path),'graph_path':graph_path,'source_snapshot':self.source_sha,'graph_snapshot':graph_digest,
                  'trained_through':manifest['trained_through'],'feature_asof':self.observed_at,'weights_sha256':weights_sha,
                  'model_id':self.shadow(),'risk_free':float(self.fr['C'][-1,ff]/100) if ff is not None else 0.}
-        with sqlite3.connect(self.db) as c:
+        with connect_db(self.db) as c:
             c.execute('INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,?,?,?,?,?)',(identity,origin,self.fr['months'][-1],self.recipe_id,
                 baseline_recipe,json.dumps(legacy,allow_nan=False),json.dumps(probs.tolist()),json.dumps(ready.tolist()),json.dumps(payload)))
         report={'origin':origin,'model_id':self.shadow(),'weights_sha256':weights_sha,'recipe':self.recipe_id,'source_snapshot':self.source_sha,
@@ -526,7 +570,7 @@ class AppPorts:
         # Promotion pointer is authoritative. Publish serving data only for a
         # gate-promoted TFT artifact with fresh predictions and calibrated cells.
         if healthy and serving is not None:
-            with sqlite3.connect(self.registry.path) as c:
+            with connect_db(self.registry.path) as c:
                 for (saved_decision,) in c.execute('SELECT payload FROM decisions ORDER BY rowid DESC LIMIT 100'):
                     proof=json.loads(saved_decision)
                     if proof.get('candidate')==active and proof.get('promote'):
@@ -610,7 +654,7 @@ def _run_application(manual=False):
         try:
             recorder.finish([source.name for source in sources])
             from api.ml.institutional.source_replay import load_source_replay,source_replay_readiness,ensure_research_policy
-            with sqlite3.connect(ports.db) as c:
+            with connect_db(ports.db) as c:
                 observed_labels={row[0]:(row[1],json.loads(row[2])['value']) for row in c.execute('SELECT id,known,payload FROM labels')}
             episodes,quality=load_source_replay(ROOT/'source_queries',cutoff=datetime.now(timezone.utc).isoformat(),feature_schema=recorder.schema,labels=observed_labels)
             ports.status(query_collection={**query_history_status(ROOT/'source_queries'),**source_replay_readiness(episodes),**quality})

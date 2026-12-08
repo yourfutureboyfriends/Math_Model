@@ -11,6 +11,7 @@ compliance function's report to the governing body, SYSC 6.1.3 / the senior mana
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import html
 import json
 import sqlite3
@@ -28,7 +29,7 @@ def _now() -> str:
 def _q(sql: str, args: tuple = ()) -> List[Dict[str, Any]]:
     """Rows from the fund's database; a register never used yet (no table) has no rows."""
     from api import funds
-    c = sqlite3.connect(funds.db_path(), timeout=10)
+    c = connect_db(funds.db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     try:
         return [dict(r) for r in c.execute(sql, args)]
@@ -165,7 +166,7 @@ def compile_year(year: int) -> Dict[str, Any]:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:

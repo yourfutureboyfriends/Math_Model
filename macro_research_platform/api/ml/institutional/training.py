@@ -25,7 +25,7 @@ class TrainableMacroSystem(nn.Module):
     def predict(self, tensors: dict[str,Tensor]) -> dict[str,Tensor]:
         device = next(self.parameters()).device
         inputs = {key:tensors[key].to(device) for key in ('specialists','graph_nodes','edge_index','known_future')}
-        for optional in ('available','edge_weight','causal_mask','debate_features'):
+        for optional in ('available','edge_weight','causal_mask','debate_features','hf_stream','node_mask'):
             if optional in tensors: inputs[optional] = tensors[optional].to(device)
         return self.network(**inputs)
 
@@ -51,10 +51,44 @@ class TrainableMacroSystem(nn.Module):
         return torch.stack(losses).mean()
 
 
+def collate_padded_experiences(examples: list[Experience]) -> dict[str, Tensor]:
+    """Collate per-origin Experience tensors into a single padded mini-batch [B, ...] for fast MacroTFT training.
+
+    Pads variable-node graphs to `max_nodes` across the batch and constructs a boolean `node_mask`
+    so `GraphEncoder` pools only real graph nodes.
+    """
+    if not examples:
+        raise ValueError('Cannot collate empty experience list')
+    if len(examples) == 1:
+        return examples[0].tensors
+    ts = [e.tensors for e in examples]
+    max_n = max(int(t['graph_nodes'].shape[1]) for t in ts)
+    node_f = int(ts[0]['graph_nodes'].shape[-1])
+    b = len(ts)
+    nodes = torch.zeros((b, max_n, node_f), dtype=ts[0]['graph_nodes'].dtype)
+    node_mask = torch.zeros((b, max_n), dtype=torch.bool)
+    for i, t in enumerate(ts):
+        n_i = int(t['graph_nodes'].shape[1])
+        nodes[i, :n_i] = t['graph_nodes'][0]
+        node_mask[i, :n_i] = True
+    batch: dict[str, Tensor] = {
+        'specialists': torch.cat([t['specialists'] for t in ts], dim=0),
+        'graph_nodes': nodes,
+        'node_mask': node_mask,
+        'edge_index': ts[0]['edge_index'],
+        'known_future': torch.cat([t['known_future'] for t in ts], dim=0),
+    }
+    for key in ('available', 'target', 'known', 'debate_features', 'hf_stream'):
+        if all(key in t for t in ts):
+            batch[key] = torch.cat([t[key] for t in ts], dim=0)
+    return batch
+
+
 def fit_from_scratch(factory: Callable[[],nn.Module], train: list[Experience], validation: list[Experience],
                      loss_fn: Callable[[nn.Module,dict[str,Tensor]],Tensor], *, cutoff: str,
                      embargo_days: int = 30, epochs: int = 50, patience: int = 5,
-                     learning_rate: float = .001, maximum_seconds: float = 300., seed: int = 0) -> tuple[nn.Module,dict]:
+                     learning_rate: float = .001, maximum_seconds: float = 300., seed: int = 0,
+                     batch_size: int = 1) -> tuple[nn.Module,dict]:
     """Fresh model/optimizer, chronological holdout, no EWC carry-over on reset.
 
     Preprocessing/feature/link estimation must already have been fitted on train
@@ -78,9 +112,13 @@ def fit_from_scratch(factory: Callable[[],nn.Module], train: list[Experience], v
     best,best_state,bad = float('inf'),None,0
     for epoch in range(epochs):
         model.train()
-        for index in rng.permutation(len(train)):
+        perm = rng.permutation(len(train))
+        step_size = max(1, int(batch_size))
+        for start in range(0, len(perm), step_size):
+            chunk = [train[int(i)] for i in perm[start:start + step_size]]
+            batch = chunk[0].tensors if step_size == 1 else collate_padded_experiences(chunk)
             optimizer.zero_grad(set_to_none=True)
-            loss = loss_fn(model,train[int(index)].tensors)
+            loss = loss_fn(model, batch)
             if loss.ndim or not torch.isfinite(loss): raise FloatingPointError('Invalid full-training loss')
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True)

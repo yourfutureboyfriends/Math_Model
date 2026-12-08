@@ -19,6 +19,140 @@ from typing import Any, Dict, Optional
 EXECUTABLE = {"local_simulation": {"equity", "etf", "crypto"}, "broker_paper": {"equity", "etf"},
               "fixture_broker": {"equity", "etf"}}
 
+ASSET_CLASSES = ("equity", "etf", "crypto", "future", "fx_spot", "fx_forward", "ndf", "bond", "swap", "option", "index")
+
+
+def build_contract(symbol: str, asset_class: str, **specs: Any) -> Dict[str, Any]:
+    """Construct a validated multi-asset contract record (instrument master entry).
+
+    Supports equity, etf, crypto, future (root, contract_month, expiry, multiplier, tick_size,
+    tick_value, exchange, initial_margin, maintenance_margin, roll_schedule), fx_spot, fx_forward,
+    ndf (base_currency, quote_currency, settlement_date, forward_points, deliverable), bond
+    (cusip, isin, coupon_rate, maturity_years, maturity_date, day_count, face_value, ytm, duration,
+    convexity, credit_spread_bps), swap (notional, fixed_rate, floating_index, maturity_years,
+    pay_receive, dv01), and option (underlying, strike, expiry, time_to_expiry, right, option_style,
+    multiplier, implied_vol).
+    """
+    ac = (asset_class or "").strip().lower()
+    if ac == "fx":
+        ac = "fx_spot"
+    if ac not in ASSET_CLASSES:
+        raise ValueError(f"unsupported asset_class: {asset_class!r}")
+    s = (symbol or "").strip().upper()
+    if not s:
+        raise ValueError("symbol is required")
+
+    default_mult = 100.0 if ac == "option" else 1.0
+    mult = float(specs.get("multiplier") or default_mult)
+    if mult <= 0:
+        raise ValueError("multiplier must be positive")
+
+    rec: Dict[str, Any] = {
+        "symbol": s,
+        "asset_class": ac,
+        "exchange": specs.get("exchange"),
+        "currency": (specs.get("currency") or "USD").upper(),
+        "quote_unit": specs.get("quote_unit") or (specs.get("currency") or "USD").upper(),
+        "unit_divisor": float(specs.get("unit_divisor") or 1.0),
+        "broker_contract_id": specs.get("broker_contract_id") or specs.get("conid") or specs.get("asset_id"),
+        "tick_size": specs.get("tick_size"),
+        "tick_value": specs.get("tick_value"),
+        "quantity_increment": specs.get("quantity_increment") or (1.0 if ac in ("equity", "etf", "future", "option") else None),
+        "multiplier": mult,
+        "country": specs.get("country"),
+    }
+
+    if ac == "future":
+        if not specs.get("expiry"):
+            raise ValueError("future contract requires expiry")
+        rec.update({
+            "root": (specs.get("root") or s.split("=")[0]).upper(),
+            "contract_month": specs.get("contract_month"),
+            "expiry": str(specs["expiry"]),
+            "initial_margin": float(specs["initial_margin"]) if specs.get("initial_margin") is not None else None,
+            "maintenance_margin": float(specs["maintenance_margin"]) if specs.get("maintenance_margin") is not None else None,
+            "roll_schedule": specs.get("roll_schedule") or "quarterly",
+            "duration": float(specs["duration"]) if specs.get("duration") is not None else None,
+            "dv01": float(specs["dv01"]) if specs.get("dv01") is not None else None,
+        })
+    elif ac in ("fx_spot", "fx_forward", "ndf"):
+        base_ccy = (specs.get("base_currency") or (s[:3] if len(s) >= 6 else "EUR")).upper()
+        quote_ccy = (specs.get("quote_currency") or (s[3:6] if len(s) >= 6 else "USD")).upper()
+        if ac in ("fx_forward", "ndf") and not specs.get("settlement_date"):
+            raise ValueError(f"{ac} requires settlement_date")
+        rec.update({
+            "base_currency": base_ccy,
+            "quote_currency": quote_ccy,
+            "currency": quote_ccy,
+            "settlement_date": str(specs["settlement_date"]) if specs.get("settlement_date") else None,
+            "forward_points": float(specs.get("forward_points") or 0.0),
+            "deliverable": bool(specs.get("deliverable", ac != "ndf")),
+        })
+    elif ac == "bond":
+        rec.update({
+            "cusip": specs.get("cusip"),
+            "isin": specs.get("isin"),
+            "coupon_rate": float(specs.get("coupon_rate") or 0.0),
+            "maturity_years": float(specs["maturity_years"]) if specs.get("maturity_years") is not None else None,
+            "maturity_date": str(specs["maturity_date"]) if specs.get("maturity_date") else None,
+            "day_count": specs.get("day_count") or "ACT/ACT",
+            "face_value": float(specs.get("face_value") or 100.0),
+            "ytm": float(specs["ytm"]) if specs.get("ytm") is not None else None,
+            "duration": float(specs["duration"]) if specs.get("duration") is not None else None,
+            "convexity": float(specs["convexity"]) if specs.get("convexity") is not None else None,
+            "credit_spread_bps": float(specs["credit_spread_bps"]) if specs.get("credit_spread_bps") is not None else None,
+            "is_treasury": bool(specs.get("is_treasury", False)),
+        })
+    elif ac == "swap":
+        rec.update({
+            "notional": float(specs.get("notional") or 1_000_000.0),
+            "fixed_rate": float(specs["fixed_rate"]) if specs.get("fixed_rate") is not None else None,
+            "floating_index": specs.get("floating_index") or "SOFR",
+            "maturity_years": float(specs["maturity_years"]) if specs.get("maturity_years") is not None else None,
+            "pay_receive": specs.get("pay_receive") or "receive_fixed",
+            "dv01": float(specs["dv01"]) if specs.get("dv01") is not None else None,
+        })
+    elif ac == "option":
+        right = str(specs.get("right") or "").strip().upper()
+        if right not in ("C", "P", "CALL", "PUT"):
+            raise ValueError("option contract requires right ('C' or 'P')")
+        if specs.get("strike") is None or not specs.get("expiry"):
+            raise ValueError("option contract requires strike and expiry")
+        rec.update({
+            "underlying": str(specs.get("underlying") or s).upper(),
+            "strike": float(specs["strike"]),
+            "expiry": str(specs["expiry"]),
+            "time_to_expiry": float(specs["time_to_expiry"]) if specs.get("time_to_expiry") is not None else None,
+            "right": "C" if right.startswith("C") else "P",
+            "option_style": (specs.get("option_style") or "european").lower(),
+            "implied_vol": float(specs["implied_vol"]) if specs.get("implied_vol") is not None else None,
+            "underlying_price": float(specs["underlying_price"]) if specs.get("underlying_price") is not None else None,
+        })
+    return rec
+
+
+def instrument_notional(rec: Dict[str, Any], quantity: float, price: float, fx_rate_to_base: float = 1.0) -> float:
+    """Signed base-currency notional value accounting for unit divisor and contract multiplier."""
+    mult = float(rec.get("multiplier") or 1.0)
+    div = float(rec.get("unit_divisor") or 1.0) or 1.0
+    return float(quantity) * (float(price) / div) * mult * float(fx_rate_to_base)
+
+
+def margin_requirement(rec: Dict[str, Any], quantity: float, price: float, fx_rate_to_base: float = 1.0) -> Dict[str, float]:
+    """Initial and maintenance margin requirement for an order/position in base currency."""
+    from api.calculations.macro_risk import DEFAULT_MARGIN_RATES
+    ac = str(rec.get("asset_class") or "equity").lower()
+    if rec.get("initial_margin") is not None:
+        im = abs(float(quantity)) * float(rec["initial_margin"]) * float(fx_rate_to_base)
+    else:
+        notional = abs(instrument_notional(rec, quantity, price, fx_rate_to_base))
+        im = 0.0 if (ac == "option" and quantity > 0) else notional * DEFAULT_MARGIN_RATES.get(ac, 0.25)
+    if rec.get("maintenance_margin") is not None:
+        mm = abs(float(quantity)) * float(rec["maintenance_margin"]) * float(fx_rate_to_base)
+    else:
+        mm = im * 0.80
+    return {"initial_margin": round(im, 2), "maintenance_margin": round(mm, 2)}
+
 
 def identify(symbol: str, broker_contract: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The contract record of `symbol` (offline: listing rules and the instrument registry; no network)."""

@@ -1,4 +1,5 @@
 """Prospective issuer observations and a frozen-network valuation overlay for six-month drawdown."""
+from api.core.app_db import connect as connect_db
 import json
 import logging
 import math
@@ -12,8 +13,39 @@ from statistics import mean
 from api.workflows.evidence import digest
 
 DB = Path(__file__).resolve().parents[2] / "data/processed/valuation_shadow.sqlite"
-DEFAULT_UNIVERSE = "MSFT,AAPL,JPM,BAC,CAT,DE,NEE,DUK"
-VERSION = "valuation-breadth-v1"
+DEFAULT_UNIVERSE = (
+    "MSFT,AAPL,NVDA,JPM,BAC,GS,CAT,DE,UNP,NEE,DUK,XOM,CVX,"
+    "UNH,JNJ,PG,KO,WMT,AMZN,HD,LIN,FCX,PLD,AMT"
+)
+VERSION = "valuation-breadth-v2"
+
+
+def sector_neutral_signals(rows):
+    """Cross-sectional sector-neutral z-score normalization of issuer valuation signals.
+    Strips sector mean tilt so downstream cross-sectional alpha stays sector-neutral."""
+    from collections import defaultdict
+    import math as _m
+
+    by_sec = defaultdict(list)
+    for r in rows:
+        sig = r.get("signal")
+        if sig is not None and _m.isfinite(float(sig)):
+            by_sec[str(r.get("sector") or "Unknown")].append(float(sig))
+    stats = {}
+    for sec, vals in by_sec.items():
+        mu = sum(vals) / len(vals)
+        var = sum((v - mu) ** 2 for v in vals) / max(len(vals), 1)
+        stats[sec] = (mu, max(_m.sqrt(var), 1e-6))
+    out = []
+    for r in rows:
+        sig = r.get("signal")
+        sec = str(r.get("sector") or "Unknown")
+        if sig is None or not _m.isfinite(float(sig)) or sec not in stats:
+            out.append({**r, "neutral_z": None})
+        else:
+            mu, sd = stats[sec]
+            out.append({**r, "neutral_z": round((float(sig) - mu) / sd, 4)})
+    return out
 
 
 def universe():
@@ -22,7 +54,7 @@ def universe():
 
 def connect():
     DB.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(DB, timeout=10)
+    c = connect_db(DB, timeout=10)
     c.row_factory = sqlite3.Row
     c.execute("""CREATE TABLE IF NOT EXISTS observations(
         day TEXT, symbol TEXT, observed TEXT, sector TEXT, signal REAL, payload TEXT,
@@ -104,7 +136,7 @@ def record(db, cutoff, origin, month, recipe, probability):
     from sklearn.linear_model import LogisticRegression
     features = breadth(cutoff)
     key = digest([VERSION, recipe, features["universe"]])
-    with sqlite3.connect(db) as c:
+    with connect_db(db) as c:
         c.execute("""CREATE TABLE IF NOT EXISTS valuation_probes(
             recipe TEXT, month TEXT, origin TEXT, network REAL, breadth REAL, combined REAL, standalone REAL,
             PRIMARY KEY(recipe,month))""")

@@ -18,6 +18,7 @@ pass screening-bound evidence, the prospective cohort and the promotion gate.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -31,7 +32,7 @@ from api.ml import research_ledger as L
 @contextmanager
 def connect():
     L.ROOT.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(L.ROOT / 'retraining.sqlite', timeout=30, isolation_level=None)
+    c = connect_db(L.ROOT / 'retraining.sqlite', timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL')
     c.execute('''CREATE TABLE IF NOT EXISTS state (candidate TEXT PRIMARY KEY, drift_streak INTEGER NOT NULL DEFAULT 0,

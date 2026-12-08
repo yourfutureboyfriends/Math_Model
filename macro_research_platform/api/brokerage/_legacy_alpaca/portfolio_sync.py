@@ -5,6 +5,7 @@ Syncs positions, orders, and account data to local database
 for tracking and reporting.
 """
 
+from api.core.app_db import connect as connect_db
 import logging
 import sqlite3
 from datetime import datetime, timedelta
@@ -38,7 +39,7 @@ class PortfolioSync:
     def _ensure_tables_exist(self):
         """Create portfolio tracking tables."""
         try:
-            with sqlite3.connect(DB_PATH) as conn:
+            with connect_db(DB_PATH) as conn:
                 # Position snapshots
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS position_snapshots (
@@ -118,7 +119,7 @@ class PortfolioSync:
             positions = self.client.get_positions()
             timestamp = datetime.now().isoformat()
 
-            with sqlite3.connect(DB_PATH) as conn:
+            with connect_db(DB_PATH) as conn:
                 for pos in positions:
                     conn.execute("""
                         INSERT INTO position_snapshots
@@ -153,7 +154,7 @@ class PortfolioSync:
             orders = self.client.get_orders(limit=limit)
             timestamp = datetime.now().isoformat()
 
-            with sqlite3.connect(DB_PATH) as conn:
+            with connect_db(DB_PATH) as conn:
                 for order in orders:
                     conn.execute("""
                         INSERT OR REPLACE INTO order_history
@@ -186,7 +187,7 @@ class PortfolioSync:
             today = datetime.now().strftime("%Y-%m-%d")
 
             # Get yesterday's value for daily P&L calculation
-            with sqlite3.connect(DB_PATH) as conn:
+            with connect_db(DB_PATH) as conn:
                 yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
                 row = conn.execute(
                     "SELECT portfolio_value FROM daily_pnl WHERE date = ?",
@@ -245,7 +246,7 @@ class PortfolioSync:
         try:
             cutoff = (datetime.now() - timedelta(days=days)).isoformat()
 
-            with sqlite3.connect(DB_PATH) as conn:
+            with connect_db(DB_PATH) as conn:
                 conn.row_factory = sqlite3.Row
                 rows = conn.execute("""
                     SELECT * FROM position_snapshots
@@ -275,7 +276,7 @@ class PortfolioSync:
         try:
             cutoff = (datetime.now() - timedelta(days=days)).isoformat()
 
-            with sqlite3.connect(DB_PATH) as conn:
+            with connect_db(DB_PATH) as conn:
                 # Named columns, not SELECT *: this read column 5 of a 13-column table as
                 # the trade size, but column 5 is `type`, a text column, so the sum raised
                 # TypeError and the handler below returned an error for every call that had
@@ -322,7 +323,7 @@ class PortfolioSync:
             List of daily returns
         """
         try:
-            with sqlite3.connect(DB_PATH) as conn:
+            with connect_db(DB_PATH) as conn:
                 conn.row_factory = sqlite3.Row
                 rows = conn.execute("""
                     SELECT * FROM daily_pnl

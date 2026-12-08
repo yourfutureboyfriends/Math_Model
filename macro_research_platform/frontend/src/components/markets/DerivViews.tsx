@@ -1,6 +1,9 @@
 // OVML (FX option pricer) and SWPT (swaption pricer) — model values on free data, with the volatility used named.
 // Data: /api/v1/mkt/ovml and /api/v1/mkt/swpt (api/marketdata/derivs.py).
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, inkOn, useChartTheme } from '@/components/charts/EChart.lib';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
 import { ErrorBox, Loading, Panel } from './shared';
@@ -30,8 +33,38 @@ const num = (s: string) => (s.trim() === '' || !Number.isFinite(Number(s)) ? und
 export function OvmlView() {
   const [f, setF] = useState({ base: 'EUR', quote: 'USD', days: '90', strike: '', type: 'call' as 'call' | 'put', notional: '1000000', vol: '', src: 'auto' as 'auto' | 'etf' });
   const [q, setQ] = useState(f);
+  const theme = useChartTheme();
   const { data: d, error, loading } = useJSON<OvmlResponse>(ovmlUrl({ ...q, days: num(q.days) ?? 90, strike: num(q.strike), notional: num(q.notional) ?? 1e6,
     vol: num(q.vol) != null ? num(q.vol)! / 100 : undefined }));
+  const strikeOption = useMemo<EChartsCoreOption | null>(() => {
+    const entries = Object.entries(d?.delta_strikes ?? {});
+    if (entries.length < 2) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 56, right: 20, top: 20, bottom: 26 },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', valueFormatter: (v: unknown) => fixedDp(Number(v ?? 0), 5) },
+      xAxis: { ...ax, type: 'category', data: entries.map(([k]) => k), splitLine: { show: false } },
+      yAxis: { ...ax, type: 'value', scale: true, axisLabel: { formatter: (v: number) => fixedDp(v, 4), color: theme.mutedText, fontSize: 10 } },
+      series: [{
+        name: 'Strike',
+        type: 'line',
+        smooth: 0.2,
+        symbolSize: 7,
+        lineStyle: { width: 2.3, color: theme.accent },
+        itemStyle: { color: theme.accent },
+        areaStyle: { color: alpha(theme.accent, 0.12) },
+        data: entries.map(([, v]) => Number(fixedDp(v, 5))),
+        markLine: d ? {
+          silent: true,
+          symbol: 'none',
+          lineStyle: { color: theme.series[0], type: 'dashed' },
+          label: { formatter: `Fwd ${fixedDp(d.forward, 4)}`, fontSize: 10, color: theme.series[0], position: 'insideEndTop' },
+          data: [{ yAxis: d.forward }],
+        } : undefined,
+      }],
+    };
+  }, [d, theme]);
   return (
     <div className="space-y-3">
       <form className="flex flex-wrap gap-2 items-end" onSubmit={(e) => { e.preventDefault(); setQ(f); }}>
@@ -78,6 +111,7 @@ export function OvmlView() {
           </Panel>
         </div>
         <Panel title="Strikes by delta (at this volatility)">
+          {strikeOption && <div className="mb-2"><EChart height={170} ariaLabel="FX option strike ladder by delta" option={strikeOption} /></div>}
           <div className="flex flex-wrap gap-4 text-xs font-mono">{Object.entries(d.delta_strikes).map(([k, v]) => <span key={k}><span className="font-sans text-text-tertiary">{k}</span> {fixedDp(v, 5)}</span>)}</div>
         </Panel>
         <div className="text-[10px] text-text-tertiary space-y-1"><div>{d.method}</div><div>{d.caveats}</div><div>Source: {d.source}.</div></div>
@@ -91,9 +125,55 @@ const EXPIRIES = [['0.0833', '1m'], ['0.25', '3m'], ['0.5', '6m'], ['1', '1y'], 
 export function SwptView() {
   const [f, setF] = useState({ ccy: 'USD', expiry: '1', tenor: '10', strike: '', type: 'payer' as 'payer' | 'receiver', notional: '10000000', vol: '' });
   const [q, setQ] = useState(f);
+  const theme = useChartTheme();
   const { data: d, error, loading } = useJSON<SwptResponse>(swptUrl({ ccy: q.ccy, expiry: Number(q.expiry), tenor: num(q.tenor) ?? 10, type: q.type,
     notional: num(q.notional) ?? 1e7, strike: num(q.strike) != null ? num(q.strike)! / 100 : undefined, vol_bp: num(q.vol) }));
-  const tenors = d ? Object.keys(d.grid[0] ?? {}).filter((k) => k !== 'expiry') : [];
+  const tenors = useMemo(() => (d ? Object.keys(d.grid[0] ?? {}).filter((k) => k !== 'expiry') : []), [d]);
+  const heatmapOption = useMemo<EChartsCoreOption | null>(() => {
+    if (!d?.grid?.length || !tenors.length) return null;
+    const expiries = d.grid.map((r) => String(r.expiry));
+    const points: Array<[number, number, number]> = [];
+    let minV = Infinity;
+    let maxV = -Infinity;
+    d.grid.forEach((row, yi) => {
+      tenors.forEach((tKey, xi) => {
+        const cell = row[tKey] as { straddle_bp?: number } | null;
+        if (cell?.straddle_bp != null && Number.isFinite(cell.straddle_bp)) {
+          const v = Number(fixedDp(cell.straddle_bp, 0));
+          points.push([xi, yi, v]);
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+      });
+    });
+    if (!points.length) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 48, right: 16, top: 12, bottom: 26 },
+      toolbox: { show: false },
+      tooltip: {
+        position: 'top',
+        formatter: (p: unknown) => {
+          const v = (p as { value?: [number, number, number] })?.value;
+          return v ? `<b>${expiries[v[1]]} × ${tenors[v[0]]}</b>: ${v[2]} bp upfront` : '';
+        },
+      },
+      xAxis: { ...ax, type: 'category', data: tenors, splitArea: { show: true }, splitLine: { show: false } },
+      yAxis: { ...ax, type: 'category', data: expiries, splitArea: { show: true }, splitLine: { show: false } },
+      visualMap: {
+        min: minV,
+        max: maxV === minV ? minV + 1 : maxV,
+        show: false,
+        inRange: { color: [alpha(theme.series[0], 0.25), alpha(theme.accent, 0.72), alpha(theme.red, 0.85)] },
+      },
+      series: [{
+        type: 'heatmap',
+        data: points,
+        label: { show: true, fontSize: 10, fontFamily: theme.mono, color: inkOn(theme.surface) },
+        emphasis: { itemStyle: { shadowBlur: 6, shadowColor: 'rgba(0,0,0,0.35)' } },
+      }],
+    };
+  }, [d?.grid, tenors, theme]);
   return (
     <div className="space-y-3">
       <form className="flex flex-wrap gap-2 items-end" onSubmit={(e) => { e.preventDefault(); setQ(f); }}>
@@ -134,6 +214,7 @@ export function SwptView() {
           </Panel>
         </div>
         <Panel title={`At-the-money straddles, bp upfront (curve ${d.curve_date})`}>
+          {heatmapOption && <div className="mb-3"><EChart height={210} ariaLabel="ATM swaption expiry by tenor straddle heatmap" option={heatmapOption} /></div>}
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable swaption straddle grid"><table className="w-full text-xs">
             <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Expiry ↓ / tenor →</th>{tenors.map((t) => <th key={t} className="text-right font-normal">{t}</th>)}</tr></thead>
             <tbody>{d.grid.map((row) => (

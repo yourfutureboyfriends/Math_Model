@@ -1,5 +1,6 @@
 """Bitemporal append-only observations and mixed-frequency, origin-frozen views."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 from dataclasses import dataclass
 from contextlib import contextmanager
 from collections.abc import Iterator
@@ -56,7 +57,7 @@ class PITFeatureStore:
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        c = sqlite3.connect(self.path,timeout=30)
+        c = connect_db(self.path,timeout=30)
         c.execute('PRAGMA journal_mode=WAL')
         try:
             with c:

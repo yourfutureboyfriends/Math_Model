@@ -14,6 +14,7 @@ restore test).
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import os
 import shutil
@@ -35,17 +36,27 @@ RECORDS = ("revisions_record.sqlite", "valuation_shadow.sqlite", "supply_archive
 def _sources() -> List[Path]:
     from api.core.app_db import app_db_path
     from api.funds import FUNDS_DIR
-    out = [Path(app_db_path())]
+    from database.db import DB_PATH
+    out = [Path(app_db_path()), Path(DB_PATH)]
     if FUNDS_DIR.exists():
         out += sorted(FUNDS_DIR.glob("*.db"))
     return [p for p in out if p.exists()]
 
 
 def _copy(src: Path, dst: Path) -> Dict[str, Any]:
-    with sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=30) as s, sqlite3.connect(dst) as d:
-        s.backup(d)
-    with sqlite3.connect(dst) as d:
-        ok = d.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    from contextlib import closing
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory(dir=dst.parent) as temp:
+        snapshot = Path(temp) / "snapshot.db"
+        with closing(connect_db(src.resolve().as_uri() + "?mode=ro", uri=True)) as source:
+            with closing(connect_db(snapshot)) as output:
+                source.backup(output)
+                # The delivered file must contain every committed page without a WAL sidecar.
+                output.execute("PRAGMA journal_mode=DELETE")
+                ok = output.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+        if not ok:
+            raise IOError("Database snapshot failed integrity check")
+        snapshot.replace(dst)
     return {"file": src.name, "bytes": dst.stat().st_size, "integrity_ok": ok}
 
 
@@ -63,6 +74,8 @@ def run_backup(dest: Path = DEST) -> Dict[str, Any]:
     files, errors = [], []
     for src in _sources():
         name = "main.db" if src.parent.name != "funds" else f"fund_{src.name}"
+        if src.name == "macro_platform.db" and src.parent.name != "funds":
+            name = "macro_platform.db"
         try:
             files.append({**_copy(src, target / name), "file": name})
         except Exception as e:                                                  # noqa: BLE001 — record, carry on
@@ -93,6 +106,25 @@ def run_backup(dest: Path = DEST) -> Dict[str, Any]:
             copied_to = str(Path(off).expanduser() / day)
         except Exception as e:                                                  # noqa: BLE001
             errors.append(f"off-disk copy: {e}")
+    encrypted_dir = os.getenv("BACKUP_ENCRYPTED_COPY_DIR")
+    if encrypted_dir:
+        try:
+            from cryptography.fernet import Fernet
+            from tempfile import TemporaryDirectory
+            cipher = Fernet(os.environ["BACKUP_ENCRYPTION_KEY"].encode())
+            destination = Path(encrypted_dir).expanduser() / day
+            destination.mkdir(parents=True, exist_ok=True)
+            with TemporaryDirectory(dir=destination) as staging:
+                for source in target.rglob("*"):
+                    if source.is_file():
+                        relative = source.relative_to(target)
+                        output = destination / (str(relative) + ".fernet")
+                        output.parent.mkdir(parents=True, exist_ok=True)
+                        temp = Path(staging) / "encrypted"
+                        temp.write_bytes(cipher.encrypt(source.read_bytes()))
+                        temp.replace(output)
+        except Exception as e:
+            errors.append(f"encrypted offsite copy: {type(e).__name__}")
     days = sorted(p for p in dest.iterdir() if p.is_dir())
     for old in days[:-KEEP_DAYS]:
         shutil.rmtree(old, ignore_errors=True)
@@ -125,7 +157,7 @@ def restore_test() -> Dict[str, Any]:
     day = DEST / st["kept_days"][0]
     checks = []
     for f in sorted(day.glob("*.db")):
-        with sqlite3.connect(f"file:{f}?mode=ro", uri=True) as c:
+        with connect_db(f"file:{f}?mode=ro", uri=True) as c:
             tabs = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             rows = {t: c.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for t in ("users", "nav_history", "trades") if t in tabs}
             checks.append({"file": f.name, "integrity_ok": c.execute("PRAGMA integrity_check").fetchone()[0] == "ok",

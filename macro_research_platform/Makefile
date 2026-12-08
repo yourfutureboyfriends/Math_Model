@@ -3,7 +3,7 @@
 # Quick commands for development and production operations
 # ═══════════════════════════════════════════════════════════════════════════════
 
-.PHONY: help install data test test-backend test-torch test-e2e test-network test-frontend test-live run export clean start stop restart logs backup update shell db status ps rebuild
+.PHONY: help install dev data test test-backend test-torch test-e2e test-network test-frontend test-live lint verify-feeds export clean start stop restart logs backup update shell db status ps rebuild
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Development Commands (Local)
@@ -13,27 +13,26 @@ help:
 	@echo "Macro Research Platform - Available Commands:"
 	@echo ""
 	@echo "Development (Local):"
-	@echo "  make install    - Install all dependencies"
-	@echo "  make data       - Generate sample data"
-	@echo "  make test       - Run the offline suite (backend, torch group, frontend)"
-	@echo "  make test-network - Run the live-data / Docker LEAN tests (slow)"
-	@echo "  make test-live  - Run integration checks against a backend on :8000"
-	@echo "  make run        - Start the Streamlit dashboard"
-	@echo "  make export     - Export data to Excel/PDF"
-	@echo "  make clean      - Clean cache and temp files"
+	@echo "  make install      - Install Python and frontend dependencies"
+	@echo "  make dev          - Start FastAPI (:8000) + Vite (:5173) dev servers"
+	@echo "  make test         - Run full offline suite (backend, torch group, frontend)"
+	@echo "  make lint         - Run frontend TypeScript + zero-warning ESLint + pyflakes"
+	@echo "  make verify-feeds - Probe all 14 live official public macro/rates/vol feeds"
+	@echo "  make test-network - Run live-data / Docker LEAN tests (slow)"
+	@echo "  make test-live    - Run integration checks against a backend on :8000"
+	@echo "  make clean        - Clean cache and temp files"
 	@echo ""
 	@echo "Production (Docker):"
-	@echo "  make start      - Start platform (docker-compose up)"
-	@echo "  make stop       - Stop platform (docker-compose down)"
-	@echo "  make restart    - Restart backend service"
-	@echo "  make logs       - View live logs"
-	@echo "  make backup     - Backup database and reports"
-	@echo "  make update     - Update to latest version"
-	@echo "  make shell      - Access backend container shell"
-	@echo "  make db         - Open SQLite database shell"
-	@echo "  make status     - Check platform health"
-	@echo "  make ps         - List running containers"
-	@echo "  make rebuild    - Rebuild containers"
+	@echo "  make start        - Start platform (docker-compose up)"
+	@echo "  make stop         - Stop platform (docker-compose down)"
+	@echo "  make restart      - Restart API service"
+	@echo "  make logs         - View live API logs"
+	@echo "  make backup       - Backup SQLite databases safely"
+	@echo "  make shell        - Access API container shell"
+	@echo "  make db           - Open SQLite database shell"
+	@echo "  make status       - Check platform health"
+	@echo "  make ps           - List running containers"
+	@echo "  make rebuild      - Rebuild production containers"
 	@echo ""
 
 # The project environment: ../.venv (repository root) or .venv here, else python3 on PATH. Every pytest target
@@ -63,7 +62,8 @@ TORCH_TESTS = api/tests/test_advanced_autonomous.py \
               api/tests/test_autonomous_application.py \
               api/tests/test_institutional_pipeline.py \
               api/tests/test_institutional_components.py \
-              api/tests/test_deep_compact.py
+              api/tests/test_deep_compact.py \
+              api/tests/test_ml_nn_upgrades_torch.py
 
 test-backend:
 	$(PYTHON) scripts/check_test_env.py offline
@@ -95,9 +95,18 @@ test-live:
 	$(PYTHON) scripts/check_test_env.py live
 	$(PYTEST) api/tests/integration tests/ -v
 
-# Start dashboard (legacy Streamlit)
-run:
-	streamlit run dashboard.py
+# Start local FastAPI (:8000) + Vite (:5173) workstation
+dev:
+	$(PYTHON) scripts/dev_local.py --restart
+
+# Zero-warning static quality gates
+lint:
+	MACRO_TEST_OFFLINE=1 $(PYTEST) api/tests/test_pyflakes_gate.py -q
+	cd frontend && npx tsc --noEmit -p . && npm run lint
+
+# Probe all 14 official public institutional feeds live
+verify-feeds:
+	$(PYTHON) scripts/verify_live_official_feeds.py
 
 # Export data to files
 export:
@@ -121,14 +130,14 @@ start:
 stop:
 	@./scripts/stop.sh
 
-# Restart backend only
+# Restart API service only
 restart:
-	@docker-compose restart backend
-	@echo "Backend restarted"
+	@docker-compose restart api
+	@echo "API service restarted"
 
 # View live logs
 logs:
-	@docker-compose logs -f backend
+	@docker-compose logs -f api
 
 # Backup database and reports
 backup:
@@ -138,13 +147,13 @@ backup:
 update:
 	@./scripts/update.sh
 
-# Open shell in backend container
+# Open shell in API container
 shell:
-	@docker exec -it macro-backend bash
+	@docker exec -it macro-api bash
 
 # Open SQLite database shell
 db:
-	@docker exec -it macro-backend sqlite3 /app/database/macro_platform.db
+	@docker exec -it macro-api sqlite3 /app/data/macro_terminal.db
 
 # Check platform status
 status:
@@ -153,7 +162,7 @@ status:
 	@docker-compose ps
 	@echo ""
 	@echo "Health Check:"
-	@curl -s http://localhost:5000/api/health/full 2>/dev/null | python3 -m json.tool || echo "Backend not responding"
+	@curl -s http://localhost:8000/health 2>/dev/null | python3 -m json.tool || echo "API not responding"
 
 # List running containers
 ps:
@@ -161,6 +170,6 @@ ps:
 
 # Rebuild containers
 rebuild:
-	@docker-compose build --no-cache backend
+	@docker-compose build --no-cache api scheduler
 	@docker-compose up -d
 	@echo "Containers rebuilt"

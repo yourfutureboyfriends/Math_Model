@@ -390,110 +390,18 @@ from api.regime_data import PROJECT_ROOT, _fetch_fresh_fred_value, load_processe
 
 
 
-# FastAPI App
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Standardize log format across all app modules before anything else logs.
-    """Start-up and shutdown: initialise databases, warm caches and start the scheduled jobs; stop them on exit."""
-    from api.logging_config import setup_logging
-    setup_logging()
-    try:            # worker threads for sync endpoints / offloaded work: 40 by default, which a burst of slow outside
-        import anyio.to_thread   # calls (a network change leaves connections hanging) can use up — then even
-        anyio.to_thread.current_default_thread_limiter().total_tokens = 100   # /api/health stalls
-    except Exception as e:
-        logger.warning(f"[STARTUP] thread limiter: {e}")
-    try:
-        from api.core.accounts import migrate as _migrate_accounts
-        _migrate_accounts()         # users table, security columns, default-password flags
-    except Exception as e:
-        logger.warning(f"[STARTUP] users table init failed: {e}")
-    logger.info("Clearing dashboard cache to force fresh computation")
-    with _DASHBOARD_CACHE_LOCK:
-        _served_dashboard_cache().clear()
-
-    # Live AIS collector (whole world): start with the server so SHIP has a picture when opened
-    # and the worldwide satellite presence layer (GFW, refreshed daily) for areas without receivers
-    if not os.getenv("PYTEST_CURRENT_TEST"):
-        try:
-            from api.marketdata.tracking import ais_collector, presence_start
-            if os.getenv("AISSTREAM_API_KEY"):
-                ais_collector()
-            if os.getenv("GFW_API_TOKEN"):
-                presence_start()
-            from api.marketdata.flows import snapshots_start
-            snapshots_start()                      # daily ETF shares-outstanding snapshots (fund flows)
-            from api.marketdata.airtraffic import sweep_start
-            sweep_start()                          # live ADS-B sweep of hubs OpenSky covers poorly
-            import threading
-            from api.marketdata import edge
-            from api.marketdata import insights
-            from api.marketdata import predmarkets, research, funds, fixed_income, bridgewater
-            predmarkets.refresher_start()          # keeps PRED and the odds panels warm (Kalshi + Polymarket)
-
-            def _warm():
-                # spread out: hundreds of Yahoo requests at once (breadth, option chains) get the server
-                # rate-limited, which then breaks ordinary quote screens for a while
-                import time as _t
-                _t.sleep(90)
-                # Research-mode function screens that load cold in 7–13 s: ECO (calendar, the default 14-day
-                # view), ECST, RMON (world country matrix) and MRGR (SEC merger deals)
-                from api.marketdata import econ as _econ, countries as _countries, corporate as _corporate
-                from api.marketdata import freedata as _freedata, eps_revisions as _eps
-                from api.marketdata import monitors as _mon0
-                for f in (_mon0.world_map_markets,              # the default landing screen first
-                          lambda: _econ.calendar(14, None, "Low"), lambda: _econ.surprise_index("2010-01-01"),
-                          _countries.world_data, _corporate.deals,
-                          _freedata.shiller_cape, _freedata.aaii_sentiment, _freedata.nyfed_nowcast,
-                          _freedata.cboe_put_call, _eps.sector_revisions):
-                    try:
-                        f()
-                    except Exception as e:
-                        logger.info(f"[STARTUP] warm-up research screen: {e}")
-                    _t.sleep(5)
-                from api.marketdata import tracking as _tracking, corporate as _corp2, monitors as _monitors
-                from api.marketdata import flows as _flows
-                from api.marketdata import bbgplus as _bbg, bbgstd as _std, bbgextra as _ext, bbgfree as _free
-                # slowest cold sources first (IMF PortWatch ports ~110 s, trade nowcast ~70 s, ETF flows ~75 s): the
-                # edge board, which combines them, is then ready early in the first pass after a restart
-                heavy = (edge.ports_trade, edge.trade, _flows.etf, edge.cot, insights.implied_moves, insights.uoa, edge.board,
-                         research.credit, fixed_income.treasuries, funds.etf_screener, bridgewater.environments,
-                         bridgewater.debt_cycles, bridgewater.world_order, insights.vol, insights.risk, insights.breadth,
-                         # 8–22 s cold on first open
-                         _tracking.chokepoints, lambda: _corp2.actions_calendar(14), _monitors.money_markets,
-                         # IMF PortWatch trade calendar: 30-150 s (§113)
-                         __import__("api.marketdata.tracking_trade", fromlist=["port_trade"]).port_trade,
-                         lambda: _monitors.heatmap("US", 300), _countries.world_data, _corporate.deals,
-                         # 25–60 s cold: FX carry, world map, policy rates and the Bloomberg-standard screens
-                         fixed_income.fx_carry, _monitors.world_map_markets, _bbg.world_bonds, _bbg.world_valuations,
-                         _bbg.total_returns, lambda: _bbg.index_movers("SPX"), lambda: _bbg.member_returns("SPX", "YTD"),
-                         _std.economic_forecasts, _std.fomc, _std.forward_curves, lambda: _std.earnings_analysis("SPX"),
-                         _ext.borrow_screen, _ext.league_table, _ext.spf_consensus,
-                         _free.swap_curves, _free.credit_indices, _free.single_name_cds,
-                         # the Stock Signal Lab rebuilds itself in the background once its saved result is a day old
-                         lambda: __import__("api.quant.alphalab", fromlist=["x"]).status_or_result())
-                # Every 30 minutes, paced: with stale-while-revalidate in the cache (api/marketdata/core.py) a lapsed
-                # screen is served at once and refreshed behind; this keeps every heavy screen inside that window.
-                while True:
-                    for f in heavy:
-                        try:
-                            f()
-                        except Exception as e:                   # one slow source must not stop the rest
-                            logger.info(f"[warm] markets {getattr(f, '__name__', f)}: {e}")
-                        _t.sleep(20)
-                    _t.sleep(1800)
-            threading.Thread(target=_warm, name="warm-markets", daemon=True).start()
-        except Exception as e:
-            logger.warning(f"[STARTUP] ship collectors not started: {e}")
-
-    # FIXED: Write port file on startup (dynamic port detection)
-    port = int(os.environ.get("RUNTIME_API_PORT", 8000))
-    write_port_file(port)
-
+def start_scheduled_jobs():
     # FIXED: R-01 - Start APScheduler with data pipeline jobs
     logger.info("[STARTUP] Initializing APScheduler for automated data pipeline")
     try:
         _scheduler.start()
+        if os.getenv("AUDIT_WORM_BUCKET"):
+            from api import audit_store, funds
+            def archive_funds():
+                for _ in funds.for_each():
+                    audit_store.archive_verified_entries()
+            _scheduler.add_job(archive_funds,
+                               trigger="interval", minutes=1, id="audit_worm_archive")
 
         # Daily at 06:00 UTC - full data refresh
         _scheduler.add_job(
@@ -828,8 +736,12 @@ async def lifespan(app: FastAPI):
             logger.info("[ml] provider supervisor: %s",cycle())
         _scheduler.add_job(func=_online_sources,trigger='interval',minutes=1,id='ml_provider_supervisor',
                            replace_existing=True,max_instances=1,coalesce=True)
-        _scheduler.add_job(func=_neural_learning,trigger='interval',hours=6,id='ml_learning_evidence_check',
-                           replace_existing=True,max_instances=1,coalesce=True)
+        def _inst_feature_snapshot():
+            from api.ml.institutional_features import collect_and_record_snapshot
+            res = collect_and_record_snapshot()
+            logger.info('[ml] institutional PIT feature snapshot: available=%s count=%s', res.get('available'), res.get('feature_count'))
+        _scheduler.add_job(func=_inst_feature_snapshot, trigger=CronTrigger(day_of_week='mon-fri', hour=21, minute=30),
+                           id='ml_institutional_feature_snapshot', replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=MORNING_GRACE)
         def _autonomous_daily():
             from api.ml.autonomous import due
             result=due()
@@ -1012,17 +924,121 @@ async def lifespan(app: FastAPI):
             logger.info("[STARTUP] CSV is %.1fh old — catch-up pipeline run scheduled in 3 min", _csv_age_h)
 
     except Exception as e:
-        logger.error(f"[STARTUP] Failed to initialize scheduler: {e}")
+        raise RuntimeError("Failed to initialize scheduler") from e
 
     # The report archiver is a second, independent scheduler -- not the APScheduler
     # above. It renders by calling back into this process over HTTP, so it needs the
     # port we actually bound rather than its 8000 default.
     try:
         from api.report_scheduler import start_scheduler
-        start_scheduler(api_base_url=f"http://localhost:{port}")
+        start_scheduler(api_base_url=os.getenv("SCHEDULER_API_URL", "http://localhost:8000"))
         logger.info("[STARTUP] Report scheduler started")
     except Exception as e:
         logger.error(f"[STARTUP] Failed to start report scheduler: {e}")
+
+
+
+# FastAPI App
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Standardize log format across all app modules before anything else logs.
+    """Start-up and shutdown: initialise databases, warm caches and start the scheduled jobs; stop them on exit."""
+    from api.logging_config import setup_logging
+    setup_logging()
+    from api.core.app_db import app_db_path
+    app_db_path()  # Reject an unsupported store before accepting requests.
+    try:            # worker threads for sync endpoints / offloaded work: 40 by default, which a burst of slow outside
+        import anyio.to_thread   # calls (a network change leaves connections hanging) can use up — then even
+        anyio.to_thread.current_default_thread_limiter().total_tokens = 100   # /api/health stalls
+    except Exception as e:
+        logger.warning(f"[STARTUP] thread limiter: {e}")
+    try:
+        from api.core.accounts import migrate as _migrate_accounts
+        _migrate_accounts()         # users table, security columns, default-password flags
+    except Exception as e:
+        logger.warning(f"[STARTUP] users table init failed: {e}")
+    logger.info("Clearing dashboard cache to force fresh computation")
+    with _DASHBOARD_CACHE_LOCK:
+        _served_dashboard_cache().clear()
+
+    # Live AIS collector (whole world): start with the server so SHIP has a picture when opened
+    # and the worldwide satellite presence layer (GFW, refreshed daily) for areas without receivers
+    if not os.getenv("PYTEST_CURRENT_TEST"):
+        try:
+            from api.marketdata.tracking import ais_collector, presence_start
+            if os.getenv("AISSTREAM_API_KEY"):
+                ais_collector()
+            if os.getenv("GFW_API_TOKEN"):
+                presence_start()
+            from api.marketdata.flows import snapshots_start
+            snapshots_start()                      # daily ETF shares-outstanding snapshots (fund flows)
+            from api.marketdata.airtraffic import sweep_start
+            sweep_start()                          # live ADS-B sweep of hubs OpenSky covers poorly
+            import threading
+            from api.marketdata import edge
+            from api.marketdata import insights
+            from api.marketdata import predmarkets, research, funds, fixed_income, bridgewater
+            predmarkets.refresher_start()          # keeps PRED and the odds panels warm (Kalshi + Polymarket)
+
+            def _warm():
+                # spread out: hundreds of Yahoo requests at once (breadth, option chains) get the server
+                # rate-limited, which then breaks ordinary quote screens for a while
+                import time as _t
+                _t.sleep(90)
+                # Research-mode function screens that load cold in 7–13 s: ECO (calendar, the default 14-day
+                # view), ECST, RMON (world country matrix) and MRGR (SEC merger deals)
+                from api.marketdata import econ as _econ, countries as _countries, corporate as _corporate
+                from api.marketdata import freedata as _freedata, eps_revisions as _eps
+                from api.marketdata import monitors as _mon0
+                for f in (_mon0.world_map_markets,              # the default landing screen first
+                          lambda: _econ.calendar(14, None, "Low"), lambda: _econ.surprise_index("2010-01-01"),
+                          _countries.world_data, _corporate.deals,
+                          _freedata.shiller_cape, _freedata.aaii_sentiment, _freedata.nyfed_nowcast,
+                          _freedata.cboe_put_call, _eps.sector_revisions):
+                    try:
+                        f()
+                    except Exception as e:
+                        logger.info(f"[STARTUP] warm-up research screen: {e}")
+                    _t.sleep(5)
+                from api.marketdata import tracking as _tracking, corporate as _corp2, monitors as _monitors
+                from api.marketdata import flows as _flows
+                from api.marketdata import bbgplus as _bbg, bbgstd as _std, bbgextra as _ext, bbgfree as _free
+                # slowest cold sources first (IMF PortWatch ports ~110 s, trade nowcast ~70 s, ETF flows ~75 s): the
+                # edge board, which combines them, is then ready early in the first pass after a restart
+                heavy = (edge.ports_trade, edge.trade, _flows.etf, edge.cot, insights.implied_moves, insights.uoa, edge.board,
+                         research.credit, fixed_income.treasuries, funds.etf_screener, bridgewater.environments,
+                         bridgewater.debt_cycles, bridgewater.world_order, insights.vol, insights.risk, insights.breadth,
+                         # 8–22 s cold on first open
+                         _tracking.chokepoints, lambda: _corp2.actions_calendar(14), _monitors.money_markets,
+                         # IMF PortWatch trade calendar: 30-150 s (§113)
+                         __import__("api.marketdata.tracking_trade", fromlist=["port_trade"]).port_trade,
+                         lambda: _monitors.heatmap("US", 300), _countries.world_data, _corporate.deals,
+                         # 25–60 s cold: FX carry, world map, policy rates and the Bloomberg-standard screens
+                         fixed_income.fx_carry, _monitors.world_map_markets, _bbg.world_bonds, _bbg.world_valuations,
+                         _bbg.total_returns, lambda: _bbg.index_movers("SPX"), lambda: _bbg.member_returns("SPX", "YTD"),
+                         _std.economic_forecasts, _std.fomc, _std.forward_curves, lambda: _std.earnings_analysis("SPX"),
+                         _ext.borrow_screen, _ext.league_table, _ext.spf_consensus,
+                         _free.swap_curves, _free.credit_indices, _free.single_name_cds,
+                         # the Stock Signal Lab rebuilds itself in the background once its saved result is a day old
+                         lambda: __import__("api.quant.alphalab", fromlist=["x"]).status_or_result())
+                # Every 30 minutes, paced: with stale-while-revalidate in the cache (api/marketdata/core.py) a lapsed
+                # screen is served at once and refreshed behind; this keeps every heavy screen inside that window.
+                while True:
+                    for f in heavy:
+                        try:
+                            f()
+                        except Exception as e:                   # one slow source must not stop the rest
+                            logger.info(f"[warm] markets {getattr(f, '__name__', f)}: {e}")
+                        _t.sleep(20)
+                    _t.sleep(1800)
+            threading.Thread(target=_warm, name="warm-markets", daemon=True).start()
+        except Exception as e:
+            logger.warning(f"[STARTUP] ship collectors not started: {e}")
+
+    # FIXED: Write port file on startup (dynamic port detection)
+    port = int(os.environ.get("RUNTIME_API_PORT", 8000))
+    write_port_file(port)
 
     # FIXED: Log FRED API key status at startup
     from api.config import FRED_API_KEY
@@ -1220,6 +1236,54 @@ async def lifespan(app: FastAPI):
         _BACKGROUND_TASKS.add(_asyncio.create_task(_oms_reconcile_loop()))
         logger.info("[STARTUP] OMS reconciliation loop started")
 
+    # Bootstrap free official institutional-feed adapters on startup (never overrides licensed vendor adapters)
+    if os.getenv("DISABLE_FREE_INSTITUTIONAL_FEEDS") != "1":
+        try:
+            from api.providers.free_institutional_adapters import register_free_official_providers
+            _boot = register_free_official_providers()
+            if _boot.get("registered"):
+                logger.info(f"[STARTUP] Registered free official institutional adapters: {_boot['registered']}")
+        except Exception as e:
+            logger.warning(f"[STARTUP] Could not bootstrap free institutional adapters: {e}")
+
+    # Intraday risk-limit monitor loop (evaluates limits + margin + DV01 across funds every 5 min)
+    async def _intraday_risk_loop():
+        from api import fund_store as _fs, funds as _funds, limit_monitor as _lm, portfolio_store as _ps
+        from api.calculations.limits import evaluate_limits, merge_limits
+        from api.calculations.macro_risk import portfolio_margin_summary, portfolio_rates_credit_risk
+        from api.routers import fund as _fund_router
+        await _asyncio.sleep(45)
+        while True:
+            for fid in _funds.for_each():
+                try:
+                    raw = await _asyncio.to_thread(_ps.list_positions, None)
+                    if not raw:
+                        continue
+                    settings = await _asyncio.to_thread(_fs.get_settings)
+                    state = await _fund_router._book_state(raw, settings, include_liquidity=False, include_factors=False)
+                    limits_cfg = merge_limits(await _asyncio.to_thread(_fs.get_limit_overrides))
+                    ev = evaluate_limits(state.get("metrics") or {}, limits_cfg)
+                    pos = state.get("positions") or []
+                    nav = float(state.get("nav") or 0.0)
+                    cash = float(state.get("cash") or 0.0)
+                    margin = portfolio_margin_summary(pos, nav=nav, cash=cash)
+                    rates = portfolio_rates_credit_risk(pos)
+                    auto_halt = os.getenv("INTRADAY_AUTO_HALT", "0") == "1"
+                    margin_lim = float((limits_cfg.get("margin_to_equity") or {}).get("hard") or 0.50)
+                    dv01_lim_raw = (limits_cfg.get("dv01") or {}).get("hard")
+                    dv01_lim = float(dv01_lim_raw) if dv01_lim_raw is not None else (nav * 0.0025 if nav > 0 else None)
+                    await _asyncio.to_thread(
+                        _lm.run_intraday_risk_check, ev, nav, margin, margin_lim, rates, dv01_lim, auto_halt,
+                    )
+                except Exception as e:
+                    logger.debug(f"[intraday risk {fid}] {e}")
+            await _asyncio.sleep(300)
+
+    if os.getenv("INTRADAY_RISK_MONITOR") == "1" or not (os.getenv("PYTEST_CURRENT_TEST") or os.getenv("MACRO_NO_BACKGROUND") == "1"
+                                                         or os.getenv("INTRADAY_RISK_MONITOR") == "0"):
+        _BACKGROUND_TASKS.add(_asyncio.create_task(_intraday_risk_loop()))
+        logger.info("[STARTUP] Intraday risk monitor loop started (every 5 min)")
+
     # Durable ML job supervisor: claims queued research jobs (scheduled and manual), renews their leases,
     # and recovers jobs a previous process abandoned. Off under tests and MACRO_NO_BACKGROUND=1.
     # ML_JOB_SUPERVISOR=1 forces it on even with MACRO_NO_BACKGROUND=1 (isolated operations drills); =0 forces it off.
@@ -1234,6 +1298,17 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    # Cancel and drain background asyncio tasks cleanly before tearing down supervisors
+    try:
+        for _t in list(_BACKGROUND_TASKS):
+            if not _t.done():
+                _t.cancel()
+        if _BACKGROUND_TASKS:
+            await asyncio.gather(*_BACKGROUND_TASKS, return_exceptions=True)
+        _BACKGROUND_TASKS.clear()
+    except Exception as e:
+        logger.warning(f"[SHUTDOWN] Background task cancellation error: {e}")
+
     try:
         from api.ml import jobs as _ml_jobs
         _ml_jobs.stop_supervisor()
@@ -1247,17 +1322,6 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"[SHUTDOWN] ML stream shutdown error: {e}")
 
-    # Shutdown: gracefully stop scheduler and remove port file
-    logger.info("[SHUTDOWN] Stopping APScheduler")
-    try:
-        _scheduler.shutdown()
-    except Exception as e:
-        logger.warning(f"[SHUTDOWN] Scheduler shutdown error: {e}")
-    try:
-        from api.report_scheduler import stop_scheduler
-        stop_scheduler()
-    except Exception as e:
-        logger.warning(f"[SHUTDOWN] Report scheduler stop error: {e}")
     # Remove port file on shutdown
     try:
         port_path = _ROOT / ".api_port"
@@ -1283,34 +1347,39 @@ app.middleware("http")(_rate_limit_middleware)
 from api.core.access import auth_middleware as _auth_middleware
 app.middleware("http")(_auth_middleware)
 
+
+@app.middleware("http")
+async def _prometheus_metrics_middleware(request, call_next):
+    response = await call_next(request)
+    try:
+        from api.observability import record_http_request
+        route = request.scope.get("route")
+        tmpl = getattr(route, "path", None) or request.url.path
+        record_http_request(tmpl, response.status_code)
+    except Exception:
+        pass
+    return response
+
 # FIXED: Global exception handler to catch all unhandled exceptions
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
     """Catch-all exception handler to prevent silent 500s."""
-    import traceback
-    error_trace = traceback.format_exc()
-    logger.error(f"[GLOBAL ERROR] Unhandled exception: {exc}\n{error_trace}")
-    return JSONResponse(
-        status_code=500,
-        content={
-            "error": "Internal Server Error",
-            "detail": str(exc),
-            "path": str(request.url.path) if hasattr(request, 'url') else 'unknown',
-            "timestamp": datetime.now().isoformat()
-        }
-    )
+    from uuid import uuid4
+    request_id = getattr(request.state, "request_id", None) or uuid4().hex
+    logger.error("[request %s] Unhandled exception", request_id, exc_info=(type(exc), exc, exc.__traceback__))
+    return JSONResponse(status_code=500, content={"error": "Internal Server Error"},
+                        headers={"X-Request-ID": request_id})
 
 from fastapi.middleware.gzip import GZipMiddleware
 app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=5)   # world ship / flight snapshots are several MB of JSON
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:3002", "http://localhost:5173"],
-    # any local port in development: a dev server that falls back to 5174 when 5173 is taken must still reach the API
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_origins=[origin.strip() for origin in FRONTEND_ORIGINS if origin.strip()],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Fund", "X-Request-ID", "X-MT-Key", "X-User"],
+    expose_headers=["X-Request-ID"],
 )
 
 # FIXED: Phase 7 - Register new diagnostics routers
@@ -1360,8 +1429,9 @@ from api.routers.trading_desk import router as trading_desk_router   # pitch rev
 app.include_router(trading_desk_router)
 from api.routers.funds import router as funds_router   # several funds, each in its own database
 app.include_router(funds_router)
-from api.routers.pe import router as pe_router   # private equity: LBO workbench, deal pipeline, fund maths
-app.include_router(pe_router)
+if os.environ.get("ENABLE_PE_MODULE", "1").strip().lower() not in ("0", "false", "no"):
+    from api.routers.pe import router as pe_router   # private equity: LBO workbench, deal pipeline, fund maths
+    app.include_router(pe_router)
 from api.routers.data_export import router as data_export_router  # spreadsheet / API access (CSV, JSON)
 app.include_router(data_export_router)
 from api.routers.strategies import router as strategies_router  # Strategy Lab
@@ -1425,6 +1495,25 @@ from api.routers.ml_platform import router as ml_platform_router   # durable ML 
 app.include_router(ml_platform_router)
 from api.routers.ops_diagnostics import router as ops_diagnostics_router   # persisted operational summaries
 app.include_router(ops_diagnostics_router)
+from api.routers.macro_desk import router as macro_desk_router             # DLV, SWPM, CDSW, Global WIRP, FX-hedged WB, PORT attribution
+app.include_router(macro_desk_router)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics(request: Request):
+    """Prometheus text exposition endpoint (Phase 3 observability).
+    When METRICS_SCRAPE_TOKEN is configured, requires matching Bearer or X-Metrics-Token header."""
+    import hmac
+    from starlette.responses import PlainTextResponse
+    from api.observability import render_prometheus_metrics
+    expected = os.environ.get("METRICS_SCRAPE_TOKEN", "").strip()
+    if expected:
+        auth = (request.headers.get("authorization") or "").strip()
+        bearer = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+        supplied = request.headers.get("x-metrics-token", "").strip() or bearer
+        if not hmac.compare_digest(supplied, expected):
+            raise HTTPException(401, "Invalid or missing metrics scrape token")
+    return PlainTextResponse(render_prometheus_metrics(), media_type="text/plain; version=0.0.4; charset=utf-8")
 from api.routers.oms import router as oms_router   # order management: intents, executions, reconciliation
 app.include_router(oms_router)
 from api.routers.macro_studio import router as macro_studio_router   # macro discretionary studio: theses, tilts, blotter
@@ -1447,6 +1536,12 @@ async def workflow_performance(request: Request, call_next):
     try:
         response=await call_next(request); status=response.status_code
         response.headers['X-Request-ID'] = rid
+        response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+        response.headers.setdefault('X-Frame-Options', 'DENY')
+        response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+        response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+        if request.url.scheme == 'https' or request.headers.get('x-forwarded-proto') == 'https':
+            response.headers.setdefault('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
         return response
     finally:
         route=request.scope.get('route')
@@ -1460,13 +1555,36 @@ async def workflow_performance(request: Request, call_next):
 # NATIVE WEBSOCKET ENDPOINTS
 # ═══════════════════════════════════════════════════════════════════════════════
 
+def _stream_user_allowed(token):
+    from api.core.access import decode_token
+    user = decode_token(token) if isinstance(token, str) and token else None
+    return bool(
+        user
+        and user.get("role") != "investor"
+        and not user.get("must_change_password")
+        and not user.get("mfa_enrollment_required")
+    )
+
+
 @app.websocket("/ws/prices")
 async def websocket_prices(websocket: WebSocket):
     """
     Native WebSocket endpoint for real-time price streaming.
     Falls back to cached data if real-time sources unavailable.
     """
+    import asyncio
     await websocket.accept()
+    try:
+        credentials = await asyncio.wait_for(websocket.receive_json(), timeout=5)
+    except WebSocketDisconnect:
+        return
+    except (TimeoutError, ValueError, KeyError):
+        await websocket.close(code=1008)
+        return
+    token = credentials.get("token") if isinstance(credentials, dict) else None
+    if not _stream_user_allowed(token):
+        await websocket.close(code=1008)
+        return
     logger.info("[WebSocket] Client connected to /ws/prices")
 
     try:
@@ -1541,8 +1659,10 @@ _ml_stream_cleanup = _ml_stream_bridge.register(sio)
 
 
 @sio.event
-async def connect(sid, environ):
+async def connect(sid, environ, auth=None):
     """Socket.IO connection opened."""
+    if not isinstance(auth, dict) or not _stream_user_allowed(auth.get("token")):
+        return False
     logger.info(f"Client connected: {sid}")
     await sio.emit("connected", {"status": "ok", "message": "Connected to Macro Terminal"}, room=sid)
 

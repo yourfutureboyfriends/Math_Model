@@ -12,6 +12,7 @@ The euro-area and rest-of-world models are research views — their portfolios a
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import asyncio
 import hashlib
 import json
@@ -121,7 +122,7 @@ def _conn():
     # the macro model's run history is market-level, shared by every fund: always the main database
     import sqlite3
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=5)
+    c = connect_db(app_db_path(), timeout=5)
     c.row_factory = sqlite3.Row
     c.execute("""CREATE TABLE IF NOT EXISTS model_runs (
         id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, version TEXT, params_hash TEXT,
@@ -173,7 +174,7 @@ def _portfolio_block(assets, w, cov, mu_annual, instruments=None) -> Dict[str, A
     vol = math.sqrt(max(w @ cov @ w, 0)) * math.sqrt(12)
     return {
         "weights": {a: round(float(x), 4) for a, x in zip(assets, w)},
-        "cash": round(float(1 - w.sum()), 4), "gross": round(float(w.sum()), 4),
+        "cash": round(float(1 - w.sum()), 4), "gross": round(float(np.abs(w).sum()), 4), "net": round(float(w.sum()), 4),
         "expected_vol": round(vol, 4),
         "expected_excess_return": round(float(w @ mu_annual), 4),
         "risk_contributions": {a: round(float(x), 4) for a, x in zip(assets, rc)},
@@ -275,7 +276,7 @@ async def run_model(params: Optional[Dict] = None, user: str = "system", persist
             "p_inflation_rising": round(d.p_inflation_up["probability"], 4),
             "base_rates": {"growth_rising": round(d.p_growth_up["base_rate"], 3),
                            "inflation_rising": round(d.p_inflation_up["base_rate"], 3)},
-            "independence_assumption": True,
+            "independence_assumption": not p.use_joint_quadrants,
             "markov_switching": ms,
             "observations_per_regime": d.regime_counts,
         },
@@ -344,7 +345,7 @@ async def world_summary(params: Optional[Dict] = None) -> Dict[str, Any]:
                 "regime": r["regime"]["most_likely"], "probabilities": r["regime"]["probabilities"],
                 "p_growth_rising": r["regime"]["p_growth_rising"], "p_inflation_rising": r["regime"]["p_inflation_rising"],
                 "p_contraction": (r["regime"].get("markov_switching") or {}).get("p_contraction_regime"),
-                "top_weights": sorted(((a, w) for a, w in tac["weights"].items() if w > 0.005), key=lambda x: -x[1])[:4],
+                "top_weights": sorted(((a, w) for a, w in tac["weights"].items() if abs(w) > 0.005), key=lambda x: -abs(x[1]))[:4],
                 "cash": tac["cash"], "snapshot": bool(r.get("snapshot")), "data_quality": r.get("data_quality"), "version": r.get("version")}
 
     rows = await asyncio.gather(*[one(k) for k in ECONOMIES])
@@ -387,7 +388,7 @@ async def model_orders(result: Dict[str, Any], which: str, sleeve_capital: Optio
     port = result["portfolios"][which]
     etf_w: Dict[str, float] = {}
     for a, w in port["weights"].items():
-        if w > 0:
+        if abs(w) > 1e-6:
             etf_w[port["etfs"][a]] = etf_w.get(port["etfs"][a], 0.0) + w
     universe = {v[1] for v in ASSETS.values()}
     positions = await asyncio.to_thread(portfolio_store.list_positions, None)
@@ -435,9 +436,10 @@ async def model_orders(result: Dict[str, Any], which: str, sleeve_capital: Optio
     if nav > 0 and sleeve_capital > 0:
         for sym, w in list(etf_w.items()):
             cap = max(0.0, (hard * 0.98 * nav - other_by_sym.get(sym, 0.0)) / sleeve_capital)
-            if w > cap:
-                clipped[sym] = {"model_weight": round(w, 4), "capped_weight": round(cap, 4)}
-                etf_w[sym] = cap
+            if abs(w) > cap:
+                capped = math.copysign(cap, w)
+                clipped[sym] = {"model_weight": round(w, 4), "capped_weight": round(capped, 4)}
+                etf_w[sym] = capped
     plan = rebalance_orders(etf_w, sleeve_capital, prices, current)
     holdings = []
     for sym in sorted(universe | set(current)):

@@ -108,7 +108,7 @@ export function MacroModelSection() {
   const canStage = user && ['pm', 'quant', 'admin'].includes(user.role);
   const [data, setData] = useState<ModelResponse | null>(null);
   const [meta, setMeta] = useState<ModelParamsMeta | null>(null);
-  const [params, setParams] = useState<Record<string, number>>({});
+  const [params, setParams] = useState<Record<string, number | boolean>>({});
   const [showParams, setShowParams] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -231,14 +231,28 @@ export function MacroModelSection() {
       {showParams && meta && (
         <div className="mb-3 p-3 bg-surface-1 border border-border">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {Object.keys(meta.defaults).map((k) => (
-              <label key={k} className="text-2xs text-text-tertiary" title={meta.descriptions[k]}>
-                <span className="block mb-0.5">{meta.descriptions[k]}</span>
-                <input type="number" step="any" value={params[k] ?? ''} aria-label={k} disabled={k==='tau'}
-                  onChange={(e) => setParams({ ...params, [k]: Number(e.target.value) })}
-                  className="w-full bg-bg border border-border px-2 py-1 font-mono text-xs text-text-primary" />
-              </label>
-            ))}
+            {Object.keys(meta.defaults).map((k) => {
+              const isBool = typeof meta.defaults[k] === 'boolean';
+              const val = params[k];
+              return isBool ? (
+                <label key={k} className="flex items-center gap-2 rounded border border-border-subtle bg-bg/60 px-2.5 py-2 text-2xs text-text-secondary cursor-pointer" title={meta.descriptions[k] ?? k}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(val)}
+                    aria-label={k}
+                    onChange={(e) => setParams({ ...params, [k]: e.target.checked })}
+                  />
+                  <span>{meta.descriptions[k] ?? k.replace(/_/g, ' ')}</span>
+                </label>
+              ) : (
+                <label key={k} className="text-2xs text-text-tertiary" title={meta.descriptions[k] ?? k}>
+                  <span className="block mb-0.5">{meta.descriptions[k] ?? k.replace(/_/g, ' ')}</span>
+                  <input type="number" step="any" value={typeof val === 'number' ? val : ''} aria-label={k} disabled={k === 'tau'}
+                    onChange={(e) => setParams({ ...params, [k]: Number(e.target.value) })}
+                    className="w-full bg-bg border border-border px-2 py-1 font-mono text-xs text-text-primary" />
+                </label>
+              );
+            })}
           </div>
           <div className="flex gap-2 mt-2">
             <button onClick={rerun} disabled={busy} className="px-3 py-1 text-xs bg-bloomberg text-bg disabled:opacity-50">Re-run model</button>

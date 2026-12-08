@@ -91,6 +91,7 @@ export function useNeuralStream({
 
     try {
       socket = io(streamOrigin(), {
+        auth: { token },
         transports: ['websocket', 'polling'],
         withCredentials: false,
         // The backend samples only while subscribed, so reconnect promptly but not hotly.

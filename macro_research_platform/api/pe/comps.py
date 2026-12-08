@@ -12,6 +12,7 @@ Comparables for an LBO: where the entry and exit multiples sit against the marke
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import sqlite3
 from datetime import datetime, timezone
 from statistics import median
@@ -62,7 +63,7 @@ def trading(symbol: str) -> Dict[str, Any]:
 def _conn() -> sqlite3.Connection:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     if path not in _ready:
         c.execute("""CREATE TABLE IF NOT EXISTS pe_precedents (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL,

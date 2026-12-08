@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from api.core.app_db import connect as connect_db
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterator, List, Optional
@@ -48,7 +49,7 @@ def _now() -> str:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:
@@ -69,8 +70,15 @@ def _conn() -> Iterator[sqlite3.Connection]:
                     hurdle REAL, min_initial REAL, min_additional REAL, open INTEGER NOT NULL DEFAULT 1,
                     created_by TEXT NOT NULL, created_at TEXT NOT NULL);
             """)
-            if "class_id" not in {r[1] for r in c.execute("PRAGMA table_info(capital_investors)")}:
+            inv_cols = {r[1] for r in c.execute("PRAGMA table_info(capital_investors)")}
+            if "class_id" not in inv_cols:
                 c.execute("ALTER TABLE capital_investors ADD COLUMN class_id INTEGER")
+            if "kyc_status" not in inv_cols:
+                c.execute("ALTER TABLE capital_investors ADD COLUMN kyc_status TEXT NOT NULL DEFAULT 'approved'")
+            if "kyc_updated_by" not in inv_cols:
+                c.execute("ALTER TABLE capital_investors ADD COLUMN kyc_updated_by TEXT")
+            if "kyc_updated_at" not in inv_cols:
+                c.execute("ALTER TABLE capital_investors ADD COLUMN kyc_updated_at TEXT")
             _ready.add(path)
         with c:
             yield c
@@ -180,18 +188,38 @@ def assign_class(investor_id: int, class_id: Optional[int]) -> Dict[str, Any]:
     return next(i for i in investors() if i["id"] == investor_id)
 
 
+KYC_STATUSES = ("pending", "approved", "rejected", "expired")
+
+
+def set_kyc_status(investor_id: int, status: str, by: str) -> Dict[str, Any]:
+    """Update an investor's KYC/AML onboarding status (pending | approved | rejected | expired)."""
+    st = (status or "").strip().lower()
+    if st not in KYC_STATUSES:
+        raise ValueError(f"kyc_status must be one of {KYC_STATUSES}")
+    with _conn() as c:
+        if not c.execute("SELECT 1 FROM capital_investors WHERE id = ?", (investor_id,)).fetchone():
+            raise ValueError("no such investor")
+        c.execute("UPDATE capital_investors SET kyc_status = ?, kyc_updated_by = ?, kyc_updated_at = ? WHERE id = ?",
+                  (st, by, _now(), investor_id))
+    return next(i for i in investors() if i["id"] == investor_id)
+
+
 def add_investor(name: str, by: str, reference: Optional[str] = None, management: Optional[float] = None,
-                 performance: Optional[float] = None, hurdle: Optional[float] = None, class_id: Optional[int] = None) -> Dict[str, Any]:
+                 performance: Optional[float] = None, hurdle: Optional[float] = None, class_id: Optional[int] = None,
+                 kyc_status: str = "approved") -> Dict[str, Any]:
     name = (name or "").strip()
     if len(name) < 2:
         raise ValueError("give the investor's name")
+    st = (kyc_status or "approved").strip().lower()
+    if st not in KYC_STATUSES:
+        raise ValueError(f"kyc_status must be one of {KYC_STATUSES}")
     m, p, h = _terms_ok(management, 0.05, "management fee"), _terms_ok(performance, 0.5, "performance fee"), _terms_ok(hurdle, 0.5, "hurdle")
     with _conn() as c:
         if c.execute("SELECT 1 FROM capital_investors WHERE lower(name) = lower(?)", (name,)).fetchone():
             raise ValueError(f"{name} is already in the register")
         _class_ok(c, class_id)
-        iid = c.execute("INSERT INTO capital_investors (name, reference, management, performance, hurdle, class_id, created_by, created_at) "
-                        "VALUES (?,?,?,?,?,?,?,?)", (name[:200], (reference or "").strip()[:100] or None, m, p, h, class_id, by, _now())).lastrowid
+        iid = c.execute("INSERT INTO capital_investors (name, reference, management, performance, hurdle, class_id, kyc_status, created_by, created_at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)", (name[:200], (reference or "").strip()[:100] or None, m, p, h, class_id, st, by, _now())).lastrowid
     return next(i for i in investors() if i["id"] == iid)
 
 
@@ -251,6 +279,9 @@ def decide_flow(flow_id: int, by: str, approve: bool, note: str = "") -> Dict[st
             raise PermissionError("a flow is approved by someone other than the person who recorded it")
         if approve:
             _open_month(r["month"])
+            inv = c.execute("SELECT kyc_status, name FROM capital_investors WHERE id = ?", (r["investor_id"],)).fetchone()
+            if inv and (inv["kyc_status"] or "approved").lower() != "approved":
+                raise PermissionError(f"KYC/AML gate: investor {inv['name']} has kyc_status='{inv['kyc_status']}' (must be 'approved')")
         c.execute("UPDATE capital_flows SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?",
                   ("approved" if approve else "rejected", by, _now(), (note or "").strip()[:500] or None, flow_id))
         return dict(c.execute("SELECT * FROM capital_flows WHERE id = ?", (flow_id,)).fetchone())

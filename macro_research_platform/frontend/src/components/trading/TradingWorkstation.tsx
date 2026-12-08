@@ -17,6 +17,7 @@ import { currentFund } from '@/lib/fund';
 import { useAuth } from '@/context/AuthContext.lib';
 import { type OrderLevel, PriceChart } from '@/components/ui/PriceChart';
 import { ReplayPanel } from './ReplayPanel';
+import { EmsToolsPanel } from './EmsToolsPanel';
 import { CsvButton } from '@/components/ui/CsvButton';
 import { useConfirm } from '@/components/ui/useConfirm';
 import type { BlotterSummary, GovernanceOverview, InstrumentInfo, ModeRow, OmsEvent, OmsExecution, OmsOrder, OmsStatus, OrderRow, PositionRow, PretradeCheck } from '@/types/oms';
@@ -35,7 +36,7 @@ const card = 'bg-surface-1 border border-border';
 const head = 'px-3 py-1.5 text-2xs text-text-tertiary uppercase tracking-wider border-b border-border flex items-center gap-2';
 
 type BlotterView = 'all' | 'working' | 'unsettled' | 'executions' | 'rejected';
-type BottomTab = 'orders' | 'executions' | 'positions' | 'risk' | 'replay';
+type BottomTab = 'orders' | 'executions' | 'positions' | 'risk' | 'ems' | 'replay';
 interface Layout { charts: 1 | 2 | 4; linkSymbols: boolean; linkCrosshair: boolean; sideWidth: number; bottomHeight: number }
 const DEFAULT_LAYOUT: Layout = { charts: 1, linkSymbols: true, linkCrosshair: false, sideWidth: 360, bottomHeight: 360 };
 
@@ -177,12 +178,16 @@ export function TradingWorkstation() {
 
   // splitter: drag or arrow keys resize the side column
   const drag = useRef<{ x: number; w: number } | null>(null);
+  const layoutRef = useRef(L);
+  layoutRef.current = L;
+  const setLayoutRef = useRef(setLayout);
+  setLayoutRef.current = setLayout;
   useEffect(() => {
-    const mv = (e: MouseEvent) => { if (drag.current) setLayout({ ...L, sideWidth: Math.max(280, Math.min(640, drag.current.w - (e.clientX - drag.current.x))) }); };
+    const mv = (e: MouseEvent) => { if (drag.current) setLayoutRef.current({ ...layoutRef.current, sideWidth: Math.max(280, Math.min(640, drag.current.w - (e.clientX - drag.current.x))) }); };
     const up = () => { drag.current = null; };
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
     return () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); };
-  });
+  }, []);
 
   const chartSymbols = L.charts === 1 ? [selected] : (L.linkSymbols ? [selected, ...slots.slice(1)] : slots).slice(0, L.charts);
   const chartHeight = L.charts === 1 ? 380 : 220;
@@ -274,10 +279,10 @@ export function TradingWorkstation() {
       <div className={cn(card, 'resize-y overflow-auto')} style={{ height: L.bottomHeight, minHeight: 200 }}
         onMouseUp={(e) => { const h = (e.currentTarget as HTMLDivElement).offsetHeight; if (Math.abs(h - L.bottomHeight) > 4) setLayout({ ...L, bottomHeight: h }); }}>
         <div className="flex border-b border-border text-xs sticky top-0 bg-surface-1 z-10" role="tablist" aria-label="Trading views">
-          {(['orders', 'executions', 'positions', 'risk', 'replay'] as BottomTab[]).map((k) => (
+          {(['orders', 'executions', 'positions', 'risk', 'ems', 'replay'] as BottomTab[]).map((k) => (
             <button type="button" role="tab" aria-selected={tab === k} key={k} onClick={() => setTab(k)}
               className={cn('px-3 py-1.5', tab === k ? 'text-bloomberg border-b border-bloomberg' : 'text-text-secondary hover:text-text-primary')}>
-              {k === 'orders' ? 'Orders' : k === 'executions' ? 'Executions' : k === 'positions' ? 'Positions & account' : k === 'risk' ? 'Risk & operations' : 'Replay (simulated)'}
+              {k === 'orders' ? 'Orders' : k === 'executions' ? 'Executions' : k === 'positions' ? 'Positions & account' : k === 'risk' ? 'Risk & operations' : k === 'ems' ? 'EMS / Algo / TCA' : 'Replay (simulated)'}
             </button>))}
           <button type="button" onClick={() => { loadOrders(); reloadStatus(); setPanelRevision(r => r + 1); }} aria-label="Refresh" className="ml-auto px-2 text-text-tertiary">
             {refreshing ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}</button>
@@ -288,6 +293,7 @@ export function TradingWorkstation() {
           {tab === 'executions' && <ExecutionsView revision={panelRevision} onSelect={select} />}
           {tab === 'positions' && <PositionsView key={panelRevision} onSelect={select} />}
           {tab === 'risk' && <RiskOpsView st={st} gov={gov} act={act} />}
+          {tab === 'ems' && <EmsToolsPanel symbol={selected} />}
           {tab === 'replay' && <ReplayPanel symbol={selected} />}
         </div>
       </div>

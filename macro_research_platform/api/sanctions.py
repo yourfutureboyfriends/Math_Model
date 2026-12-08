@@ -25,6 +25,7 @@ OFAC hasn't recorded — the screen says what it checked.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import csv
 import io
 import json
@@ -227,7 +228,7 @@ def status() -> Dict[str, Any]:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:
@@ -263,13 +264,15 @@ def clearances(active_only: bool = True, today: Optional[date] = None) -> List[D
 
 
 # ── screening ────────────────────────────────────────────────────────────
-def screen(symbol: str, side: str, name: Optional[str] = None, today: Optional[date] = None) -> Dict[str, Any]:
-    """Screen an order (or a personal trade) in `symbol`. `name` is the company's name, when known."""
+def screen(symbol: str, side: str, name: Optional[str] = None, today: Optional[date] = None,
+           fail_closed: bool = False) -> Dict[str, Any]:
+    """Screen an order (or a personal trade) in `symbol`. `name` is the company's name, when known.
+    When `fail_closed=True`, an unavailable or quota-exhausted CompliAPI check blocks the trade."""
     d = lists()
     out: Dict[str, Any] = {"symbol": symbol.strip().upper(), "decision": "PASS", "reasons": [], "matches": [],
                            "published": ((d or {}).get("meta") or {}).get("published"), "checked": []}
     if not d:
-        out["decision"] = "WARN"
+        out["decision"] = "BLOCK" if fail_closed else "WARN"
         out["reasons"].append("sanctions lists not loaded yet — refresh them (Restricted List → Sanctions)")
         return out
     buy = side.upper() in ("BUY", "LONG") or side == "+"
@@ -314,8 +317,8 @@ def screen(symbol: str, side: str, name: Optional[str] = None, today: Optional[d
     floor = "PASS"
     if name and not any(m["decision"] == "BLOCK" for m in out["matches"]):
         from api import compliapi                                               # the EU, UN … lists (api/compliapi.py)
-        x = compliapi.lookup(name)
-        out["extra"] = {k: x.get(k) for k in ("checked", "note", "cached", "fetched_at")}
+        x = compliapi.lookup(name, fail_closed=fail_closed)
+        out["extra"] = {k: x.get(k) for k in ("checked", "note", "cached", "fetched_at", "fail_closed")}
         if x["checked"]:
             out["checked"].append("extra lists")
             cleared = {(c["symbol"], c["entity"]) for c in clearances(today=today)}
@@ -325,8 +328,8 @@ def screen(symbol: str, side: str, name: Optional[str] = None, today: Optional[d
                     continue
                 out["matches"].append(m)
                 out["reasons"].append(m["reason"])
-        elif compliapi.enabled():
-            floor = "WARN"
+        elif compliapi.enabled() or fail_closed:
+            floor = "BLOCK" if fail_closed else "WARN"
             out["reasons"].append(f"sanctions: {x['note']}")
     out["decision"] = max([floor, *(m["decision"] for m in out["matches"])], key=order.get)
     return out

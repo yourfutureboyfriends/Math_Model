@@ -15,6 +15,7 @@ import contextvars
 import json
 import re
 import sqlite3
+from api.core.app_db import connect as connect_db
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
@@ -28,15 +29,14 @@ FUNDS_DIR = Path(__file__).resolve().parent / "funds"                 # gitignor
 def _registry() -> sqlite3.Connection:
     """The fund registry lives in the main (shared) database, beside the accounts."""
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=5)
+    c = connect_db(app_db_path(), timeout=5)
     c.row_factory = sqlite3.Row
     c.execute("""CREATE TABLE IF NOT EXISTS funds (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, members TEXT, created_at TEXT, created_by TEXT, note TEXT)""")
-    if not c.execute("SELECT 1 FROM funds WHERE id = ?", (MAIN,)).fetchone():
-        c.execute("INSERT INTO funds (id, name, members, created_at, created_by, note) VALUES (?,?,?,?,?,?)",
-                  (MAIN, "My Fund", "[]", datetime.now(timezone.utc).isoformat(timespec="seconds"), "system",
-                   "the original application database"))
-        c.commit()
+    c.execute("INSERT OR IGNORE INTO funds (id, name, members, created_at, created_by, note) VALUES (?,?,?,?,?,?)",
+              (MAIN, "My Fund", "[]", datetime.now(timezone.utc).isoformat(timespec="seconds"), "system",
+               "the original application database"))
+    c.commit()
     return c
 
 
@@ -65,12 +65,11 @@ def visible_to(user: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def can_open(user: Optional[Dict[str, Any]], fund: Dict[str, Any]) -> bool:
-    """Whether a user may open a fund: administrators always; others when the fund has no member list or they are on
-    it.
-    """
+    """Allow administrators and explicitly listed members."""
     if not user:
         return False
-    return user.get("role") == "admin" or not fund["members"] or user.get("username") in fund["members"]
+    return user.get("role") == "admin" or user.get("username") in (fund.get("members") or [])
+
 
 
 def create(fund_id: str, name: str, created_by: str, members: Optional[List[str]] = None,

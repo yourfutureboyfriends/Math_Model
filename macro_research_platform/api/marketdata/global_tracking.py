@@ -4,6 +4,7 @@ Credentials stay server-side. Each paid feed requires an enable flag, credential
 positive daily request budget. Missing entitlement is never represented as zero traffic.
 """
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 import json
 import math
 import os
@@ -48,7 +49,7 @@ _worker: threading.Thread | None = None
 
 def _db():
     DATA.mkdir(parents=True, exist_ok=True)
-    db=sqlite3.connect(DATA/'tracking_acquisition.sqlite3',timeout=10)
+    db=connect_db(DATA/'tracking_acquisition.sqlite3',timeout=10)
     db.execute('CREATE TABLE IF NOT EXISTS usage (day TEXT, provider TEXT, calls INTEGER, PRIMARY KEY(day,provider))')
     db.execute('CREATE TABLE IF NOT EXISTS evidence (at REAL, provider TEXT, region TEXT, accepted INTEGER, rejected INTEGER, p50 REAL, p95 REAL, status TEXT)')
     return db

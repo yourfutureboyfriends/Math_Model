@@ -294,10 +294,14 @@ class RecessionProbitModel:
         fed_funds: float,
         n: int = 500,
     ) -> tuple[float, float]:
-        """Bootstrap 95% CI on predicted probability."""
+        """Bootstrap 95% CI using Newey-West HAC covariance (correcting for overlapping-horizon autocorrelation)."""
         try:
-            cov     = self.result.cov_params().values
-            coefs   = self.result.params.values
+            try:
+                hac = self.result.get_robustcov_results(cov_type='HAC', maxlags=max(1, int(self.horizon) - 1))
+                cov = np.asarray(hac.cov_params(), dtype=float)
+            except Exception:
+                cov = np.asarray(self.result.cov_params(), dtype=float)
+            coefs   = np.asarray(self.result.params, dtype=float)
             draws   = np.random.multivariate_normal(
                 coefs, cov, size=n
             )

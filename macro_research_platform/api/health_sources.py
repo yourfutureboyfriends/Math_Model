@@ -14,6 +14,7 @@ Each source reports:
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import time
 import logging
 from datetime import datetime, timezone
@@ -250,7 +251,7 @@ def _probe_db() -> Dict[str, Any]:
     path = _resolve_sqlite_path()
     t0 = time.perf_counter()
     try:
-        conn = sqlite3.connect(path, timeout=3)
+        conn = connect_db(path, timeout=3)
         conn.execute("SELECT 1")
         conn.close()
         ms = round((time.perf_counter() - t0) * 1000)

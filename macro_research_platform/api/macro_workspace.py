@@ -33,6 +33,7 @@ Scenarios
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import hashlib
 import json
 import sqlite3
@@ -124,7 +125,7 @@ def _now() -> str:
 
 def connect() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     c.executescript("""
     CREATE TABLE IF NOT EXISTS macro_snapshots (

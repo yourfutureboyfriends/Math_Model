@@ -272,6 +272,42 @@ class MacroRegimeHMM:
             for k in range(len(df))
         ]
 
+    def get_walk_forward_sequence(
+        self,
+        df: pd.DataFrame,
+        *,
+        min_train: int = 60,
+        refit_every: int = 12,
+    ) -> list[dict]:
+        """Strictly expanding walk-forward out-of-sample regime filtering (zero lookahead).
+
+        Fits both scalers and 2-state HMMs only on `df[:t]`, then computes causal forward-filtered
+        probabilities on `df[:t+step]`, refitting every `refit_every` observations.
+        """
+        clean = df.dropna(subset=self.feature_cols).reset_index(drop=True)
+        if len(clean) <= min_train:
+            return []
+        out: list[dict] = []
+        wf_model = MacroRegimeHMM()
+        for t in range(min_train, len(clean)):
+            if (t - min_train) % max(1, int(refit_every)) == 0 or not wf_model.fitted:
+                wf_model = MacroRegimeHMM()
+                wf_model.fit(clean.iloc[:t])
+            prefix = clean.iloc[: t + 1]
+            p_g = wf_model.growth.p_up_filtered(prefix)
+            p_i = wf_model.inflation.p_up_filtered(prefix)
+            probs = wf_model._quadrant_probs(p_g, p_i)
+            regime = max(probs, key=probs.get)
+            out.append({
+                'date': str(clean['date'].iloc[t])[:10] if 'date' in clean else str(t),
+                'regime': regime,
+                'confidence': round(probs[regime], 4),
+                'p_growth_rising': round(p_g, 4),
+                'p_inflation_rising': round(p_i, 4),
+                'out_of_sample': True,
+            })
+        return out
+
 
 # ── Module-level singleton ────────────────────────────────
 

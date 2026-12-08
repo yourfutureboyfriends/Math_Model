@@ -25,7 +25,9 @@ function useSignalStories() {
   const [meta, setMeta] = useState<{ source?: string; as_of?: string }>({});
   useEffect(() => {
     let alive = true;
-    fetch('/api/v1/signal-attribution').then((r) => r.json() as Promise<SignalAttributionResponse>).then((d) => {
+    fetch('/api/v1/signal-attribution')
+      .then((r) => (r.ok ? (r.json() as Promise<SignalAttributionResponse>) : null))
+      .then((d) => {
       if (!alive || !d?.signals) return;
       const map: Record<string, SignalStory> = {};
       d.signals.forEach((s) => { map[s.signal] = s; });

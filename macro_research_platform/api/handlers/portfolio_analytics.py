@@ -578,7 +578,9 @@ def liquidity(book: Optional[str] = None, participation: float = 0.20,
     """
     import numpy as np
 
-    from api import portfolio_store
+    from api import fund_store, portfolio_store
+    from api.calculations import fx_accounting
+    base = fund_store.get_settings().get("base_currency") or "USD"
     pos = portfolio_store.list_positions(book)
     if not pos:
         return {"available": False, "reason": "No positions."}
@@ -590,6 +592,7 @@ def liquidity(book: Optional[str] = None, participation: float = 0.20,
         window = sorted(b)
         days = window[-21:]
         if not days:
+            unpriced += 1
             rows.append({"symbol": s, "available": False})
             continue
         adv = sum(b[d]["v"] for d in days[-20:]) / len(days[-20:]) if days else None
@@ -605,6 +608,13 @@ def liquidity(book: Optional[str] = None, participation: float = 0.20,
         rets = [cl_w[i] / cl_w[i - 1] - 1 for i in range(1, len(cl_w)) if cl_w[i - 1]]
         daily_vol = float(np.std(rets, ddof=1)) if len(rets) > 2 else None
         price = b[days[-1]]["c"]
+        currency, usd = _usd_per_unit(s)
+        valued = fx_accounting.convert_position({**p, "current_price": price, "currency": currency}, base, usd)
+        if valued.get("fx_unavailable"):
+            unpriced += 1
+            rows.append({"symbol": s, "available": False, "reason": "FX conversion unavailable"})
+            continue
+        price *= valued["fx_rate_to_base"]
         prof = pa.liquidity_profile(float(p["quantity"]), price, adv or None, spread, participation,
                                     daily_vol=daily_vol, stressed=stressed)
         mv = abs(float(p["quantity"]) * price)
@@ -628,7 +638,7 @@ def liquidity(book: Optional[str] = None, participation: float = 0.20,
     # the square-root-of-time rule, which assumes iid daily P&L — daily returns are vol-autocorrelated, so this
     # is a lower bound in calm regimes, not a conservative one.
     lvar = None
-    if var_1d is not None:
+    if var_1d is not None and not unpriced:
         from api.calculations.var_model import scale_horizon
         horizon = max(1, int(math.ceil(worst)))
         var_h = scale_horizon(abs(var_1d), horizon)
@@ -639,7 +649,7 @@ def liquidity(book: Optional[str] = None, participation: float = 0.20,
                 "exit_cost_stressed": round(total_stressed, 2),
                 "lvar": round(var_h + total_stressed, 2),
                 "horizon_rule": "sqrt-of-time from the 1-day VaR (assumes iid daily P&L)"}
-    return {"available": True, "participation_rate": participation, "positions": rows,
+    return {"available": True, "currency": base, "participation_rate": participation, "positions": rows,
             "liquidity_cost_total": round(total_cost, 2), "gross_market_value": round(total_mv, 2),
             "max_days_to_liquidate": round(worst, 2),
             "impact_cost_total": round(total_impact, 2),

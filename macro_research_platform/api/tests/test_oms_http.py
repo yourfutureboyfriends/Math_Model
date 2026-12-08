@@ -322,3 +322,35 @@ def test_vwap_approved_parent_reaches_paper_endpoint_once(env, monkeypatch):
     assert response.json()["oms"]["state"] == "acknowledged"
     assert c["pm"].post(route, json={"mode": "broker_paper"}).status_code == 409
     assert [call[2]["advanced_instructions"] for call in session.calls] == [{"algorithm": "VWAP"}]
+
+
+def test_active_halt_blocks_submission_with_governance_disabled(env, monkeypatch):
+    from api import governance
+    from api.oms import modes
+
+    clients, _ = env
+    broker = FakeBroker()
+    modes.set_adapter_factory(lambda mode: broker)
+    order_id = _approved(clients)
+    monkeypatch.setattr(governance, "settings", lambda: {"enabled": False})
+    monkeypatch.setattr(governance, "active_halt", lambda: {"kind": "manual", "reason": "risk review"})
+    response = clients["pm"].post(f"/api/v1/orders/{order_id}/execute", json={"mode": "broker_paper"})
+    assert response.status_code == 409
+    assert response.json()["detail"]["message"] == "execution halted"
+    assert broker.submits == 0
+
+
+def test_halt_requests_cancellation_of_working_paper_order(env):
+    from api import governance, audit_store
+    from api.oms import modes, service
+    clients, _ = env
+    broker = FakeBroker()
+    modes.set_adapter_factory(lambda mode: broker)
+    oid = _approved(clients)
+    response = clients["pm"].post(f"/api/v1/orders/{oid}/execute", json={"mode": "broker_paper"})
+    assert response.status_code == 200, response.text
+    order_id = response.json()["oms"]["id"]
+    governance.start_halt("manual", "control test", "risk", test=True)
+    assert service.get(order_id)["state"] in ("cancelled", "cancel_pending")
+    log = next(r for r in audit_store.list_decisions() if r["action"] == "cancel_all_requested")
+    assert log["after_state"][0]["id"] == order_id

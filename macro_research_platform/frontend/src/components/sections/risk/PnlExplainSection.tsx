@@ -3,7 +3,10 @@
  * basis points of NAV, split into market (beta to SPY), sector (beta to the sector's SPDR ETF over SPY), stock-specific
  * and currency; by book, asset class and sector; and every position with its legs. Backend: /api/v1/fund/pnl-explain.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
 import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { fixedDp } from '@/lib/format';
@@ -32,6 +35,7 @@ export function PnlExplainSection() {
   const [d, setD] = useState<PnlResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const theme = useChartTheme();
   const load = useCallback(async () => {
     setBusy(true);
     try { setD(await apiCall<PnlResponse>('/api/v1/fund/pnl-explain')); setErr(null); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
@@ -42,7 +46,28 @@ export function PnlExplainSection() {
     return () => clearInterval(t);
   }, [load]);
   const ccy = d?.base_currency ?? '';
-  const legs = waterfall(d?.components);
+  const legs = useMemo(() => waterfall(d?.components), [d?.components]);
+  const legOption = useMemo<EChartsCoreOption | null>(() => {
+    if (!legs.length) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 8, right: 56, top: 8, bottom: 16, containLabel: true },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => (typeof v === 'number' ? money(v) : String(v)) },
+      xAxis: { ...ax, type: 'value', axisLabel: { formatter: (v: number) => money(v), color: theme.mutedText, fontSize: 10 } },
+      yAxis: { ...ax, type: 'category', inverse: true, data: legs.map((l) => l.label), axisLine: { show: false }, splitLine: { show: false } },
+      series: [{
+        type: 'bar',
+        barMaxWidth: 15,
+        data: legs.map((l) => ({
+          value: Number(fixedDp(l.value, 0)),
+          itemStyle: { borderRadius: l.value >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4], color: l.value >= 0 ? alpha(theme.green, 0.82) : alpha(theme.red, 0.82) },
+        })),
+        label: { show: true, position: 'right', formatter: (p: { value?: unknown }) => money(Number(p.value ?? 0)), fontSize: 10, fontFamily: theme.mono, color: theme.textStrong },
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: theme.borderStrong }, label: { show: false }, data: [{ xAxis: 0 }] },
+      }],
+    };
+  }, [legs, theme]);
   return (
     <section id="pnl-explain" className="terminal-section">
       <div className="section-header"><h2 className="section-title">Today&apos;s P&amp;L Explained</h2>
@@ -61,13 +86,16 @@ export function PnlExplainSection() {
             {!!d.contributors?.length && <div className="text-2xs mt-1"><span className="text-text-tertiary">Helped: </span><span className="text-green">{d.contributors.join(', ')}</span></div>}
             {!!d.detractors?.length && <div className="text-2xs"><span className="text-text-tertiary">Hurt: </span><span className="text-red">{d.detractors.join(', ')}</span></div>}
           </div>
-          <div className="bg-surface-1 border border-border p-2">
-            <div className="text-2xs uppercase tracking-wider text-text-tertiary mb-1">Where it came from</div>
-            {legs.map((l) => <div key={l.label} className="flex items-center gap-2 text-xs py-0.5">
-              <span className="w-40 text-text-secondary">{l.label}</span>
-              <span className={cn('w-24 text-right font-mono', tone(l.value))}>{money(l.value)}</span>
-              <span className={cn('w-20 text-right font-mono text-2xs', tone(l.value))}>{bps(d.nav ? (l.value / d.nav) * 1e4 : null)}</span>
-            </div>)}
+          <div className="rounded-lg bg-surface-1 border border-border p-2.5">
+            <div className="text-2xs font-semibold uppercase tracking-wider text-text-tertiary mb-1">Where it came from</div>
+            {legOption && <EChart height={Math.max(125, legs.length * 26 + 24)} ariaLabel="Intraday P&L factor attribution waterfall" option={legOption} />}
+            <div className="mt-1.5 border-t border-border-subtle pt-1.5">
+              {legs.map((l) => <div key={l.label} className="flex items-center gap-2 text-xs py-0.5">
+                <span className="w-40 text-text-secondary">{l.label}</span>
+                <span className={cn('w-24 text-right font-mono', tone(l.value))}>{money(l.value)}</span>
+                <span className={cn('w-20 text-right font-mono text-2xs', tone(l.value))}>{bps(d.nav ? (l.value / d.nav) * 1e4 : null)}</span>
+              </div>)}
+            </div>
             <div className="text-2xs text-text-tertiary mt-1">Market = beta to SPY × SPY&apos;s move; sector = beta to the sector&apos;s SPDR ETF × its move over SPY; specific = the rest (the stock&apos;s own news).</div>
           </div>
         </div>

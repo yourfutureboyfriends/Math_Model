@@ -5,6 +5,7 @@ module resolves a stable identity for every artifact, derives its effective stag
 than from a stored label, and routes a transition request to the adapter that actually owns serving.
 Where the evidence a gate requires does not exist, the request is recorded as an explicit hold.
 """
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -217,7 +218,7 @@ def status():
                                  else 'Serves as the default reference model; there is no promotion to retire or roll back.')})
     path = autonomous.runtime_directory() / 'registry.sqlite'
     if path.exists():
-        with sqlite3.connect('file:' + str(path) + '?mode=ro', uri=True) as c:
+        with connect_db('file:' + str(path) + '?mode=ro', uri=True) as c:
             for identity, manifest, stage in c.execute('SELECT id,manifest,stage FROM artifacts'):
                 m = json.loads(manifest)
                 records.append({'id': 'institutional:' + identity, 'family': 'institutional', 'task': 'multi-task',
@@ -360,7 +361,7 @@ def _institutional_transition(artifact, action, record):
     if not path.exists():
         return {'decision': 'hold', 'reason': 'No institutional registry present'}
     registry = ModelRegistry(path)
-    with sqlite3.connect('file:' + str(path) + '?mode=ro', uri=True) as c:
+    with connect_db('file:' + str(path) + '?mode=ro', uri=True) as c:
         row = c.execute('SELECT stage FROM artifacts WHERE id=?', (artifact,)).fetchone()
     if row is None:
         return {'decision': 'hold', 'reason': 'Artifact not registered'}

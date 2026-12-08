@@ -25,6 +25,7 @@ Reactions are measured on prices as traded. Sources: Yahoo Finance (consensus, r
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -47,7 +48,7 @@ def _now() -> str:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:

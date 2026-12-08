@@ -130,10 +130,7 @@ def init_db() -> None:
 
 def _audit(action: str, text: str, user: str, target: str, before: Any = None, after: Any = None) -> None:
     from api import audit_store
-    try:
-        audit_store.add_decision(action, text, user=user, target=target, before_state=before, after_state=after)
-    except Exception:                                                          # noqa: BLE001 — never block a control
-        pass
+    audit_store.add_decision(action, text, user=user, target=target, before_state=before, after_state=after)
 
 
 # ── settings ─────────────────────────────────────────────────────────────────
@@ -589,6 +586,8 @@ def start_halt(kind: str, reason: str, user: str = "system", test: bool = False)
         c.execute("INSERT INTO gov_halts (active, kind, reason, started_at, started_by, incident_id, test) VALUES (1,?,?,?,?,?,?)",
                   (kind, reason[:1000], _now(), user, iid, 1 if test else 0))
         c.commit()
+    from api.oms.service import cancel_all
+    cancel_all(user)
     _audit("execution_halted", f"Execution halted ({'test' if test else kind}): {reason}", user, "controls")
     return active_halt()
 

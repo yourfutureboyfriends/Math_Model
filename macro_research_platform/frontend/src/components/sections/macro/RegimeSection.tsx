@@ -1,10 +1,15 @@
-// Phase 8 — Regime Classification Section (Redesigned) + Phase 1E Store Integration
+// Phase 8 — Regime Classification Section (Upgraded with Probability Distribution Chart) + Phase 1E Store Integration
 // Dense panel using macroStore for live regime data
 
+import { useMemo } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
 import { cn } from '@/lib/utils';
 import { ComputedTag } from '@/components/ui/ComputedTag';
 import { SkeletonCard } from '@/components/ui';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
 import { useMacroStore } from '@/store/macroStore';
+import { fixedDp } from '@/lib/format';
 import { fmtDuration, fmtProbability, fmtRegime } from '@/utils/format';
 import type { RegimeData } from '@/types';
 import { RegimeCrossCheck } from './RegimeCrossCheck';
@@ -15,13 +20,76 @@ interface RegimeSectionProps {
 }
 
 export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
-  // Use macro store for live regime data; the full dashboard payload carries the
-  // interpretations the store's summary doesn't keep.
   const regime = useMacroStore((state) => state.regime);
   const fullRegime: RegimeData | undefined = useMacroStore((state) => state.fullDashboard?.regime);
   const data = dataProp ?? fullRegime;
-  const probs = Object.entries(regime.probabilities ?? {}).filter(([, p]) => p !== null && p !== undefined);
+  const probs = useMemo(
+    () =>
+      Object.entries(regime.probabilities ?? {})
+        .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]))
+        .sort((a, b) => b[1] - a[1]),
+    [regime.probabilities],
+  );
   const isLoading = useMacroStore((state) => state.meta.dataStatus === 'loading');
+  const theme = useChartTheme();
+
+  const currentRegime = regime.current || data?.current;
+
+  const probOption = useMemo<EChartsCoreOption | null>(() => {
+    if (!probs.length) return null;
+    const ax = axisStyle(theme);
+    const normCurrent = (currentRegime ?? '').toLowerCase();
+    return {
+      grid: { left: 8, right: 42, top: 8, bottom: 8, containLabel: true },
+      toolbox: { show: false },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        valueFormatter: (v: unknown) => (typeof v === 'number' ? `${fixedDp(v, 1)}%` : String(v)),
+      },
+      xAxis: { type: 'value', min: 0, max: 100, show: false },
+      yAxis: {
+        type: 'category',
+        inverse: true,
+        data: probs.map(([k]) => fmtRegime(k)),
+        ...ax,
+        axisLine: { show: false },
+        splitLine: { show: false },
+      },
+      series: [
+        {
+          type: 'bar',
+          barMaxWidth: 14,
+          data: probs.map(([k, p]) => {
+            const pctVal = Number(fixedDp(p <= 1 ? p * 100 : p, 1));
+            const isTop = normCurrent && k.toLowerCase().includes(normCurrent.split(' ')[0]);
+            const col = k.toLowerCase().includes('goldilocks')
+              ? theme.green
+              : k.toLowerCase().includes('stagflation') || k.toLowerCase().includes('crisis')
+                ? theme.red
+                : k.toLowerCase().includes('slowdown')
+                  ? theme.amber
+                  : theme.series[0];
+            return {
+              value: pctVal,
+              itemStyle: {
+                borderRadius: [0, 4, 4, 0],
+                color: isTop ? col : alpha(col, 0.55),
+              },
+            };
+          }),
+          label: {
+            show: true,
+            position: 'right',
+            formatter: '{c}%',
+            fontSize: 10,
+            fontFamily: theme.mono,
+            color: theme.textStrong,
+          },
+        },
+      ],
+    };
+  }, [currentRegime, probs, theme]);
 
   if (isLoading && !data) {
     return (
@@ -37,22 +105,19 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
     );
   }
 
-  // Prioritize store data, fallback to props
-  const currentRegime = regime.current || data?.current;
-
   // Normalize confidence to a 0-100 percentage (handles string, null, undefined).
-  // The store holds regime.confidence as a 0-1 fraction (e.g. 0.762); this component
-  // treats confidence as a 0-100 percentage (width %, /100 for fmtProbability). Without
-  // rescaling, 0.762 rendered as "1% CONFIDENCE" instead of 76%.
   const rawConfidence = regime.confidence ?? data?.confidenceScore ?? null;
-  let confidence = typeof rawConfidence === 'number' ? rawConfidence
-    : typeof rawConfidence === 'string' ? parseFloat(rawConfidence) || null
-    : null;
+  let confidence =
+    typeof rawConfidence === 'number'
+      ? rawConfidence
+      : typeof rawConfidence === 'string'
+        ? parseFloat(rawConfidence) || null
+        : null;
   if (confidence !== null && confidence > 0 && confidence <= 1) {
-    confidence = confidence * 100;  // fraction -> percentage
+    confidence = confidence * 100;
   }
 
-  const duration = regime.duration ?? data?.duration;   // 0 is a real reading (a regime confirmed this month), not missing
+  const duration = regime.duration ?? data?.duration;
 
   if (!currentRegime) {
     return (
@@ -90,7 +155,6 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
 
   return (
     <div className="terminal-section">
-      {/* Section Header */}
       <div className="section-header mb-3">
         <div className="section-header-left">
           <span className="section-tag" aria-hidden />
@@ -103,57 +167,46 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
       </div>
 
       <div className="space-y-3">
-        {/* Current Regime Card */}
-        <div className={cn('p-3 border', getRegimeBg(currentRegime))}>
+        {/* Current Regime Hero Card + Probability Distribution Graphic */}
+        <div className={cn('rounded-lg p-3.5 border', getRegimeBg(currentRegime))}>
           <div className="flex items-center justify-between mb-2">
             <div>
-              <div className="text-2xs text-text-secondary uppercase tracking-wider mb-0.5">
-                Current Regime
-              </div>
-              <div className={cn('text-lg font-mono font-bold', getRegimeColor(currentRegime))}>
+              <div className="text-2xs text-text-secondary uppercase tracking-wider mb-0.5">Current Regime</div>
+              <div className={cn('text-xl font-mono font-bold tracking-tight', getRegimeColor(currentRegime))}>
                 {fmtRegime(currentRegime)}
               </div>
             </div>
             <div className="text-right">
-              <div className="text-2xs text-text-secondary uppercase tracking-wider mb-0.5">
-                Duration
-              </div>
-              <div className="text-sm font-mono text-text-primary">
+              <div className="text-2xs text-text-secondary uppercase tracking-wider mb-0.5">Duration</div>
+              <div className="text-sm font-mono font-semibold text-text-primary">
                 {duration == null ? '—' : duration < 1 ? '< 1 month' : fmtDuration(duration)}
               </div>
             </div>
           </div>
 
-          {/* Confidence Score Bar */}
           {confidence && (
             <div className="mt-3">
               <div className="flex items-center justify-between text-2xs mb-1">
                 <span className="text-text-tertiary">Confidence</span>
-                <span className="font-mono text-text-primary">{fmtProbability(confidence / 100)}</span>
+                <span className="font-mono font-semibold text-text-primary">{fmtProbability(confidence / 100)}</span>
               </div>
-              <div className="h-1 bg-surface-4">
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-4">
                 <div
-                  className="h-full bg-bloomberg transition-all duration-500"
+                  className="h-full rounded-full bg-bloomberg transition-all duration-500"
                   style={{ width: `${Math.min(100, confidence)}%` }}
                 />
               </div>
             </div>
           )}
 
-          {/* Regime Probabilities from Store */}
-          {probs.length > 0 && (
+          {probOption && (
             <div className="mt-3 pt-3 border-t border-border-subtle">
-              <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">Probabilities</div>
-              <div className="grid grid-cols-2 gap-2">
-                {probs.map(([key, prob]) => (
-                  prob != null && (
-                    <div key={key} className="flex items-center justify-between">
-                      <span className="text-xs text-text-secondary capitalize">{key}</span>
-                      <span className="font-mono text-xs text-text-primary">{fmtProbability(prob)}</span>
-                    </div>
-                  )
-                ))}
-              </div>
+              <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Probability Distribution</div>
+              <EChart
+                height={Math.max(96, probs.length * 24 + 16)}
+                ariaLabel="Macro regime probability distribution"
+                option={probOption}
+              />
             </div>
           )}
           <RegimeCrossCheck signalRegime={currentRegime} />
@@ -161,59 +214,72 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
 
         {/* Factor Impacts Table */}
         {data?.interpretations && data.interpretations.length > 0 && (
-          <div className="border border-border bg-surface-1">
+          <div className="overflow-hidden rounded-lg border border-border bg-surface-1">
             <div className="px-3 py-2 border-b border-border-subtle bg-surface-2">
-              <span className="text-2xs text-text-tertiary uppercase tracking-wider">Factor Impacts</span>
+              <span className="text-2xs font-semibold text-text-tertiary uppercase tracking-wider">Factor Impacts</span>
             </div>
-            <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table"><table className="w-full">
-              <thead>
-                <tr className="border-b border-border-subtle">
-                  <th className="text-left py-1.5 px-3 text-2xs text-text-tertiary uppercase font-medium">Factor</th>
-                  <th className="text-left py-1.5 px-3 text-2xs text-text-tertiary uppercase font-medium">Impact</th>
-                  <th className="text-right py-1.5 px-3 text-2xs text-text-tertiary uppercase font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(data.interpretations ?? []).map((interp) => (
-                  <tr key={interp.factor} className="border-b border-border-subtle last:border-0">
-                    <td className="py-2 px-3 text-sm text-text-primary">{interp.factor}</td>
-                    <td className="py-2 px-3 text-sm text-text-secondary">{interp.impact}</td>
-                    <td className="py-2 px-3 text-right">
-                      {/* An absent series arrives as impact "Unavailable" with a neutral colour.
-                          Rendering that as NEUTRAL made missing data look like a dead-centre
-                          reading, which is the one distinction this row has to preserve. */}
-                      {/* "warning" rows (Rising inflation, Tight liquidity, Weak growth) used to fall through to
-                          NEUTRAL, so the tag contradicted the reading beside it. */}
-                      <span className={interp.color === 'success' ? 'signal-tag bullish' : interp.color === 'danger' ? 'signal-tag bearish'
-                        : interp.color === 'warning' ? 'signal-tag warning' : 'signal-tag neutral'}>
-                        {interp.color === 'success' ? 'UP' : interp.color === 'danger' ? 'DOWN' : interp.color === 'warning' ? 'WATCH'
-                          : interp.impact === 'Unavailable' ? 'N/A' : 'NEUTRAL'}
-                      </span>
-                    </td>
+            <div className="workspace-table-scroll" tabIndex={0} role="group" aria-label="Scrollable data table">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-border-subtle">
+                    <th className="text-left py-1.5 px-3 text-2xs text-text-tertiary uppercase font-medium">Factor</th>
+                    <th className="text-left py-1.5 px-3 text-2xs text-text-tertiary uppercase font-medium">Impact</th>
+                    <th className="text-right py-1.5 px-3 text-2xs text-text-tertiary uppercase font-medium">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table></div>
+                </thead>
+                <tbody>
+                  {(data.interpretations ?? []).map((interp) => (
+                    <tr key={interp.factor} className="border-b border-border-subtle last:border-0 hover:bg-surface-2/40">
+                      <td className="py-2 px-3 text-sm font-medium text-text-primary">{interp.factor}</td>
+                      <td className="py-2 px-3 text-sm text-text-secondary">{interp.impact}</td>
+                      <td className="py-2 px-3 text-right">
+                        <span
+                          className={
+                            interp.color === 'success'
+                              ? 'signal-tag bullish'
+                              : interp.color === 'danger'
+                                ? 'signal-tag bearish'
+                                : interp.color === 'warning'
+                                  ? 'signal-tag warning'
+                                  : 'signal-tag neutral'
+                          }
+                        >
+                          {interp.color === 'success'
+                            ? 'UP'
+                            : interp.color === 'danger'
+                              ? 'DOWN'
+                              : interp.color === 'warning'
+                                ? 'WATCH'
+                                : interp.impact === 'Unavailable'
+                                  ? 'N/A'
+                                  : 'NEUTRAL'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
         <RegimeEvidence drivers={data?.drivers} record={data?.callRecord} current={data?.current ?? ''} />
 
-        {/* Regime History */}
+        {/* Regime History Ribbon */}
         {data?.history && data.history.length > 0 && (
-          <div className="p-3 border border-border bg-surface-1">
-            <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-2">History</div>
-            <div className="flex flex-wrap gap-1">
+          <div className="rounded-lg p-3 border border-border bg-surface-1">
+            <div className="text-2xs font-semibold text-text-tertiary uppercase tracking-wider mb-2">Recent Regime Trajectory</div>
+            <div className="flex flex-wrap gap-1.5">
               {data.history.slice(-6).map((h, idx) => {
                 const regimeColor = getRegimeColor(h.regime);
                 const fmtRegimeDate = (d: string) => d.split('T')[0];
                 const fmtRegimeName = (r: string) => {
                   const names: Record<string, string> = {
-                    'Goldilocks': 'Goldilocks',
-                    'Reflation': 'Reflation',
-                    'Stagflation': 'Stagflation',
-                    'Slowdown': 'Slowdown',
-                    'Slow': 'Slowdown',
+                    Goldilocks: 'Goldilocks',
+                    Reflation: 'Reflation',
+                    Stagflation: 'Stagflation',
+                    Slowdown: 'Slowdown',
+                    Slow: 'Slowdown',
                   };
                   return names[r] || r;
                 };
@@ -221,12 +287,16 @@ export function RegimeSection({ data: dataProp }: RegimeSectionProps) {
                   <div
                     key={idx}
                     className={cn(
-                      'px-2 py-1 text-2xs font-mono',
-                      regimeColor === 'text-green' ? 'text-green bg-green-dim' :
-                      regimeColor === 'text-amber' ? 'text-amber bg-amber-dim' :
-                      regimeColor === 'text-red' ? 'text-red bg-red-dim' :
-                      regimeColor === 'text-blue' ? 'text-blue bg-blue-dim' :
-                      'text-text-secondary bg-surface-2'
+                      'rounded px-2.5 py-1 text-2xs font-mono border',
+                      regimeColor === 'text-green'
+                        ? 'text-green bg-green-dim border-green/30'
+                        : regimeColor === 'text-amber'
+                          ? 'text-amber bg-amber-dim border-amber/30'
+                          : regimeColor === 'text-red'
+                            ? 'text-red bg-red-dim border-red/30'
+                            : regimeColor === 'text-blue'
+                              ? 'text-blue bg-blue-dim border-blue/30'
+                              : 'text-text-secondary bg-surface-2 border-border-subtle',
                     )}
                     title={`${h.date}: ${h.regime}`}
                   >

@@ -1,3 +1,4 @@
+import { currentToken } from '../lib/sessionToken';
 /**
  * Macro Store — Single Source of Truth for All Frontend Data
  *
@@ -475,6 +476,7 @@ export const useMacroStore = create<MacroState>()(
           set({ health: { ...(get().health ?? initialHealth()), connection: 'connecting' } });
 
           ws.onopen = () => {
+            ws?.send(JSON.stringify({ token: currentToken }));
             devLog('[MacroStore] WebSocket connected');
             reconnectAttempts = 0;
             // Connection health only. A connected price socket says nothing about whether macro observations are

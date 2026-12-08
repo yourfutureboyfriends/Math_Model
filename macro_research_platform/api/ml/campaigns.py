@@ -29,6 +29,7 @@ operator reading them elsewhere, or reading the SQLite files directly.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import hashlib
 import json
 import math
@@ -74,7 +75,7 @@ def implementation_digest():
 @contextmanager
 def connect():
     L.ROOT.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(L.ROOT / 'evaluation.sqlite', timeout=30, isolation_level=None)
+    c = connect_db(L.ROOT / 'evaluation.sqlite', timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL')
     c.execute('''CREATE TABLE IF NOT EXISTS campaigns (id TEXT PRIMARY KEY, name TEXT, owner TEXT, state TEXT NOT NULL,

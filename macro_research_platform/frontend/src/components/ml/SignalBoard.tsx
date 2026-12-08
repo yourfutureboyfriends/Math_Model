@@ -4,8 +4,12 @@
  *    shallow networks' range, the serving model and its out-of-sample skill; tasks being fitted say so.
  *  - TaskHero: the selected task's served signal as a header strip on the per-task tabs.
  */
+import { useMemo } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
+import { EChart, type ECharts } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
 import { AnimatedText } from './ui/AnimatedText';
-import { pct } from '@/lib/format';
+import { fixedDp, pct } from '@/lib/format';
 import { Hint } from './ui/Controls';
 import { KNOWN_TASKS, setMlTab, setMlTask, skillText, useMlTask } from './mlShared';
 import type { MlTaskRow } from '@/types/ml';
@@ -50,33 +54,110 @@ function HeadlineNote({ h }: { h: { label: string; probability: number; model: s
 
 export function SignalBoard({ tasks }: { tasks: MlTaskRow[] | undefined }) {
   const sel = useMlTask();
+  const theme = useChartTheme();
   const rows: MlTaskRow[] = tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }));
+  const readyRows = useMemo(() => rows.filter((r) => r.ready && r.signal), [rows]);
+
+  const overviewOption = useMemo<EChartsCoreOption | null>(() => {
+    if (readyRows.length < 2) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 8, right: 24, top: 28, bottom: 20, containLabel: true },
+      toolbox: { show: false },
+      legend: { show: true, top: 0, left: 0 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${v}%` },
+      xAxis: { ...ax, type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: theme.mutedText, fontSize: 10 } },
+      yAxis: {
+        ...ax,
+        type: 'category',
+        inverse: true,
+        data: readyRows.map((r) => (r.title.length > 26 ? `${r.title.slice(0, 25)}…` : r.title)),
+        axisLine: { show: false },
+        splitLine: { show: false },
+      },
+      series: [
+        {
+          name: 'Base Rate',
+          type: 'bar',
+          barMaxWidth: 9,
+          itemStyle: { color: alpha(theme.mutedText, 0.45), borderRadius: [0, 3, 3, 0] },
+          data: readyRows.map((r) => Number(fixedDp((r.base_rate ?? 0) * 100, 1))),
+        },
+        {
+          name: 'Served Prob',
+          type: 'bar',
+          barMaxWidth: 9,
+          data: readyRows.map((r) => {
+            const sk = r.signal?.skill_vs_base_rate ?? 0;
+            return {
+              value: Number(fixedDp((r.signal?.probability ?? 0) * 100, 1)),
+              taskId: r.task,
+              itemStyle: {
+                borderRadius: [0, 3, 3, 0],
+                color: sk > 0 ? theme.series[0] : sk < 0 ? theme.amber : theme.accent,
+              },
+            };
+          }),
+        },
+      ],
+    };
+  }, [readyRows, theme]);
+
+  const handleReady = (chart: ECharts) => {
+    chart.off('click');
+    chart.on('click', (p: unknown) => {
+      const id = (p as { data?: { taskId?: string } })?.data?.taskId;
+      if (id) {
+        setMlTask(id);
+        setMlTab('lab');
+      }
+    });
+  };
+
   return (
-    <div className="ml-board" aria-label="Served signal per task">
-      {rows.map((t) => {
-        const s = t.signal;
-        const open = () => { setMlTask(t.task); setMlTab('lab'); };
-        return (
-          <button key={t.task} type="button" className="ml-card" data-selected={sel === t.task} onClick={open} title={t.question ?? undefined}>
-            <div className="ml-card-title">{t.title}</div>
-            {t.ready && s ? <>
-              <div className="flex items-end justify-between gap-2">
-                <span className="ml-card-value"><AnimatedText value={pct(s.probability)} /></span>
-                <span className={`font-mono text-[11px] ${tone(s.skill_vs_base_rate)}`}>skill {skillText(s.skill_vs_base_rate)}</span>
-              </div>
-              <Gauge p={s.probability} range={t.network_range} base={t.base_rate} />
-              {t.headline && <HeadlineNote h={t.headline} />}
-              <div className="ml-card-meta">
-                {s.model === 'autonomous_tft'
-                  ? <Hint text="Promoted by automated evidence gates without a PM or risk approval"><span className="ml-pill" data-tone="warn">{modelLabel(s.model)} · no sign-off</span></Hint>
-                  : <span className="ml-pill" data-tone="prod">{modelLabel(s.model)}</span>}
-                {t.flags?.length ? <span className="ml-pill" data-tone="warn">⚠ {t.flags.length} data</span> : <span className="ml-pill" data-tone="ok">data ✓</span>}
-                {t.as_of && <span className="ml-auto font-mono">{t.as_of}</span>}
-              </div>
-            </> : <Busy t={t} />}
-          </button>
-        );
-      })}
+    <div className="space-y-3">
+      {overviewOption && (
+        <div className="rounded-xl border border-border bg-surface-1 p-3">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-2xs font-semibold uppercase tracking-wider text-text-secondary">
+              Served Probability vs Historical Base Rate ({readyRows.length} active tasks)
+            </span>
+            <span className="text-[10px] text-text-tertiary">Click any bar to inspect in Model Lab</span>
+          </div>
+          <EChart
+            height={Math.max(150, readyRows.length * 26 + 44)}
+            option={overviewOption}
+            onReady={handleReady}
+            ariaLabel="ML served probability versus base rate comparison"
+          />
+        </div>
+      )}
+      <div className="ml-board" aria-label="Served signal per task">
+        {rows.map((t) => {
+          const s = t.signal;
+          const open = () => { setMlTask(t.task); setMlTab('lab'); };
+          return (
+            <button key={t.task} type="button" className="ml-card" data-selected={sel === t.task} onClick={open} title={t.question ?? undefined}>
+              <div className="ml-card-title">{t.title}</div>
+              {t.ready && s ? <>
+                <div className="flex items-end justify-between gap-2">
+                  <span className="ml-card-value"><AnimatedText value={pct(s.probability)} /></span>
+                  <span className={`font-mono text-[11px] ${tone(s.skill_vs_base_rate)}`}>skill {skillText(s.skill_vs_base_rate)}</span>
+                </div>
+                <Gauge p={s.probability} range={t.network_range} base={t.base_rate} />
+                {t.headline && <HeadlineNote h={t.headline} />}
+                <div className="ml-card-meta">
+                  {s.model === 'autonomous_tft'
+                    ? <Hint text="Promoted by automated evidence gates without a PM or risk approval"><span className="ml-pill" data-tone="warn">{modelLabel(s.model)} · no sign-off</span></Hint>
+                    : <span className="ml-pill" data-tone="prod">{modelLabel(s.model)}</span>}
+                  {t.flags?.length ? <span className="ml-pill" data-tone="warn">⚠ {t.flags.length} data</span> : <span className="ml-pill" data-tone="ok">data ✓</span>}
+                  {t.as_of && <span className="ml-auto font-mono">{t.as_of}</span>}
+                </div>
+              </> : <Busy t={t} />}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

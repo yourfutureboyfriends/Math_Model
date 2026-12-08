@@ -244,7 +244,15 @@ function RebalanceTab() {
 
   const load = useCallback(async () => {
     setLoading(true); setStaged(null);
-    try { setData(await fetch('/api/v1/portfolio/rebalance?book=Macro').then((r) => r.json())); }
+    try {
+      const r = await fetch('/api/v1/portfolio/rebalance?book=Macro');
+      if (!r.ok) { setData(null); setStaged(`Rebalance unavailable (HTTP ${r.status})`); return; }
+      const j = await r.json();
+      setData(j && Array.isArray(j.weights) ? j : null);
+    } catch {
+      setData(null);
+      setStaged('Rebalance unavailable (network error)');
+    }
     finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);

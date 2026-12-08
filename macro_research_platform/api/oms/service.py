@@ -754,3 +754,22 @@ def summary_for_idea(idea_id: int) -> Optional[Dict[str, Any]]:
 
 __all__ = ["init_db", "claim", "submit", "apply_report", "reconcile", "reconcile_all", "request_cancel", "bust",
            "get", "list_orders", "executions", "events", "reservations", "ClaimRefused", "fill_context"]
+
+
+def cancel_all(user: str):
+    from api import audit_store
+    from api.oms import modes
+    out = []
+    for o in list_orders("working", limit=-1):
+        if o["state"] == "cancel_pending":
+            out.append({"id": o["id"], "state": o["state"], "note": "already requested"})
+            continue
+        try:
+            r = request_cancel(o["id"], modes.adapter_for(o["execution_mode"]), user)
+            out.append({"id": o["id"], "state": r["state"], "confirmed": r["state"] == "cancelled"})
+        except Exception as e:                                                 # noqa: BLE001 — report per order
+            out.append({"id": o["id"], "state": o["state"], "error": str(e)})
+    audit_store.add_decision("cancel_all_requested", f"Cancel requested for {len(out)} working order(s)",
+                                              user=user, target="oms", after_state=out)
+    return {"requested": out, "confirmed": sum(1 for r in out if r.get("confirmed")),
+            "note": "A cancel request is not a confirmed cancellation; positions are unchanged."}

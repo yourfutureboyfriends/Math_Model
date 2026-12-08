@@ -434,3 +434,16 @@ def var_backtest(losses: Sequence[float], var_forecasts: Sequence[float], conf: 
             "verdict": ("VaR is consistent with the realised losses" if zone == "green" and _chi2_sf(lr_pof, 1) > 0.05
                         else "VaR is under-forecasting losses — review the model" if ph > p
                         else "VaR is conservative (fewer breaches than expected)")}
+
+
+def full_revaluation_stress(positions: Sequence[Dict], scenario: Dict, base_currency: str = "USD") -> Dict:
+    """Nonlinear full-revaluation scenario P&L across equities, bonds, swaps, futures, FX, and options."""
+    from api.calculations.macro_risk import full_revaluation_scenario
+    return full_revaluation_scenario(positions, scenario, base_currency=base_currency)
+
+
+def nonlinear_var_es(positions: Sequence[Dict], scenarios: Sequence[Dict],
+                     conf: float = 0.95, base_currency: str = "USD") -> Dict:
+    """Full-revaluation nonlinear VaR and Expected Shortfall over macro shock scenarios."""
+    from api.calculations.macro_risk import nonlinear_var_es as _nl_var_es
+    return _nl_var_es(positions, scenarios, conf=conf, base_currency=base_currency)

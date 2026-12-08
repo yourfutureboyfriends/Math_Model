@@ -7,12 +7,8 @@ import { LineChart } from '@/components/ui/LineChart';
 import { PriceChart } from '@/components/ui/PriceChart';
 import { CorrelationHeatmap } from '@/components/ui/CorrelationHeatmap';
 import { CATEGORICAL } from '@/lib/chartPalette';
-import { EChart } from '@/components/charts/EChart';
-import { axisStyle } from '../charts/EChart.lib';
-import { useChartTheme } from '../charts/EChart.lib';
-import { inkOn } from '../charts/EChart.lib';
-import { over } from '../charts/EChart.lib';
-import { color } from '../charts/EChart.lib';
+import { EChart, type ECharts } from '@/components/charts/EChart';
+import { alpha, axisStyle, color, inkOn, over, useChartTheme } from '../charts/EChart.lib';
 import { Chg, ErrorBox, Loading, Panel, Spark } from './shared';
 import { useSort } from './useSort';
 import { fmtBig } from './shared.lib';
@@ -68,37 +64,77 @@ export function EvtsView({ onOpen }: { onOpen: (s: string) => void }) {
 export function WcrsView({ onOpen }: { onOpen: (s: string) => void }) {
   const { data, error, loading } = useJSON<WcrsResponse>('/api/v1/mkt/wcrs', 300_000);
   const [view, setView] = useState<'rate' | 'chg'>('rate');
+  const theme = useChartTheme();
+  const strengthOption = useMemo(() => {
+    const rows = data?.strength_vs_usd ?? [];
+    if (!rows.length) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 8, right: 44, top: 8, bottom: 16, containLabel: true },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${v}%` },
+      xAxis: { ...ax, type: 'value', axisLabel: { formatter: '{value}%', color: theme.mutedText, fontSize: 10 } },
+      yAxis: { ...ax, type: 'category', inverse: true, data: rows.map((r) => r.ccy), axisLine: { show: false }, splitLine: { show: false } },
+      series: [{
+        name: 'vs USD 1D',
+        type: 'bar',
+        barMaxWidth: 14,
+        data: rows.map((r) => {
+          const pctVal = Number(fixedDp(r.usd_change_1d * 100, 2));
+          return {
+            value: pctVal,
+            ccy: r.ccy,
+            itemStyle: {
+              borderRadius: pctVal >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4],
+              color: pctVal >= 0 ? alpha(theme.green, 0.82) : alpha(theme.red, 0.82),
+            },
+          };
+        }),
+        label: { show: true, position: 'right', formatter: (p: { value?: unknown }) => `${Number(p.value ?? 0) >= 0 ? '+' : ''}${fixedDp(Number(p.value ?? 0), 2)}%`, fontSize: 10, fontFamily: theme.mono, color: theme.textStrong },
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: theme.borderStrong }, label: { show: false }, data: [{ xAxis: 0 }] },
+      }],
+    };
+  }, [data?.strength_vs_usd, theme]);
+
   if (loading && !data) return <Loading label="Loading FX rates…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
   const cs: string[] = data.currencies;
   const fmt = (v: number) => (v >= 100 ? fixedDp(v, 2) : v >= 1 ? fixedDp(v, 4) : fixedDp(v, 5));
+  const onBarReady = (c: ECharts) => {
+    c.off('click');
+    c.on('click', (p: unknown) => {
+      const ccy = (p as { data?: { ccy?: string } })?.data?.ccy;
+      if (ccy) onOpen(`${ccy}USD=X`);
+    });
+  };
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_260px] gap-3">
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-3">
         <Panel title={`Cross rates — ${view === 'rate' ? 'units of column per 1 row' : 'today’s change of row vs column'}`} right={
-          <div className="flex border border-border">{([['rate', 'Rates'], ['chg', '1-day %']] as const).map(([k, l]) => (
-            <button key={k} onClick={() => setView(k)} className={cn('px-2 py-0.5 text-2xs', view === k ? 'bg-bloomberg text-text-inverse' : 'text-text-secondary')}>{l}</button>))}</div>}>
+          <div className="flex rounded overflow-hidden border border-border">{([['rate', 'Rates'], ['chg', '1-day %']] as const).map(([k, l]) => (
+            <button key={k} onClick={() => setView(k)} className={cn('px-2 py-0.5 text-2xs transition-colors', view === k ? 'bg-bloomberg text-text-inverse font-semibold' : 'text-text-secondary hover:text-text-primary')}>{l}</button>))}</div>}>
           <div className="overflow-x-auto"><table className="text-[11px] font-mono tabular-nums">
             <thead><tr><th />{cs.map((c) => <th key={c} className="px-2 py-1 text-text-tertiary font-normal">{c}</th>)}</tr></thead>
             <tbody>{cs.map((b) => (
               <tr key={b} className="border-t border-border-subtle"><td className="pr-2 text-text-primary font-semibold">{b}</td>
                 {cs.map((q) => {
                   const v = view === 'rate' ? data.matrix[b][q] : data.change_1d[b][q];
+                  const intense = view === 'chg' && Math.abs(v) >= 0.004;
                   return b === q ? <td key={q} className="px-2 text-center text-text-tertiary bg-surface-2">—</td> :
                     <td key={q} onClick={() => onOpen(b === 'USD' ? `${q}=X` : `${b}${q}=X`)} title={`${b}/${q} — open chart`}
-                      className={cn('px-2 text-right cursor-pointer hover:bg-surface-3', view === 'chg' && (v > 0 ? 'text-green' : v < 0 ? 'text-red' : ''))}>
-                      {view === 'rate' ? fmt(v) : `${fixedDp((v * 100), 2)}`}</td>;
+                      className={cn('px-2 py-1 text-right cursor-pointer transition-colors hover:bg-surface-3',
+                        view === 'chg' && (v > 0 ? 'text-green' : v < 0 ? 'text-red' : ''),
+                        intense && v > 0 && 'bg-green/10',
+                        intense && v < 0 && 'bg-red/10')}>
+                      {view === 'rate' ? fmt(v) : `${v >= 0 ? '+' : ''}${fixedDp((v * 100), 2)}%`}</td>;
                 })}</tr>))}</tbody>
           </table></div>
         </Panel>
-        <Panel title="Strength vs USD today">
-          <ul className="space-y-1">{data.strength_vs_usd.map((r) => (
-            <li key={r.ccy} className="grid grid-cols-[2.5rem_1fr_4rem] items-center gap-2 text-2xs">
-              <span className="font-mono text-text-primary">{r.ccy}</span>
-              <span className="relative h-2 bg-surface-3"><span className={cn('absolute top-0 h-2', r.usd_change_1d >= 0 ? 'left-1/2 bg-green' : 'right-1/2 bg-red')}
-                style={{ width: `${Math.min(50, Math.abs(r.usd_change_1d) * 5000)}%` }} /></span>
-              <Chg v={r.usd_change_1d} /></li>))}</ul>
+        <Panel title="G10 / EM Strength vs USD (1D)">
+          {strengthOption && (
+            <EChart height={Math.max(220, data.strength_vs_usd.length * 24 + 28)} option={strengthOption} onReady={onBarReady} ariaLabel="Currency strength versus USD" />
+          )}
         </Panel>
       </div>
       <div className="text-[10px] text-text-tertiary">{data.note} {data.source} · {data.as_of}</div>
@@ -109,18 +145,53 @@ export function WcrsView({ onOpen }: { onOpen: (s: string) => void }) {
 // ── BTMM ─────────────────────────────────────────────────────────────────────
 export function BtmmView() {
   const { data, error, loading } = useJSON<BtmmResponse>('/api/v1/mkt/btmm', 3_600_000);
+  const theme = useChartTheme();
+  const ladderOption = useMemo(() => {
+    const pts = (data?.groups ?? [])
+      .flatMap((g) => g.rows)
+      .filter((r) => typeof r.value === 'number' && Number.isFinite(r.value) && r.value >= -2 && r.value < 25)
+      .slice(0, 14);
+    if (pts.length < 2) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 44, right: 16, top: 20, bottom: 42 },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${v}%` },
+      xAxis: { ...ax, type: 'category', data: pts.map((p) => (p.name.length > 14 ? `${p.name.slice(0, 13)}…` : p.name)), axisLabel: { color: theme.mutedText, fontSize: 10, rotate: 22 }, splitLine: { show: false } },
+      yAxis: { ...ax, type: 'value', scale: true, axisLabel: { formatter: '{value}%', color: theme.mutedText, fontSize: 10 } },
+      series: [{
+        name: 'Rate %',
+        type: 'bar',
+        barMaxWidth: 26,
+        data: pts.map((p) => ({
+          value: Number(fixedDp(p.value!, 2)),
+          itemStyle: {
+            borderRadius: [4, 4, 0, 0],
+            color: (p.change_1m_bp ?? 0) > 10 ? alpha(theme.red, 0.78) : (p.change_1m_bp ?? 0) < -10 ? alpha(theme.green, 0.78) : alpha(theme.series[0], 0.8),
+          },
+        })),
+        label: { show: true, position: 'top', formatter: '{c}%', fontSize: 9, fontFamily: theme.mono, color: theme.textStrong },
+      }],
+    };
+  }, [data?.groups, theme]);
+
   if (loading && !data) return <Loading label="Loading money markets from FRED…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
   return (
     <div className="space-y-3">
+      {ladderOption && (
+        <Panel title="Benchmark Rates & Money-Market Ladder (%)">
+          <EChart height={200} option={ladderOption} ariaLabel="Money market benchmark rates ladder" />
+        </Panel>
+      )}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         {data.groups.map((g) => (
           <Panel key={g.group} title={g.group}>
-            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><thead><tr className="text-text-tertiary"><th className="text-left font-normal">Rate</th><th className="text-right font-normal">Level</th>
-              <th className="text-right font-normal">1W</th><th className="text-right font-normal">1M</th><th className="text-right font-normal">3M</th><th className="text-right font-normal">1Y</th><th className="text-right font-normal hidden md:table-cell">90d</th></tr></thead>
+            <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable market data table"><table className="w-full text-2xs"><thead><tr className="text-text-tertiary"><th className="text-left font-normal pb-1">Rate</th><th className="text-right font-normal pb-1">Level</th>
+              <th className="text-right font-normal pb-1">1W</th><th className="text-right font-normal pb-1">1M</th><th className="text-right font-normal pb-1">3M</th><th className="text-right font-normal pb-1">1Y</th><th className="text-right font-normal pb-1 hidden md:table-cell">90d</th></tr></thead>
               <tbody>{g.rows.map((r) => (
-                <tr key={r.series} className="border-t border-border-subtle" title={`FRED ${r.series}${r.date ? ` · ${r.date}` : ''}`}>
+                <tr key={r.series} className="border-t border-border-subtle hover:bg-surface-3/60 transition-colors" title={`FRED ${r.series}${r.date ? ` · ${r.date}` : ''}`}>
                   <td className="py-1 text-text-primary">{r.name}</td><td className="text-right font-mono text-text-primary">{r.value == null ? '—' : `${fixedDp(r.value, 2)}%`}</td>
                   <td className="text-right"><Bp v={r.change_1w_bp} /></td><td className="text-right"><Bp v={r.change_1m_bp} /></td><td className="text-right"><Bp v={r.change_3m_bp} /></td><td className="text-right"><Bp v={r.change_1y_bp} /></td>
                   <td className="text-right hidden md:table-cell"><Spark values={r.spark} /></td></tr>))}</tbody></table></div>
@@ -208,15 +279,62 @@ export function ImapView({ onOpen }: { onOpen: (s: string) => void }) {
 export function CryptoView({ onOpen }: { onOpen: (s: string) => void }) {
   const { data, error, loading } = useJSON<CryptoResponse>('/api/v1/mkt/crypto?limit=100', 180_000);
   const { rows, th } = useSort(data?.rows);
+  const theme = useChartTheme();
+  const cryptoChart = useMemo(() => {
+    const top = (data?.rows ?? []).slice(0, 12).filter((r) => r.change_24h != null);
+    if (!top.length) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 44, right: 16, top: 20, bottom: 26 },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${v}%` },
+      xAxis: { ...ax, type: 'category', data: top.map((r) => r.coin), splitLine: { show: false } },
+      yAxis: { ...ax, type: 'value', axisLabel: { formatter: '{value}%', color: theme.mutedText, fontSize: 10 } },
+      series: [{
+        name: '24h Return',
+        type: 'bar',
+        barMaxWidth: 26,
+        data: top.map((r) => {
+          const pctVal = Number(fixedDp((r.change_24h ?? 0) * 100, 2));
+          return {
+            value: pctVal,
+            symbol: r.symbol,
+            itemStyle: {
+              borderRadius: pctVal >= 0 ? [4, 4, 0, 0] : [0, 0, 4, 4],
+              color: pctVal >= 0 ? alpha(theme.green, 0.82) : alpha(theme.red, 0.82),
+            },
+          };
+        }),
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: theme.borderStrong }, label: { show: false }, data: [{ yAxis: 0 }] },
+      }],
+    };
+  }, [data?.rows, theme]);
+
   if (loading && !data) return <Loading label="Loading crypto…" />;
   if (error) return <ErrorBox msg={error} />;
   if (!data) return null;
+  const up24 = (data.rows ?? []).filter((r) => (r.change_24h ?? 0) > 0).length;
+  const topGainer = [...(data.rows ?? [])].filter((r) => r.change_24h != null).sort((a, b) => (b.change_24h ?? -1) - (a.change_24h ?? -1))[0];
+  const onBarReady = (c: ECharts) => {
+    c.off('click');
+    c.on('click', (p: unknown) => {
+      const sym = (p as { data?: { symbol?: string } })?.data?.symbol;
+      if (sym) onOpen(sym);
+    });
+  };
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Panel><div className="text-[10px] uppercase text-text-tertiary">Total market cap (top 100)</div><div className="font-mono text-base">${fmtBig(data.total_market_cap)}</div></Panel>
         <Panel><div className="text-[10px] uppercase text-text-tertiary">Bitcoin dominance</div><div className="font-mono text-base">{fmtPct(data.btc_dominance, 1).replace('+', '')}</div></Panel>
+        <Panel><div className="text-[10px] uppercase text-text-tertiary">24h Breadth</div><div className="font-mono text-base"><span className="text-green">{up24}</span> / {data.rows.length} advancing</div></Panel>
+        <Panel><div className="text-[10px] uppercase text-text-tertiary">24h Leader</div><div className="font-mono text-base">{topGainer ? <>{topGainer.coin} <Chg v={topGainer.change_24h} d={1} /></> : '—'}</div></Panel>
       </div>
+      {cryptoChart && (
+        <Panel title="Top 12 Digital Assets — 24h Momentum (%)">
+          <EChart height={190} option={cryptoChart} onReady={onBarReady} ariaLabel="Top 12 digital assets 24-hour returns" />
+        </Panel>
+      )}
       <Panel title="Top coins by market cap — click to chart">
         <div className="overflow-x-auto"><table className="w-full text-2xs">
           <thead><tr className="text-text-tertiary">

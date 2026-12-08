@@ -19,6 +19,7 @@ Quant Lab persistence (application DB, own tables):
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -32,7 +33,7 @@ RESULT_MAX_BYTES = 12_000_000
 
 def _conn() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     return c
 

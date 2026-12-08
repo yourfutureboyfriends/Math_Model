@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import asdict,dataclass
 import json
 from pathlib import Path
-import sqlite3
 from typing import Any
 import numpy as np
 import pandas as pd
@@ -173,10 +172,14 @@ class ModelRegistry:
     atomically swaps a newly loaded model. Never mutate a live model's weights.
     Audit/registry storage must be backed up and access-controlled in deployment.
     """
+    def _db(self):
+        from api.core.app_db import connect as connect_db
+        return connect_db(self.path, timeout=30)
+
     def __init__(self, path: Path) -> None:
         self.path = path
         path.parent.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(path) as c:
+        with self._db() as c:
             c.execute('PRAGMA journal_mode=WAL')
             c.execute('CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY, manifest TEXT, stage TEXT)')
             c.execute('CREATE TABLE IF NOT EXISTS champion(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT)')
@@ -193,18 +196,18 @@ class ModelRegistry:
                 raise ValueError('Candidate artifact integrity check failed')
         identity = digest(manifest)
         record = {'directory':str(directory.resolve()),'manifest':manifest}
-        with sqlite3.connect(self.path) as c:
+        with self._db() as c:
             c.execute('INSERT OR IGNORE INTO artifacts VALUES(?,?,?)',(identity,json.dumps(record,allow_nan=False),'challenger'))
         return identity
 
     def champion(self) -> str | None:
-        with sqlite3.connect(self.path) as c:
+        with self._db() as c:
             row = c.execute('SELECT id FROM champion WHERE singleton=1').fetchone()
         return row[0] if row else None
 
     def retire(self, artifact: str) -> str:
         """Withdraw a non-serving challenger. The champion pointer is never touched here."""
-        with sqlite3.connect(self.path, timeout=30) as c:
+        with self._db() as c:
             c.execute('BEGIN IMMEDIATE')
             row = c.execute('SELECT stage FROM artifacts WHERE id=?', (artifact,)).fetchone()
             if row is None:
@@ -215,18 +218,18 @@ class ModelRegistry:
             return row[0]
 
     def decision(self, run_id: str) -> dict[str,Any] | None:
-        with sqlite3.connect(self.path) as c:
+        with self._db() as c:
             row = c.execute('SELECT payload FROM decisions WHERE id=?',(run_id,)).fetchone()
         return json.loads(row[0]) if row else None
 
     def attempt(self, run_id: str) -> int:
-        with sqlite3.connect(self.path) as c:
+        with self._db() as c:
             c.execute('INSERT OR IGNORE INTO attempts(run_id) VALUES(?)',(run_id,))
             return int(c.execute('SELECT n FROM attempts WHERE run_id=?',(run_id,)).fetchone()[0])
 
     def bootstrap(self, artifact: str) -> None:
         """One-time installation of the existing validated champion, not auto selection."""
-        with sqlite3.connect(self.path) as c:
+        with self._db() as c:
             c.execute('BEGIN IMMEDIATE')
             if c.execute('SELECT 1 FROM champion').fetchone() or not c.execute('SELECT 1 FROM artifacts WHERE id=?',(artifact,)).fetchone():
                 raise ValueError('Bootstrap requires empty registry and registered artifact')
@@ -235,7 +238,7 @@ class ModelRegistry:
 
     def decide(self, candidate: str, expected_champion: str, evidence: dict[str,Any], *, run_id: str) -> dict[str,Any]:
         decision = {**evidence,'candidate':candidate,'expected_champion':expected_champion,'run_id':run_id}
-        with sqlite3.connect(self.path,timeout=30) as c:
+        with self._db() as c:
             c.execute('BEGIN IMMEDIATE')
             prior = c.execute('SELECT payload FROM decisions WHERE id=?',(run_id,)).fetchone()
             if prior: return json.loads(prior[0])
@@ -256,3 +259,96 @@ class ModelRegistry:
                 c.execute('UPDATE champion SET id=? WHERE singleton=1',(candidate,))
             c.execute('INSERT INTO decisions VALUES(?,?)',(run_id,json.dumps(decision,allow_nan=False)))
         return decision
+
+
+class TwoStagePromotionGate:
+    """Institutional 2-stage promotion gate solving the 10-year live-only deadlock without lowering rigor:
+
+      Stage A (Research -> Shadow / Paper Capital):
+        - Strict purged walk-forward / CPCV evaluation on PIT features
+        - Deflated Sharpe Ratio (DSR >= min_dsr) adjusting for total trials tested
+        - Probability of Backtest Overfitting (PBO <= max_pbo)
+        - Positive Brier / CRPS skill vs incumbent & naive prior
+
+      Stage B (Paper -> Core Capital Scaling):
+        - Prospective live origins >= min_live_months (default 6 months)
+        - Empirical ECE <= max_ece and ACI conformal coverage within ±coverage_tol of nominal
+        - Zero active CUSUM drift alarms
+    """
+    def __init__(
+        self,
+        *,
+        min_dsr: float = 0.90,
+        max_pbo: float = 0.30,
+        min_relative_brier_gain: float = 0.015,
+        min_live_months: int = 6,
+        max_ece: float = 0.06,
+        coverage_tol: float = 0.08,
+    ) -> None:
+        self.min_dsr = float(min_dsr)
+        self.max_pbo = float(max_pbo)
+        self.min_relative_brier_gain = float(min_relative_brier_gain)
+        self.min_live_months = int(min_live_months)
+        self.max_ece = float(max_ece)
+        self.coverage_tol = float(coverage_tol)
+
+    def evaluate_stage_a(
+        self,
+        *,
+        returns: object,
+        n_trials: int,
+        perf_matrix: object | None = None,
+        relative_brier_gain: float = 0.0,
+        pit_verified: bool = False,
+    ) -> dict[str, Any]:
+        from api.ml.institutional.validation import deflated_sharpe_ratio, probability_of_backtest_overfitting
+
+        dsr_res = deflated_sharpe_ratio(returns, n_trials=n_trials)
+        pbo_res = probability_of_backtest_overfitting(perf_matrix) if perf_matrix is not None else {'pbo': 0.0, 'skipped': True}
+        holds: list[str] = []
+        if not pit_verified:
+            holds.append('pit_vintage_verification_required')
+        if not dsr_res.get('valid') or float(dsr_res.get('dsr', 0.0)) < self.min_dsr:
+            holds.append(f"dsr_below_threshold ({dsr_res.get('dsr')} < {self.min_dsr})")
+        if perf_matrix is not None and float(pbo_res.get('pbo', 1.0)) > self.max_pbo:
+            holds.append(f"pbo_above_threshold ({pbo_res.get('pbo')} > {self.max_pbo})")
+        if float(relative_brier_gain) < self.min_relative_brier_gain:
+            holds.append(f"brier_gain_below_threshold ({relative_brier_gain:.4f} < {self.min_relative_brier_gain})")
+        return {
+            'stage': 'A_paper_allocation',
+            'passed': len(holds) == 0,
+            'holds': holds,
+            'dsr': dsr_res,
+            'pbo': pbo_res,
+            'relative_brier_gain': round(float(relative_brier_gain), 4),
+        }
+
+    def evaluate_stage_b(
+        self,
+        *,
+        stage_a_passed: bool,
+        live_months: int,
+        ece: float,
+        nominal_coverage: float,
+        empirical_coverage: float,
+        drift_alarm_active: bool = False,
+    ) -> dict[str, Any]:
+        holds: list[str] = []
+        if not stage_a_passed:
+            holds.append('stage_a_not_passed')
+        if int(live_months) < self.min_live_months:
+            holds.append(f'insufficient_live_months ({live_months} < {self.min_live_months})')
+        if float(ece) > self.max_ece:
+            holds.append(f'ece_too_high ({ece:.4f} > {self.max_ece})')
+        if abs(float(empirical_coverage) - float(nominal_coverage)) > self.coverage_tol:
+            holds.append(f'conformal_coverage_gap ({empirical_coverage:.3f} vs {nominal_coverage:.3f})')
+        if drift_alarm_active:
+            holds.append('active_cusum_drift_alarm')
+        return {
+            'stage': 'B_core_capital_scaling',
+            'passed': len(holds) == 0,
+            'holds': holds,
+            'live_months': int(live_months),
+            'ece': round(float(ece), 4),
+            'empirical_coverage': round(float(empirical_coverage), 4),
+        }

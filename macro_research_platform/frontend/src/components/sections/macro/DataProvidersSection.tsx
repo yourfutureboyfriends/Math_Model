@@ -19,8 +19,10 @@ export function DataProvidersSection() {
   const load = useCallback(async () => {
     setLoading(true); setReason(null);
     try {
-      const res = await fetch('/api/v1/providers').then((r) => r.json());
-      setProviders(res?.providers ?? []);
+      const r = await fetch('/api/v1/providers');
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const res = await r.json();
+      setProviders(Array.isArray(res?.providers) ? res.providers : []);
     } catch (e) { setReason(errorMessage(e) || 'Failed.'); setProviders(null); }
     finally { setLoading(false); }
   }, []);

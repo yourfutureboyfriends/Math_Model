@@ -17,6 +17,7 @@ from __future__ import annotations
 import re
 import secrets
 import sqlite3
+from api.core.app_db import connect as connect_db
 import string
 import threading
 import time
@@ -46,7 +47,7 @@ _CACHE_TTL = 5.0
 
 
 def _conn() -> sqlite3.Connection:
-    c = sqlite3.connect(_auth.get_db_path(), timeout=5)
+    c = connect_db(_auth.get_db_path(), timeout=5)
     c.row_factory = sqlite3.Row
     return c
 
@@ -237,7 +238,9 @@ def check_login(username: str, password: str, otp: Optional[str] = None) -> Dict
             from api.core import mfa
             second_ok = mfa.verify(username, otp)
         if not second_ok or not _auth.verify_password(password, u["hashed_password"]):
-            fails = int(u.get("failed_attempts") or 0) + 1
+            c.execute("BEGIN IMMEDIATE")
+            cur_row = c.execute("SELECT failed_attempts FROM users WHERE username = ?", (username,)).fetchone()
+            fails = int((cur_row["failed_attempts"] if cur_row else 0) or 0) + 1
             locked = now + LOCKOUT_SECONDS if fails >= MAX_FAILED_ATTEMPTS else None
             c.execute("UPDATE users SET failed_attempts = ?, locked_until = ? WHERE username = ?",
                       (0 if locked else fails, locked, username))

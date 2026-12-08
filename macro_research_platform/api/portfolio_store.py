@@ -8,13 +8,15 @@ live prices in the API layer, not stored, so they never go stale in the DB.
 from __future__ import annotations
 
 import sqlite3
+from api.core.app_db import connect as connect_db
 import logging
 from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional
 
 logger = logging.getLogger(__name__)
 
-_COLUMNS = ["symbol", "asset_class", "quantity", "avg_cost", "entry_date", "book", "strategy_bucket", "cost_usd_per_unit"]
+_COLUMNS = ["symbol", "asset_class", "quantity", "avg_cost", "entry_date", "book", "strategy_bucket",
+            "cost_usd_per_unit", "multiplier", "instrument_meta"]
 
 
 def _db_path() -> str:
@@ -25,7 +27,7 @@ def _db_path() -> str:
 
 
 def _conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(_db_path(), timeout=5)
+    conn = connect_db(_db_path(), timeout=5)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -63,7 +65,8 @@ def init_db() -> None:
         # broker contract identity (account-scoped): conid, account, listing exchange, contract currency, and the unit
         # avg_cost is stored in (e.g. GBp) — written by a broker import or an explicit, validated mapping
         for col, typ in (("cost_basis_known", "INTEGER DEFAULT 1"), ("broker_contract_id", "TEXT"), ("broker_account", "TEXT"),
-                         ("contract_exchange", "TEXT"), ("contract_currency", "TEXT"), ("price_unit", "TEXT")):
+                         ("contract_exchange", "TEXT"), ("contract_currency", "TEXT"), ("price_unit", "TEXT"),
+                         ("multiplier", "REAL DEFAULT 1.0"), ("instrument_meta", "TEXT")):
             if col not in cols:
                 try:
                     conn.execute(f"ALTER TABLE positions ADD COLUMN {col} {typ}")
@@ -90,10 +93,27 @@ def _clean(data: Dict[str, Any]) -> Dict[str, Any]:
             out[c] = data[c]
     if "symbol" in out:
         out["symbol"] = str(out["symbol"]).strip().upper()
-    for num in ("quantity", "avg_cost"):
+    for num in ("quantity", "avg_cost", "multiplier"):
         if num in out:
             out[num] = float(out[num])
+    if "instrument_meta" in out and isinstance(out["instrument_meta"], dict):
+        import json as _j
+        out["instrument_meta"] = _j.dumps(out["instrument_meta"])
     return out
+
+
+def _hydrate(row) -> Dict[str, Any]:
+    d = dict(row)
+    if d.get("multiplier") is None:
+        d["multiplier"] = 1.0
+    raw_meta = d.get("instrument_meta")
+    if isinstance(raw_meta, str) and raw_meta.strip():
+        import json as _j
+        try:
+            d["instrument_meta"] = _j.loads(raw_meta)
+        except Exception:
+            pass
+    return d
 
 
 def list_positions(book: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -104,7 +124,7 @@ def list_positions(book: Optional[str] = None) -> List[Dict[str, Any]]:
             rows = conn.execute("SELECT * FROM positions WHERE book = ? ORDER BY id", (book,)).fetchall()
         else:
             rows = conn.execute("SELECT * FROM positions ORDER BY id").fetchall()
-    return [dict(r) for r in rows]
+    return [_hydrate(r) for r in rows]
 
 
 def add_position(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -131,7 +151,7 @@ def add_position(data: Dict[str, Any]) -> Dict[str, Any]:
         cur = conn.execute(f"INSERT INTO positions ({','.join(cols)}) VALUES ({placeholders})", vals)
         conn.commit()
         row = conn.execute("SELECT * FROM positions WHERE id = ?", (cur.lastrowid,)).fetchone()
-    return dict(row)
+    return _hydrate(row)
 
 
 def add_positions_bulk(items: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -166,7 +186,7 @@ def get_position(pos_id: int) -> Optional[Dict[str, Any]]:
     """One position, or None."""
     with _conn() as conn:
         row = conn.execute("SELECT * FROM positions WHERE id = ?", (pos_id,)).fetchone()
-    return dict(row) if row else None
+    return _hydrate(row) if row else None
 
 
 def delete_position(pos_id: int) -> bool:

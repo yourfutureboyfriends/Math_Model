@@ -64,3 +64,13 @@ The platform is one Python process plus a static frontend; any small Linux VM wo
 
 - Work on a branch; the main branch receives only reviewed changes (pull request with the tests green).
 - Model changes go through the G0–G5 gates in Fund Governance; the owner cannot sign off their own model.
+
+### Single-node Phase 0 configuration
+
+Set a random JWT_SECRET and a separate Fernet MFA_ENCRYPTION_KEY in the deployment secret store. Generate a Fernet key with the cryptography package. Keep an independently recoverable copy. Before rotating a legacy JWT secret, stop writers, take a verified backup, supply the original JWT_SECRET and new MFA_ENCRYPTION_KEY, and run `python -m api.core.mfa migrate-legacy`. The command migrates enrolled and pending secrets in one transaction. Confirm sign-in before retiring the old signing key. Administrators must assign explicit fund members.
+
+Use a file-backed SQLite DATABASE_URL and a shared local filesystem for the API and worker. Run one `python -m api.scheduler_worker` per deployment. Set SCHEDULER_API_URL to the internal HTTP address of the API. Compose supplies the worker and service address.
+
+For encrypted backup copies, mount the offsite destination, set BACKUP_ENCRYPTED_COPY_DIR and supply a separate Fernet BACKUP_ENCRYPTION_KEY. Each encrypted file retains its relative path plus the .fernet suffix. Restore to a separate directory using Fernet.decrypt with the original backup key and run SQLite integrity checks before switching databases.
+
+For the optional decision-log archive, install boto3 in the scheduler environment, configure its AWS role for object writes and retention, and set AUDIT_WORM_BUCKET and AUDIT_WORM_RETENTION_DAYS. Use a versioned S3 bucket configured for Object Lock. Each archived decision requests compliance retention. Verify the recorded object versions and retention using the operator's own bucket. The local verification endpoint is GET /api/v1/audit/verify.

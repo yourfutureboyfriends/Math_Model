@@ -6,7 +6,10 @@
  * custom factor-shock builder, and concentration. Reads /api/v1/risk/{var,stress-test,
  * concentration}. Shows explicit "no positions" state when the book is empty.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
 import { errorMessage } from '@/lib/errors';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarList } from '@/components/ui/BarList';
@@ -32,7 +35,10 @@ export function VaRStressSection() {
   const [custom, setCustom] = useState<CustomStressResponse | null>(null);
 
   const [bt, setBt] = useState<VarBacktestResponse | null>(null);
+  const [nlStress, setNlStress] = useState<{ total_pnl?: number; nav_impact_pct?: number; detail?: string } | null>(null);
+  const [revStress, setRevStress] = useState<{ available?: boolean; scenarios?: Array<{ factor?: string; shock_pct?: number; loss_pct?: number }>; reason?: string } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);   // a failed load is not an empty book
+  const theme = useChartTheme();
   const load = useCallback(async () => {
     setLoading(true);
     // An error answer (503, 403 …) is reported as such; only a successful answer can say the book is empty.
@@ -48,7 +54,7 @@ export function VaRStressSection() {
       else { setFailure(null); setVarData(v.value); }                 // a failed refresh keeps the last VaR shown
       if (s.status === 'fulfilled') setStress(s.value);
       if (c.status === 'fulfilled') setConc(c.value);
-      fetch('/api/v1/risk/var/backtest').then((r) => r.json()).then(setBt).catch(() => setBt(null));
+      fetch('/api/v1/risk/var/backtest').then((r) => (r.ok ? r.json() : null)).then(setBt).catch(() => setBt(null));
     } finally { setLoading(false); }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -63,8 +69,57 @@ export function VaRStressSection() {
     setCustom(await r.json());
   };
 
+  const runNonlinear = async () => {
+    const r = await fetch('/api/v1/risk/nonlinear-stress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        equity_shock: (Number(shocks.equity) || -10) / 100,
+        rate_shift_bps: Number(shocks.rates) || 50,
+        credit_spread_bps: Number(shocks.credit) || 100,
+        vol_shift_pts: Number(shocks.volatility) || 8,
+        fx_shock: (Number(shocks.usd) || 5) / 100,
+      }),
+    });
+    setNlStress(await r.json().catch(() => null));
+  };
+
+  const runReverse = async () => {
+    const r = await fetch('/api/v1/risk/reverse-stress');
+    setRevStress(await r.json().catch(() => null));
+  };
+
   const available = varData?.available;
-  const worstStress = stress?.scenarios?.length ? Math.max(...stress.scenarios.map((s) => Math.abs(s.total_pnl)), 1) : 1;
+  const stressOption = useMemo<EChartsCoreOption | null>(() => {
+    const scs = stress?.available ? stress.scenarios : [];
+    if (!scs.length) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 8, right: 64, top: 8, bottom: 18, containLabel: true },
+      toolbox: { show: false },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        valueFormatter: (v: unknown) => (typeof v === 'number' ? usd(v) : String(v)),
+      },
+      xAxis: { ...ax, type: 'value', axisLabel: { formatter: (v: number) => usd(v), color: theme.mutedText, fontSize: 10 } },
+      yAxis: { ...ax, type: 'category', inverse: true, data: scs.map((s) => s.label), axisLine: { show: false }, splitLine: { show: false } },
+      series: [{
+        name: 'Stress P&L',
+        type: 'bar',
+        barMaxWidth: 16,
+        data: scs.map((s) => ({
+          value: Number(fixedDp(s.total_pnl, 0)),
+          itemStyle: {
+            borderRadius: s.total_pnl >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4],
+            color: s.total_pnl >= 0 ? alpha(theme.green, 0.82) : alpha(theme.red, 0.82),
+          },
+        })),
+        label: { show: true, position: 'right', formatter: (p: { value?: unknown }) => usd(Number(p.value ?? 0)), fontSize: 10, fontFamily: theme.mono, color: theme.textStrong },
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: theme.borderStrong }, label: { show: false }, data: [{ xAxis: 0 }] },
+      }],
+    };
+  }, [stress, theme]);
 
   return (
     <div id="var-stress" className="terminal-section">
@@ -144,21 +199,10 @@ export function VaRStressSection() {
           </div>
 
           {/* Predefined stress scenarios */}
-          {stress?.available && (
-            <div className="p-3 bg-surface-1 border border-border space-y-2">
-              <div className="text-2xs text-text-tertiary uppercase tracking-wider mb-1">Historical Stress Scenarios (est. P&L)</div>
-              {stress.scenarios.map((s) => {
-                const w = (Math.abs(s.total_pnl) / worstStress) * 100;
-                return (
-                  <div key={s.id} className="flex items-center gap-2 text-xs">
-                    <span className="w-52 shrink-0 text-text-secondary truncate">{s.label}</span>
-                    <div className="flex-1 h-3 bg-surface-3 relative">
-                      <div className={`absolute top-0 bottom-0 left-0 ${s.total_pnl < 0 ? 'bg-red' : 'bg-green'}`} style={{ width: `${w}%` }} />
-                    </div>
-                    <span className={`w-24 text-right font-mono ${s.total_pnl < 0 ? 'text-red' : 'text-green'}`}>{usd(s.total_pnl)}</span>
-                  </div>
-                );
-              })}
+          {stress?.available && stressOption && (
+            <div className="rounded-xl p-3 bg-surface-1 border border-border space-y-2 shadow-sm">
+              <div className="text-2xs font-semibold text-text-tertiary uppercase tracking-wider">Historical Stress Scenarios (est. P&amp;L)</div>
+              <EChart height={Math.max(170, stress.scenarios.length * 28 + 26)} ariaLabel="Historical stress scenarios estimated P&L" option={stressOption} />
             </div>
           )}
 
@@ -174,9 +218,22 @@ export function VaRStressSection() {
                 </div>
               ))}
               <button onClick={runCustom} className="px-3 py-1 border border-bloomberg-border bg-bloomberg-muted text-bloomberg text-xs hover:bg-bloomberg/20">Run</button>
+              <button type="button" onClick={runNonlinear} className="px-3 py-1 border border-border bg-surface-2 text-text-primary text-xs hover:border-bloomberg">Nonlinear Full-Reval</button>
+              <button type="button" onClick={runReverse} className="px-3 py-1 border border-border bg-surface-2 text-text-primary text-xs hover:border-bloomberg">Reverse Stress</button>
               {custom?.available && (
                 <div className="text-sm font-mono ml-2">
                   Est. P&L: <span className={custom.total_pnl < 0 ? 'text-red' : 'text-green'}>{usd(custom.total_pnl)}</span>
+                </div>
+              )}
+              {nlStress?.total_pnl != null && (
+                <div className="text-xs font-mono ml-2 text-text-secondary">
+                  Full-Reval P&amp;L: <span className={nlStress.total_pnl < 0 ? 'text-red' : 'text-green'}>{usd(nlStress.total_pnl)}</span>
+                  {nlStress.nav_impact_pct != null ? ` (${fixedDp(nlStress.nav_impact_pct, 2)}% NAV)` : ''}
+                </div>
+              )}
+              {revStress && (
+                <div className="text-xs font-mono ml-2 text-text-tertiary">
+                  Reverse Stress: {revStress.scenarios?.length ? `${revStress.scenarios.length} breakpoint(s)` : (revStress.reason ?? 'evaluated')}
                 </div>
               )}
             </div>

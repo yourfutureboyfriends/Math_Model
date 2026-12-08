@@ -1,4 +1,5 @@
 """Indexed prospective observations and completed UK publication windows."""
+from api.core.app_db import connect as connect_db
 import csv
 import json
 import os
@@ -14,7 +15,7 @@ DB = Path(__file__).resolve().parents[2] / "data/processed/supply_archive.sqlite
 
 def connect():
     DB.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB, timeout=30)
+    db = connect_db(DB, timeout=30)
     db.executescript("""
         CREATE TABLE IF NOT EXISTS observations(
             kind TEXT, id TEXT, observed TEXT, origin TEXT, destination TEXT, data TEXT,

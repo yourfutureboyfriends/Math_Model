@@ -1,5 +1,6 @@
 """Actual source-query alternatives, captured under frozen model/input identity."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 from datetime import datetime,timezone
 from pathlib import Path
 from typing import Any
@@ -27,13 +28,13 @@ class SourceQueryRecorder:
         self.model.eval();self.weights=self.manifest['files']['weights']['sha256']
         self.schema=digest(self.structure)
         self.seed=self.root/'seed.sqlite'
-        with sqlite3.connect(ports.graph.database) as source,sqlite3.connect(self.seed) as target:source.backup(target)
+        with connect_db(ports.graph.database) as source,connect_db(self.seed) as target:source.backup(target)
 
 
     def _state(self,name:str,events:list[dict[str,Any]],observed_at:str) -> tuple[dict[str,torch.Tensor],dict[str,Any]]:
         """Reconstruct only the pre-query ledger plus this source's event delta."""
         folder=self.root/('graph_'+digest(name)[:16]);folder.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(self.seed) as source,sqlite3.connect(folder/'events.sqlite') as target:source.backup(target)
+        with connect_db(self.seed) as source,connect_db(folder/'events.sqlite') as target:source.backup(target)
         live=self.ports.graph
         graph_store=DynamicEventGraph(folder,core_nodes=live.core,max_nodes=live.max_nodes,core_edges=live.core_edges,
                                       half_life_days=live.half_life,window_days=live.window,min_correlation_days=live.minimum)

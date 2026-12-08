@@ -21,6 +21,7 @@ India, Singapore, Euronext, Canada, Taiwan and the rest block automated access o
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import html
 import json
 import logging
@@ -141,7 +142,7 @@ def classify(text: str) -> Tuple[str, Optional[str]]:
 def _conn(path: Optional[Path] = None) -> sqlite3.Connection:
     p = Path(path) if path else DB
     p.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(p, timeout=30)
+    c = connect_db(p, timeout=30)
     c.row_factory = sqlite3.Row
     c.executescript("""
         CREATE TABLE IF NOT EXISTS ann (source TEXT, id TEXT, symbol TEXT, day TEXT, ts TEXT, title TEXT, category TEXT,

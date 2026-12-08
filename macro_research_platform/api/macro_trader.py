@@ -16,6 +16,7 @@ Never places real orders.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import logging
 import math
@@ -38,12 +39,12 @@ ETFS = ["SPY", "EFA", "EEM", "TLT", "IEF", "TIP", "LQD", "HYG", "GLD", "DBC"]
 # construction (equal risk to each growth/inflation environment), the second tilted to the current quadrant.
 PORTFOLIOS = ("tactical", "strategic", "all_weather", "all_weather_tilt")
 _lock = threading.Lock()
-_ready = False
+_ready: set = set()
 
 
 def _conn() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     return c
 
@@ -53,19 +54,22 @@ def _now() -> str:
 
 
 def _db() -> sqlite3.Connection:
-    global _ready
+    from api.core.app_db import app_db_path
+    path = app_db_path()
     c = _conn()
-    if not _ready:
-        c.executescript("""
-            CREATE TABLE IF NOT EXISTS macro_trader_state (k TEXT PRIMARY KEY, v TEXT);
-            CREATE TABLE IF NOT EXISTS macro_trader_positions (symbol TEXT PRIMARY KEY, shares REAL NOT NULL);
-            CREATE TABLE IF NOT EXISTS macro_trader_orders (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT, shares REAL, placed_on TEXT,
-                status TEXT, fill_date TEXT, fill_price REAL, cost REAL, reason TEXT);
-            CREATE TABLE IF NOT EXISTS macro_trader_nav (date TEXT PRIMARY KEY, nav REAL, cash REAL, gross REAL);
-            CREATE TABLE IF NOT EXISTS macro_trader_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, level TEXT, message TEXT);
-        """)
-        _ready = True
+    if path not in _ready:
+        with _lock:
+            if path not in _ready:
+                c.executescript("""
+                    CREATE TABLE IF NOT EXISTS macro_trader_state (k TEXT PRIMARY KEY, v TEXT);
+                    CREATE TABLE IF NOT EXISTS macro_trader_positions (symbol TEXT PRIMARY KEY, shares REAL NOT NULL);
+                    CREATE TABLE IF NOT EXISTS macro_trader_orders (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT, shares REAL, placed_on TEXT,
+                        status TEXT, fill_date TEXT, fill_price REAL, cost REAL, reason TEXT);
+                    CREATE TABLE IF NOT EXISTS macro_trader_nav (date TEXT PRIMARY KEY, nav REAL, cash REAL, gross REAL);
+                    CREATE TABLE IF NOT EXISTS macro_trader_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, level TEXT, message TEXT);
+                """)
+                _ready.add(path)
     return c
 
 

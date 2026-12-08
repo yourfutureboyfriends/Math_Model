@@ -35,13 +35,17 @@ export function SystemAuditSection() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
+      const readOk = async (url: string) => {
+        const r = await fetch(url);
+        return r.ok ? r.json() : null;
+      };
       const [dr, sr, qr] = await Promise.all([
-        fetch('/api/v1/audit/decisions').then((r) => r.json()).catch(() => null),
-        fetch('/api/v1/audit/snapshots').then((r) => r.json()).catch(() => null),
-        fetch('/api/v1/data-quality').then((r) => r.json()).catch(() => null),
+        readOk('/api/v1/audit/decisions').catch(() => null),
+        readOk('/api/v1/audit/snapshots').catch(() => null),
+        readOk('/api/v1/data-quality').catch(() => null),
       ]);
-      setDecisions(dr?.decisions || []);
-      setSnapshots(sr?.snapshots || []);
+      setDecisions(Array.isArray(dr?.decisions) ? dr.decisions : []);
+      setSnapshots(Array.isArray(sr?.snapshots) ? sr.snapshots : []);
       setDq(qr);
     } finally { setLoading(false); }
   }, []);
@@ -49,8 +53,12 @@ export function SystemAuditSection() {
   useEffect(() => { load(); }, [load]);
 
   const openSnapshot = async (id: number) => {
-    const r = await fetch(`/api/v1/audit/snapshots/${id}`);
-    if (r.ok) setSelected(await r.json());
+    try {
+      const r = await fetch(`/api/v1/audit/snapshots/${id}`);
+      if (r.ok) setSelected(await r.json());
+    } catch {
+      /* ignore transient fetch error */
+    }
   };
 
   const logDecision = async () => {

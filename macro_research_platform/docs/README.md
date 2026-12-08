@@ -1,7 +1,8 @@
 # Documentation index
 
-**Start here:** [CODEBASE_MAP.md](CODEBASE_MAP.md) — every module and UI file with what it does (generated:
-`python scripts/gen_codebase_map.py`).
+**Start here:**
+- **[PLATFORM_RESEARCH_AND_ARCHITECTURE.md](PLATFORM_RESEARCH_AND_ARCHITECTURE.md)** — Full technical whitepaper: econometric models, systematic macro alpha sleeves, fixed-income/derivatives pricing engines (`DLV`/`SWPM`/`CDSW`/`GWIRP`/`FXWB`/`PORT`), institutional PyTorch & GBDT ML stack, 14 live official public data feeds, risk/accounting/OMS safety controls, and academic references.
+- **[CODEBASE_MAP.md](CODEBASE_MAP.md)** — every module and UI file with what it does (generated: `python scripts/gen_codebase_map.py`).
 
 ## Running the funds
 | Document | What it covers |

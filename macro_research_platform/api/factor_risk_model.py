@@ -26,9 +26,10 @@ SECTOR_ETF = {"Technology": "XLK", "Financial Services": "XLF", "Healthcare": "X
 MIN_OBS = 120
 
 
-def build_factors(rets, sectors: List[str]):
+def build_factors(rets, sectors: List[str], fx_factors: Optional[List[str]] = None):
     """Factor return matrix (DataFrame, dates × factors) from daily ticker returns: the platform's nine factors
-    (orthogonalised on market and rates) plus sector spreads (sector ETF − SPY) residualised on the same core."""
+    (orthogonalised on market and rates), sector spreads (sector ETF − SPY), plus optional currency factors
+    (`fx:{CCY}` columns present in `rets`)."""
     import pandas as pd
     from api.calculations.factor_model import FACTOR_DEFINITIONS, orthogonalize_factors
     raw: Dict[str, Any] = {}
@@ -38,27 +39,36 @@ def build_factors(rets, sectors: List[str]):
     for etf in sectors:
         if etf in rets and "SPY" in rets:
             raw[f"sector:{etf}"] = rets[etf] - rets["SPY"]
+    for fx_col in (fx_factors or []):
+        if fx_col in rets:
+            raw[fx_col] = rets[fx_col]
     df = pd.DataFrame(raw).dropna()
     ortho = orthogonalize_factors({k: df[k].to_numpy() for k in df.columns})
     return pd.DataFrame(ortho, index=df.index)[list(df.columns)]
 
 
-def model(positions: List[Dict[str, Any]], rets, info: Dict[str, Optional[str]], nav: Optional[float]) -> Dict[str, Any]:
-    """Risk of `positions` (symbol, market_value in base, book) given daily returns `rets` (DataFrame, a column per
-    ticker incl. factor tickers) and each symbol's sector ETF in `info`."""
+def model(positions: List[Dict[str, Any]], rets, info: Dict[str, Optional[str]], nav: Optional[float],
+          base_currency: str = "USD") -> Dict[str, Any]:
+    """Risk of `positions` (symbol, market_value in base, book, optional currency) given daily returns `rets`
+    (DataFrame, a column per ticker incl. factor tickers and optional `fx:{CCY}` currency returns) and each
+    symbol's sector ETF in `info`."""
     from api.calculations.factor_model import FACTOR_LABELS, FACTOR_PROXIES
+    base = (base_currency or "USD").upper()
     held: Dict[str, Dict[str, Any]] = {}
     for p in positions:
         mv = p.get("market_value")
         if isinstance(mv, (int, float)) and mv and p.get("symbol"):
             s = str(p["symbol"]).upper()
-            h = held.setdefault(s, {"symbol": s, "market_value": 0.0, "books": set()})
+            h = held.setdefault(s, {"symbol": s, "market_value": 0.0, "books": set(),
+                                    "currency": str(p.get("currency") or base).upper()})
             h["market_value"] += float(mv)
             h["books"].add(p.get("book") or "Macro")
     if not held:
         return {"available": False, "reason": "No positions with a market value in this fund."}
     sectors = sorted({e for e in info.values() if e})
-    F_df = build_factors(rets, sectors)
+    fx_cols = sorted({f"fx:{h['currency']}" for h in held.values()
+                      if h["currency"] != base and f"fx:{h['currency']}" in rets})
+    F_df = build_factors(rets, sectors, fx_factors=fx_cols)
     names = list(F_df.columns)
     rows, B, x, s, skipped = [], [], [], [], []
     for sym, h in held.items():
@@ -69,11 +79,16 @@ def model(positions: List[Dict[str, Any]], rets, info: Dict[str, Optional[str]],
         if len(joined) < MIN_OBS:
             skipped.append({"symbol": sym, "market_value": h["market_value"], "reason": f"only {len(joined)} days of history"})
             continue
-        own = [n for n in names if not n.startswith("sector:") or n == f"sector:{info.get(sym)}"]
+        own = [n for n in names if (not n.startswith("sector:") or n == f"sector:{info.get(sym)}")
+               and (not n.startswith("fx:") or n == f"fx:{h['currency']}")]
         fit = fr.fit_position(joined["_y"].to_numpy(), joined[own].to_numpy())
         beta = np.zeros(len(names))
         for j, n in enumerate(own):
             beta[names.index(n)] = fit["beta"][j]
+        # Explicit 1.0 direct currency translation loading for unhedged non-base holdings when fx factor is present
+        fx_key = f"fx:{h['currency']}"
+        if h["currency"] != base and fx_key in names:
+            beta[names.index(fx_key)] = 1.0
         B.append(beta)
         x.append(h["market_value"])
         s.append(fit["specific_var"])
@@ -93,7 +108,11 @@ def model(positions: List[Dict[str, Any]], rets, info: Dict[str, Optional[str]],
     rows.sort(key=lambda r: -abs(r["contribution"]))
 
     def label(n: str) -> str:
-        return f"Sector: {n.split(':', 1)[1]} over SPY" if n.startswith("sector:") else FACTOR_LABELS.get(n, n)
+        if n.startswith("sector:"):
+            return f"Sector: {n.split(':', 1)[1]} over SPY"
+        if n.startswith("fx:"):
+            return f"Currency: {n.split(':', 1)[1]}/{base}"
+        return FACTOR_LABELS.get(n, n)
     factors = []
     for k, n in enumerate(names):
         st = fr.stress(d["exposures"], F, k)
@@ -116,7 +135,8 @@ def model(positions: List[Dict[str, Any]], rets, info: Dict[str, Optional[str]],
             "correlation": {"factors": names, "matrix": [[round(float(v), 3) for v in row] for row in corr]},
             "observations": len(F_df), "halflife_days": fr.HALFLIFE, "nav": nav,
             "method": "Daily returns over two years; factor covariance and specific variance exponentially weighted (half-life "
-                      "63 days); positions in base-currency value, returns in listing currency (no currency factor)."}
+                      f"63 days); positions in {base} base-currency value"
+                      + ("; explicit currency factors included for non-base holdings." if fx_cols else "; listing-currency returns (no FX series supplied).")}
 
 
 def run(positions: List[Dict[str, Any]], nav: Optional[float]) -> Dict[str, Any]:

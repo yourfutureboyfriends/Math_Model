@@ -4,7 +4,11 @@
  * leaving and flat 10% / 25% of NAV. Compliance records each run with its conclusion (the documented test).
  * PM and compliance only (the scenarios name investors). Backend: /api/v1/risk/liquidity-stress (api/liquidity_stress.py).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
+import { fixedDp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { apiCall } from '@/lib/http';
 import { errorMessage } from '@/lib/errors';
@@ -33,6 +37,37 @@ export function LiquidityStressSection() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [denied, setDenied] = useState(false);
+  const theme = useChartTheme();
+  const ladderOption = useMemo<EChartsCoreOption | null>(() => {
+    if (!d) return null;
+    const keys = Object.keys(d.normal.buckets);
+    if (!keys.length) return null;
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 44, right: 16, top: 28, bottom: 24 },
+      toolbox: { show: false },
+      legend: { show: true, top: 0, left: 0 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${v}% NAV` },
+      xAxis: { ...ax, type: 'category', data: keys, splitLine: { show: false } },
+      yAxis: { ...ax, type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: theme.mutedText, fontSize: 10 } },
+      series: [
+        {
+          name: 'Normal Market',
+          type: 'bar',
+          barMaxWidth: 22,
+          itemStyle: { color: alpha(theme.series[0], 0.85), borderRadius: [4, 4, 0, 0] },
+          data: keys.map((k) => Number(fixedDp((d.normal.buckets[k]?.pct_nav ?? 0) * 100, 1))),
+        },
+        {
+          name: 'Stressed Volume',
+          type: 'bar',
+          barMaxWidth: 22,
+          itemStyle: { color: alpha(theme.amber, 0.85), borderRadius: [4, 4, 0, 0] },
+          data: keys.map((k) => Number(fixedDp((d.stressed.buckets[k]?.pct_nav ?? 0) * 100, 1))),
+        },
+      ],
+    };
+  }, [d, theme]);
   const load = useCallback(() => apiCall<Result>('/api/v1/risk/liquidity-stress').then((r) => { setD(r); setErr(null); }).catch((e) => {
     const m = errorMessage(e);
     if (/cannot do this|read-only|forbidden/i.test(m)) setDenied(true); else setErr(m);
@@ -57,6 +92,11 @@ export function LiquidityStressSection() {
       {d && <>
         {d.paper && <div className="text-2xs text-amber mb-2">Paper phase: the book and the investor register are a rehearsal.</div>}
         <div className="text-2xs uppercase tracking-wider text-text-tertiary">Assets: share of NAV ({amt(d.nav)}) raised within</div>
+        {ladderOption && (
+          <div className="my-2 rounded-xl border border-border bg-surface-1 p-2.5 shadow-sm">
+            <EChart height={175} ariaLabel="Normal versus stressed asset liquidation ladder" option={ladderOption} />
+          </div>
+        )}
         <table className="w-full text-xs mb-2"><thead><tr className="text-text-tertiary text-2xs text-left"><th />
           {Object.keys(d.normal.buckets).map((k) => <th key={k} className="text-right">{k}</th>)}</tr></thead>
           <tbody>{([['Normal market', d.normal], [`Volume cut to ${pct(d.stress_volume)}`, d.stressed]] as [string, Profile][]).map(([label, p]) =>

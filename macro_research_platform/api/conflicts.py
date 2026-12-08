@@ -16,6 +16,7 @@ hospitality are the commonest source of inducements and must be recorded and, ab
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -39,7 +40,7 @@ def _now() -> str:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:

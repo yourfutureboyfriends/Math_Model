@@ -11,6 +11,7 @@ Universe: REVISIONS_UNIVERSE (comma-separated), default 63 US large caps across 
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import logging
 import os
@@ -38,7 +39,7 @@ def universe() -> List[str]:
 def connect(path: Optional[Path] = None) -> sqlite3.Connection:
     p = path or DB
     p.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(p, timeout=10)
+    c = connect_db(p, timeout=10)
     c.row_factory = sqlite3.Row
     c.execute("""CREATE TABLE IF NOT EXISTS observations(
         day TEXT, symbol TEXT, observed TEXT, direction TEXT, eps REAL, change_30d REAL, change_90d REAL,

@@ -22,6 +22,7 @@ Lifecycle: queued → running → done | failed | cancelled | interrupted.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import logging
 import os
@@ -57,7 +58,7 @@ class JobStorageError(RuntimeError):
 
 def _conn() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10, isolation_level=None)
+    c = connect_db(app_db_path(), timeout=10, isolation_level=None)
     c.row_factory = sqlite3.Row
     return c
 

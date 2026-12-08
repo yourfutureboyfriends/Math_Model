@@ -50,3 +50,47 @@
 .ml-chart { position: relative; }
 @media (prefers-reduced-motion: reduce) { .ml-shell .ml-toolbar { transition: none; } }
 .ml-shell .ml-toolbar .ml-btn { white-space: nowrap; }
+
+/* Elevated visual polish across all 20 ML Workbench tabs (Overview, Lab, Quant NN, Visualizer, Monitoring, Registry). */
+.ml-shell .ml-panel {
+  border-radius: 12px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.ml-shell .ml-panel-head {
+  background: linear-gradient(90deg, rgb(var(--c-surface-2) / .7), transparent);
+  border-radius: 12px 12px 0 0;
+}
+.ml-shell .ml-card {
+  border-radius: 10px;
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.ml-shell .ml-card:hover {
+  transform: translateY(-1px);
+  border-color: rgb(var(--ml-accent) / .45);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .12);
+}
+.ml-shell .ml-card[data-selected="true"] {
+  border-color: rgb(var(--ml-accent));
+  box-shadow: 0 0 0 1px rgb(var(--ml-accent) / .35);
+}
+.ml-shell .ml-stat,
+.ml-shell .ml-kpi {
+  border-radius: 10px;
+  transition: border-color .15s ease;
+}
+.ml-shell .ml-stat:hover,
+.ml-shell .ml-kpi:hover {
+  border-color: rgb(var(--ml-accent) / .4);
+}
+.ml-shell .ml-hero {
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgb(var(--c-surface-2) / .75), rgb(var(--c-surface-1)));
+}
+.ml-shell .ml-gauge {
+  border-radius: 999px;
+  overflow: hidden;
+}
+.ml-shell .ml-tabs button[aria-selected="true"] {
+  border-radius: 7px;
+  font-weight: 600;
+}

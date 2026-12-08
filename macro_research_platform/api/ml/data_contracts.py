@@ -18,6 +18,7 @@ is recorded separately as a revision. History before the first receipt remains r
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import math
 import sqlite3
@@ -200,7 +201,7 @@ def _same(a, b):
 @contextmanager
 def receipts_db():
     L.ROOT.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(L.ROOT / 'receipts.sqlite', timeout=30, isolation_level=None)
+    c = connect_db(L.ROOT / 'receipts.sqlite', timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL')
     # v1 tables are kept read-only as evidence; `receipts` is the immutable first-ingestion record.

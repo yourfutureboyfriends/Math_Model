@@ -4,7 +4,10 @@ import {readLboDraft} from './peDraft';
 // covenants, IRR sensitivities, the highest price that clears the hurdle. Save to the fund's pipeline; export the
 // investment-committee workbook. Reads /api/v1/pe/{defaults,company,lbo,lbo/excel,deals}.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { EChartsCoreOption } from 'echarts/core';
 import { AlertTriangle, Download, Loader2, Save, Search, Trash2 } from 'lucide-react';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
 import { cn } from '@/lib/utils';
 import { Card, IrrGrid, Kpi, NumField } from './peShared';
 import { irrTone } from './peShared.lib';
@@ -328,11 +331,72 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: LboResult; uni
   const me = res.max_entry;
   const sch: LboYear[] = b.schedule;
   const H = b.exit_year;
-  const maxDebt = Math.max(b.debt_raised, ...sch.map((x) => x.debt), 1);
+  const theme = useChartTheme();
   const bridgeRows = useMemo(() => [
     ['EBITDA growth', b.bridge.ebitda_growth], ['Multiple', b.bridge.multiple], ['Debt paydown / cash', b.bridge.deleveraging],
     ['Fees and costs', b.bridge.fees_and_costs], ['Management (MIP)', b.bridge.mip]] as [string, number][], [b]);
-  const bMax = Math.max(...bridgeRows.map(([, v]) => Math.abs(v)), 1);
+
+  const bridgeOption = useMemo<EChartsCoreOption>(() => {
+    const ax = axisStyle(theme);
+    const items = [...bridgeRows, ['Total gain', b.bridge.total] as [string, number]];
+    return {
+      grid: { left: 8, right: 56, top: 8, bottom: 18, containLabel: true },
+      toolbox: { show: false },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${amt(Number(v ?? 0), ccy, unit)}${m}` },
+      xAxis: { ...ax, type: 'value', axisLabel: { formatter: (v: number) => amt(v, ccy, unit), color: theme.mutedText, fontSize: 10 } },
+      yAxis: { ...ax, type: 'category', inverse: true, data: items.map(([lab]) => lab), axisLine: { show: false }, splitLine: { show: false } },
+      series: [{
+        type: 'bar',
+        barMaxWidth: 15,
+        data: items.map(([lab, v]) => ({
+          value: Number(fixedDp(v, 1)),
+          itemStyle: {
+            borderRadius: v >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4],
+            color: lab === 'Total gain' ? theme.accent : v >= 0 ? alpha(theme.green, 0.82) : alpha(theme.red, 0.82),
+          },
+        })),
+        label: { show: true, position: 'right', formatter: (p: { value?: unknown }) => amt(Number(p.value ?? 0), ccy, unit), fontSize: 10, fontFamily: theme.mono, color: theme.textStrong },
+        markLine: { silent: true, symbol: 'none', lineStyle: { color: theme.borderStrong }, label: { show: false }, data: [{ xAxis: 0 }] },
+      }],
+    };
+  }, [b.bridge.total, bridgeRows, ccy, m, theme, unit]);
+
+  const debtOption = useMemo<EChartsCoreOption>(() => {
+    const pts = [{ year: 0, debt: b.debt_raised, net_leverage: b.entry.net_leverage_close }, ...sch];
+    const ax = axisStyle(theme);
+    return {
+      grid: { left: 48, right: 42, top: 28, bottom: 24 },
+      toolbox: { show: false },
+      legend: { show: true, top: 0, left: 0 },
+      tooltip: { trigger: 'axis' },
+      xAxis: { ...ax, type: 'category', data: pts.map((x) => (x.year === 0 ? 'Close' : `Y${x.year}`)), splitLine: { show: false } },
+      yAxis: [
+        { ...ax, type: 'value', axisLabel: { formatter: (v: number) => amt(v, ccy, unit), color: theme.mutedText, fontSize: 10 } },
+        { ...ax, type: 'value', axisLabel: { formatter: '{value}x', color: theme.mutedText, fontSize: 10 }, splitLine: { show: false } },
+      ],
+      series: [
+        {
+          name: `Total Debt (${ccy}${m})`,
+          type: 'bar',
+          barMaxWidth: 26,
+          data: pts.map((x) => ({
+            value: Number(fixedDp(x.debt, 1)),
+            itemStyle: { borderRadius: [4, 4, 0, 0], color: x.year > H ? alpha(theme.accent, 0.35) : alpha(theme.accent, 0.82) },
+          })),
+        },
+        {
+          name: 'Net Leverage (x)',
+          type: 'line',
+          yAxisIndex: 1,
+          smooth: 0.2,
+          symbolSize: 6,
+          lineStyle: { width: 2.2, color: theme.series[0] },
+          itemStyle: { color: theme.series[0] },
+          data: pts.map((x) => (x.net_leverage != null ? Number(fixedDp(x.net_leverage, 2)) : null)),
+        },
+      ],
+    };
+  }, [H, b.debt_raised, b.entry.net_leverage_close, ccy, m, sch, theme, unit]);
   return (
     <div className={cn('space-y-3 transition-opacity', busy && 'opacity-70')}>
       <UnderwritingResults res={res} unit={unit} ccy={ccy}/>
@@ -369,17 +433,7 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: LboResult; uni
           </table></div>
         </Card>
         <Card title="Value creation (equity gain)" right={<span className="text-[11px] text-text-tertiary">{ccy}{m}</span>}>
-          <div className="space-y-1.5">
-            {bridgeRows.map(([lab, v]) => (
-              <div key={lab} className="grid grid-cols-[130px_1fr_70px] items-center gap-2 text-[11.5px]">
-                <span className="text-text-secondary">{lab}</span>
-                <span className="relative h-3.5 rounded bg-text-primary/[0.04]">
-                  <span className={cn('absolute top-0 bottom-0 rounded', v >= 0 ? 'bg-green/70 left-1/2' : 'bg-red/60 right-1/2')} style={{ width: `${(Math.abs(v) / bMax) * 50}%` }} />
-                </span>
-                <span className="text-right tabular-nums">{amt(v, ccy, unit)}</span>
-              </div>))}
-            <div className="grid grid-cols-[130px_1fr_70px] gap-2 text-[11.5px] font-semibold pt-1 border-t border-border-subtle"><span>Total gain</span><span /><span className="text-right tabular-nums">{amt(b.bridge.total, ccy, unit)}</span></div>
-          </div>
+          <EChart height={195} ariaLabel="LBO equity value creation bridge" option={bridgeOption} />
         </Card>
       </div>
 
@@ -395,14 +449,7 @@ function Results({ res, unit, ccy, hurdle, busy, inputs }: { res: LboResult; uni
           </div>
         </Card>
         <Card title="Debt paydown" right={<span className="text-[11px] text-text-tertiary">total debt · net leverage</span>}>
-          <div className="flex items-end gap-1.5 h-32">
-            {[{ year: 0, debt: b.debt_raised, net_leverage: b.entry.net_leverage_close }, ...sch].map((x) => (
-              <div key={x.year} className={cn('flex-1 flex flex-col items-center justify-end h-full', x.year > H && 'opacity-40')} title={`Year ${x.year}: ${amt(x.debt, ccy, unit)}${m}`}>
-                <span className="text-[10px] text-text-tertiary tabular-nums mb-0.5">{xx(x.net_leverage, 1)}</span>
-                <span className="w-full rounded-t-md bg-bloomberg/70" style={{ height: `${(x.debt / maxDebt) * 85}%` }} />
-                <span className="text-[10px] text-text-tertiary mt-0.5">{x.year === 0 ? 'Close' : `Y${x.year}`}</span>
-              </div>))}
-          </div>
+          <EChart height={195} ariaLabel="LBO debt paydown and net leverage trajectory" option={debtOption} />
         </Card>
       </div>
 

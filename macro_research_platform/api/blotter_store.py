@@ -8,6 +8,7 @@ disagree. Multiple position rows for the same (book, symbol) are consolidated in
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -181,6 +182,18 @@ def book_fill_in(conn, book: str, symbol: str, signed_qty: float, price: float, 
         # the order's first fill stays its executed_trade_id (later partial fills are linked through oms_executions)
         conn.execute("UPDATE pm_trade_ideas SET executed_trade_id = COALESCE(executed_trade_id, ?) WHERE id = ?",
                      (trade_id, idea_id))
+    if os.environ.get("POST_CASH_ON_FILL") == "1":
+        try:
+            from api import multi_asset_accounting as maa
+            ccy = str(fx.get("currency") or "USD").upper()
+            mult = float(fx.get("multiplier") or 1.0)
+            ac = (asset_class or keep.get("asset_class") or "Equity").lower()
+            # Futures settle MTM via daily variation margin, not full notional on fill; only fees hit cash immediately
+            notional_cash = 0.0 if ac == "future" else -float(signed_qty) * float(price) * mult
+            cash_delta = notional_cash - abs(float(commission or 0.0)) - abs(float(fx.get("taxes") or 0.0))
+            maa.post_cash_in(conn, ccy, cash_delta)
+        except Exception:
+            pass
     row = conn.execute("SELECT * FROM trades WHERE id = ?", (trade_id,)).fetchone()
     return dict(row)
 

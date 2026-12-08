@@ -22,6 +22,7 @@ import { ResearchExpander } from '@/components/markets/ResearchExpander';
 import { WhenNear } from '@/components/ui/WhenNear';
 import { MacroSignalChart } from '@/components/sections/macro/MacroSignalChart';
 import { MacroGlanceSection } from '@/components/sections/macro/MacroGlanceSection';
+import { MacroInstitutionalPulseSection } from '@/components/sections/macro/MacroInstitutionalPulseSection';
 import { QuantGlanceSection } from '@/components/sections/model/QuantGlanceSection';
 import { useHubMode } from '@/lib/hubMode';
 import { MacroDataBanner } from '@/components/sections/macro/workspace/MacroDataBanner';
@@ -302,6 +303,11 @@ const DashboardPanels = memo(function DashboardPanels() {
       {/* ── At a glance: regime, recession, signal, nowcast, rates, vol — each opens its panel ── */}
       <div id="macro-glance" className="terminal-section">
         <ErrorBoundary sectionName="At a Glance"><MacroGlanceSection /></ErrorBoundary>
+      </div>
+
+      {/* ── Institutional Macro Pulse: OFR repo stress, CBOE vol/skew, G7 FX-hedged curves, promoted ML ── */}
+      <div id="macro-institutional-pulse" className="terminal-section">
+        <ErrorBoundary sectionName="Institutional Macro Pulse"><MacroInstitutionalPulseSection /></ErrorBoundary>
       </div>
 
       {/* ── Quant: what the research has established (scorecard verdicts, signal decay, forward record) ── */}

@@ -1,5 +1,6 @@
 """Versioned event graph. Co-occurrence/correlation edges are associations, not causal shock paths."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 from collections import Counter,defaultdict
 import itertools
 import json
@@ -35,14 +36,14 @@ class DynamicEventGraph:
         self.half_life,self.window,self.minimum = half_life_days,window_days,min_correlation_days
         root.mkdir(parents=True,exist_ok=True)
         self.database = root/'events.sqlite'
-        with sqlite3.connect(self.database) as c:
+        with connect_db(self.database) as c:
             c.execute('PRAGMA journal_mode=WAL')
             c.execute('CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, available_at TEXT, payload TEXT)')
             c.execute('CREATE TABLE IF NOT EXISTS observed_days(day TEXT PRIMARY KEY, available_at TEXT)')
 
     def append(self, events: list[dict[str,Any]], *, cutoff: str, sources_complete: bool) -> None:
         now = utc(cutoff)
-        with sqlite3.connect(self.database,timeout=30) as c:
+        with connect_db(self.database,timeout=30) as c:
             for event in events:
                 if utc(event['available_at'])>now or utc(event['first_seen_at'])>now:
                     raise ValueError('Future graph event rejected')
@@ -53,7 +54,7 @@ class DynamicEventGraph:
     def snapshot(self, cutoff: str) -> tuple[nx.DiGraph,str]:
         now = utc(cutoff)
         start = now-pd.Timedelta(days=self.window)
-        with sqlite3.connect(self.database) as c:
+        with connect_db(self.database) as c:
             rows = c.execute('SELECT payload FROM events WHERE available_at<=? AND available_at>=? ORDER BY available_at,id',
                              (now.isoformat(),start.isoformat())).fetchall()
             days = [r[0] for r in c.execute('SELECT day FROM observed_days WHERE available_at<=? AND available_at>=? ORDER BY day',

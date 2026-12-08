@@ -9,6 +9,7 @@ Two tables in the same SQLite DB; decision_log is append-only (UPDATE/DELETE tri
 """
 from __future__ import annotations
 
+import hashlib
 import json as _json
 import logging
 from datetime import datetime, timezone
@@ -21,6 +22,62 @@ logger = logging.getLogger(__name__)
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+_FIELDS = ("ts", "user", "action", "target", "before_state", "after_state", "rationale")
+_GENESIS = "0" * 64
+
+
+def _digest(previous, row):
+    payload = _json.dumps([previous, *[row[k] for k in _FIELDS]], separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def verify_chain():
+    init_audit_db()
+    previous = _GENESIS
+    count = 0
+    with _conn() as conn:
+        for row in conn.execute("SELECT * FROM decision_log ORDER BY id"):
+            if row["prev_hash"] != previous or row["entry_hash"] != _digest(previous, row):
+                return {"valid": False, "first_invalid_id": row["id"], "verified": count}
+            previous = row["entry_hash"]
+            count += 1
+    return {"valid": True, "verified": count, "head": previous}
+
+
+def archive_verified_entries(client=None):
+    """Export immutable audit objects. A stored hash identifies retries after a crash."""
+    import base64
+    import os
+    from datetime import timedelta
+    from api import funds
+    bucket = os.getenv("AUDIT_WORM_BUCKET")
+    if not bucket:
+        return {"status": "unconfigured"}
+    if client is None:
+        import boto3
+        client = boto3.client("s3")
+    retention = int(os.environ["AUDIT_WORM_RETENTION_DAYS"])
+    if retention < 1:
+        raise ValueError("AUDIT_WORM_RETENTION_DAYS must be positive")
+    verified = verify_chain()
+    if not verified["valid"]:
+        raise ValueError("Cannot archive an invalid decision chain")
+    with _conn() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS audit_archives (bucket TEXT, entry_hash TEXT, version TEXT, PRIMARY KEY(bucket,entry_hash))")
+        exported = 0
+        for row in conn.execute("SELECT d.* FROM decision_log d LEFT JOIN audit_archives a ON a.entry_hash=d.entry_hash AND a.bucket=? WHERE a.entry_hash IS NULL ORDER BY d.id LIMIT 100", (bucket,)).fetchall():
+            body = _json.dumps(dict(row), sort_keys=True).encode()
+            result = client.put_object(Bucket=bucket, Key=f"{funds.CURRENT.get()}/{row['entry_hash']}.json",
+                Body=body, ChecksumSHA256=base64.b64encode(hashlib.sha256(body).digest()).decode(),
+                ObjectLockMode="COMPLIANCE", ObjectLockRetainUntilDate=datetime.now(timezone.utc)+timedelta(days=retention))
+            if not result.get("VersionId"):
+                raise RuntimeError("Audit archive did not return an object version")
+            conn.execute("INSERT OR IGNORE INTO audit_archives VALUES (?,?,?)", (bucket,row["entry_hash"],result["VersionId"]))
+            conn.commit()
+            exported += 1
+    return {"status": "archived", "count": exported}
 
 
 def init_audit_db() -> None:
@@ -40,6 +97,18 @@ def init_audit_db() -> None:
             )
             """
         )
+        conn.execute("BEGIN IMMEDIATE")
+        columns = {r[1] for r in conn.execute("PRAGMA table_info(decision_log)")}
+        if "entry_hash" not in columns:
+            conn.execute("ALTER TABLE decision_log ADD COLUMN prev_hash TEXT")
+            conn.execute("ALTER TABLE decision_log ADD COLUMN entry_hash TEXT")
+            conn.execute("DROP TRIGGER IF EXISTS decision_log_no_update")
+            previous = _GENESIS
+            for existing in conn.execute("SELECT * FROM decision_log ORDER BY id").fetchall():
+                digest = _digest(previous, existing)
+                conn.execute("UPDATE decision_log SET prev_hash=?, entry_hash=? WHERE id=?",
+                             (previous, digest, existing["id"]))
+                previous = digest
         # Append-only, enforced by the database: any UPDATE or DELETE on the decision log aborts,
         # whatever code path (or sqlite shell) attempts it. Corrections are new rows.
         conn.execute(
@@ -93,11 +162,15 @@ def add_decision(action: str, rationale: str, user: str = "admin",
         "rationale": rationale,
     }
     with _conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        head = conn.execute("SELECT entry_hash FROM decision_log ORDER BY id DESC LIMIT 1").fetchone()
+        previous = head[0] if head else _GENESIS
+        digest = _digest(previous, row)
         cur = conn.execute(
-            "INSERT INTO decision_log (ts,user,action,target,before_state,after_state,rationale) "
-            "VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO decision_log (ts,user,action,target,before_state,after_state,rationale,prev_hash,entry_hash) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
             (row["ts"], row["user"], row["action"], row["target"],
-             row["before_state"], row["after_state"], row["rationale"]),
+             row["before_state"], row["after_state"], row["rationale"], previous, digest),
         )
         conn.commit()
         r = conn.execute("SELECT * FROM decision_log WHERE id = ?", (cur.lastrowid,)).fetchone()
@@ -124,7 +197,7 @@ def _decode_decision(d: Dict[str, Any]) -> Dict[str, Any]:
 
 # ── Point-in-time snapshots ──────────────────────────────────────────────────
 def add_snapshot(state: Dict[str, Any], label: Optional[str] = None) -> int:
-    """Store a point-in-time snapshot of platform state (the table keeps about the last 2,000).
+    """Store a point-in-time snapshot of platform state.
 
     Returns:
         The snapshot id.
@@ -133,9 +206,6 @@ def add_snapshot(state: Dict[str, Any], label: Optional[str] = None) -> int:
     with _conn() as conn:
         cur = conn.execute("INSERT INTO pit_snapshots (ts,label,state) VALUES (?,?,?)",
                            (_now(), label, _json.dumps(state, default=str)))
-        conn.commit()
-        # Keep the table bounded (retain most recent ~2000 snapshots).
-        conn.execute("DELETE FROM pit_snapshots WHERE id < (SELECT MAX(id)-2000 FROM pit_snapshots)")
         conn.commit()
         return cur.lastrowid
 

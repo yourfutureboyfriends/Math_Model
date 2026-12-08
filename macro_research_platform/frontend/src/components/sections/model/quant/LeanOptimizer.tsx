@@ -30,7 +30,7 @@ function suggest(def: string | null): string {
 type OptimizerProps = { code: string; disabled?: boolean; strictResolution?: boolean };
 
 export function LeanOptimizer(props: OptimizerProps) {
-  return <OptimizerForm key={props.code} {...props} />;
+  return <OptimizerForm {...props} />;
 }
 
 function OptimizerForm({ code, disabled, strictResolution = false }: OptimizerProps) {

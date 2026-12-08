@@ -1,5 +1,6 @@
 """Append-only research evidence and immutable content-addressed inputs."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 from contextlib import contextmanager
 import hashlib
 import json
@@ -24,10 +25,11 @@ def digest(value):
 @contextmanager
 def connect():
     ROOT.mkdir(parents=True,exist_ok=True)
-    c=sqlite3.connect(ROOT/'ledger.sqlite',timeout=30,isolation_level=None)
+    c=connect_db(ROOT/'ledger.sqlite',timeout=30,isolation_level=None)
     c.row_factory=sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL')
     c.execute('CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, identity TEXT NOT NULL, recorded_at TEXT NOT NULL, payload TEXT NOT NULL, UNIQUE(kind,identity))')
+    c.execute('CREATE INDEX IF NOT EXISTS ix_events_kind_id ON events(kind, id DESC)')
     c.execute("CREATE TRIGGER IF NOT EXISTS no_event_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT,'Evidence is append-only'); END")
     c.execute("CREATE TRIGGER IF NOT EXISTS no_event_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT,'Evidence is append-only'); END")
     try:
@@ -58,6 +60,25 @@ def events(kind,limit=100):
     with connect() as c:
         return [{'identity':r['identity'],'recorded_at':r['recorded_at'],**json.loads(r['payload'])}
                 for r in c.execute('SELECT * FROM events WHERE kind=? ORDER BY id DESC LIMIT ?',(kind,limit))]
+
+
+def count_events(kind) -> int:
+    """Fast indexed count without deserializing JSON payloads."""
+    with connect() as c:
+        row = c.execute('SELECT COUNT(*) AS n FROM events WHERE kind=?', (kind,)).fetchone()
+        return int(row['n']) if row else 0
+
+
+def latest_event(kind, identity=None):
+    """Fetch only the most recent event (or a single identity) via indexed lookup."""
+    with connect() as c:
+        if identity is not None:
+            r = c.execute('SELECT * FROM events WHERE kind=? AND identity=? LIMIT 1', (kind, identity)).fetchone()
+        else:
+            r = c.execute('SELECT * FROM events WHERE kind=? ORDER BY id DESC LIMIT 1', (kind,)).fetchone()
+        if not r:
+            return None
+        return {'identity': r['identity'], 'recorded_at': r['recorded_at'], **json.loads(r['payload'])}
 
 
 def snapshot(value):

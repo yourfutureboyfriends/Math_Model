@@ -27,6 +27,7 @@ for the variants tried AND it has beaten the headline on at least 24 live-scored
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import logging
 import sqlite3
@@ -239,7 +240,7 @@ def walk_forward(rows: List[Dict[str, Any]], start_year: int = 1985) -> Dict[str
 # ── live shadow record ───────────────────────────────────────────────────────
 def _conn() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     return c
 

@@ -158,3 +158,85 @@ def rebalance_orders(target_weights: Dict[str, float], nav: float, prices: Dict[
         "est_total_cost": round(sum(o["est_cost"] for o in orders), 2),
         "skipped_no_price": skipped,
     }
+
+
+def multi_asset_target_portfolio(
+    daily_returns: Dict[str, Sequence[float]],
+    expected_returns: Dict[str, float],
+    prev_weights: Optional[Dict[str, float]] = None,
+    asset_classes: Optional[Dict[str, str]] = None,
+    asset_class_caps: Optional[Dict[str, float]] = None,
+    margin_rates: Optional[Dict[str, float]] = None,
+    max_margin_to_equity: Optional[float] = 0.50,
+    allow_short: bool = True,
+    vol_target: float = 0.12,
+    max_gross: float = 2.0,
+    min_net: float = -0.50,
+    max_net: float = 1.00,
+    min_w: float = -0.50,
+    max_w: float = 0.50,
+    cov_method: str = "ewma",
+    halflife: float = 63.0,
+    tc_bps: float = 5.0,
+    impact_bps: float = 10.0,
+    funding_rate: float = 0.0,
+    risk_aversion: float = 2.5,
+) -> Dict:
+    """Multi-asset, leveraged long/short target portfolio over an arbitrary instrument universe
+    (futures, FX, rates, credit, commodities, equities) with dynamic covariance, margin limits,
+    and transaction-cost-aware optimization."""
+    from api.calculations.optimizer import ewma_cov, optimize_long_short, shrunk_cov
+
+    assets = [a for a in expected_returns if a in daily_returns and len(daily_returns[a]) > 20]
+    if len(assets) < 2:
+        return {"available": False, "reason": "insufficient return history for the multi-asset universe"}
+    n_obs = min(len(daily_returns[a]) for a in assets)
+    R = np.column_stack([np.asarray(daily_returns[a], dtype=float)[-n_obs:] for a in assets])
+    if cov_method == "ewma":
+        cov = ewma_cov(R, halflife=halflife)
+    elif cov_method == "shrunk":
+        cov = shrunk_cov(R)
+    else:
+        cov = np.cov(R, rowvar=False) * 252.0
+
+    mu = np.array([float(expected_returns[a]) for a in assets], dtype=float)
+    w_prev = np.array([float((prev_weights or {}).get(a, 0.0)) for a in assets], dtype=float)
+    ac_seq = [str((asset_classes or {}).get(a, "other")) for a in assets] if asset_classes else None
+    mr_seq = [float((margin_rates or {}).get(a, 0.15)) for a in assets] if margin_rates else None
+
+    eff_min_w = float(min_w) if allow_short else 0.0
+    eff_min_net = float(min_net) if allow_short else 0.0
+    opt = optimize_long_short(
+        mu=mu, cov=cov, prev_weights=w_prev, min_w=eff_min_w, max_w=max_w,
+        max_gross=max_gross, min_net=eff_min_net, max_net=max_net,
+        asset_classes=ac_seq, asset_class_caps=asset_class_caps,
+        margin_rates=mr_seq, max_margin_to_equity=max_margin_to_equity if mr_seq else None,
+        tc_bps=tc_bps, impact_bps=impact_bps, vol_target=vol_target,
+        funding_rate=funding_rate, risk_aversion=risk_aversion,
+    )
+    w = opt["weights"]
+    rc = risk_contributions(cov, w) if float(w @ cov @ w) > 0 else np.zeros_like(w)
+    return {
+        "available": True,
+        "cov_method": cov_method,
+        "allow_short": allow_short,
+        "vol_target": vol_target,
+        "observations": int(n_obs),
+        "gross_exposure": opt["gross_exposure"],
+        "net_exposure": opt["net_exposure"],
+        "expected_return": opt["expected_return"],
+        "expected_vol": opt["expected_vol"],
+        "turnover": opt["turnover"],
+        "est_rebalance_cost": opt["est_rebalance_cost"],
+        "margin_to_equity": opt["margin_to_equity"],
+        "weights": [
+            {
+                "symbol": a,
+                "asset_class": (asset_classes or {}).get(a, "other"),
+                "weight": round(float(w[i]), 4),
+                "prev_weight": round(float(w_prev[i]), 4),
+                "risk_share": round(float(rc[i]), 4),
+            }
+            for i, a in enumerate(assets)
+        ],
+    }

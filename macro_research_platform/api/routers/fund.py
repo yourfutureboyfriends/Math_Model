@@ -7,6 +7,7 @@ api/fund_store.py. Pricing / VaR / liquidity reuse the existing portfolio helper
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import asyncio
 import logging
 from datetime import date, datetime
@@ -719,6 +720,15 @@ async def _run_pretrade(symbol: str, quantity: float, book: str) -> Dict[str, An
         result["reasons"] = list(result.get("reasons") or []) + [f"{r['rule']}: {r['message']}" for r in blocks + warns]
     result["restricted_list"] = rl_info              # which list version this check used
     result["sanctions"] = sc
+    import os as _os
+    if _os.getenv("REQUIRE_SHORT_LOCATE") == "1":
+        from api.oms.multi_asset_ems import verify_short_locate
+        held_now = sum(float(p["quantity"]) for p in raw if str(p["symbol"]).upper() == sym)
+        loc = verify_short_locate(sym, "SELL" if quantity < 0 else "BUY", abs(quantity), held_now, asset_class="equity")
+        result["short_locate"] = loc
+        if loc["required"] and not loc["approved"]:
+            result["decision"] = "BLOCK"
+            result["reasons"] = list(result.get("reasons") or []) + [f"short_locate: {loc.get('reason')}"]
     extra = [r for r in sc["reasons"] if r != rl_block]
     if rl_block or sc["decision"] == "BLOCK":
         result["decision"] = "BLOCK"
@@ -745,7 +755,9 @@ async def _sanctions_check(sym: str, quantity: float) -> Dict[str, Any]:
         nm = await asyncio.wait_for(asyncio.to_thread(name), timeout=10)
     except asyncio.TimeoutError:
         nm = None
-    out = await _thread(sanctions.screen, sym, "BUY" if quantity > 0 else "SELL", nm)
+    import os as _os
+    fc = _os.getenv("SANCTIONS_FAIL_CLOSED") == "1"
+    out = await _thread(sanctions.screen, sym, "BUY" if quantity > 0 else "SELL", nm, None, fc)
     if not sanctions.lists():
         out = {**out, "decision": "PASS", "reasons": [], "loaded": False}
     else:
@@ -1237,10 +1249,10 @@ async def execute_order(order_id: int, request: Request, body: Optional[ExecuteI
     signed = (1 if terms["side"] == "BUY" else -1) * terms["quantity"]
     from api import governance as gov
     gst = await _thread(gov.settings)
+    halt = await _thread(gov.active_halt)
+    if halt:
+        raise HTTPException(409, {"message": "execution halted", "reasons": [f"{halt['kind']}: {halt['reason']}"]})
     if gst["enabled"]:                                 # the fund's controls at the point of execution
-        halt = await _thread(gov.active_halt)
-        if halt:
-            raise HTTPException(409, {"message": "execution halted", "reasons": [f"{halt['kind']}: {halt['reason']}"]})
         _, refusal = await _thread(gov.model_for_order, o.get("model_id"))
         if refusal:
             raise HTTPException(409, {"message": "governance", "reasons": [refusal]})
@@ -1363,7 +1375,7 @@ async def model_scorecard():
             # model (its log carries a "model" field). Older rows include back-filled "history"
             # from a retired heuristic — dated 2018-2027 but all written on one day — which would
             # be scoring hindsight, not forecasts.
-            with sqlite3.connect(str(DB_PATH)) as conn:
+            with connect_db(str(DB_PATH)) as conn:
                 rows = conn.execute(
                     "SELECT date, blended_prob FROM recession_forecast_history "
                     "WHERE horizon = '12M' AND substr(recorded_at, 1, 10) = substr(date, 1, 10) "

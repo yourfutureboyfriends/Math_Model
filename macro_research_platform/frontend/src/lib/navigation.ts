@@ -24,6 +24,7 @@ export const navigation: NavSection[] = [
     title: 'OVERVIEW',
     items: [
       { id: 'macro-glance', label: 'At a Glance', icon: '◆', permission: 'master_signal', highlight: true },
+      { id: 'macro-institutional-pulse', label: 'Institutional Macro Pulse', icon: '◆', permission: 'master_signal', highlight: true },
       { id: 'quant-glance', label: 'Research at a Glance', icon: '◆', permission: 'master_signal', highlight: true },
       { id: 'macro-model', label: 'Macro Model', icon: '◆', permission: 'master_signal', highlight: true },
       { id: 'morning-brief', label: 'Morning Brief', icon: '☀', permission: 'master_signal', highlight: true },
@@ -198,7 +199,7 @@ export const AREAS: { id: AreaId; label: string; desc: string; groups: { title: 
   { id: 'macro', label: 'Macro', desc: 'The macro model, regimes, signals, forecasts and the cycle', groups: [
     // Overview → Releases → Economies → Models → Cross-asset implications → Scenarios. Ids are unchanged, so every
     // existing deep link, desk focus list and saved layout still resolves.
-    { title: 'OVERVIEW', ids: ['macro-glance', 'morning-brief', 'key-metrics', 'master-signal', 'anomalies', 'market-clock'] },
+    { title: 'OVERVIEW', ids: ['macro-glance', 'macro-institutional-pulse', 'morning-brief', 'key-metrics', 'master-signal', 'anomalies', 'market-clock'] },
     { title: 'RELEASES', ids: ['economic-calendar', 'macro-releases', 'event-dataset', 'macro-monitor'] },
     { title: 'ECONOMIES', ids: ['regional-macro', 'business-cycle', 'global-markets', 'global-correlation', 'liquidity', 'global-liquidity', 'supply-uncertainty', 'job-postings', 'house-prices', 'fiscal', 'us-fiscal', 'debt-cycle'] },
     { title: 'MODELS', ids: ['macro-models', 'macro-model', 'regime', 'regime-playbook', 'regime-transition', 'regime-outlook', 'quadrants', 'nowcast', 'activity-trackers',

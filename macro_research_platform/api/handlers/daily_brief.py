@@ -6,6 +6,7 @@ the previous brief, today's US releases with consensus, earnings of holdings and
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import logging
 import math
@@ -57,7 +58,7 @@ def _conn():
     # the brief's day-over-day market snapshot is shared by every fund: always the main database
     import sqlite3
     from api.core.app_db import app_db_path
-    conn = sqlite3.connect(app_db_path(), timeout=5)
+    conn = connect_db(app_db_path(), timeout=5)
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE IF NOT EXISTS brief_snapshots (date TEXT PRIMARY KEY, recorded_at TEXT, state TEXT)")
     return conn

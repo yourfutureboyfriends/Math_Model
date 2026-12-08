@@ -29,6 +29,8 @@ class DeepConfig:
     # Early stopping on rare events: extend the chronological validation block back (to at most 35% of windows) until
     # every task with positives in training has at least this many positives to validate on. 0 = fixed 15% block.
     min_val_positives:int=0
+    # RevIN (Reversible Instance Normalization) across the 24m sequence window for non-stationary macro regimes.
+    use_revin:bool=False
 
 PROFILES={
  'reference':DeepConfig(profile='reference',architecture='shared',hidden=32,layers=1,attention_heads=0,dropout=.2),
@@ -38,10 +40,11 @@ PROFILES={
  # Brier skill at least as good as 'expanded' on 6 of 9 tasks with ~20x fewer parameters; the wide linear path made it
  # worse on all 9 and is left off (docs/neural_network_upgrade_2026-12.md).
  'compact':DeepConfig(profile='compact',hidden=16,layers=1,attention_heads=0,dropout=.3,weight_decay=.01,batch_size=32,input_noise=.1),
+ 'revin_compact':DeepConfig(profile='revin_compact',hidden=32,layers=1,attention_heads=4,dropout=.25,weight_decay=.005,batch_size=32,input_noise=.05,use_revin=True),
 }
 # Fields added after profiles were fingerprinted: left out of the fingerprint while at their defaults, so existing
 # profiles keep their fingerprints (and their fold caches and live-record cohorts).
-_LATER_FIELDS={'wide':False,'input_noise':0.,'min_val_positives':0}
+_LATER_FIELDS={'wide':False,'input_noise':0.,'min_val_positives':0,'use_revin':False}
 
 def validate(config:DeepConfig):
     if config.architecture not in ('shared','modular'):raise ValueError('Unknown neural architecture')
@@ -49,7 +52,7 @@ def validate(config:DeepConfig):
         value=getattr(config,key)
         if isinstance(value,bool) or not isinstance(value,int) or not low<=value<=high:raise ValueError(f'Invalid deep-model {key}')
     if config.attention_heads and config.hidden%config.attention_heads:raise ValueError('Hidden units must divide evenly among attention heads')
-    if not isinstance(config.wide,bool) or not 0<=config.input_noise<=1:raise ValueError('Invalid wide path or input noise')
+    if not isinstance(config.wide,bool) or not isinstance(config.use_revin,bool) or not 0<=config.input_noise<=1:raise ValueError('Invalid wide/RevIN path or input noise')
     if isinstance(config.min_val_positives,bool) or not isinstance(config.min_val_positives,int) or not 0<=config.min_val_positives<=50:raise ValueError('Invalid minimum validation positives')
     if not 0<=config.dropout<.8 or not 0<config.learning_rate<=.01 or not 0<=config.weight_decay<=.1 or not 0<config.gradient_clip<=10:raise ValueError('Invalid network optimization settings')
     return config

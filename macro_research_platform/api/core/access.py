@@ -44,7 +44,10 @@ SENSITIVE_READ_PREFIXES = (
     "/api/v1/pitches", "/api/v1/trading", "/api/v1/workflows",
     # investors' own statements, the trade-error log and best-execution reviews
     "/api/v1/investor", "/api/v1/trade-errors", "/api/v1/best-execution", "/api/v1/capital",
-    "/api/v1/regulatory",
+    "/api/v1/regulatory", "/api/v1/accounting", "/api/data-debug",
+    # broker state/positions, OMS, replay, macro trader, ops monitor, and personal user lists/alerts
+    "/api/v1/futu", "/api/v1/mkt/ibkr", "/api/v1/mkt/futu", "/api/v1/oms", "/api/v1/replay",
+    "/api/v1/macro-trader", "/api/v1/ops", "/api/v1/mkt/watchlists", "/api/v1/mkt/alerts", "/api/v1/mkt/journal",
 )
 # An investor (LP) login may reach only these (api/investor_portal.py) — every other API path is refused, reads
 # included, whatever the route itself would allow.
@@ -144,9 +147,11 @@ async def auth_middleware(request: Request, call_next):
         finally:
             funds.CURRENT.reset(token_ctx)
     # Which fund this request works on: the X-Fund header from the fund switcher, for a signed-in member of that fund;
-    # 'main' otherwise (anonymous requests never pick a fund).
+    # 'main' otherwise (anonymous requests never pick a fund). Account-level routes (auth, MFA, listing accessible
+    # funds) do not require membership in the default 'main' fund when no X-Fund header is supplied.
+    _account_scoped = path.startswith(("/api/auth/", "/api/v1/mfa/")) or (path == "/api/v1/funds" and request.method == "GET")
     fid = (request.headers.get("X-Fund") or "").strip().lower() or funds.MAIN
-    if fid != funds.MAIN and request.state.user and path.startswith("/api/"):
+    if request.state.user and (fid != funds.MAIN or (needs_auth(request.method, path) and not _account_scoped)) and path.startswith("/api/"):
         f = funds.get(fid)
         if not f:
             return JSONResponse({"detail": f"Unknown fund '{fid}'", "code": "unknown_fund"}, status_code=404)

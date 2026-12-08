@@ -379,6 +379,25 @@ def reconcile_containers(now: Optional[float] = None, job_state=None) -> List[Di
     return found
 
 
+def _execution_backend():
+    status = docker_status()
+    if (not status["docker"] and sys.platform.startswith("linux")
+            and os.environ.get("ALLOW_UNSAFE_LOCAL_SANDBOX") != "1"):
+        raise RuntimeError("Docker sandbox unavailable on Linux")
+    return status
+
+
+def _work_user(tmp):
+    uid, gid = os.getuid(), os.getgid()
+    if uid == 0:
+        uid = gid = 65534
+        if tmp.exists():
+            os.chown(tmp, uid, gid)
+    if tmp.exists():
+        os.chmod(tmp, 0o700)
+    return f"{uid}:{gid}"
+
+
 def _docker_cmd(tmp: Path, name: str, cpu: int, extra: Optional[list] = None, runtime: str = "default",
                 job_id: Optional[str] = None, deadline_s: Optional[int] = None) -> list:
     """A throwaway container: no network, read-only root, no capabilities, no privilege escalation, an unprivileged
@@ -395,7 +414,7 @@ def _docker_cmd(tmp: Path, name: str, cpu: int, extra: Optional[list] = None, ru
             "--memory", "6g" if full else "4g", "--memory-swap", "6g" if full else "4g", "--cpus", "2",
             "--pids-limit", "256", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--ulimit", f"cpu={cpu}:{cpu}", "--ulimit", "nofile=1024:1024",
-            *(["--user", "65534:65534", "--entrypoint", "timeout"] if full else ["--entrypoint", "timeout"]),
+            "--user", _work_user(tmp), "--entrypoint", "timeout",
             "-v", f"{tmp}:/work:rw", "-v", f"{CHILD}:/engine/sandbox_child.py:ro",
             "-v", f"{ENGINE}:/engine/codelab.py:ro", "-v", f"{QCALGO}:/engine/qcalgo.py:ro",
             "-v", f"{FUTURES}:/engine/futures.py:ro",
@@ -489,11 +508,10 @@ def discover(code: str, timeout: int = 60) -> Dict[str, Any]:
     tmp = Path(tempfile.mkdtemp(prefix="qdisc_")).resolve()
     try:
         (tmp / "strategy.py").write_text(code)
-        dk = docker_status()
+        dk = _execution_backend()
         name = None
         if dk["docker"]:
             name = f"qdisc-{uuid.uuid4().hex[:12]}"
-            os.chmod(tmp, 0o777)
             cmd, env = _docker_cmd(tmp, name, timeout, ["--discover"]), {**os.environ}
         else:
             cmd = [sys.executable, "-I", str(CHILD), str(tmp), str(ENGINE), str(QCALGO), "--discover"]
@@ -687,12 +705,11 @@ def run(code: str, costs: Optional[Dict[str, float]] = None, job: Optional[Any] 
         qc_class = (head.get("qc") or {}).get("class")
         if qc_class:                                       # the algorithm's object store from earlier runs
             (tmp / "object_store.json").write_text(json.dumps({qc_class: load_object_store(qc_class)}))
-        dk = docker_status()
+        dk = _execution_backend()
         container = None
         if dk["docker"]:
             import uuid
             container = f"qsbx-{uuid.uuid4().hex[:12]}"
-            os.chmod(tmp, 0o777)                        # the container's unprivileged user writes result.json here
             cmd = _docker_cmd(tmp, container, cpu, runtime=head.get("runtime", "default"),
                               job_id=getattr(job, "id", None), deadline_s=deadline)
             env = {**os.environ}
@@ -869,11 +886,10 @@ def notebook_run(cells: List[str], upto: Optional[int] = None) -> Dict[str, Any]
         np.savez(tmp / "data.npz", **arrays)
         (tmp / "meta.json").write_text(json.dumps({"tickers": data.tickers, "instruments": data.instruments}))
         (tmp / "cells.json").write_text(json.dumps(cells))
-        dk = docker_status()
+        dk = _execution_backend()
         name = None
         if dk["docker"]:
             name = f"qnb-{uuid.uuid4().hex[:12]}"
-            os.chmod(tmp, 0o777)
             cmd, env = _docker_cmd(tmp, name, NOTEBOOK_TIMEOUT_S, ["--notebook"]), {**os.environ}
         else:
             cmd = [sys.executable, "-I", str(CHILD), str(tmp), str(ENGINE), str(QCALGO), "--notebook"]

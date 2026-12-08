@@ -156,23 +156,8 @@ async def oms_bust(oms_id: int, body: BustIn, request: Request):
 async def oms_cancel_all(request: Request):
     """Request cancellation of every working order. Requests only — each order reports cancel_pending until confirmed.
     Positions are untouched (flattening is a separate, approved action)."""
-    from api import audit_store
-    from api.oms import modes, service
-    user = _user(request, {"pm", "risk"})
-    out: List[Dict[str, Any]] = []
-    for o in await _t(service.list_orders, "working"):
-        if o["state"] == "cancel_pending":
-            out.append({"id": o["id"], "state": o["state"], "note": "already requested"})
-            continue
-        try:
-            r = await _t(lambda: service.request_cancel(o["id"], modes.adapter_for(o["execution_mode"]), user))
-            out.append({"id": o["id"], "state": r["state"], "confirmed": r["state"] == "cancelled"})
-        except Exception as e:                                                 # noqa: BLE001 — report per order
-            out.append({"id": o["id"], "state": o["state"], "error": str(e)})
-    await _t(lambda: audit_store.add_decision("cancel_all_requested", f"Cancel requested for {len(out)} working order(s)",
-                                              user=user, target="oms", after_state=out))
-    return {"requested": out, "confirmed": sum(1 for r in out if r.get("confirmed")),
-            "note": "A cancel request is not a confirmed cancellation; positions are unchanged."}
+    from api.oms import service
+    return await _t(service.cancel_all, _user(request, {"pm", "risk"}))
 
 
 class FlattenIn(BaseModel):
@@ -337,3 +322,78 @@ async def fixture_order(coid: str, body: FixtureIn, request: Request):
     except KeyError as e:
         raise HTTPException(404, str(e))
     return await fixture_state(request)
+
+
+# ── Multi-Asset EMS Controls (Algo Validation, Short-Locate, Block Allocation, Intraday TCA) ──
+@router.post("/api/v1/oms/algo-validate")
+async def oms_algo_validate(payload: Dict[str, Any], request: Request):
+    """Validate parameterized execution algo (TWAP, VWAP, POV, IS) and return FIX-style tags."""
+    from api.oms.multi_asset_ems import AlgoSpec
+    _user(request, {"admin", "pm", "risk"})
+    spec = AlgoSpec(
+        algorithm=str(payload.get("algorithm") or ""),
+        start_time=payload.get("start_time"),
+        end_time=payload.get("end_time"),
+        max_participation=payload.get("max_participation"),
+        urgency=str(payload.get("urgency") or "neutral"),
+        limit_price=payload.get("limit_price"),
+    )
+    errs = spec.validate()
+    if errs:
+        return {"valid": False, "errors": errs}
+    return {"valid": True, "errors": [], "fix_tags": spec.to_fix_tags()}
+
+
+@router.post("/api/v1/oms/short-locate")
+async def oms_short_locate(payload: Dict[str, Any], request: Request):
+    """Run Reg SHO / PB fail-closed short-sale locate verification for an equity/ETF sell order."""
+    from api.oms.multi_asset_ems import verify_short_locate
+    _user(request, {"admin", "pm", "risk"})
+    try:
+        return verify_short_locate(
+            symbol=str(payload["symbol"]),
+            side=str(payload.get("side") or "SELL"),
+            quantity=float(payload["quantity"]),
+            current_qty=float(payload.get("current_qty") or 0.0),
+            asset_class=str(payload.get("asset_class") or "equity"),
+            account=str(payload.get("account") or "default"),
+        )
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/api/v1/oms/block-allocate")
+async def oms_block_allocate(payload: Dict[str, Any], request: Request):
+    """Allocate a block fill across multiple books/sleeves conserving exact quantity and average fill price."""
+    from api.oms.multi_asset_ems import allocate_block_fill
+    _user(request, {"admin", "pm", "risk"})
+    try:
+        return allocate_block_fill(
+            filled_qty=float(payload["filled_qty"]),
+            avg_fill_price=float(payload["avg_fill_price"]),
+            book_targets=payload["book_targets"],
+            lot_size=float(payload.get("lot_size") or 1.0),
+            method=str(payload.get("method") or "pro_rata"),
+        )
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/api/v1/oms/tca-analyze")
+async def oms_tca_analyze(payload: Dict[str, Any], request: Request):
+    """Compute intraday implementation shortfall, arrival/VWAP/TWAP slippage, and post-trade markouts."""
+    from api.oms.multi_asset_ems import intraday_tca
+    _user(request, {"admin", "pm", "risk"})
+    try:
+        return intraday_tca(
+            side=str(payload["side"]),
+            fill_price=float(payload["fill_price"]),
+            quantity=float(payload["quantity"]),
+            arrival_price=float(payload["arrival_price"]),
+            interval_vwap=payload.get("interval_vwap"),
+            interval_twap=payload.get("interval_twap"),
+            markout_prices=payload.get("markout_prices"),
+            explicit_fees=float(payload.get("explicit_fees") or 0.0),
+        )
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, str(e))

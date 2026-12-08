@@ -106,3 +106,63 @@ def acknowledge(event_id: int, user: str, note: Optional[str]) -> Optional[Dict[
 
 def dumps(x: Any) -> str:
     return json.dumps(x, default=str)
+
+
+def run_intraday_risk_check(
+    evaluation: Dict[str, Any],
+    nav: Optional[float],
+    margin_summary: Optional[Dict[str, Any]] = None,
+    max_margin_to_equity: Optional[float] = None,
+    rates_risk: Optional[Dict[str, Any]] = None,
+    max_dv01_pct_nav: Optional[float] = None,
+    auto_halt_on_hard_breach: bool = False,
+    user: str = "risk_monitor",
+    source: str = "intraday_monitor",
+) -> Dict[str, Any]:
+    """Evaluate intraday book limits (standard risk limits + optional margin-to-equity & DV01 limits),
+    persist transitions via `observe()`, and optionally trigger an automatic execution halt on hard breach."""
+    limits = list(evaluation.get("limits") or [])
+    if margin_summary is not None:
+        m2e = margin_summary.get("margin_to_equity")
+        if max_margin_to_equity is not None and m2e is not None:
+            soft_m = 0.80 * float(max_margin_to_equity)
+            status = "BREACH" if m2e > float(max_margin_to_equity) else ("WARN" if m2e > soft_m else "OK")
+            limits.append({
+                "metric": "margin_to_equity", "label": "Margin-to-Equity",
+                "status": status, "value": round(float(m2e), 4),
+                "soft": round(soft_m, 4), "hard": round(float(max_margin_to_equity), 4), "unit": "ratio",
+            })
+        if margin_summary.get("margin_call_breach"):
+            limits.append({
+                "metric": "margin_call", "label": "Maintenance Margin Call",
+                "status": "BREACH", "value": margin_summary.get("free_collateral_buffer"),
+                "soft": 0.0, "hard": 0.0, "unit": "base_ccy",
+            })
+    if rates_risk is not None and max_dv01_pct_nav is not None and nav and nav > 0:
+        dv01_ratio = abs(float(rates_risk.get("total_dv01") or 0.0)) / float(nav)
+        soft_d = 0.80 * float(max_dv01_pct_nav)
+        status = "BREACH" if dv01_ratio > float(max_dv01_pct_nav) else ("WARN" if dv01_ratio > soft_d else "OK")
+        limits.append({
+            "metric": "dv01_pct_nav", "label": "Portfolio DV01 (% NAV)",
+            "status": status, "value": round(dv01_ratio, 6),
+            "soft": round(soft_d, 6), "hard": round(float(max_dv01_pct_nav), 6), "unit": "pct_nav",
+        })
+
+    combined = {**evaluation, "limits": limits}
+    events = observe(combined, nav, source=source)
+    breaches = [r for r in limits if r.get("status") == "BREACH"]
+    halted = False
+    if breaches and auto_halt_on_hard_breach:
+        from api import governance as gov
+        if not gov.active_halt():
+            names = ", ".join(f"{b['metric']}={b.get('value')}" for b in breaches[:5])
+            gov.start_halt("risk_limit_breach", f"Intraday hard limit breach: {names}", user=user)
+            halted = True
+    return {
+        "checked_at": _now(),
+        "source": source,
+        "breach_count": len(breaches),
+        "breaches": breaches,
+        "new_events": events,
+        "auto_halted": halted,
+    }

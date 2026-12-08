@@ -8,6 +8,7 @@ disabling them cuts off their Excel access too. Each key is limited to 120 reque
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import hashlib
 import secrets
 import sqlite3
@@ -33,7 +34,7 @@ def _now() -> str:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api.core.app_db import app_db_path
     path = app_db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:

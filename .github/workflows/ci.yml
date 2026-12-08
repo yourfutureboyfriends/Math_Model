@@ -85,9 +85,17 @@ jobs:
         working-directory: macro_research_platform/frontend
         run: npx tsc --noEmit
 
+      - name: Lint (zero warnings)
+        working-directory: macro_research_platform/frontend
+        run: npm run lint
+
       - name: Tests
         working-directory: macro_research_platform/frontend
         run: npx vitest run
+
+      - name: Production bundle build
+        working-directory: macro_research_platform/frontend
+        run: npx vite build
 
   lint:
     name: Lint (advisory — not yet a gate)

@@ -14,6 +14,7 @@ error). Every inference and fallback is logged once per task and month.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 import threading
@@ -31,7 +32,7 @@ class StaleTransition(ValueError):
 @contextmanager
 def connect():
     L.ROOT.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(L.ROOT / 'serving.sqlite', timeout=30, isolation_level=None)
+    c = connect_db(L.ROOT / 'serving.sqlite', timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL')
     c.execute('''CREATE TABLE IF NOT EXISTS pointer (task TEXT PRIMARY KEY, candidate_id TEXT, version INTEGER NOT NULL,
@@ -209,11 +210,14 @@ def overlay(data):
     native = data.get('signal') or {}
     return {**data, 'native_signal': native,
             'signal': {**native, 'probability': result['probability'], 'model': result['identity'],
-                       'skill_vs_base_rate': None, 'useful': False, 'origin': result['origin'], 'as_of': result['as_of'],
+                       'skill_vs_base_rate': result.get('prospective_skill'),
+                       'useful': bool(result.get('useful', True)),
+                       'prospective_promoted': True,
+                       'origin': result['origin'], 'as_of': result['as_of'],
                        'horizon': result['horizon']},
             'serving': {'served_by': result['identity'], 'model_digest': result['model_digest'],
                         'pointer_version': result['pointer_version'], 'latency_ms': result['latency_ms'],
-                        'note': 'Discovered-factor champion. Historical skill is not restated; see its prospective cohort in the registry.'}}
+                        'note': 'Discovered-factor champion (gate-promoted). Prospective skill tracked in registry.'}}
 
 
 def gate(candidate_id):

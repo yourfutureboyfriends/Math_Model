@@ -147,21 +147,34 @@ def top_equal(scores: np.ndarray, top: int) -> np.ndarray:
 
 # ── Engine ───────────────────────────────────────────────────────────────────
 def run_monthly(px: np.ndarray, dates: Sequence[str], weight_fn: Callable[[int], np.ndarray],
-                cost_bps: float | np.ndarray = 10.0, start: int = 260) -> Dict[str, object]:
+                cost_bps: float | np.ndarray = 10.0, start: int = 260,
+                cash_rate_annual: float = 0.0, borrow_bps: float = 0.0,
+                margin_financing_bps: float = 0.0) -> Dict[str, object]:
     """Daily returns of rebalancing to weight_fn(t) at every month-end t ≥ start. Weights
-    drift with prices between rebalances; costs = |Δw| × cost per side. Cash earns nothing,
-    shorts pay nothing (no financing modelled)."""
+    drift with prices between rebalances; costs = |Δw| × cost per side. Optional daily
+    accruals for idle cash yield (`cash_rate_annual`), short borrow (`borrow_bps`), and
+    margin financing on leverage > 1 (`margin_financing_bps`)."""
     T, N = px.shape
     with np.errstate(divide="ignore", invalid="ignore"):
         r = np.where(np.isfinite(px[1:]) & np.isfinite(px[:-1]) & (px[:-1] > 0), px[1:] / px[:-1] - 1, 0.0)
     r = np.vstack([np.zeros(N), r])
     ends = set(i for i in month_ends(dates) if i >= start)
     cost = np.broadcast_to(np.asarray(cost_bps, dtype=float), (N,)) / 1e4
+    rf_d = float(cash_rate_annual) / 252.0
+    borrow_d = float(borrow_bps) / (1e4 * 252.0)
+    fin_d = float(margin_financing_bps) / (1e4 * 252.0)
     w = np.zeros(N)
     out, turnover, weights_hist = [], [], []
     first = min(ends) if ends else T
     for t in range(first, T):
-        day = float(w @ r[t]) if t > first else 0.0
+        if t > first:
+            cash_w = max(0.0, 1.0 - float(w.sum()))
+            short_w = float(np.sum(np.clip(-w, 0.0, None)))
+            lev_borrow = max(0.0, float(w.sum()) - 1.0)
+            carry = cash_w * rf_d - short_w * borrow_d - lev_borrow * (rf_d + fin_d)
+            day = float(w @ r[t]) + carry
+        else:
+            day = 0.0
         if t > first and 1 + day > 0:
             w = w * (1 + r[t]) / (1 + day)                     # drift: weights stay shares of equity
         if t in ends:

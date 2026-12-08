@@ -2,6 +2,9 @@
 // engine. User assumptions, model estimates and unsupported shocks are shown apart; nothing here changes model
 // settings, positions or orders.
 import { useState } from 'react';
+import { EChart } from '@/components/charts/EChart';
+import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
+import { fixedDp } from '@/lib/format';
 import { PanelHeader, States } from './shared';
 import { TradingDraftForm } from './TradingDraftForm';
 import { WS_API, fmtNum, fmtTime, send, useWorkspaceJSON } from './shared.lib';
@@ -17,6 +20,7 @@ type Run = { label: string; method: string; data_window: string; isolation: stri
 
 export function MacroScenariosSection() {
   const load = useWorkspaceJSON<List>(`${WS_API}/scenarios`);
+  const theme = useChartTheme();
   const [shocks, setShocks] = useState<Shock[]>([{ kind: 'curve_parallel', magnitude: 25, units: 'bp' }]);
   const [msg, setMsg] = useState<string | null>(null);
   const [runs, setRuns] = useState<Record<string, Run | string>>({});
@@ -49,13 +53,13 @@ export function MacroScenariosSection() {
             {d.scenarios.map((s) => {
               const r = runs[s.id];
               return (
-                <li key={s.id} className="border border-border bg-surface-1 p-2 text-xs">
+                <li key={s.id} className="rounded-xl border border-border bg-surface-1 p-3 text-xs shadow-sm space-y-1.5">
                   <div className="flex flex-wrap gap-2 items-center">
-                    <span className="text-2xs border border-amber/50 text-amber px-1">{s.label}</span>
+                    <span className="rounded text-2xs border border-amber/50 bg-amber/10 text-amber px-1.5 py-0.5 font-mono">{s.label}</span>
                     <b>{s.name}</b><span className="text-text-tertiary">horizon {s.horizon} · baseline {s.baseline_date} · v{s.version} · {fmtTime(s.updated_at)}</span>
-                    <button type="button" className="underline ml-auto" onClick={() => run(s.id)}>Run</button>
-                    <button type="button" className="underline" onClick={() => handoff(s)}>Attach to research note</button>
-                    <button type="button" className="underline" onClick={() => setDrafting(s.id)}>Draft Trading idea</button>
+                    <button type="button" className="ml-auto rounded border border-bloomberg/50 bg-bloomberg/10 px-2 py-0.5 font-mono text-2xs text-bloomberg hover:bg-bloomberg/20" onClick={() => run(s.id)}>Run</button>
+                    <button type="button" className="rounded border border-border px-2 py-0.5 text-2xs text-text-secondary hover:text-text-primary" onClick={() => handoff(s)}>Attach to research note</button>
+                    <button type="button" className="rounded border border-border px-2 py-0.5 text-2xs text-text-secondary hover:text-text-primary" onClick={() => setDrafting(s.id)}>Draft Trading idea</button>
                   </div>
                   <p className="text-text-secondary">Shocks: {s.shocks.map((x) => `${x.kind} ${x.magnitude > 0 ? '+' : ''}${x.magnitude} ${x.units}`).join(', ')}</p>
                   <p className="text-text-tertiary">Transmission assumptions (user): {s.transmission_assumptions}</p>
@@ -68,6 +72,34 @@ export function MacroScenariosSection() {
                         ? `book P&L ${fmtNum(r.model_estimate.book.pnl, 0)}${r.model_estimate.book.pnl_pct_capital != null ? ` (${fmtNum(r.model_estimate.book.pnl_pct_capital * 100)}% of capital)` : ''}`
                         : `book not estimated — ${r.model_estimate.book.reason}`) : 'no supported shock to price'}</p>
                       {r.model_estimate?.models.filter((m) => m.available).map((m) => <p key={m.name} className="text-text-tertiary">{m.name} tactical portfolio: {fmtNum((m.tactical?.return ?? NaN) * 100)}%</p>)}
+                      {r.model_estimate && r.model_estimate.models.filter((m) => m.available && typeof m.tactical?.return === 'number').length > 0 && (() => {
+                        const ms = r.model_estimate!.models.filter((m) => m.available && typeof m.tactical?.return === 'number');
+                        const ax = axisStyle(theme);
+                        return (
+                          <div className="mt-1.5 rounded-lg border border-border-subtle bg-surface-2/40 p-2">
+                            <EChart
+                              height={Math.max(115, ms.length * 26 + 24)}
+                              ariaLabel={`Scenario ${s.name} tactical portfolio return impact`}
+                              option={{
+                                grid: { left: 8, right: 44, top: 8, bottom: 16, containLabel: true },
+                                toolbox: { show: false },
+                                tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: unknown) => `${v}%` },
+                                xAxis: { ...ax, type: 'value', axisLabel: { formatter: '{value}%', color: theme.mutedText, fontSize: 10 } },
+                                yAxis: { ...ax, type: 'category', inverse: true, data: ms.map((m) => m.name), axisLine: { show: false }, splitLine: { show: false } },
+                                series: [{
+                                  type: 'bar',
+                                  barMaxWidth: 14,
+                                  data: ms.map((m) => {
+                                    const pctVal = Number(fixedDp((m.tactical?.return ?? 0) * 100, 2));
+                                    return { value: pctVal, itemStyle: { borderRadius: pctVal >= 0 ? [0, 4, 4, 0] : [4, 0, 0, 4], color: pctVal >= 0 ? alpha(theme.green, 0.82) : alpha(theme.red, 0.82) } };
+                                  }),
+                                  label: { show: true, position: 'right', formatter: '{c}%', fontSize: 10, fontFamily: theme.mono, color: theme.textStrong },
+                                }],
+                              }}
+                            />
+                          </div>
+                        );
+                      })()}
                       {r.unsupported_shocks.length > 0 && <p className="text-amber">Not priced: {r.unsupported_shocks.map((u) => `${u.shock} (${u.reason})`).join(' ')}</p>}
                       {r.unsupported_exposures.instruments_without_loadings.length > 0 && <p className="text-amber">No exposure model for: {r.unsupported_exposures.instruments_without_loadings.join(', ')}</p>}
                       <p className="text-2xs text-text-tertiary">{r.method} {r.data_window} {r.isolation}</p>

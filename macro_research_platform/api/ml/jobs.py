@@ -23,6 +23,7 @@ already evaluated, so a retry never duplicates evidence.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import os
 import signal
@@ -132,7 +133,7 @@ def connect():
     L.ROOT.mkdir(parents=True, exist_ok=True)
     p = path()
     fresh = str(p) not in _schema_ready or not p.exists()
-    c = sqlite3.connect(p, timeout=30, isolation_level=None)
+    c = connect_db(p, timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     if fresh:
         _ensure_schema(c)

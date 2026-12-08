@@ -130,3 +130,30 @@ def roll_windows_spanned(idx: pd.DatetimeIndex, months: Tuple[int, ...]) -> int:
         return 0
     per = pd.PeriodIndex(idx, freq="M").unique()
     return int(sum(1 for p in per if p.month in months))
+
+
+def is_roll_adjusted(sym: str) -> bool:
+    """True when `sym` has roll-jump adjustment (spot proxy, a licensed FuturesCurveProvider, or
+    free EIA multi-contract history for CL/NG when EIA_API_KEY is configured)."""
+    if not is_future(sym):
+        return False
+    c = contract(sym)
+    if c.proxy is not None:
+        return True
+    from api.providers.institutional_feeds import get_provider
+    prov = get_provider("futures_curve")
+    if prov is None:
+        return False
+    if getattr(prov, "tier", "licensed") == "free_official":
+        return c.root in getattr(prov, "EIA_SERIES", {}) and bool(getattr(prov, "_eia_key", lambda: "")())
+    return True
+
+
+def promotion_eligible(sym: str) -> Tuple[bool, Optional[str]]:
+    """Fail-closed check: unadjusted Yahoo front-month futures (`proxy=None` without a licensed
+    FuturesCurveProvider) are `research_unadjusted_only` and blocked from promotion/handoff."""
+    if not is_future(sym):
+        return True, None
+    if is_roll_adjusted(sym):
+        return True, None
+    return False, f"{sym} is research_unadjusted_only (unadjusted Yahoo front-month series without roll adjustment)"

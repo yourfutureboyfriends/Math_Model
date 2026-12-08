@@ -9,6 +9,7 @@ proposed → testing → survived / rejected / inconclusive only from experiment
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 import time
@@ -83,7 +84,7 @@ SEED: List[Dict[str, Any]] = [
 
 def _conn() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=15)
+    c = connect_db(app_db_path(), timeout=15)
     c.row_factory = sqlite3.Row
     return c
 

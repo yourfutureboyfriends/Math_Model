@@ -37,6 +37,7 @@ importance by series and group for the data-rich ones).
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import logging
 import sqlite3
@@ -542,7 +543,7 @@ def walk_forward(task: Task, rows: List[Dict[str, Any]], roster: Optional[List[s
 # ── live record ───────────────────────────────────────────────────────────────
 def _conn() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     return c
 

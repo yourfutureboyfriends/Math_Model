@@ -76,8 +76,12 @@ export default function Perpetuals() {
           rationale: `Annualized funding: ${fmt(row.annualized_funding_pct, 2)}% | Signal: ${row.signal}`,
         }),
       });
-      const data = await r.json();
-      setStageMsg(m => ({ ...m, [row.instrument]: data.duplicate ? 'Already in queue' : 'Staged ✓' }));
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setStageMsg(m => ({ ...m, [row.instrument]: `Failed (${r.status})` }));
+      } else {
+        setStageMsg(m => ({ ...m, [row.instrument]: data.duplicate ? 'Already in queue' : 'Staged ✓' }));
+      }
     } catch {
       setStageMsg(m => ({ ...m, [row.instrument]: 'Failed' }));
     } finally {

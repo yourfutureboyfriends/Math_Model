@@ -576,6 +576,18 @@ def _futures_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str
     out = {k: {} for k in ("close", "open", "high", "low", "volume", "observed", "tick_bps", "contract_value")}
     inst, info = {}, {}
     acct_rf = rates.daily(idx, account) if rates.known(account) else pd.Series(0.0, index=idx)
+    fx_ret = pd.Series(0.0, index=idx)
+    fx_converted = (account == "USD")
+    if account != "USD":
+        try:
+            fx_rate = usd_per(account, idx)
+            if fx_rate is not None and fx_rate.notna().sum() > 1:
+                # USD return converted to account currency: (1 + r_usd) * (USD/ACCT)_t / (USD/ACCT)_{t-1} - 1
+                acct_per_usd = (1.0 / fx_rate).replace([np.inf, -np.inf], np.nan).ffill()
+                fx_ret = acct_per_usd.pct_change(fill_method=None).fillna(0.0)
+                fx_converted = True
+        except Exception:
+            fx_converted = False
     for s in symbols:
         c = fut_mod.contract(s)
         cl = raw["close"][s].reindex(idx)
@@ -588,28 +600,50 @@ def _futures_instruments(symbols: List[str], idx: pd.DatetimeIndex, account: str
             pc = proxy["close"][c.proxy].reindex(idx).ffill()
             pr = pc.pct_change(fill_method=None)
         r, fixed = fut_mod.roll_corrected(r, pr, c.roll_months)
-        r = r.fillna(0.0) + acct_rf
+        r_usd = r.fillna(0.0)
+        r_acct = ((1.0 + r_usd) * (1.0 + fx_ret) - 1.0) if (account != "USD" and fx_converted) else r_usd
+        r = r_acct + acct_rf
         level = (1 + r.where(ok.cumsum() > 0, 0.0)).cumprod() * 100.0
         level = level.where(ok.cumsum() > 0)
         out["close"][s] = level
         out["open"][s] = level.shift(1) * (op / cc.shift(1)).where(op > 0)
         out["high"][s] = level
         out["low"][s] = level
-        out["volume"][s] = pd.Series(1e9, index=idx).where(ok)     # liquid front months: not volume-limited here
+        raw_vol = raw.get("volume", pd.DataFrame()).get(s)
+        if raw_vol is not None:
+            v_ser = raw_vol.reindex(idx).where(ok)
+            has_obs_vol = bool((v_ser.fillna(0.0) > 0).any())
+        else:
+            v_ser = pd.Series(np.nan, index=idx)
+            has_obs_vol = False
+        if has_obs_vol:
+            med = float(v_ser[v_ser > 0].median())
+            out["volume"][s] = v_ser.where(v_ser > 0, med).where(ok)
+            vol_src = "observed"
+        else:
+            out["volume"][s] = pd.Series(50_000.0, index=idx).where(ok)
+            vol_src = "conservative_fallback_50k"
         out["observed"][s] = ok
         out["tick_bps"][s] = pd.Series(c.tick_bps, index=idx)
         out.setdefault("contract_value", {})[s] = cc * c.multiplier
+        unadj = not fut_mod.is_roll_adjusted(s)
         inst[s] = {"country": "FUT", "quote_currency": account, "currency": account, "unit_divisor": 1.0, "fx_ticker": None,
                    "tax_buy_bps": 0.0, "tax_sell_bps": 0.0, "tax_note": None, "sec_fee": False, "wht": 0.0, "lot_size": 1,
                    "asset_class": "future", "margin": c.margin, "multiplier": c.multiplier, "name": f"{c.name} (continuous)",
-                   "sector": c.sector, "region": None, "market_class": None}
+                   "sector": c.sector, "region": None, "market_class": None,
+                   "research_unadjusted_only": unadj}
         rolls = fut_mod.roll_windows_spanned(idx[ok.to_numpy()], c.roll_months)
         info[s] = {"contract": c.name, "multiplier": c.multiplier, "margin": c.margin,
                    "rolls_in_history": rolls, "roll_days_corrected": fixed,
+                   "research_unadjusted_only": unadj,
+                   "volume_source": vol_src,
+                   "fx_converted": fx_converted,
                    "roll_treatment": (f"roll jumps replaced by {c.proxy}'s return ({fixed} days)" if c.proxy
                                       else f"unadjusted: Yahoo's continuous series jumps at each of ~{rolls} rolls"),
-                   "basis": "front month, collateralised (futures return + cash rate); USD returns"
-                            + ("" if account == "USD" else f", not converted to {account} (approximation)")}
+                   "basis": "front month, collateralised (futures return + cash rate); "
+                            + ("USD returns" if account == "USD"
+                               else (f"converted to {account} via daily FX" if fx_converted
+                                     else f"USD returns (FX series for {account} unavailable)"))}
     frames = {k: pd.DataFrame(v, index=idx) for k, v in out.items()}
     frames["observed"] = frames["observed"].fillna(False).astype(bool)
     return {**frames, "instruments": inst, "info": info}

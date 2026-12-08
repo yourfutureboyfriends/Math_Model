@@ -22,6 +22,7 @@ live research root and any non-empty target. `verify` recomputes checksums and r
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import argparse
 import hashlib
 import json
@@ -47,14 +48,15 @@ def _sha(path):
 
 
 def _tables(path):
-    with sqlite3.connect(f'file:{path}?mode=ro', uri=True) as c:
+    with connect_db(f'file:{path}?mode=ro', uri=True) as c:
         names = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
         return {n: c.execute(f'SELECT count(*) FROM "{n}"').fetchone()[0] for n in names}
 
 
 def _sqlite_copy(src, dst):
-    with sqlite3.connect(f'file:{src}?mode=ro', uri=True) as s, sqlite3.connect(dst) as d:
+    with connect_db(f'file:{src}?mode=ro', uri=True) as s, sqlite3.connect(dst) as d:
         s.backup(d)
+        d.commit()
 
 
 def _revision():
@@ -115,7 +117,7 @@ def create(dest=None, root=None, app_db=None, include_snapshots=True, now=None):
             files['research/native_results/' + pay.name] = {'sha256': digest, 'kind': 'native_result'}
     if app_db and Path(app_db).exists():
         target = out / 'app_ml_tables.sqlite'
-        with sqlite3.connect(f'file:{app_db}?mode=ro', uri=True) as s, sqlite3.connect(target) as d:
+        with connect_db(f'file:{app_db}?mode=ro', uri=True) as s, sqlite3.connect(target) as d:
             for table in APP_TABLES:
                 row = s.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
                 if not row:
@@ -157,7 +159,7 @@ def verify(backup_dir):
         if _sha(p) != meta['sha256']:
             problems.append(f'checksum mismatch {rel}'); continue
         if meta['kind'] == 'sqlite':
-            with sqlite3.connect(f'file:{p}?mode=ro', uri=True) as c:
+            with connect_db(f'file:{p}?mode=ro', uri=True) as c:
                 if c.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                     problems.append(f'integrity_check failed {rel}')
             if _tables(p) != meta['tables']:

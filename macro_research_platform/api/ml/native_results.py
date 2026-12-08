@@ -21,6 +21,7 @@ the issue time of the forecasts that fit logged. Reading a result never logs a f
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import hashlib
 import json
 import os
@@ -46,7 +47,7 @@ def connect():
     L.ROOT.mkdir(parents=True, exist_ok=True)
     p = L.ROOT / 'native_results.sqlite'
     fresh = str(p) not in _schema_ready or not p.exists()
-    c = sqlite3.connect(p, timeout=30, isolation_level=None)
+    c = connect_db(p, timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     if fresh:
         _schema(c)

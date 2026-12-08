@@ -17,6 +17,7 @@ the record supervisors expect (MiFID II art. 27 / FCA COBS 11.2A monitoring; SEC
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import re
 import sqlite3
@@ -39,7 +40,7 @@ def _now() -> str:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:

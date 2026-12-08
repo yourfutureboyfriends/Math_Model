@@ -104,3 +104,45 @@ async def annex_iv_approve(body: ApproveIn, request: Request, period: str = Path
     await asyncio.to_thread(lambda: audit_store.add_decision("annex_iv_approved", f"Annex IV return {period} approved for filing",
                                                              user=u["username"], target="annex_iv", after_state={"period": period}))
     return r
+
+
+@router.get("/api/v1/regulatory/annex-iv/{period}/xml")
+async def annex_iv_xml(request: Request, period: str = Path(..., pattern=PERIOD)):
+    from starlette.responses import Response
+    from api import annex_iv as ax
+    _user(request)
+    r = await asyncio.to_thread(ax.get, period)
+    if not r:
+        raise HTTPException(404, f"no return prepared for {period}")
+    xml = ax.export_esma_xml(r["data"])
+    return Response(content=xml, media_type="application/xml")
+
+
+@router.get("/api/v1/regulatory/packs/{kind}")
+async def regulatory_draft_pack(request: Request, kind: str, period: str = "2026-Q4"):
+    """Compile draft macro fund regulatory packs: form-pf, cpo-pqr, form-13f, or mar-surveillance."""
+    from api import blotter_store, fund_store, funds, portfolio_store, regulatory_filings as rf
+    from api.calculations.macro_risk import portfolio_margin_summary
+    from api.routers import fund as fund_router
+    _user(request)
+    k = kind.strip().lower()
+    if k == "mar-surveillance":
+        fills = await asyncio.to_thread(blotter_store.list_trades)
+        return rf.run_mar_surveillance(fills)
+    raw = await asyncio.to_thread(portfolio_store.list_positions, None)
+    settings = await asyncio.to_thread(fund_store.get_settings)
+    state = await fund_router._book_state(raw, settings, include_liquidity=False, include_factors=False)
+    positions = state.get("positions") or []
+    nav = float(state.get("nav") or 0.0)
+    cash = float(state.get("cash") or 0.0)
+    f = funds.get(funds.current()) or {}
+    name = settings.get("fund_name") or f.get("name") or funds.current()
+    base_ccy = (settings.get("base_currency") or "USD").upper()
+    margin = portfolio_margin_summary(positions, nav=nav, cash=cash)
+    if k == "form-pf":
+        return rf.compile_form_pf(period, name, nav, positions, margin_summary=margin, base_currency=base_ccy)
+    if k == "cpo-pqr":
+        return rf.compile_cpo_pqr(period, name, nav, positions, margin_summary=margin)
+    if k == "form-13f":
+        return rf.compile_form_13f(period, name, positions)
+    raise HTTPException(400, f"Unknown regulatory pack kind: {kind!r}. Expected form-pf, cpo-pqr, form-13f, or mar-surveillance.")

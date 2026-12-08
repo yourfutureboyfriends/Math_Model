@@ -11,6 +11,7 @@ import { DiagnosticsSummaryPanel, ForecastDiagnostics } from '@/components/ml/Fo
 import { GlobalVolatility } from '@/components/ml/GlobalVolatility';
 import { SystemFlow } from '@/components/ml/SystemFlow';
 import { Autopilot } from '@/components/ml/Autopilot';
+import { QuantMlUpgrades } from '@/components/ml/QuantMlUpgrades';
 import { ForecastMoves, MovesSummaryPanel } from '@/components/ml/ForecastMoves';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
@@ -96,7 +97,7 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
   const [busy, setBusy] = useState(false);
   // tasks nobody is fitting: a warm-up in progress marks its tasks training or queued
   const notReady = (tasks ?? []).filter((x) => !x.ready && !x.training && !x.queued);
-  const perTask = !['overview', 'autopilot', 'global', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
+  const perTask = !['overview', 'quant_ml', 'autopilot', 'global', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
   // Collapse to one slim row once the page scrolls (hysteresis avoids flicker as the header's height changes).
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -797,7 +798,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const tab = useMlTab();
   const tasksQ = useTasksQ();
   const sel = useMlTask();
-  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments','global','autopilot'].includes(tab));
+  const taskQ = useTaskQ(sel, !['quant_ml','inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments','global','autopilot'].includes(tab));
   const [period, setPeriod] = useState<'all' | '2000' | '2013'>('all');
   const { picked, toggle } = usePicked();
   const task = taskQ.data?.available ? taskQ.data : null;
@@ -828,6 +829,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {['lab', 'sections', 'visualizer', 'explain', 'monitoring'].includes(tab) && <TaskHero tasks={tasksQ.data} />}
       {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. <button className="underline" onClick={() => tasksQ.refetch()}>Retry</button></div></div>}
       {tab === 'overview' && <Overview tasks={tasksQ.data} />}
+      {tab === 'quant_ml' && <QuantMlUpgrades />}
       {tab === 'jobs' && <div className="space-y-2.5"><OperationsPanel /><JobsHealth /></div>}
       {tab === 'candidates' && <div className="space-y-2.5"><CandidateDecisions /><MaturityCalendar /></div>}
       {tab === 'campaigns' && <CampaignCentre />}

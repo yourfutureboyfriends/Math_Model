@@ -14,6 +14,7 @@ is the one known at the time: last month's figure for monthly series, last month
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import logging
 import sqlite3
 from datetime import datetime, timezone
@@ -150,7 +151,7 @@ def screen(fetch: Optional[Callable[[str, str], Dict[str, float]]] = None,
 # ── storage and approvals ─────────────────────────────────────────────────────
 def _conn() -> sqlite3.Connection:
     from api.core.app_db import app_db_path
-    c = sqlite3.connect(app_db_path(), timeout=10)
+    c = connect_db(app_db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     return c
 

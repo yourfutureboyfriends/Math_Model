@@ -3,6 +3,7 @@ Persistent database layer for Macro Research Platform.
 SQLite with WAL mode for concurrent reads during writes.
 """
 
+from api.core.app_db import connect as connect_db
 import sqlite3
 import json
 import logging
@@ -28,7 +29,7 @@ def get_db() -> Generator[sqlite3.Connection, None, None]:
     Context manager for database connections.
     WAL mode enables concurrent reads during writes.
     """
-    conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+    conn = connect_db(str(DB_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
@@ -708,7 +709,7 @@ def get_prediction_accuracy() -> Dict[str, Any]:
 
     # Try signal_predictions first (new live tracker), fall back to prediction_log
     try:
-        conn = sqlite3.connect(str(signal_db_path), check_same_thread=False)
+        conn = connect_db(str(signal_db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
 
         # Extract correct from meta JSON (backfilled data stores correctness here)

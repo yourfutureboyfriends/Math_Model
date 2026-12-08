@@ -16,6 +16,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(funds, "FUNDS_DIR", tmp_path / "funds")
     accounts.invalidate_cache()
     accounts.migrate()
+    funds.update(funds.MAIN, members=["pm", "analyst"])
     for u in ("pm", "analyst"):
         accounts.set_password(u, f"Fund-{u}-Pass-2026!x")
     from api.main import app
@@ -32,7 +33,7 @@ def env(tmp_path, monkeypatch):
 
 def test_funds_keep_positions_settings_and_audit_apart(env):
     pm = env("pm")
-    r = pm.post("/api/v1/funds", json={"id": "bifs", "name": "BIFS", "base_currency": "GBP", "benchmark": "BIFS", "capital": 250000})
+    r = pm.post("/api/v1/funds", json={"id": "bifs", "name": "BIFS", "members": ["pm"], "base_currency": "GBP", "benchmark": "BIFS", "capital": 250000})
     assert r.status_code == 200, r.text
     names = {f["id"]: f for f in pm.get("/api/v1/funds").json()["funds"]}
     assert set(names) == {"main", "bifs"} and names["bifs"]["base_currency"] == "GBP" and names["main"]["base_currency"] == "USD"

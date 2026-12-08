@@ -1,5 +1,6 @@
 """System 2 async writers / System 1 synchronous, bitemporal SQLite snapshots."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 import asyncio
 from contextlib import contextmanager
 from collections.abc import Iterator
@@ -52,7 +53,7 @@ class StatefulFeatureStore:
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        c=sqlite3.connect(self.path,timeout=.2);c.execute('PRAGMA busy_timeout=200')
+        c=connect_db(self.path,timeout=.2)
         try:
             with c:yield c
         finally:c.close()

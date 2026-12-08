@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 import { fixedDp } from '@/lib/format';
 import { urlSticky } from '@/lib/urlState';
 
-export type MlTab = 'overview' | 'jobs' | 'candidates' | 'campaigns' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture' | 'global' | 'autopilot';
+export type MlTab = 'overview' | 'quant_ml' | 'jobs' | 'candidates' | 'campaigns' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture' | 'global' | 'autopilot';
 export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'overview', label: 'Overview', desc: 'Every task × every model, the served signals and the platform’s health' },
+  { id: 'quant_ml', label: 'Quant NN & UQ', desc: 'MacroTFT v3 (RevIN/MIDAS/iTransformer/quantiles), Sharpe/Rank-IC losses, ACI conformal UQ, 2-stage DSR/PBO gate & PIT institutional features' },
   { id: 'jobs', label: 'Jobs & health', desc: 'Durable research jobs: queue, progress, cancellation, budgets, worker and data health' },
   { id: 'candidates', label: 'Candidate decisions', desc: 'Per-candidate decision report: evidence, matched comparison, every promotion requirement and the next action' },
   { id: 'campaigns', label: 'Campaigns', desc: 'Frozen evaluation campaigns: membership, budgets, restricted periods, reservations and authorized disclosures' },
@@ -28,7 +29,7 @@ export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'method', label: 'Method & research', desc: 'How it works and the research it follows' },
 ];
 export const ML_NAV_GROUPS: {label: string; tabs: MlTab[]}[] = [
-  {label: 'Forecast desk', tabs: ['overview', 'autopilot', 'lab', 'global', 'sections', 'visualizer', 'explain']},
+  {label: 'Forecast desk', tabs: ['overview', 'quant_ml', 'autopilot', 'lab', 'global', 'sections', 'visualizer', 'explain']},
   {label: 'Research', tabs: ['experiments', 'campaigns', 'candidates', 'thresholds', 'knowledge', 'method']},
   {label: 'Operations', tabs: ['jobs', 'monitoring', 'data', 'inputaudit', 'registry', 'architecture']},
 ];

@@ -4,6 +4,7 @@ Screening models are deliberately separate from the LBO capital structure. A sou
 link is a citation supplied by the analyst, not verified vendor data or an offer.
 """
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 import json
 import math
 import sqlite3
@@ -172,7 +173,7 @@ VALUE_BASES=('filed','company_claim','third_party_estimate','analyst_assumption'
 
 def _conn():
     from api import funds
-    c=sqlite3.connect(funds.db_path(),timeout=10);c.row_factory=sqlite3.Row
+    c=connect_db(funds.db_path(),timeout=10);c.row_factory=sqlite3.Row
     c.execute('CREATE TABLE IF NOT EXISTS pe_opportunities(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL, analysis TEXT NOT NULL, owner TEXT, updated_at TEXT)')
     cols={r[1] for r in c.execute('PRAGMA table_info(pe_opportunities)')}
     # Additive migration: legacy rows keep their content; version starts at 1; identity/request id stay NULL.

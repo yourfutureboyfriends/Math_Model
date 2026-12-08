@@ -32,9 +32,14 @@ def _limit(name: str, default: int) -> int:
 
 def client_of(request: Request) -> str:
     if os.getenv("RATE_LIMIT_TRUST_PROXY") == "1":
-        fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-        if fwd:
-            return fwd
+        parts = [p.strip() for p in (request.headers.get("x-forwarded-for") or "").split(",") if p.strip()]
+        if parts:
+            # Rightmost hops are appended by trusted reverse proxies; leftmost values are client-spoofable
+            try:
+                hops = max(1, int(os.getenv("RATE_LIMIT_TRUSTED_HOPS", "1")))
+            except ValueError:
+                hops = 1
+            return parts[-min(hops, len(parts))]
     return request.client.host if request.client else "unknown"
 
 
@@ -43,15 +48,15 @@ def take(scope: str, client: str, per_min: int, now: float | None = None) -> flo
     now = time.monotonic() if now is None else now
     rate = per_min / 60.0
     with _lock:
+        if len(_buckets) > 50_000:                       # bound memory even under rotating-IP single requests
+            for k, _ in sorted(_buckets.items(), key=lambda kv: kv[1][1])[:25_000]:
+                _buckets.pop(k, None)
         tokens, last = _buckets.get((scope, client), (float(per_min), now))
         tokens = min(float(per_min), tokens + (now - last) * rate)
         if tokens >= 1.0:
             _buckets[(scope, client)] = (tokens - 1.0, now)
             return 0.0
         _buckets[(scope, client)] = (tokens, now)
-        if len(_buckets) > 50_000:                       # bound memory: drop the stalest half
-            for k, _ in sorted(_buckets.items(), key=lambda kv: kv[1][1])[:25_000]:
-                _buckets.pop(k, None)
         return (1.0 - tokens) / rate
 
 

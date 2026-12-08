@@ -36,6 +36,12 @@ class DecisionIn(BaseModel):
     after_state: Optional[Any] = None
 
 
+@router.get("/api/v1/audit/verify")
+async def audit_verify():
+    from api import audit_store
+    return await asyncio.to_thread(audit_store.verify_chain)
+
+
 @router.get("/api/v1/audit/decisions")
 async def audit_decisions_list_v1(limit: int = 100):
     """The most recent decisions in the current fund's audit log, newest first."""

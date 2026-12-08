@@ -179,7 +179,7 @@ function CpiReplayChart({ rows, mae }: { rows: ReplayRows; mae?: number | null }
       tooltip: {trigger: 'axis'}, legend: {show: true},
       xAxis: {type: 'category', data: rows.map(r => r.period)},
       yAxis: {type: 'value', axisLabel: {formatter: '{value}%'}, ...(weights ? {min: 0, max: 100} : {})},
-      series: weights ? [{type: 'bar', name: 'Ridge share', data: rows.map(r => +(100*r.adaptive.ridge_weight).toFixed(1))}]
+      series: weights ? [{type: 'bar', name: 'Ridge share', data: rows.map(r => Math.round(1000 * r.adaptive.ridge_weight) / 10)}]
         : [{name: 'First print', data: rows.map(r => r.actual)}, {name: 'Adaptive', data: rows.map(r => r.adaptive.estimate)},
            {name: 'Ridge', data: rows.map(r => r.estimate)}, {name: 'Last print', data: rows.map(r => r.baseline)}]
           .map(series => ({...series, type: 'line', symbolSize: 4})),

@@ -1,4 +1,5 @@
 """Chronological, subject-specific estimates from desk observations."""
+from api.core.app_db import connect as connect_db
 from collections import defaultdict
 from contextlib import closing
 from datetime import date
@@ -74,7 +75,7 @@ def observations(domain, subject):
     if domain == "valuation":
         if not valuation_shadow.DB.is_file():
             return []
-        with closing(sqlite3.connect(valuation_shadow.DB.as_uri() + "?mode=ro", uri=True)) as c:
+        with closing(connect_db(valuation_shadow.DB.as_uri() + "?mode=ro", uri=True)) as c:
             result = []
             for day, payload in c.execute("SELECT day,payload FROM observations WHERE symbol=?", (subject,)):
                 row = json.loads(payload)

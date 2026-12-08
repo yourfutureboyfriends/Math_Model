@@ -1,5 +1,6 @@
 """Nonblocking application supervisor. API process never imports Torch or fits models."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 from datetime import datetime,timezone
 import hashlib
 import fcntl
@@ -75,12 +76,12 @@ def status():
     current=None
     registry=folder/'registry.sqlite'
     if registry.exists():
-        with sqlite3.connect('file:'+str(registry)+'?mode=ro',uri=True) as c:
+        with connect_db('file:'+str(registry)+'?mode=ro',uri=True) as c:
             row=c.execute('SELECT id FROM champion WHERE singleton=1').fetchone();current=row[0] if row else None
     events=[]
     ledger=ROOT/'graph'/'events.sqlite'
     if ledger.exists():
-        with sqlite3.connect('file:'+str(ledger)+'?mode=ro',uri=True) as c:
+        with connect_db('file:'+str(ledger)+'?mode=ro',uri=True) as c:
             for (payload,) in c.execute('SELECT payload FROM events ORDER BY available_at DESC LIMIT 8'):
                 event=json.loads(payload);events.append({k:event.get(k) for k in ('entity','action','evidence','source_url','available_at','confidence')})
     return {'enabled':enabled,'job':{**_job,'running':_job['running'] or _external_running()},'state':state,'forecast':forecast,'recent_events':events,
@@ -143,7 +144,7 @@ def served(task):
         if record.get('target_month',datetime.now(timezone.utc).strftime('%Y-%m'))!=datetime.now(timezone.utc).strftime('%Y-%m'):return None
         path=Path(record['registry_path']).resolve()
         if not path.is_relative_to(ROOT.resolve()):return None
-        with sqlite3.connect('file:'+str(path)+'?mode=ro',uri=True) as c:
+        with connect_db('file:'+str(path)+'?mode=ro',uri=True) as c:
             champion=c.execute('SELECT id FROM champion WHERE singleton=1').fetchone()
         if not champion or champion[0]!=record['model_id']:return None
         tasks=['recession_12m','spx_drawdown_6m','yields_up_3m','inflation_up_3m','oil_up_3m','unemployment_up_6m']

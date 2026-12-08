@@ -25,6 +25,7 @@ against the regulator's current form before submission.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import re
 import sqlite3
@@ -151,16 +152,72 @@ def compile_return(period: str, fund: Dict[str, Any], positions: List[Dict[str, 
         portfolio_liq.append({"period": label, "pct": round((cum - prev) / base, 4) if base else None})
         prev = cum
     investor_liq = [{"period": label, "pct": 1.0 if lo < DEALING_DAYS <= (hi or 1e9) else 0.0} for label, lo, hi in LIQ_BUCKETS]
-    leverage = {"gross": round(gross / nav, 4) if nav else None, "commitment": round(gross / nav, 4) if nav else None}
-    gaps.append("Leverage: no derivatives are modelled, so the commitment method equals the gross method (no netting or hedging).")
+    # True AIFMD Gross & Commitment leverage across cash and derivatives:
+    #   Gross = sum(|market_value| or derivative delta-adjusted notional), excluding base-currency cash
+    #   Commitment = nets opposing directional exposures on identical underlying & deducts FX forward hedges
+    deriv_gross = 0.0
+    hedge_offset = 0.0
+    has_derivs = False
+    for p in held:
+        ac = str(p.get("asset_class") or "").lower()
+        mv = float(p.get("market_value") or 0.0)
+        if ac in ("future", "option", "swap", "fx_forward", "ndf"):
+            has_derivs = True
+            meta = p.get("instrument_meta") or {}
+            delta = float(meta.get("delta") if isinstance(meta, dict) and meta.get("delta") is not None else 1.0)
+            adj_notional = abs(mv * delta)
+            deriv_gross += adj_notional
+            if ac in ("fx_forward", "ndf") and (isinstance(meta, dict) and meta.get("hedge", True)):
+                hedge_offset += adj_notional
+    cash_gross = sum(abs(float(p.get("market_value") or 0.0)) for p in held
+                     if str(p.get("asset_class") or "").lower() not in ("future", "option", "swap", "fx_forward", "ndf"))
+    aifmd_gross = cash_gross + deriv_gross
+    aifmd_commitment = max(0.0, cash_gross + deriv_gross - hedge_offset)
+    leverage = {
+        "gross": round(aifmd_gross / nav, 4) if nav else None,
+        "commitment": round(aifmd_commitment / nav, 4) if nav else None,
+    }
+    leverage_detail = {"derivatives_included": has_derivs, "hedging_offset": round(hedge_offset, 2)}
+    if not has_derivs:
+        gaps.append("Leverage: no derivative positions currently held; commitment method equals the gross method.")
     gaps.append("Geography is by listing exchange: an ETF counts where it is listed — check look-through exposure.")
     return {"period": period, "period_end": period_end(period).isoformat(),
             "identification": {"fund": fund.get("name"), "base_currency": fund.get("currency"), "nav": round(nav, 2),
-                               "aum": round(gross, 2), "positions": len(names)},
+                               "aum": round(aifmd_gross, 2), "positions": len(names)},
             "instruments": classes[:5], "principal_exposures": exposures, "concentrations": classes[:5],
             "geography": geography, "investors": investors, "portfolio_liquidity": portfolio_liq,
-            "investor_liquidity": investor_liq, "leverage": leverage, "gaps": list(dict.fromkeys(gaps)),
-            "compiled_at": _now()}
+            "investor_liquidity": investor_liq, "leverage": leverage, "leverage_detail": leverage_detail,
+            "gaps": list(dict.fromkeys(gaps)), "compiled_at": _now()}
+
+
+def export_esma_xml(compiled: Dict[str, Any]) -> str:
+    """Serialize a compiled Annex IV return into ESMA/FCA-structured XML (draft for RegData submission)."""
+    from xml.sax.saxutils import escape
+    ident = compiled.get("identification") or {}
+    lev = compiled.get("leverage") or {}
+    inv = compiled.get("investors") or {}
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<AIFReportingInfo ReportingMemberState="GB" Version="1.2">',
+        '  <AIFRecordInfo>',
+        f'    <ReportingPeriod>{escape(str(compiled.get("period") or ""))}</ReportingPeriod>',
+        f'    <ReportingPeriodEndDate>{escape(str(compiled.get("period_end") or ""))}</ReportingPeriodEndDate>',
+        f'    <AIFName>{escape(str(ident.get("fund") or ""))}</AIFName>',
+        f'    <BaseCurrency>{escape(str(ident.get("base_currency") or "USD"))}</BaseCurrency>',
+        f'    <AIFNetAssetValue>{ident.get("nav") or 0}</AIFNetAssetValue>',
+        f'    <AUMAmountInBaseCurrency>{ident.get("aum") or 0}</AUMAmountInBaseCurrency>',
+        '    <LeverageAIF>',
+        f'      <GrossMethodRate>{lev.get("gross") if lev.get("gross") is not None else 0}</GrossMethodRate>',
+        f'      <CommitmentMethodRate>{lev.get("commitment") if lev.get("commitment") is not None else 0}</CommitmentMethodRate>',
+        '    </LeverageAIF>',
+        '    <InvestorConcentration>',
+        f'      <InvestorCount>{inv.get("count") or 0}</InvestorCount>',
+        f'      <TopFiveBeneficialOwnersShare>{inv.get("top5_share") if inv.get("top5_share") is not None else 0}</TopFiveBeneficialOwnersShare>',
+        '    </InvestorConcentration>',
+        '  </AIFRecordInfo>',
+        '</AIFReportingInfo>',
+    ]
+    return "\n".join(lines)
 
 
 # ── workflow ────────────────────────────────────────────────────────────────
@@ -168,7 +225,7 @@ def compile_return(period: str, fund: Dict[str, Any], positions: List[Dict[str, 
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:

@@ -41,7 +41,7 @@ export function MacroMonitorSection() {
       <PanelHeader title="Macro Monitoring" sub="scheduled · in-app alerts · dedupe + cooldown" right={<button type="button" className="text-2xs underline" onClick={evaluate}>Check now</button>} />
       <States load={sched} empty={null}>
         {(sc) => (
-          <div className="mb-2 text-xs border border-border bg-surface-1 p-2 space-y-1" data-testid="monitor-schedule">
+          <div className="mb-2.5 text-xs rounded-xl border border-border bg-surface-1 p-3 space-y-1.5 shadow-sm" data-testid="monitor-schedule">
             <div className="flex flex-wrap items-center gap-2">
               <b>{STATE[sc.state] ?? sc.state}</b>
               <label className="text-2xs">every <select aria-label="Monitoring interval" value={sc.interval_minutes ?? 60}

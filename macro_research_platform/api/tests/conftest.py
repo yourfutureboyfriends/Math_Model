@@ -20,6 +20,8 @@ if os.environ.get("MACRO_LIVE_FRED") != "1":
 # Tests sign their own tokens: give them a test-only secret instead of reading the platform's real JWT_SECRET from
 # .env (a fresh checkout has no .env, and api/config.py refuses to start without a secret outside ENVIRONMENT=test).
 # api/config.py loads .env with override=False, so this value wins in every environment.
+from cryptography.fernet import Fernet
+os.environ["MFA_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 os.environ["JWT_SECRET"] = "test-only-jwt-secret-not-for-production"
 
 # Tests never touch the running platform's database: every module resolves the app database through DATABASE_URL
@@ -53,6 +55,33 @@ if _OFFLINE:
 
 
 import pytest
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_fund_membership():
+    if os.environ.get("MACRO_TEST_REAL_DB") != "1":
+        import json
+        from api import funds
+        from api.core.accounts import DEFAULT_PASSWORDS
+        _orig_registry = funds._registry
+        _seeded: set = set()
+
+        def _test_registry():
+            from api.core.app_db import app_db_path
+            path = str(app_db_path())
+            c = _orig_registry()
+            if path not in _seeded:
+                row = c.execute("SELECT members FROM funds WHERE id = ?", (funds.MAIN,)).fetchone()
+                if row and (not row["members"] or row["members"] == "[]"):
+                    c.execute("UPDATE funds SET members = ? WHERE id = ?",
+                              (json.dumps(list(DEFAULT_PASSWORDS)), funds.MAIN))
+                    c.commit()
+                _seeded.add(path)
+            return c
+
+        funds._registry = _test_registry
+        funds.update(funds.MAIN, members=list(DEFAULT_PASSWORDS))
+
 
 
 def pytest_configure(config):

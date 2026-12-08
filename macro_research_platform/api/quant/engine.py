@@ -325,8 +325,17 @@ def simulate(spec: Dict[str, Any], prep: Dict[str, Any], extra_lag: int = 0, vol
     exec_px = pan["open"][cols] if spec["execution"] == "next_open" else close
     data = codelab.Data(close, exec_px, pan["high"][cols], pan["low"][cols], pan["volume"][cols].fillna(1.0).where(lambda v: v > 0, 1.0),
                         rf=rates.daily(idx) if rates.known() else None, observed=close.notna())
-    costs = {"commission_bps": spec["costs"]["bps"], "spread_mult": 0.0, "impact_coef_bps": 0.0, "sec_fee_bps": 0.0,
-             "borrow_fee": spec["costs"]["borrow_bps"] / 1e4, "no_trade_band": 0.0, "max_gross": 4.0}
+    c_spec = spec.get("costs") or {}
+    realistic = bool(c_spec.get("realistic_costs", False))
+    costs = {
+        "commission_bps": c_spec.get("bps", 5.0),
+        "spread_mult": float(c_spec.get("spread_mult", 1.0 if realistic else 0.0)),
+        "impact_coef_bps": float(c_spec.get("impact_coef_bps", 11.21 if realistic else 0.0)),
+        "sec_fee_bps": float(c_spec.get("sec_fee_bps", 0.278 if realistic else 0.0)),
+        "borrow_fee": float(c_spec.get("borrow_bps", 50.0)) / 1e4,
+        "no_trade_band": float(c_spec.get("no_trade_band", 0.0)),
+        "max_gross": float(c_spec.get("max_gross", 4.0)),
+    }
     Wf = pd.DataFrame(W, index=idx, columns=cols)
     first_date = str(idx[start_i].date()) if start_i < T else str(idx[-1].date())
     res = codelab.backtest(Wf, data, costs, first_date)

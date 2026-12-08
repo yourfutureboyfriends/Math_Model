@@ -62,9 +62,6 @@ def username(request: Request) -> str:
 
 def audit(username: str, action: str, text: str, target: Optional[str] = None,
           before: Any = None, after: Any = None) -> None:
-    """Append to the current fund's audit log. Never raises: the audit must not fail the action it records."""
-    try:
-        from api import audit_store
-        audit_store.add_decision(action, text, user=username, target=target, before_state=before, after_state=after)
-    except Exception:                                                          # noqa: BLE001
-        pass
+    """Persist a decision or propagate the storage failure."""
+    from api import audit_store
+    audit_store.add_decision(action, text, user=username, target=target, before_state=before, after_state=after)

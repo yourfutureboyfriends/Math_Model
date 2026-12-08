@@ -19,7 +19,7 @@ probabilities, the tactical weights — and, in hindsight, the regime that follo
 from __future__ import annotations
 
 import math
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -49,7 +49,8 @@ def _stats(r: pd.Series) -> Dict[str, Optional[float]]:
 def run_backtest(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str], env_class: Dict[str, str],
                  p: ModelParams, start: Optional[str] = None, anchors: Tuple[str, str] = ("INDPRO", "CPIAUCSL"),
                  benchmark: Tuple[str, str] = ("US equity", "Intermediate Treasuries"),
-                 returns_are: str = "monthly excess returns over 3-month T-bills", panel_at=None, research_challengers=False) -> Dict:
+                 returns_are: str = "monthly excess returns over 3-month T-bills", panel_at=None,
+                 research_challengers=False, vintage_mode: Optional[str] = None) -> Dict:
     """Monthly walk-forward backtest of the macro model: at each month-end the model decides weights from data
     available then, and is credited with the next month's excess returns.
 
@@ -66,9 +67,11 @@ def run_backtest(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str]
     Returns:
         Monthly rows, weights, forecasts and summary statistics for strategic and tactical portfolios.
     """
+    eff_vintage_mode = vintage_mode or ("pit" if panel_at is not None else "revised")
     months = list(rets.index)
     first = pd.Timestamp(start) if start else None
     rows, weights_log, fc, timeline = [], [], [], []
+    pit_realized: Dict[pd.Timestamp, Dict[str, Any]] = {}
     w_prev = pd.Series(dtype=float)
     ws_prev = pd.Series(dtype=float)
     if research_challengers:
@@ -131,6 +134,20 @@ def run_backtest(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str]
                    "persist_g": d.p_growth_up.get("persistence"), "persist_i": d.p_inflation_up.get("persistence"),
                    "p_i": d.p_inflation_up["probability"], "base_i": d.p_inflation_up["base_rate"],
                    "probs": d.regime_probs})
+        # Record real-time first-observed factor direction at t_next when PIT panel_at is supplied
+        if panel_at is not None:
+            next_panel = panel_at(t_next)
+            g_rt, i_rt, _ = decision_factors(next_panel, blocks, t_next, anchors)
+            if not g_rt.empty and not i_rt.empty and t_next in g_rt.index and t_next in i_rt.index:
+                gc_rt = g_rt.asfreq("MS").diff(p.momentum_months)
+                ic_rt = i_rt.asfreq("MS").diff(p.momentum_months)
+                if t_next in gc_rt.index and t_next in ic_rt.index and pd.notna(gc_rt.loc[t_next]) and pd.notna(ic_rt.loc[t_next]):
+                    rt_lab = realized_regimes(g_rt, i_rt, p.momentum_months)
+                    pit_realized[t_next] = {
+                        "yg": float(gc_rt.loc[t_next] > 0),
+                        "yi": float(ic_rt.loc[t_next] > 0),
+                        "regime": rt_lab.get(t_next),
+                    }
         w_prev, ws_prev = w, ws
         if research_challengers:laboratory.observe(d,t,t_next,rets)
     if not rows:
@@ -174,7 +191,20 @@ def run_backtest(panel: pd.DataFrame, rets: pd.DataFrame, blocks: Dict[str, str]
             hit = float(np.mean(hits)) if hits else None
             skill = {"growth_direction": _brier("p_g", "base_g", yg),
                      "inflation_direction": _brier("p_i", "base_i", yi),
-                     "top_regime_hit_rate": round(hit, 3) if hit is not None else None, "months_scored": len(hits), "target_basis": "Factor labels re-estimated at the final evaluation vintage; not immutable realized GDP/CPI outcomes" if panel_at is not None else "Ex-post revised factor history; not real-time vintage verification"}
+                     "top_regime_hit_rate": round(hit, 3) if hit is not None else None, "months_scored": len(hits),
+                     "vintage_mode": eff_vintage_mode,
+                     "target_basis": "Factor labels re-estimated at the final evaluation vintage; not immutable realized GDP/CPI outcomes" if panel_at is not None else "Ex-post revised factor history; not real-time vintage verification"}
+            if panel_at is not None and pit_realized:
+                yg_pit = pd.Series({m: v["yg"] for m, v in pit_realized.items()}).reindex(f.index)
+                yi_pit = pd.Series({m: v["yi"] for m, v in pit_realized.items()}).reindex(f.index)
+                lab_pit = pd.Series({m: v["regime"] for m, v in pit_realized.items()}).reindex(f.index)
+                hits_pit = [max(pr, key=pr.get) == l for pr, l in zip(f["probs"], lab_pit) if isinstance(l, str)]
+                skill["pit_first_observed"] = {
+                    "growth_direction": _brier("p_g", "base_g", yg_pit),
+                    "inflation_direction": _brier("p_i", "base_i", yi_pit),
+                    "top_regime_hit_rate": round(float(np.mean(hits_pit)), 3) if hits_pit else None,
+                    "months_scored": len(hits_pit),
+                }
 
     # Timeline, in hindsight: the regime that was realised in each allocated month, and the next 12 months' returns
     realised = realized_regimes(eval_growth, eval_inflation, p.momentum_months) if not eval_growth.empty and not eval_inflation.empty else pd.Series(dtype=object)

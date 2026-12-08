@@ -10,6 +10,7 @@ Academic Basis:
 - Sharpe Ratio: Sharpe (1994) "The Sharpe Ratio"
 """
 
+from api.core.app_db import connect as connect_db
 import logging
 import sqlite3
 import numpy as np
@@ -90,7 +91,7 @@ class SignalPerformanceTracker:
     def _ensure_tables_exist(self):
         """Create signal performance tables if not exists."""
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with connect_db(self.db_path) as conn:
                 # Main performance metrics table
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS signal_performance (
@@ -161,7 +162,7 @@ class SignalPerformanceTracker:
 
         # Store in database
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with connect_db(self.db_path) as conn:
                 conn.execute("""
                     INSERT INTO signal_predictions
                     (timestamp, module, signal_value, confidence, direction, meta)
@@ -183,7 +184,7 @@ class SignalPerformanceTracker:
         timestamp = datetime.now()
 
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with connect_db(self.db_path) as conn:
                 conn.execute("""
                     INSERT INTO market_outcomes
                     (timestamp, spy_return_1d, spy_return_5d,
@@ -214,7 +215,7 @@ class SignalPerformanceTracker:
         cutoff = datetime.now() - timedelta(days=days)
 
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with connect_db(self.db_path) as conn:
                 # Get predictions for window
                 predictions = conn.execute("""
                     SELECT timestamp, signal_value, confidence, direction
@@ -458,7 +459,7 @@ class SignalPerformanceTracker:
     def save_metrics(self, metrics: Dict[str, Any]):
         """Save calculated metrics to database."""
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with connect_db(self.db_path) as conn:
                 conn.execute("""
                     INSERT INTO signal_performance
                     (timestamp, module, window, directional_accuracy,
@@ -487,7 +488,7 @@ class SignalPerformanceTracker:
                           window: str = "1m") -> List[Dict]:
         """Get latest performance metrics from database."""
         try:
-            with sqlite3.connect(self.db_path) as conn:
+            with connect_db(self.db_path) as conn:
                 conn.row_factory = sqlite3.Row
 
                 if module:

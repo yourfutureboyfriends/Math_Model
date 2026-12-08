@@ -1,5 +1,6 @@
 """EWC-DR binary adaptation, population-proportional regime replay and updates."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 import sqlite3
 import numpy as np
 import torch
@@ -46,6 +47,21 @@ class EWCDRLoss(EWC):
         if not count:raise ValueError('Observed importance examples required')
         return cls(model,{k:v/count for k,v in fisher.items()},anchor)
 
+    def update_online(self, model: nn.Module, examples: list[Experience], *, decay: float = 0.90, max_examples: int = 64) -> 'EWCDRLoss':
+        """Online EWC (Schwarz et al.): exponentially decay prior Fisher diagonal and blend with
+        fresh importance estimated on newly matured observations, updating the parameter anchor."""
+        if not (0.0 <= decay <= 1.0):
+            raise ValueError('Online EWC decay must lie in [0, 1]')
+        if not examples:
+            return self
+        fresh = type(self).estimate(model, examples, max_examples=max_examples)
+        blended_fisher = {
+            k: decay * self.fisher[k].to(fresh.fisher[k]) + fresh.fisher[k]
+            if k in self.fisher else fresh.fisher[k]
+            for k in fresh.fisher
+        }
+        return type(self)(model, blended_fisher, fresh.anchor)
+
 
 class StratifiedRegimeReplayBuffer(ReplayBuffer):
     """Durable equal-capacity strata, sampled using full eligible regime prevalence.
@@ -56,19 +72,19 @@ class StratifiedRegimeReplayBuffer(ReplayBuffer):
     """
     def __init__(self,*args,**kwargs) -> None:
         super().__init__(*args,**kwargs)
-        with sqlite3.connect(self.path) as c:
+        with connect_db(self.path) as c:
             c.execute('CREATE TABLE IF NOT EXISTS regime_population(id TEXT PRIMARY KEY,known TEXT,schema TEXT,stratum TEXT)')
 
     def add(self,item:Experience,*,cutoff:str) -> None:
         if utc(item.label_known_at)>utc(cutoff):raise ValueError('Future regime example')
         super().add(item,cutoff=cutoff)
-        with sqlite3.connect(self.path) as c:
+        with connect_db(self.path) as c:
             c.execute('INSERT OR IGNORE INTO regime_population VALUES(?,?,?,?)',(item.id,utc(item.label_known_at).isoformat(),item.feature_schema,item.stratum))
 
     def sample(self,count:int,*,cutoff:str,schema:str,seed:int=0,exclude:set[str]|None=None) -> list[Experience]:
         if count<0:raise ValueError('Negative replay count')
         candidates=super().sample(self.capacity,cutoff=cutoff,schema=schema,seed=seed,exclude=exclude)
-        with sqlite3.connect(self.path) as c:
+        with connect_db(self.path) as c:
             counts=dict(c.execute('SELECT stratum,COUNT(*) FROM regime_population WHERE known<=? AND schema=? GROUP BY stratum',(utc(cutoff).isoformat(),schema)))
         groups:dict[str,list[Experience]]={}
         for item in candidates:groups.setdefault(item.stratum,[]).append(item)

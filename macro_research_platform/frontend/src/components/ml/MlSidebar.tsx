@@ -4,7 +4,7 @@ import { pct } from '@/lib/format';
 import { KNOWN_TASKS, ML_NAV_GROUPS, ML_TABS, type MlTab, setMlTab, setMlTask, useMlTab, useMlTask, useTasks } from './mlShared';
 import type { MlTaskSummary } from '@/types/ml';
 
-const ICONS: Record<MlTab, typeof Activity> = { campaigns: Lock, candidates: ClipboardCheck, jobs: ListChecks, data: Database, experiments: Microscope, inputaudit: Layers, thresholds: Gauge, architecture: Network, overview: Activity, lab: FlaskConical, sections: Layers, visualizer: Network, explain: Sparkles, monitoring: Gauge, registry: Library, knowledge: Radar, method: BookOpen, global: Globe, autopilot: Bot };
+const ICONS: Record<MlTab, typeof Activity> = { campaigns: Lock, candidates: ClipboardCheck, jobs: ListChecks, data: Database, experiments: Microscope, inputaudit: Layers, thresholds: Gauge, architecture: Network, overview: Activity, quant_ml: Sparkles, lab: FlaskConical, sections: Layers, visualizer: Network, explain: Sparkles, monitoring: Gauge, registry: Library, knowledge: Radar, method: BookOpen, global: Globe, autopilot: Bot };
 
 /** ML area navigation: its tabs, then every task with its current signal (click to open its network). */
 export function MlSidebar({ collapsed = false }: { collapsed?: boolean }) {

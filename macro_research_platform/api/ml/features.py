@@ -61,23 +61,24 @@ def _known(s, months_lag: int = 1) -> Dict[str, float]:
     return {d.strftime("%Y-%m"): float(v) for d, v in s.items() if np.isfinite(v)}
 
 
-def _fred_monthly(series_id: str):
+def _fred_monthly(series_id: str, *, causal: bool = True):
     import pandas as pd
     from api.models_ml.recession_ensemble import _fred
     s = _fred().get_series(series_id).dropna()
     s.index = pd.to_datetime(s.index)
-    return fill_single_gaps(s.resample("MS").mean())
+    return fill_single_gaps(s.resample("MS").mean(), causal=causal)
 
 
-def fill_single_gaps(s):
-    """Interpolate isolated one-month holes inside a monthly series (October 2025 CPI and unemployment were never
-    published after the government shutdown); without this every y/y or 6-month change that spans the hole is
-    missing, and a task loses its latest forecast month. Longer runs of missing months are left alone."""
+def fill_single_gaps(s, *, causal: bool = False):
+    """Fill isolated one-month holes inside a monthly series (e.g., October 2025 shutdown gap).
+    When `causal=True` (default in `_fred_monthly`), fills strictly from `t-1` via forward-fill
+    with zero `t+1` lookahead; longer runs of missing months are left alone."""
     gap = s.isna()
     single = gap & ~gap.shift(1, fill_value=True) & ~gap.shift(-1, fill_value=True)
     if not single.any():
         return s
-    return s.where(~single, s.interpolate(limit_area="inside"))
+    filled = s.ffill(limit=1) if causal else s.interpolate(limit_area="inside")
+    return s.where(~single, filled)
 
 
 def _yahoo_daily(symbol: str):

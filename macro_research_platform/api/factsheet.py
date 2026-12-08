@@ -21,6 +21,7 @@ data are later restated. Before that it is a draft and says so on the page.
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import html
 import json
 import math
@@ -52,7 +53,7 @@ def _now() -> str:
 def _conn() -> Iterator[sqlite3.Connection]:
     from api import funds
     path = funds.db_path()
-    c = sqlite3.connect(path, timeout=10)
+    c = connect_db(path, timeout=10)
     c.row_factory = sqlite3.Row
     try:
         if path not in _ready:

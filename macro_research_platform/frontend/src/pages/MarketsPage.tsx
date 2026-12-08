@@ -93,6 +93,15 @@ const MrgrView = lazy(() => import('@/components/markets/TerminalPlus').then(m =
 const OvdvView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.OvdvView })));
 const PgeoView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.PgeoView })));
 const YasView = lazy(() => import('@/components/markets/TerminalPlus').then(m => ({ default: m.YasView })));
+const DlvView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.DlvView })));
+const SwpmView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.SwpmView })));
+const CdswView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.CdswView })));
+const GwirpView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.GwirpView })));
+const FxwbView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.FxwbView })));
+const FiattrView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.FiattrView })));
+const RepoStressView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.RepoStressView })));
+const VolSurfaceView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.VolSurfaceView })));
+const MacroRiskOpsView = lazy(() => import('@/components/markets/MacroDeskViews').then(m => ({ default: m.MacroRiskOpsView })));
 const BreadthView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.BreadthView })));
 const ImpmView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.ImpmView })));
 const RiskView = lazy(() => import('@/components/markets/InsightViews').then(m => ({ default: m.RiskView })));
@@ -210,7 +219,7 @@ function MarketsHeader({ f, symbol, security, children }: { f: MktFunction; symb
 function Launchpad({ onGo }: { onGo: (fn: string, s?: string) => void }) {
   return (
     <div className="space-y-3">
-      <div className="mkt-quick-functions">{['MOST','EQS','MAP','ECO','N','W'].map(code=>{const f=findFunction(code)!;return <button key={code} onClick={()=>onGo(code)} title={f.desc}><span>{code}</span><strong>{f.name}</strong><b aria-hidden>↗</b></button>;})}</div>
+      <div className="mkt-quick-functions">{['MOST','EQS','MAP','ECO','REPO','VOLS','FXWB','SWPM','N','W'].map(code=>{const f=findFunction(code);return f?<button key={code} onClick={()=>onGo(code)} title={f.desc}><span>{code}</span><strong>{f.name}</strong><b aria-hidden>↗</b></button>:null;})}</div>
       <details className="mkt-function-directory"><summary>Browse all market functions <span>{MARKET_FUNCTIONS.length} tools · or search the navigation</span></summary>
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {MARKET_AREAS.map((g) => (
@@ -497,6 +506,15 @@ export function MarketBody({ code, seed, onGo, open, classic, compact = false }:
     {code === 'CORR' && <CorrView seed={seed} />}
     {code === 'RRG' && <RrgView onOpen={open} />}
     {code === 'FRD' && <FrdView />}
+    {code === 'DLV' && <DlvView />}
+    {code === 'SWPM' && <SwpmView />}
+    {code === 'CDSW' && <CdswView />}
+    {code === 'GWIRP' && <GwirpView />}
+    {code === 'FXWB' && <FxwbView />}
+    {code === 'REPO' && <RepoStressView />}
+    {code === 'VOLS' && <VolSurfaceView />}
+    {code === 'MRSK' && <MacroRiskOpsView />}
+    {code === 'FIATTR' && <FiattrView />}
     {code === 'FLOW' && <FlowView onOpen={open} />}
     {code === 'EDGE' && <EdgeBoard onGo={onGo} onOpen={open} />}
     {code === 'COT' && <CotView />}

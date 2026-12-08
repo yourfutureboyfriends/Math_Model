@@ -6,7 +6,7 @@ import { type Load, fmtTime } from './shared.lib';
 
 export function PanelHeader({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
   return (
-    <div className="section-header mb-2">
+    <div className="section-header mb-3 rounded-lg border border-border-subtle bg-gradient-to-r from-surface-2/75 via-surface-1 to-surface-1 px-3.5 py-2.5">
       <div className="section-header-left">
         <span className="section-tag" aria-hidden />
         <h2 className="section-title">{title}</h2>
@@ -56,9 +56,9 @@ export function StateMark({ state, title }: { state: DataFreshness; title?: stri
 /** An accessible disclosure that works with keyboard and touch (native <details>), for methodology and sources. */
 export function Drawer({ summary, children }: { summary: string; children: ReactNode }) {
   return (
-    <details className="border border-border bg-surface-1 text-xs mt-2">
-      <summary className="cursor-pointer px-2 py-1.5 text-text-secondary select-none focus:outline focus:outline-1">{summary}</summary>
-      <div className="px-2 pb-2 text-text-secondary space-y-1">{children}</div>
+    <details className="rounded-lg border border-border bg-surface-1 text-xs mt-2.5 overflow-hidden">
+      <summary className="cursor-pointer px-3 py-2 font-medium text-text-secondary bg-surface-2/40 hover:bg-surface-2/80 select-none focus:outline focus:outline-1">{summary}</summary>
+      <div className="px-3 py-2.5 text-text-secondary space-y-1.5 border-t border-border-subtle">{children}</div>
     </details>
   );
 }

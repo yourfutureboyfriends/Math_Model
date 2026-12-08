@@ -113,3 +113,24 @@
 @media (max-width: 1100px) {
   :root:not([data-skin="terminal"]):not(#rd) .mkt-root .workspace-hero.mkt-hero { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
+
+/* Visual polish for modern Markets cards, stat boxes and tables (classic terminal skin unaffected). */
+:root:not([data-skin="terminal"]):not(#rd) .mkt-stat-card {
+  border-radius: 8px;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-stat-card:hover {
+  border-color: rgb(var(--c-bloomberg) / .38);
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-panel .panel-hdr {
+  background: linear-gradient(90deg, rgb(var(--c-surface-2) / .75), rgb(var(--c-surface-1)));
+  border-radius: var(--ui-panel-radius, 10px) var(--ui-panel-radius, 10px) 0 0;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-quick-functions button {
+  border-radius: 8px;
+  transition: border-color .15s ease, transform .15s ease, background-color .15s ease;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-quick-functions button:hover {
+  transform: translateY(-1px);
+  border-color: rgb(var(--c-bloomberg) / .5);
+}

@@ -1,4 +1,5 @@
 """Optional terminal research observations for the monthly sequence model."""
+from api.core.app_db import connect as connect_db
 import json
 import math
 import sqlite3
@@ -8,11 +9,13 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from api.event_dataset import RELEASES, VERSION
+from api.ml.institutional_features import INSTITUTIONAL_FEATURE_GROUPS
 
 DATA = Path(__file__).resolve().parents[2] / "data" / "processed"
 EVENTS = (*RELEASES, "fomc")
 GROUPS = {**{"release_" + e: "release_surprises" for e in EVENTS},
-          "desk_buy_count": "stock_screen", "desk_value_breadth": "valuation_breadth", "airborne": "transport_activity", "spy_iv30": "options_market"}
+          "desk_buy_count": "stock_screen", "desk_value_breadth": "valuation_breadth", "airborne": "transport_activity", "spy_iv30": "options_market",
+          **INSTITUTIONAL_FEATURE_GROUPS}
 
 
 def load(directory=DATA, today=None):
@@ -49,9 +52,14 @@ def load(directory=DATA, today=None):
             add("airborne", stamp, row.get("airborne"))
     for day, row in read("iv_history/SPY.json", {}).items():
         add("spy_iv30", day, row.get("iv30"))
+    for day, row in read("institutional_macro_features.json", {}).items():
+        if isinstance(row, dict):
+            for fkey, fval in row.items():
+                if fkey in INSTITUTIONAL_FEATURE_GROUPS:
+                    add(fkey, day, fval)
     db = directory / "valuation_shadow.sqlite"
     if db.is_file():
-        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:
+        with closing(connect_db(db.as_uri() + "?mode=ro", uri=True)) as conn:
             for timestamp, signal in conn.execute("SELECT observed,signal FROM observations WHERE signal IS NOT NULL"):
                 add("desk_value_breadth", timestamp, float(signal > 0))
     return {key: {month: sum(values) / len(values) for month, values in months.items()}

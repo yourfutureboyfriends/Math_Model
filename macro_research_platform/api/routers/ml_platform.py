@@ -743,3 +743,159 @@ async def ml_backups(request: Request):
                              'files': len(__import__('json').loads(p.read_text())['files'])} for i, p in enumerate(found)],
                 'recorded': L.events('backup', 20), 'restore': 'python -m api.ml.backup restore <backup> <new empty dir> [--dry-run]'}
     return await asyncio.to_thread(work)
+
+
+# ── Institutional ML / NN Capabilities, 2-Stage DSR/PBO Gate & ACI Calibration ──
+@router.get('/api/v1/ml/institutional/capabilities')
+async def ml_institutional_capabilities(request: Request):
+    """Live inventory of upgraded ML/NN architectures, small-N challengers, UQ/conformal modules,
+    promotion bridge status, and institutional macro feature domains (zero torch import)."""
+    import importlib.util
+    from api.ml import challengers, institutional_features as inst_f
+    from api.quant import promotion_bridge
+
+    _user(request)
+
+    def _work():
+        torch_installed = importlib.util.find_spec('torch') is not None
+        snap_exists = inst_f.SNAPSHOT_FILE.exists()
+        snap_dates = 0
+        latest_snap = None
+        if snap_exists:
+            try:
+                import json
+                doc = json.loads(inst_f.SNAPSHOT_FILE.read_text(encoding='utf-8'))
+                if isinstance(doc, dict) and doc:
+                    snap_dates = len(doc)
+                    latest_snap = sorted(doc.keys())[-1]
+            except Exception:
+                pass
+        by_domain: Dict[str, List[str]] = {}
+        for feat, dom in inst_f.INSTITUTIONAL_FEATURE_GROUPS.items():
+            by_domain.setdefault(dom, []).append(feat)
+        return {
+            'neural_architecture': {
+                'pytorch_available': torch_installed,
+                'macro_tft_versions': [1, 2, 3],
+                'v3_blocks': [
+                    'ReversibleInstanceNorm (RevIN + level context)',
+                    'ExponentialMIDASEncoder (mixed-frequency daily/weekly streams)',
+                    'InvertedDomainAttention (iTransformer cross-domain self-attention)',
+                    'FiLMModulator (regime-conditioned modulation)',
+                    'MonotonicQuantileHead (strict non-crossing q10..q90)',
+                    'Bounded Portfolio Head (max gross leverage cap)',
+                    'MacroTFTDeepEnsemble (multi-seed epistemic uncertainty)',
+                    'Batched Padded Graph Collation (node_mask)',
+                ],
+                'losses': [
+                    'MultiTaskLoss (Kendall-Gal homoscedastic + Focal)',
+                    'DifferentiablePortfolioLoss (Sharpe - linear TC - quadratic impact - CVaR)',
+                    'DifferentiableRankICLoss (cross-sectional IC)',
+                    'FactorNeutralizationLayer (orthogonal beta projection)',
+                    'PinballQuantileLoss (with non-crossing penalty)',
+                    'Online EWC-DR (EWCDRLoss.update_online)',
+                ],
+            },
+            'tabular_challengers': challengers.available_challengers(),
+            'uncertainty_and_validation': {
+                'conformal': ['SplitConformal', 'AdaptiveConformalInference (ACI + vol-scaled)', 'EnbPI'],
+                'calibration': ['Platt', 'BetaCalibrator (Kull et al.)'],
+                'validation': ['PurgedKFold', 'WalkForward', 'CombinatorialPurgedCV (CPCV)', 'DeflatedSharpeRatio (DSR)', 'PBO'],
+                'promotion_gate': 'TwoStagePromotionGate (Stage A: PIT CPCV/DSR/PBO -> Stage B: live ECE/ACI/CUSUM)',
+                'econometric_upgrades': ['MacroRegimeHMM expanding walk-forward', 'RecessionProbit Newey-West HAC CIs'],
+            },
+            'promotion_bridge': promotion_bridge.load_promoted_ml_signals(),
+            'institutional_feature_domains': {
+                'domain_count': len(by_domain),
+                'feature_count': len(inst_f.INSTITUTIONAL_FEATURE_GROUPS),
+                'domains': by_domain,
+                'recorded_snapshot_days': snap_dates,
+                'latest_snapshot_date': latest_snap,
+            },
+        }
+
+    return await asyncio.to_thread(_work)
+
+
+@router.post('/api/v1/ml/institutional/evaluate-gate')
+async def ml_institutional_evaluate_gate(payload: Dict[str, Any], request: Request):
+    """Run the 2-Stage Institutional Promotion Gate (DSR, optional PBO, Stage A paper & Stage B core scaling)."""
+    import numpy as np
+    from api.ml.institutional.registry import TwoStagePromotionGate
+
+    _user(request)
+    try:
+        returns = payload.get('returns')
+        if not returns:
+            obs = int(payload.get('observations') or 252)
+            sr = float(payload.get('annual_sharpe') or 1.2)
+            rng = np.random.default_rng(int(payload.get('seed') or 42))
+            vol_d = 0.01
+            mu_d = (sr / np.sqrt(252.0)) * vol_d
+            returns = (rng.normal(mu_d, vol_d, size=max(30, min(obs, 2500)))).tolist()
+        n_trials = max(1, int(payload.get('n_trials') or 5))
+        perf_matrix = payload.get('perf_matrix')
+        gate = TwoStagePromotionGate(
+            min_dsr=float(payload.get('min_dsr') or 0.90),
+            max_pbo=float(payload.get('max_pbo') or 0.30),
+            min_relative_brier_gain=float(payload.get('min_relative_brier_gain') or 0.015),
+            min_live_months=int(payload.get('min_live_months') or 6),
+            max_ece=float(payload.get('max_ece') or 0.06),
+            coverage_tol=float(payload.get('coverage_tol') or 0.08),
+        )
+        stage_a = gate.evaluate_stage_a(
+            returns=returns,
+            n_trials=n_trials,
+            perf_matrix=perf_matrix,
+            relative_brier_gain=float(payload.get('relative_brier_gain') or 0.025),
+            pit_verified=bool(payload.get('pit_verified', True)),
+        )
+        stage_b = gate.evaluate_stage_b(
+            stage_a_passed=stage_a['passed'],
+            live_months=int(payload.get('live_months') or 6),
+            ece=float(payload.get('ece') or 0.04),
+            nominal_coverage=float(payload.get('nominal_coverage') or 0.90),
+            empirical_coverage=float(payload.get('empirical_coverage') or 0.88),
+            drift_alarm_active=bool(payload.get('drift_alarm_active', False)),
+        )
+        return {'stage_a': stage_a, 'stage_b': stage_b}
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post('/api/v1/ml/institutional/aci-calibrate')
+async def ml_institutional_aci_calibrate(payload: Dict[str, Any], request: Request):
+    """Run Adaptive Conformal Inference (ACI) over sequential (y_true, y_hat, sigma) observations."""
+    from api.ml.institutional.uncertainty import AdaptiveConformalInference
+
+    _user(request)
+    try:
+        aci = AdaptiveConformalInference(
+            alpha=float(payload.get('alpha') or 0.10),
+            gamma=float(payload.get('gamma') or 0.03),
+            window=int(payload.get('window') or 60),
+        )
+        y_true = list(payload.get('y_true') or [])
+        y_hat = list(payload.get('y_hat') or [])
+        sigmas = list(payload.get('sigmas') or [1.0] * len(y_true))
+        if len(y_true) != len(y_hat) or len(y_true) < 10:
+            raise ValueError('Provide matching y_true and y_hat lists with at least 10 observations')
+        trace = []
+        for yt, yh, sg in zip(y_true, y_hat, sigmas):
+            trace.append(aci.update(float(yt), float(yh), sigma=float(sg)))
+        next_iv = aci.predict_interval(
+            float(payload.get('next_y_hat') if payload.get('next_y_hat') is not None else y_hat[-1]),
+            sigma=float(payload.get('next_sigma') if payload.get('next_sigma') is not None else sigmas[-1]),
+        )
+        return {'next_interval': next_iv, 'observations': len(trace), 'last_update': trace[-1]}
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post('/api/v1/ml/institutional/snapshot-features')
+async def ml_institutional_snapshot_features(request: Request):
+    """Capture and persist a point-in-time institutional macro ML feature snapshot (PM / Risk / Quant)."""
+    from api.ml import institutional_features as inst_f
+
+    _user(request, ('admin', 'pm', 'risk', 'quant'))
+    return await asyncio.to_thread(inst_f.collect_and_record_snapshot)

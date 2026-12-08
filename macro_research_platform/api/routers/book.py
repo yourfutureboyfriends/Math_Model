@@ -28,7 +28,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
@@ -847,3 +847,95 @@ async def risk_liquidity_v1(book: Optional[str] = None, participation: float = 0
     return {"available": True, "book": book or "Firm", "participation": participation,
             "illiquid_threshold_days": illiquid_days, "positions": rows,
             "illiquid_count": sum(1 for r in rows if r["illiquid"])}
+
+
+@router.get("/api/v1/risk/macro-sensitivities")
+async def risk_macro_sensitivities_v1(book: Optional[str] = None):
+    """Multi-asset macro risk sensitivities on the live book: DV01, key-rate DV01 (2Y/5Y/10Y/30Y),
+    CS01, convexity, FX exposures by ISO currency, option Greeks (Delta/Gamma/Vega/Theta/Vanna/Volga),
+    and Initial/Maintenance/Variation margin & collateral summary."""
+    from api import blotter_store, fund_store, portfolio_store
+    from api.calculations.fund import compute_nav
+    from api.calculations.macro_risk import (
+        portfolio_fx_exposure, portfolio_margin_summary, portfolio_option_greeks, portfolio_rates_credit_risk,
+    )
+    raw = await asyncio.to_thread(portfolio_store.list_positions, book)
+    settings = await asyncio.to_thread(fund_store.get_settings)
+    base_ccy = settings.get("base_currency") or "USD"
+    enriched = (await _enrich_positions(raw)) if raw else {"positions": [], "summary": {}}
+    positions = enriched["positions"]
+    tot = await asyncio.to_thread(blotter_store.realized_totals)
+    unreal = enriched["summary"].get("total_unrealized_pnl") or 0.0
+    nav = compute_nav(settings["capital"], unreal, tot.get("realized_pnl", 0.0), tot.get("commissions", 0.0))
+    from api import multi_asset_accounting as maa
+    cash_bals = await asyncio.to_thread(maa.get_cash_balances)
+    if cash_bals:
+        cash = float(sum(cash_bals.values()))
+    else:
+        # Signed cash deployment for non-futures (shorts generate proceeds; futures settle via VM not notional)
+        signed_cost = sum(
+            float(p.get("cost_value") or 0.0)
+            for p in positions
+            if str(p.get("asset_class") or "").lower() != "future"
+        )
+        cash = settings["capital"] + tot.get("realized_pnl", 0.0) - tot.get("commissions", 0.0) - signed_cost
+    return {
+        "available": bool(positions),
+        "book": book or "Firm",
+        "base_currency": base_ccy,
+        "rates_credit": portfolio_rates_credit_risk(positions),
+        "fx": portfolio_fx_exposure(positions, base_currency=base_ccy),
+        "options_greeks": portfolio_option_greeks(positions),
+        "margin": portfolio_margin_summary(positions, nav=nav, cash=cash),
+        "computed_at": datetime.now().isoformat(),
+    }
+
+
+@router.post("/api/v1/risk/nonlinear-stress")
+async def risk_nonlinear_stress_v1(scenario: Dict[str, Any], book: Optional[str] = None):
+    """Full-revaluation nonlinear stress test across equities, bonds, swaps, futures, FX, and options."""
+    from api import fund_store, portfolio_store
+    from api.calculations.var_model import full_revaluation_stress
+    raw = await asyncio.to_thread(portfolio_store.list_positions, book)
+    if not raw:
+        return {"available": False, "reason": "No positions configured."}
+    settings = await asyncio.to_thread(fund_store.get_settings)
+    base_ccy = settings.get("base_currency") or "USD"
+    enriched = await _enrich_positions(raw)
+    res = full_revaluation_stress(enriched["positions"], scenario, base_currency=base_ccy)
+    return {"available": True, "book": book or "Firm", "base_currency": base_ccy, **res,
+            "computed_at": datetime.now().isoformat()}
+
+
+@router.get("/api/v1/risk/nonlinear-var")
+async def risk_nonlinear_var_v1(book: Optional[str] = None, confidence: float = 0.95, n_scenarios: int = 250):
+    """Fat-tailed (Student-t, df=5) full-revaluation nonlinear portfolio VaR & Expected Shortfall."""
+    import numpy as np
+    from api import fund_store, portfolio_store
+    from api.calculations.macro_risk import nonlinear_var_es
+
+    raw = await asyncio.to_thread(portfolio_store.list_positions, book)
+    if not raw:
+        return {"available": False, "reason": "No positions configured."}
+    settings = await asyncio.to_thread(fund_store.get_settings)
+    base_ccy = settings.get("base_currency") or "USD"
+    enriched = await _enrich_positions(raw)
+    n_sc = max(25, min(1000, int(n_scenarios)))
+    conf = min(0.999, max(0.80, float(confidence)))
+    rng = np.random.default_rng(2026)
+    df_t = 5.0
+    scale_t = float(np.sqrt((df_t - 2.0) / df_t))
+    z = rng.standard_t(df_t, size=(n_sc, 5)) * scale_t
+    scenarios = [
+        {
+            "equity_shocks": {"DEFAULT": float(z[i, 0] * 0.012)},
+            "rate_shocks_bps": {"2Y": float(z[i, 1] * 8.0), "10Y": float((0.7 * z[i, 1] + 0.5 * z[i, 2]) * 7.5)},
+            "credit_spread_bps": float(z[i, 2] * 6.0 - z[i, 0] * 4.0),
+            "fx_shocks": {"EUR": float(z[i, 3] * 0.006), "GBP": float(z[i, 3] * 0.0065), "JPY": float(-z[i, 3] * 0.007)},
+            "vol_shift_pts": float(-z[i, 0] * 1.5 + z[i, 4] * 1.0),
+        }
+        for i in range(n_sc)
+    ]
+    res = await asyncio.to_thread(nonlinear_var_es, enriched["positions"], scenarios, conf, base_ccy)
+    return {"book": book or "Firm", "base_currency": base_ccy, "distribution": "student_t_df5", **res,
+            "computed_at": datetime.now().isoformat()}

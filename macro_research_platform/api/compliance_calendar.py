@@ -17,6 +17,7 @@ Each source is read on its own: one that fails shows as an "error" line rather t
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 from datetime import date, timedelta
 from typing import Any, Callable, Dict, List, Optional
 
@@ -220,7 +221,7 @@ RECIPIENT_ROLES = ("risk", "pm")
 def _reminder_conn():
     import sqlite3
     from api import funds
-    c = sqlite3.connect(funds.db_path(), timeout=10)
+    c = connect_db(funds.db_path(), timeout=10)
     c.row_factory = sqlite3.Row
     c.execute("CREATE TABLE IF NOT EXISTS compliance_reminders (key TEXT NOT NULL, stage TEXT NOT NULL, sent_at TEXT NOT NULL, "
               "PRIMARY KEY (key, stage))")

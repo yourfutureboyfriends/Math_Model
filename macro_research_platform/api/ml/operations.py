@@ -21,6 +21,7 @@ as such. Users can acknowledge or resolve. Nothing is sent outside the applicati
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -54,7 +55,7 @@ def ops_config():
 @contextmanager
 def connect():
     L.ROOT.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(L.ROOT / 'operations.sqlite', timeout=30, isolation_level=None)
+    c = connect_db(L.ROOT / 'operations.sqlite', timeout=30, isolation_level=None)
     c.row_factory = sqlite3.Row
     c.execute('PRAGMA journal_mode=WAL')
     c.execute('''CREATE TABLE IF NOT EXISTS slots (schedule TEXT, slot TEXT, due_at TEXT, state TEXT, job_id TEXT, attempt INTEGER,

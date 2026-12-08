@@ -2,7 +2,7 @@
 Two-factor sign-in: time-based one-time passwords (TOTP, RFC 6238 — Google Authenticator, Microsoft Authenticator,
 1Password, Authy …) plus single-use recovery codes.
 
-* Secrets are stored encrypted (Fernet, key derived from the server's JWT secret) and never returned after set-up.
+* Secrets are stored encrypted (Fernet, dedicated MFA encryption key) and never returned after set-up.
 * Codes: 6 digits, 30-second steps, ±1 step of clock drift; a step already used cannot be replayed.
 * A wrong code counts as a failed sign-in (the account lockout applies).
 * Recovery codes: 8 one-time codes, stored as bcrypt hashes, shown once at enrolment.
@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
 import struct
 import time
@@ -54,16 +55,41 @@ def migrate() -> None:
 
 def _fernet():
     from cryptography.fernet import Fernet
-    from api.config import JWT_SECRET
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(("totp:" + JWT_SECRET).encode()).digest()))
+    key = os.environ.get("MFA_ENCRYPTION_KEY")
+    if not key:
+        raise RuntimeError("MFA_ENCRYPTION_KEY is required for two-factor authentication")
+    return Fernet(key.encode())
+
+
+def migrate_legacy_secrets(legacy_jwt_secret: str) -> int:
+    """Re-encrypt enrolled and pending secrets atomically before JWT rotation."""
+    from cryptography.fernet import Fernet
+    legacy = Fernet(base64.urlsafe_b64encode(hashlib.sha256(("totp:" + legacy_jwt_secret).encode()).digest()))
+    current = _fernet()
+    migrate()
+    changed = 0
+    with _conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        for row in c.execute("SELECT username, totp_secret, totp_pending FROM users").fetchall():
+            for column in ("totp_secret", "totp_pending"):
+                token = row[column]
+                if token and not token.startswith("v2:"):
+                    encrypted = current.encrypt(legacy.decrypt(token.encode())).decode()
+                    c.execute(f"UPDATE users SET {column}=? WHERE username=?", ("v2:" + encrypted, row["username"]))
+                    changed += 1
+                elif token:
+                    current.decrypt(token[3:].encode())
+    return changed
 
 
 def _enc(secret: str) -> str:
-    return _fernet().encrypt(secret.encode()).decode()
+    return "v2:" + _fernet().encrypt(secret.encode()).decode()
 
 
 def _dec(token: str) -> str:
-    return _fernet().decrypt(token.encode()).decode()
+    if not token.startswith("v2:"):
+        raise RuntimeError("Migrate legacy MFA secrets before signing in")
+    return _fernet().decrypt(token[3:].encode()).decode()
 
 
 def new_secret() -> str:
@@ -191,26 +217,35 @@ def confirm_setup(username: str, code: str) -> Dict[str, Any]:
 
 
 def verify(username: str, code: str) -> bool:
-    """A current TOTP code (not replayed) or an unused recovery code; consumes what it uses."""
+    """A current TOTP code (not replayed) or an unused recovery code; consumes atomically under BEGIN IMMEDIATE."""
     u = _user(username)
     if not u or not u.get("totp_enabled") or not code:
         return False
     step = _match(_dec(u["totp_secret"]), code, u.get("totp_last_step"))
     if step is not None:
         with _conn() as c:
-            c.execute("UPDATE users SET totp_last_step = ? WHERE username = ?", (step, username))
+            c.execute("BEGIN IMMEDIATE")
+            cur = c.execute(
+                "UPDATE users SET totp_last_step = ? WHERE username = ? AND (totp_last_step IS NULL OR totp_last_step < ?)",
+                (step, username, step),
+            )
             c.commit()
-        return True
+            if cur.rowcount == 1:
+                return True
+        return False
     raw = str(code).strip().lower()
     if "-" in raw:
-        codes = json.loads(u.get("recovery_codes") or "[]")
-        for i, h in enumerate(codes):
-            if _auth.verify_password(raw, h):
-                codes.pop(i)
-                with _conn() as c:
+        with _conn() as c:
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT recovery_codes FROM users WHERE username = ?", (username,)).fetchone()
+            codes = json.loads((row["recovery_codes"] if row else None) or "[]")
+            for i, h in enumerate(codes):
+                if _auth.verify_password(raw, h):
+                    codes.pop(i)
                     c.execute("UPDATE users SET recovery_codes = ? WHERE username = ?", (json.dumps(codes), username))
                     c.commit()
-                return True
+                    return True
+            c.rollback()
     return False
 
 
@@ -224,3 +259,11 @@ def disable(username: str) -> None:
         c.commit()
     from api.core.accounts import invalidate_cache
     invalidate_cache(username)
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Re-encrypt legacy TOTP secrets with MFA_ENCRYPTION_KEY")
+    parser.add_argument("operation", choices=["migrate-legacy"])
+    parser.parse_args()
+    print(f"Re-encrypted {migrate_legacy_secrets(os.environ['JWT_SECRET'])} MFA secrets")

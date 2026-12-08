@@ -1,3 +1,4 @@
+import { currentToken, setSessionToken } from '../lib/sessionToken';
 // AuthContext — JWT-based role authentication
 // Provides: user, token, login, logout, hasPermission
 //
@@ -44,7 +45,6 @@ function loadSession(): AuthState {
 }
 
 // Current token for the fetch wrapper (module-level so the wrapper is installed once).
-let currentToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 let onPasswordChangeRequired: (() => void) | null = null;
 let onMfaEnrollmentRequired: (() => void) | null = null;
@@ -117,14 +117,14 @@ installFetchWrapper();
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthState>(() => {
     const s = loadSession();
-    currentToken = s.token;
+    setSessionToken(s.token);
     if(s.token){try{sessionStorage.setItem('macro.fund.session',currentFund());}catch{/* optional storage */}}
     return s;
   });
 
 
   const endSession = useCallback(() => {
-    currentToken = null;
+    setSessionToken(null);
     resetFundCache();
     try {
       sessionStorage.removeItem(SESSION_KEY);
@@ -135,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const persist = useCallback((next: AuthState) => {
-    currentToken = next.token;
+    setSessionToken(next.token);
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
     } catch { /* storage unavailable */ }

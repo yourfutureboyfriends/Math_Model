@@ -54,6 +54,166 @@ def shrunk_cov(returns: np.ndarray) -> np.ndarray:
     return LedoitWolf().fit(r).covariance_ * PERIODS
 
 
+def ewma_cov(returns: np.ndarray, halflife: float = 63.0) -> np.ndarray:
+    """Annualised exponentially weighted covariance matrix (RiskMetrics / Barra style) for dynamic volatility
+    and correlation regimes."""
+    r = np.asarray(returns, dtype=float)
+    T, n = r.shape
+    if T < 2:
+        return np.eye(n) * 1e-4
+    lam = 0.5 ** (1.0 / max(float(halflife), 1.0))
+    w = np.array([lam ** (T - 1 - t) for t in range(T)], dtype=float)
+    w /= w.sum()
+    mu = w @ r
+    xc = r - mu
+    cov = (xc * w[:, None]).T @ xc
+    cov = 0.5 * (cov + cov.T)
+    return cov * PERIODS
+
+
+def regime_conditioned_cov(returns: np.ndarray, regimes: Sequence[str], current_regime: str,
+                           shrinkage: float = 0.25, halflife: float = 63.0) -> np.ndarray:
+    """Blend regime-specific covariance (observations matching `current_regime`) with full-sample EWMA covariance
+    to adapt quickly to correlation regime shifts without overfitting small regime samples."""
+    r = np.asarray(returns, dtype=float)
+    base = ewma_cov(r, halflife=halflife)
+    reg = [str(x).strip().lower() for x in regimes]
+    cur = str(current_regime or "").strip().lower()
+    mask = np.array([x == cur for x in reg], dtype=bool)
+    if mask.size != r.shape[0] or int(mask.sum()) < max(15, r.shape[1] + 2):
+        return base
+    r_sub = r[mask]
+    cov_sub = np.cov(r_sub, rowvar=False) * PERIODS
+    cov_sub = np.atleast_2d(0.5 * (cov_sub + cov_sub.T))
+    alpha = float(np.clip(shrinkage, 0.0, 1.0))
+    return (1.0 - alpha) * cov_sub + alpha * base
+
+
+def optimize_long_short(
+    mu: np.ndarray,
+    cov: np.ndarray,
+    prev_weights: Optional[np.ndarray] = None,
+    min_w: float = -0.50,
+    max_w: float = 0.50,
+    max_gross: float = 2.0,
+    min_net: float = -0.50,
+    max_net: float = 1.00,
+    asset_classes: Optional[Sequence[str]] = None,
+    asset_class_caps: Optional[Dict[str, float]] = None,
+    margin_rates: Optional[Sequence[float]] = None,
+    max_margin_to_equity: Optional[float] = None,
+    tc_bps: float = 5.0,
+    impact_bps: float = 10.0,
+    vol_target: Optional[float] = None,
+    funding_rate: float = 0.0,
+    risk_aversion: float = 2.5,
+) -> Dict[str, object]:
+    """Leveraged, long/short, multi-asset portfolio optimizer with transaction-cost and market-impact
+    penalties directly inside the objective, gross/net/asset-class/margin constraints, and optional
+    volatility targeting with financing drag.
+
+    Objective maximised (minimised negated):
+      w^T mu - 0.5 * risk_aversion * (w^T Sigma w)
+      - tc_cost(|w - w_prev|) - impact_cost(|w - w_prev|^1.5)
+      - funding_rate * max(0, sum(w) - 1)
+    """
+    from scipy.optimize import minimize
+
+    mu_v = np.asarray(mu, dtype=float)
+    S = np.asarray(cov, dtype=float)
+    n = mu_v.size
+    if n == 0:
+        return {"weights": np.array([]), "success": False}
+    w0 = np.zeros(n, dtype=float) if prev_weights is None else np.asarray(prev_weights, dtype=float)
+    tc = float(tc_bps) / 1e4
+    imp = float(impact_bps) / 1e4
+    eps = 1e-8
+
+    def _l1(x: np.ndarray) -> float:
+        return float(np.sum(np.sqrt(x * x + eps)))
+
+    def objective(w: np.ndarray) -> float:
+        dw = w - w0
+        abs_dw = np.sqrt(dw * dw + eps)
+        ret = float(w @ mu_v)
+        var = float(w @ S @ w)
+        cost = tc * float(np.sum(abs_dw)) + imp * float(np.sum(abs_dw ** 1.5))
+        lev_borrow = max(0.0, float(np.sum(w)) - 1.0) * max(0.0, float(funding_rate))
+        return -(ret - 0.5 * risk_aversion * var - cost - lev_borrow)
+
+    constraints = [
+        {"type": "ineq", "fun": lambda w: float(max_gross) - _l1(w)},
+        {"type": "ineq", "fun": lambda w: float(np.sum(w)) - float(min_net)},
+        {"type": "ineq", "fun": lambda w: float(max_net) - float(np.sum(w))},
+    ]
+    if margin_rates is not None and max_margin_to_equity is not None:
+        mr = np.asarray(margin_rates, dtype=float)
+        constraints.append({
+            "type": "ineq",
+            "fun": lambda w, _mr=mr, _cap=float(max_margin_to_equity): _cap - float(np.sum(np.sqrt(w * w + eps) * _mr)),
+        })
+    if asset_classes is not None and asset_class_caps:
+        ac_list = [str(a).lower() for a in asset_classes]
+        for ac_name, cap in asset_class_caps.items():
+            idx = [i for i, a in enumerate(ac_list) if a == str(ac_name).lower()]
+            if idx:
+                constraints.append({
+                    "type": "ineq",
+                    "fun": lambda w, _idx=idx, _cap=float(cap): _cap - _l1(w[_idx]),
+                })
+
+    # Feasible starting point inside gross/net bounds
+    x0 = np.clip(w0.copy(), min_w, max_w)
+    if float(np.abs(x0).sum()) > max_gross and float(np.abs(x0).sum()) > 0:
+        x0 *= max_gross / float(np.abs(x0).sum())
+    if float(x0.sum()) < min_net or float(x0.sum()) > max_net:
+        x0 = np.full(n, float(np.clip(0.0, min_net, max_net)) / n)
+
+    res = minimize(
+        objective, x0, method="SLSQP", bounds=[(float(min_w), float(max_w))] * n,
+        constraints=constraints, options={"maxiter": 600, "ftol": 1e-10},
+    )
+    w = res.x if (res.success or np.isfinite(res.x).all()) else x0
+
+    # Optional volatility targeting (scales down or up within gross & margin caps)
+    port_vol = math.sqrt(max(float(w @ S @ w), 0.0))
+    scaled = False
+    if vol_target is not None and vol_target > 0 and port_vol > 1e-9:
+        scale = float(vol_target) / port_vol
+        gross_now = float(np.abs(w).sum())
+        if gross_now > 0:
+            scale = min(scale, float(max_gross) / gross_now)
+        if margin_rates is not None and max_margin_to_equity is not None:
+            m_now = float(np.sum(np.abs(w) * np.asarray(margin_rates, dtype=float)))
+            if m_now > 0:
+                scale = min(scale, float(max_margin_to_equity) / m_now)
+        # Keep net exposure & per-asset bounds valid
+        cand = w * scale
+        if (float(cand.min()) >= min_w - 1e-9 and float(cand.max()) <= max_w + 1e-9
+                and min_net - 1e-9 <= float(cand.sum()) <= max_net + 1e-9):
+            w = cand
+            port_vol = math.sqrt(max(float(w @ S @ w), 0.0))
+            scaled = True
+
+    dw = w - w0
+    turnover = float(np.abs(dw).sum())
+    est_cost = tc * turnover + imp * float(np.sum(np.abs(dw) ** 1.5))
+    margin_used = float(np.sum(np.abs(w) * np.asarray(margin_rates, dtype=float))) if margin_rates is not None else None
+    exp_ret = float(w @ mu_v) - max(0.0, float(np.sum(w)) - 1.0) * max(0.0, float(funding_rate))
+    return {
+        "weights": w,
+        "success": bool(res.success),
+        "gross_exposure": round(float(np.abs(w).sum()), 4),
+        "net_exposure": round(float(np.sum(w)), 4),
+        "expected_return": round(exp_ret, 4),
+        "expected_vol": round(port_vol, 4),
+        "turnover": round(turnover, 4),
+        "est_rebalance_cost": round(est_cost, 6),
+        "margin_to_equity": round(margin_used, 4) if margin_used is not None else None,
+        "vol_targeted": scaled,
+    }
+
+
 def cap_weights(w: np.ndarray, max_w: float) -> np.ndarray:
     """Project onto {w ≥ 0, Σw = 1, w ≤ max_w}: clip and redistribute the excess pro rata."""
     w = np.clip(np.asarray(w, dtype=float), 0, None)
@@ -151,6 +311,30 @@ def model_views(setup_scores: Sequence[Optional[float]], scale: float = 0.10) ->
     no-information view (zero return, minimal confidence)."""
     s = np.array([0.0 if x is None or not np.isfinite(x) else float(x) for x in setup_scores])
     return s * scale, np.clip(np.abs(s), 0.05, 0.8)
+
+
+def apply_promoted_ml_views(
+    symbols: Sequence[str],
+    base_views: Sequence[float],
+    *,
+    ml_weight: float = 0.25,
+    serving_path: Optional[str] = None,
+    uncertainty_widths: Optional[Dict[str, float]] = None,
+) -> Dict[str, object]:
+    """Fail-closed Black-Litterman / MVO overlay blending base views with gate-promoted ML signals.
+    Optionally scales down ML weight inversely to conformal interval width when uncertainty is wide."""
+    from pathlib import Path
+    from api.quant import promotion_bridge
+
+    base_map = {str(s).upper(): float(v) for s, v in zip(symbols, base_views)}
+    ml_payload = promotion_bridge.load_promoted_ml_signals(Path(serving_path) if serving_path else None)
+    effective_weight = float(ml_weight)
+    if uncertainty_widths:
+        avg_w = float(np.mean([max(0.0, float(v)) for v in uncertainty_widths.values()]))
+        effective_weight = effective_weight / (1.0 + avg_w)
+    res = promotion_bridge.blend_promoted_views(base_map, ml_payload, ml_weight=effective_weight)
+    ordered = np.array([float(res["views"][str(s).upper()]) for s in symbols], dtype=float)
+    return {**res, "ordered_views": ordered, "effective_ml_weight": round(effective_weight, 4)}
 
 
 def weights_for(method: str, returns: np.ndarray, cov: np.ndarray, max_w: float,

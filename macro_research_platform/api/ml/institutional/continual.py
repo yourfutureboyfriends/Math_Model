@@ -1,5 +1,6 @@
 """Daily fine-tuning primitives: durable stratified replay and diagonal empirical EWC."""
 from __future__ import annotations
+from api.core.app_db import connect as connect_db
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -41,7 +42,7 @@ class ReplayBuffer:
             raise ValueError('Positive replay capacity required')
         self.path,self.capacity = path,capacity
         path.parent.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(path) as c:
+        with connect_db(path) as c:
             c.execute('PRAGMA journal_mode=WAL')
             c.execute('''CREATE TABLE IF NOT EXISTS replay(id TEXT PRIMARY KEY, origin TEXT, known TEXT,
                 schema TEXT, stratum TEXT, priority REAL, payload BLOB)''')
@@ -55,7 +56,7 @@ class ReplayBuffer:
         stream = BytesIO()
         torch.save({k:v.detach().cpu() for k,v in item.tensors.items()},stream)
         priority = int(hashlib.sha256(item.id.encode()).hexdigest()[:13],16)/16**13
-        with sqlite3.connect(self.path,timeout=30) as c:
+        with connect_db(self.path,timeout=30) as c:
             c.execute('INSERT OR IGNORE INTO replay VALUES(?,?,?,?,?,?,?)',
                       (item.id,utc(item.origin).isoformat(),utc(item.label_known_at).isoformat(),item.feature_schema,item.stratum,priority,stream.getvalue()))
             # Reserve capacity equally across strata; selection is reproducible.
@@ -69,7 +70,7 @@ class ReplayBuffer:
     def sample(self, count: int, *, cutoff: str, schema: str, seed: int = 0, exclude: set[str] | None = None) -> list[Experience]:
         if count<0:
             raise ValueError('Invalid replay sample count')
-        with sqlite3.connect(self.path) as c:
+        with connect_db(self.path) as c:
             rows = c.execute('SELECT id,origin,known,schema,stratum,payload FROM replay WHERE known<=? AND origin<=? AND schema=? ORDER BY id',
                              (utc(cutoff).isoformat(),utc(cutoff).isoformat(),schema)).fetchall()
         groups: dict[str,list] = {}

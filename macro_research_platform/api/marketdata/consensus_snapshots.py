@@ -14,6 +14,7 @@ missing for good, so the run retries what failed and reports coverage per countr
 """
 from __future__ import annotations
 
+from api.core.app_db import connect as connect_db
 import logging
 import math
 import sqlite3
@@ -70,7 +71,7 @@ TARGET_COLS = ("price", "target_mean", "target_median", "target_high", "target_l
 def _conn(path: Optional[Path] = None) -> sqlite3.Connection:
     p = path or DB
     p.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(str(p), timeout=30)
+    c = connect_db(str(p), timeout=30)
     c.row_factory = sqlite3.Row
     c.executescript(f"""
         CREATE TABLE IF NOT EXISTS estimates (date TEXT NOT NULL, symbol TEXT NOT NULL, period TEXT NOT NULL,

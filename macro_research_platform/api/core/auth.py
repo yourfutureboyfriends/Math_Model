@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import sqlite3
+from api.core.app_db import connect as connect_db
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -45,14 +46,8 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 
 def get_db_path() -> str:
     """Get absolute path to database file."""
-    import os
-    # An explicit absolute sqlite DATABASE_URL (e.g. an isolated operations drill) selects the same file the rest of
-    # the app uses; otherwise the database is in the api/ directory relative to this file, as before.
-    url = os.environ.get("DATABASE_URL", "")
-    if url.startswith("sqlite:////"):
-        return url[len("sqlite:///"):]
-    db_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(db_dir, "macro_terminal.db")
+    from api.core.app_db import app_db_path
+    return app_db_path()
 
 
 # Identity resolution and endpoint authorization live in api/core/access.py -- current_user
@@ -62,7 +57,7 @@ def init_users_table():
     """Create users table and seed default users if empty."""
     try:
         db_path = get_db_path()
-        conn = sqlite3.connect(db_path)
+        conn = connect_db(db_path)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS users (

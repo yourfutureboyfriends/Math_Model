@@ -79,7 +79,10 @@ async def model_params():
                 "min_history_months": "History required before an asset enters the model",
                 "momentum_months": "Window defining a rising/falling factor",
                 "cost_bps": "One-way transaction cost in the backtest (bp)",
-                "max_gross": "Gross exposure limit (1.0 = no leverage)"}}
+                "max_gross": "Gross exposure limit (1.0 = no leverage)",
+                "use_joint_quadrants": "Predict 4-class joint (growth, inflation, interaction) quadrant probabilities directly",
+                "allow_short": "Permit long/short macro allocations using leveraged optimizer",
+                "regime_conditional_cov": "Use probability-weighted regime covariance Σ = Σ p_q Σ_q with empirical BL view variances"}}
 
 
 @router.post("/api/v1/model/run")

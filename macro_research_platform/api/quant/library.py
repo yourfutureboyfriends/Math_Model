@@ -519,6 +519,112 @@ def strategy(data, notional=0.5):
     return w
 ''',
     },
+    {
+        "id": "macro_cta_tsmom",
+        "name": "Multi-Horizon Macro CTA Trend (Futures-Ready)",
+        "source": "Moskowitz, Ooi & Pedersen (2012); AQR & Man AHL Systematic Macro CTA",
+        "family": "Macro Quant",
+        "summary": "Multi-horizon (1m, 3m, 6m, 12m) volatility-normalized time-series momentum across equity, duration, "
+                   "credit, FX, and commodity proxies with correlation-adjusted portfolio vol targeting.",
+        "evidence": "Institutional CTA core sleeve (mirrors api/calculations/macro_alpha.py::futures_tsmom_weights). "
+                    "Provides positive crisis convexity during sustained macro regime transitions.",
+        "code": f'''UNIVERSE = {CROSS_ASSET}
+START = "2008-01-01"
+PARAMS = {{"target_vol": [0.10, 0.12], "max_leverage": [2.0, 2.5]}}
+
+
+def strategy(data, target_vol=0.12, max_leverage=2.5):
+    px = data.close
+    vol = ewma_vol(px, 63).clip(lower=0.05)
+    sig = 0
+    for h in (21, 63, 126, 252):
+        r = px.pct_change(h) / (vol * np.sqrt(h / 252.0))
+        sig = sig + np.tanh(r / 1.5)
+    sig = sig / 4.0
+    w = (sig / vol) / px.shape[1]
+    w = vol_target(w, px, target_vol, lookback=126, max_leverage=max_leverage)
+    return hold_weekly(w)
+''',
+    },
+    {
+        "id": "macro_fx_carry_value",
+        "name": "G10 FX Carry & Value Cross-Sectional Macro Sleeve",
+        "source": "Lustig, Roussanov & Verdelhan (2011); Menkhoff et al. (2012); Koijen et al. (2018)",
+        "family": "Macro Quant",
+        "summary": "Dollar-neutral cross-sectional FX carry & mean-reversion value across G10 currency ETFs "
+                   "(FXE, FXY, FXB, FXA, FXC, FXF) sized inversely to realized volatility.",
+        "evidence": "Combines short-term rate-carry proxy (12m yield/trend) with long-horizon PPP/REER mean reversion "
+                    "(3y deviation) to dampen carry crash drawdowns (mirrors api/calculations/macro_alpha.py).",
+        "code": '''UNIVERSE = ["FXE", "FXY", "FXB", "FXA", "FXC", "FXF"]
+START = "2009-01-01"
+PARAMS = {"target_vol": [0.08, 0.10], "value_weight": [0.35, 0.50]}
+
+
+def strategy(data, target_vol=0.10, value_weight=0.35):
+    px = data.close
+    vol = ewma_vol(px, 63).clip(lower=0.04)
+    carry_proxy = px.pct_change(126) / vol
+    value_rev = -(px / px.rolling(756, min_periods=252).mean() - 1.0)
+    z_c = carry_proxy.sub(carry_proxy.mean(axis=1), axis=0).div(carry_proxy.std(axis=1).replace(0, np.nan), axis=0)
+    z_v = value_rev.sub(value_rev.mean(axis=1), axis=0).div(value_rev.std(axis=1).replace(0, np.nan), axis=0)
+    score = (1.0 - value_weight) * z_c.fillna(0) + value_weight * z_v.fillna(0)
+    raw = score / vol
+    raw = raw.sub(raw.mean(axis=1), axis=0)
+    w = vol_target(raw, px, target_vol, lookback=126, max_leverage=2.5)
+    return hold_monthly(w)
+''',
+    },
+    {
+        "id": "macro_rates_curve_carry",
+        "name": "Rates Duration Carry & Curve Steepener/Flattener Sleeve",
+        "source": "Koijen, Moskowitz, Pedersen & Vrugt (2018) 'Carry'; Institutional Rates Macro Desks",
+        "family": "Macro Quant",
+        "summary": "Combines duration carry/trend across SHY, IEI, IEF, TLT, and TIP with a volatility-balanced "
+                   "2s10s/curve tilt so duration risk adapts across steepening and inversion regimes.",
+        "evidence": "Captures sovereign term premium and roll-down while scaling down duration when bond volatility "
+                    "spikes (mirrors api/calculations/macro_alpha.py::rates_curve_carry_weights).",
+        "code": '''UNIVERSE = ["SHY", "IEI", "IEF", "TLT", "TIP"]
+START = "2008-01-01"
+PARAMS = {"target_vol": [0.06, 0.08]}
+
+
+def strategy(data, target_vol=0.08):
+    px = data.close
+    vol = ewma_vol(px, 63).clip(lower=0.02)
+    slope_sig = np.tanh((px["TLT"].pct_change(63) - px["SHY"].pct_change(63)) / 0.04)
+    w = pd.DataFrame(0.0, index=px.index, columns=px.columns)
+    for col in px.columns:
+        tr = np.tanh(px[col].pct_change(126) / (vol[col] * np.sqrt(0.5)))
+        w[col] = (0.65 * tr + 0.35 * slope_sig) / vol[col]
+    w = vol_target(w, px, target_vol, lookback=126, max_leverage=2.5)
+    return hold_monthly(w)
+''',
+    },
+    {
+        "id": "macro_commodity_roll_carry",
+        "name": "Cross-Sectional Commodity Carry & Term-Structure Sleeve",
+        "source": "Gorton, Hayashi & Rouwenhorst (2013); Szymanowska et al. (2014)",
+        "family": "Macro Quant",
+        "summary": "Market-neutral long/short commodity allocation across energy, metals, and agriculture ETFs "
+                   "(USO, UNG, GLD, SLV, CPER, DBA) tilting toward backwardation/carry leaders.",
+        "evidence": "Cross-sectional roll-yield and momentum across heterogeneous commodity sectors has low correlation "
+                    "to equities and bonds (mirrors api/calculations/macro_alpha.py::commodity_roll_carry_weights).",
+        "code": '''UNIVERSE = ["USO", "UNG", "GLD", "SLV", "DBC", "DBA"]
+START = "2008-01-01"
+PARAMS = {"target_vol": [0.10, 0.12]}
+
+
+def strategy(data, target_vol=0.12):
+    px = data.close
+    vol = ewma_vol(px, 63).clip(lower=0.08)
+    mom_carry = 0.5 * (px.pct_change(63) / vol) + 0.5 * (px.pct_change(252) / vol)
+    z = mom_carry.sub(mom_carry.mean(axis=1), axis=0).div(mom_carry.std(axis=1).replace(0, np.nan), axis=0).fillna(0)
+    raw = z / vol
+    raw = raw.sub(raw.mean(axis=1), axis=0)
+    w = vol_target(raw, px, target_vol, lookback=126, max_leverage=2.0)
+    return hold_monthly(w)
+''',
+    },
 ]
 
 SMART_MONEY: List[Dict[str, Any]] = [
