@@ -74,42 +74,50 @@ type Node = { id: string; name: string; x: number; y: number; symbol: string; sy
   label: Record<string, unknown>; tip: string; kind: string };
 
 /** ECharts graph option for frame i. `selected` highlights one model's paths; `still` disables transitions. */
-export function flowOption(s: SystemResponse, i: number, t: ChartTheme, selected: string | null, still: boolean) {
+/** `size` is the chart's pixel size. Nodes are placed in pixel coordinates so the graph view scales both axes
+ *  equally: with 0–100 coordinates ECharts stretches x and y differently but scales node symbols by the x stretch
+ *  alone, which flattened the boxes into slivers on wide screens. */
+export function flowOption(s: SystemResponse, i: number, t: ChartTheme, selected: string | null, still: boolean,
+  size: { w: number; h: number } = { w: 1000, h: 430 }) {
   const order = modelOrder(s);
   const members = new Set(membersAt(s, i));
+  // Narrow panels: smaller boxes with the name and probability on two lines, so columns never overlap.
+  const compact = size.w < 900;
+  const W = compact ? { raw: 96, der: 128, model: 112, combo: 96, served: 96, h: 36 } : { raw: 112, der: 142, model: 150, combo: 130, served: 112, h: 30 };
+  const sep = compact ? '\n' : '  ';
   const served = s.served.model;
   const nodes: Node[] = [];
-  const box = (id: string, name: string, x: number, y: number, w: number, fill: string, border: string, text: string, tip: string, kind: string, dashed = false, h = 30): Node => ({
-    id, name, x, y, symbol: 'roundRect', symbolSize: [w, h], kind, tip,
+  const box = (id: string, name: string, x: number, y: number, w: number, fill: string, border: string, text: string, tip: string, kind: string, dashed = false, h = W.h): Node => ({
+    id, name, x: (x * size.w) / 100, y: (y * size.h) / 100, symbol: 'roundRect', symbolSize: [w, h], kind, tip,
     // opaque fill (the tint flattened onto the panel) so connecting lines never show through the labels
     itemStyle: { color: fill.startsWith('rgba') ? over(fill, t.surface) : fill, borderColor: border, borderWidth: 1.2, borderType: dashed ? 'dashed' : 'solid' },
-    label: { show: true, position: 'inside', color: t.textStrong, fontSize: 11, fontFamily: t.sans, formatter: text, overflow: 'truncate', width: w - 10 },
+    label: { show: true, position: 'inside', align: 'center', color: t.textStrong, fontSize: compact ? 10 : 11, fontFamily: t.sans, formatter: text, overflow: 'truncate', width: w - 12, lineHeight: 14 },
   });
   const raw = s.inputs.filter((x) => x.kind === 'raw'), der = s.inputs.filter((x) => x.kind === 'derived');
-  raw.forEach((inp, k) => nodes.push(box(`in:${inp.id}`, inp.label, POS.raw, 20 + k * 30, 112, t.surface1, t.border,
+  raw.forEach((inp, k) => nodes.push(box(`in:${inp.id}`, inp.label, POS.raw, 20 + k * 30, W.raw, t.surface1, t.border,
     `${inp.label}${inp.size ? ` (${inp.size})` : ''}`, `${inp.label}${inp.size ? `: ${inp.size} series` : ''}`, 'input')));
-  der.forEach((inp, k) => nodes.push(box(`in:${inp.id}`, inp.label, POS.derived, 35 + k * 30, 142, t.surface1, t.border,
+  der.forEach((inp, k) => nodes.push(box(`in:${inp.id}`, inp.label, POS.derived, 35 + k * 30, W.der, t.surface1, t.border,
     `${inp.label}${inp.size ? ` (${inp.size})` : ''}`, `${inp.label}, built from the data panel`, 'input')));
   const ys = (n: number, k: number) => 6 + (88 * (k + 0.5)) / n;
   order.forEach((key, k) => {
     const m = s.models[key], p = modelAt(s, key, i);
     const strength = p == null ? 0.08 : 0.12 + 0.6 * p;
     const dim = selected != null && selected !== key;
-    nodes.push(box(`m:${key}`, m.name, POS.model, ys(order.length, k), 150, rgba(t.series[0], dim ? 0.06 : strength),
-      m.in_mcs === false ? t.mutedText : t.series[0], `{n|${shortName(key, m.name)}}  {p|${pctText(p)}}`,
+    nodes.push(box(`m:${key}`, m.name, POS.model, ys(order.length, k), W.model, rgba(t.series[0], dim ? 0.06 : strength),
+      m.in_mcs === false ? t.mutedText : t.series[0], `{n|${shortName(key, m.name)}}${sep}{p|${pctText(p)}}`,
       `${m.name}: ${pctText(p)}<br/>Skill ${m.skill == null ? '—' : fixedDp(m.skill, 3)} · ${m.in_mcs == null ? 'not tested' : m.in_mcs ? 'tied for best (MCS)' : 'statistically worse than the best'}${members.has(key) ? '<br/>In this year’s best five' : ''}`,
       'model', m.in_mcs === false));
   });
   const comboY: Record<string, number> = { average: 36, top5: 64 };
   Object.entries(s.combos).forEach(([key, c]) => {
     const p = modelAt(s, key, i);
-    nodes.push(box(`c:${key}`, c.name, POS.combo, comboY[key] ?? 50, 130, rgba(t.series[3], 0.12 + 0.6 * (p ?? 0)), t.series[3],
-      `{n|${shortName(key, c.name)}}  {p|${pctText(p)}}`, `${c.name}: ${pctText(p)}${key === 'top5' ? `<br/>Members: ${[...members].map((k) => s.models[k]?.name ?? k).join(', ')}` : '<br/>Every model, equal weights'}`, 'combo'));
+    nodes.push(box(`c:${key}`, c.name, POS.combo, comboY[key] ?? 50, W.combo, rgba(t.series[3], 0.12 + 0.6 * (p ?? 0)), t.series[3],
+      `{n|${shortName(key, c.name)}}${sep}{p|${pctText(p)}}`, `${c.name}: ${pctText(p)}${key === 'top5' ? `<br/>Members: ${[...members].map((k) => s.models[k]?.name ?? k).join(', ')}` : '<br/>Every model, equal weights'}`, 'combo'));
   });
   const sp = servedAt(s, i), sum = summaryAt(s, i);
   const servedName = served ? (s.models[served]?.name ?? s.combos[served]?.name ?? served) : '—';
-  nodes.push({ ...box('served', 'Served forecast', POS.served, 50, 112, rgba(t.accent, 0.18 + 0.6 * (sp ?? 0)), t.accent,
-    `{n|Served: ${shortName(served ?? '', servedName)}}\n{big|${pctText(sp)}}\n{n|${sum.outcome === 'unknown' ? 'outcome pending' : `answer: ${sum.outcome}`}}`,
+  nodes.push({ ...box('served', 'Served forecast', POS.served, 50, W.served, rgba(t.accent, 0.18 + 0.6 * (sp ?? 0)), t.accent,
+    `{n|Served: ${shortName(served ?? '', servedName)}}\n{big|${pctText(sp)}}\n{n|${sum.outcome === 'unknown' ? (compact ? 'pending' : 'outcome pending') : `answer: ${sum.outcome}`}}`,
     `Served forecast from ${servedName}: ${pctText(sp)}`, 'served', false, 74) });
   const rich = { n: { color: t.text, fontSize: 10.5 }, p: { color: t.textStrong, fontSize: 11, fontWeight: 600, fontFamily: t.mono },
     big: { color: t.textStrong, fontSize: 17, fontWeight: 600, fontFamily: t.mono, lineHeight: 24 } };
@@ -151,6 +159,9 @@ export function timelineOption(s: SystemResponse, i: number, t: ChartTheme, sele
     if ((y !== 1 || k === s.outcome.length - 1) && start != null) { bands.push([{ xAxis: s.months[start] }, { xAxis: s.months[y === 1 ? k : k - 1] }]); start = null; }
   });
   const cursor = s.months[Math.min(i, s.months.length - 1)];
+  // Rare events (recessions) read best as full-height shading; when the answer is yes a third of the time or more,
+  // full-height columns cover the chart, so they become a thin strip along the bottom.
+  const frequent = (s.base_rate ?? 0) >= 0.3;
   const line = (name: string, data: (number | null)[] | null | undefined, color: string, width: number, extra: Record<string, unknown> = {}) =>
     ({ name, type: 'line', data: data ?? [], showSymbol: false, lineStyle: { color, width }, itemStyle: { color }, ...extra });
   const served = s.served.model ? (s.models[s.served.model]?.history ?? s.combos[s.served.model]?.history) : null;
@@ -168,7 +179,8 @@ export function timelineOption(s: SystemResponse, i: number, t: ChartTheme, sele
       line('Best five', s.combos.top5?.history, t.series[3], 1.4),
       ...(selected ? [line(s.models[selected]?.name ?? selected, s.models[selected]?.history, t.series[0], 1.4)] : []),
       line('Served', served, t.accent, 2, { markLine: { silent: true, symbol: 'none', lineStyle: { color: t.textStrong, type: 'dashed', width: 1.5, opacity: 0.9 }, label: { show: true, formatter: cursor, color: t.textStrong, fontSize: 10, position: 'insideEndTop' }, data: [{ xAxis: cursor }] },
-        markArea: { silent: true, itemStyle: { color: t.outcome }, data: bands } }),
+        markArea: { silent: true, itemStyle: { color: frequent ? t.mutedText : t.outcome, opacity: frequent ? 0.55 : 1 },
+          data: frequent ? bands.map(([a, b]) => [{ ...a, yAxis: 0 }, { ...b, yAxis: 0.035 }]) : bands } }),
     ],
   };
 }

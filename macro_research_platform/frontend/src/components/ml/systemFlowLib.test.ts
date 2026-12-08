@@ -64,4 +64,24 @@ describe('system flow', () => {
     const spread = tl.series.find((x) => x.name === 'Model spread')!.data as number[];   // max − min of the models each month
     [0.15, 0.5, 0.5].forEach((v, k) => expect(spread[k]).toBeCloseTo(v, 9));
   });
+
+  it('places nodes in pixel coordinates so boxes keep their size at any width', () => {
+    const narrow = flowOption(sys, 1, theme, null, false, { w: 700, h: 440 }).series[0].data;
+    const wide = flowOption(sys, 1, theme, null, false, { w: 1280, h: 440 }).series[0].data;
+    const served = (d: typeof narrow) => d.find((n) => n.id === 'served')!;
+    expect(served(wide).x).toBeCloseTo(1280 * 0.95) && expect(served(narrow).x).toBeCloseTo(700 * 0.95);
+    expect(served(wide).y).toBe(served(narrow).y);
+    const m = (d: typeof narrow) => d.find((n) => n.id === 'm:forest')!;
+    expect(m(wide).symbolSize[0]).toBeGreaterThan(m(narrow).symbolSize[0]);              // compact boxes when narrow
+    expect(String(m(narrow).label.formatter)).toContain('\n');                         // name and value on two lines
+    expect(String(m(wide).label.formatter)).not.toContain('\n');
+    expect(flowOption(sys, 1, theme, null, false, { w: 1100, h: 440 }).series[0].data.find((n) => n.id === 'm:forest')!.symbolSize)
+      .toEqual(m(wide).symbolSize);                                                      // fixed size above the breakpoint
+  });
+
+  it('draws frequent outcomes as a bottom strip and rare ones as full-height shading', () => {
+    const area = (base: number) => (timelineOption({ ...sys, base_rate: base }, 1, theme, null).series.find((x) => x.name === 'Served') as unknown as { markArea: { data: [{ yAxis?: number }, { yAxis?: number }][] } }).markArea.data[0];
+    expect(area(0.5)[1].yAxis).toBe(0.035);
+    expect(area(0.17)[1].yAxis).toBeUndefined();
+  });
 });

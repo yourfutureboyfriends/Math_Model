@@ -8,6 +8,7 @@ import { Panel, RangeSlider } from '@/components/ml/ui/Controls';
 import { useMlTask } from '@/components/ml/mlShared';
 import { flowOption, frameCount, frameLabel, isNow, membersAt, modelAt, modelOrder, summaryAt, timelineOption, useSystemQ } from './systemFlowLib';
 
+const FLOW_H = 440;
 const INPUT_NAMES: Record<string, string> = { core: 'core inputs', panel: 'the data panel', text: 'text & news', factors: 'panel factors', activity: 'the activity composite' };
 
 function usePrefersStill() {
@@ -44,7 +45,15 @@ export function SystemFlow() {
     return () => window.clearInterval(id);
   }, [playing, s, n, still]);
   useEffect(() => { const stop = () => { if (document.visibilityState === 'hidden') setPlaying(false); }; document.addEventListener('visibilitychange', stop); return () => document.removeEventListener('visibilitychange', stop); }, []);
-  const flow = useMemo(() => (s ? flowOption(s, i, t, selected, still) : null), [s, i, t, selected, still]);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(1000);
+  useEffect(() => {
+    if (!box || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width) || 1000));
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [box]);
+  const flow = useMemo(() => (s ? flowOption(s, i, t, selected, still, { w: width, h: FLOW_H }) : null), [s, i, t, selected, still, width]);
   const timeline = useMemo(() => (s ? timelineOption(s, i, t, selected) : null), [s, i, t, selected]);
 
   if (q.isError) return <Panel title="How this forecast is made"><p className="text-xs text-amber">{(q.error as Error).message}</p></Panel>;
@@ -76,8 +85,9 @@ export function SystemFlow() {
       <RangeSlider label="Month" value={i} min={0} max={n - 1} step={1} onChange={seek} />
       <div className="overflow-x-auto" tabIndex={0} role="group" aria-label="Forecast system diagram. Left and right arrows step months; Home and End jump to the first month and now."
         onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); seek(e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : i + (e.key === 'ArrowLeft' ? -1 : 1)); } }}>
-        <div className="min-w-[680px]">
-          <EChart option={flow} height={430} merge ariaLabel={`Forecast system for ${frameLabel(s, i)}`}
+        {/* capped and centred so the links stay readable on very wide screens */}
+        <div className="min-w-[560px] max-w-[1280px] mx-auto" ref={setBox}>
+          <EChart option={flow} height={FLOW_H} merge ariaLabel={`Forecast system for ${frameLabel(s, i)}`}
             onReady={(c) => { c.off('click'); c.on('click', (p) => { const id = (p as { data?: { id?: string } }).data?.id; if (id?.startsWith('m:')) setSelected((v) => (v === id.slice(2) ? null : id.slice(2))); }); }} />
         </div>
       </div>
@@ -95,7 +105,7 @@ export function SystemFlow() {
       <div className="mt-2">
         <EChart option={timeline} height={200} ariaLabel="Served forecast, combinations and the spread of every model over time"
           onReady={(c) => { c.getZr().off('click'); c.getZr().on('click', (e) => { const pt = [e.offsetX, e.offsetY]; if (!c.containPixel('grid', pt)) return; const x = c.convertFromPixel({ seriesIndex: 0 }, pt) as number[]; if (Array.isArray(x) && Number.isFinite(x[0])) seek(Math.round(x[0])); }); }} />
-        <p className="text-[10px] text-text-tertiary">Grey band: the range of all {sum.total} models each month. Shaded columns: months whose answer was yes. Click the chart to jump to a month. {s.basis}</p>
+        <p className="text-[10px] text-text-tertiary">Grey band: the range of all {sum.total} models each month. {(s.base_rate ?? 0) >= 0.3 ? 'Marks along the bottom' : 'Shaded columns'}: months whose answer was yes. Click the chart to jump to a month. {s.basis}</p>
       </div>
     </Panel>
   );
