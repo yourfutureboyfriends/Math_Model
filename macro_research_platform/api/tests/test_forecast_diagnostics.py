@@ -116,3 +116,45 @@ def test_analyse_reports_decision_value():
     out = F.analyse({"champion": np.full(len(y), 0.4), "smart": np.clip(p_true, 0.01, 0.99)}, y, _months(len(y)),
                     horizon=3, known_after=4, draws=200)
     assert out["models"]["smart"]["value"]["peak"] > out["models"]["champion"]["value"]["peak"]
+
+
+def test_conditional_ability_detects_an_edge_only_in_risky_states():
+    rng = np.random.default_rng(5)
+    n = 480
+    state = rng.random(n)                                             # how risky the outlook looked
+    noise = rng.normal(0, 0.02, n)
+    gain = np.where(state > 2 / 3, 0.05, 0.0) + noise                 # the model helps only in high-risk months
+    base_loss = np.full(n, 0.2)
+    res = F.conditional_ability(base_loss, base_loss - gain, state, horizon=1)
+    assert res["p"] < 0.01 and res["edge_grows_with_risk"] and res["reading"].startswith("better when risk is")
+    assert "high" in res["helps_in"]
+    worse = F.conditional_ability(base_loss, base_loss + 0.03 + 0.05 * state + noise, state, horizon=1)
+    assert worse["reading"] == "worse in every state" and worse["helps_in"] == []
+    high = next(b for b in res["by_risk"] if b["risk"] == "high")
+    low = next(b for b in res["by_risk"] if b["risk"] == "low")
+    assert high["mean_gain"] > 0.04 and abs(low["mean_gain"]) < 0.01
+    flat = F.conditional_ability(base_loss, base_loss - noise, state, horizon=1)
+    assert flat["p"] > 0.01
+    assert F.conditional_ability(base_loss, base_loss, state, 1) is None
+
+
+def test_consistency_bands_flag_a_real_calibration_miss():
+    rng, _, p_true, y = _world(4000)
+    good = F.murphy(p_true, y)
+    bad = F.murphy(np.clip(p_true + 0.2, 0, 1), y)
+    assert good["bins_outside_band"] <= 2
+    assert bad["bins_outside_band"] >= 4
+    c = good["curve"][0]
+    assert c["band"][0] <= c["band"][1]
+
+
+def test_episodes_count_catches_delays_and_false_alarms():
+    months = _months(12)
+    y = np.array([0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0], float)
+    p = np.array([.1, .1, .2, .7, .8, .1, .6, .6, .1, .1, .1, .1])
+    e = F.episodes(p, y, months, 0.5)
+    assert e["episodes"] == 2 and e["caught"] == 1
+    assert e["runs"][0]["delay"] == 1 and e["runs"][0]["first_warning"] == months[3]
+    assert e["false_alarm_runs"] == 1
+    assert e["hit_rate"] == 0.4 and e["precision"] == 0.5
+    assert e["false_positive_rate"] == round(2 / 7, 3)

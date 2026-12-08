@@ -8,6 +8,7 @@ import {UnifiedRegistry} from '@/components/ml/UnifiedRegistry';
 import '@/styles/ml-workbench.css';
 import { ArchitectureOperations, DecisionThresholds, InputAudit } from '@/components/ml/AuditPages';
 import { DiagnosticsSummaryPanel, ForecastDiagnostics } from '@/components/ml/ForecastDiagnostics';
+import { GlobalVolatility } from '@/components/ml/GlobalVolatility';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
  * Apache ECharts (zoomable, linked charts with export), TanStack Table (sortable, filterable grids), TanStack Query
@@ -92,7 +93,7 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
   const [busy, setBusy] = useState(false);
   // tasks nobody is fitting: a warm-up in progress marks its tasks training or queued
   const notReady = (tasks ?? []).filter((x) => !x.ready && !x.training && !x.queued);
-  const perTask = !['overview', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
+  const perTask = !['overview', 'global', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
   return (
     <div className="ml-toolbar">
       <div className="ml-toolbar-title"><h1>Machine learning</h1><span>{t.desc}</span></div>
@@ -768,7 +769,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const tab = useMlTab();
   const tasksQ = useTasksQ();
   const sel = useMlTask();
-  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments'].includes(tab));
+  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments','global'].includes(tab));
   const [period, setPeriod] = useState<'all' | '2000' | '2013'>('all');
   const { picked, toggle } = usePicked();
   const task = taskQ.data?.available ? taskQ.data : null;
@@ -815,6 +816,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {tab === 'thresholds' && <DecisionThresholds key={sel} />}
       {tab === 'architecture' && <ArchitectureOperations />}
       {tab === 'method' && <Method />}
+      {tab === 'global' && <GlobalVolatility />}
       </ErrorBoundary>
     </div>
   );

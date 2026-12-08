@@ -1,10 +1,10 @@
-import { Activity, BookOpen, ClipboardCheck, Database, FlaskConical, Gauge, Layers, Library, ListChecks, Lock, Microscope, Network, Radar, Sparkles } from 'lucide-react';
+import { Activity, BookOpen, ClipboardCheck, Database, FlaskConical, Gauge, Globe, Layers, Library, ListChecks, Lock, Microscope, Network, Radar, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { pct } from '@/lib/format';
 import { KNOWN_TASKS, ML_NAV_GROUPS, ML_TABS, type MlTab, setMlTab, setMlTask, useMlTab, useMlTask, useTasks } from './mlShared';
 import type { MlTaskSummary } from '@/types/ml';
 
-const ICONS: Record<MlTab, typeof Activity> = { campaigns: Lock, candidates: ClipboardCheck, jobs: ListChecks, data: Database, experiments: Microscope, inputaudit: Layers, thresholds: Gauge, architecture: Network, overview: Activity, lab: FlaskConical, sections: Layers, visualizer: Network, explain: Sparkles, monitoring: Gauge, registry: Library, knowledge: Radar, method: BookOpen };
+const ICONS: Record<MlTab, typeof Activity> = { campaigns: Lock, candidates: ClipboardCheck, jobs: ListChecks, data: Database, experiments: Microscope, inputaudit: Layers, thresholds: Gauge, architecture: Network, overview: Activity, lab: FlaskConical, sections: Layers, visualizer: Network, explain: Sparkles, monitoring: Gauge, registry: Library, knowledge: Radar, method: BookOpen, global: Globe };
 
 /** ML area navigation: its tabs, then every task with its current signal (click to open its network). */
 export function MlSidebar({ collapsed = false }: { collapsed?: boolean }) {
@@ -24,7 +24,7 @@ export function MlSidebar({ collapsed = false }: { collapsed?: boolean }) {
       {!collapsed && <>
         <div className="px-5 pt-4 pb-1 text-[10px] uppercase tracking-[.12em] text-text-tertiary">Tasks</div>
         {(tasks?.length ? tasks : KNOWN_TASKS.map((k) => ({ ...k, ready: false }))).map((t: Partial<MlTaskSummary> & { task: string; title: string }) => (
-          <button key={t.task} onClick={() => { setMlTask(t.task); if (['overview', 'knowledge', 'method', 'registry', 'architecture', 'jobs', 'candidates', 'campaigns', 'data', 'experiments'].includes(tab)) setMlTab('lab'); }}
+          <button key={t.task} onClick={() => { setMlTask(t.task); if (['overview', 'global', 'knowledge', 'method', 'registry', 'architecture', 'jobs', 'candidates', 'campaigns', 'data', 'experiments'].includes(tab)) setMlTab('lab'); }}
             className={cn('mx-2 w-[calc(100%-1rem)] flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-left hover:bg-surface-3', sel === t.task && 'bg-surface-3')}>
             <span className="text-[11px] truncate text-text-secondary">{t.title}</span>
             {t.ready ? <span className="text-[11px] font-mono text-text-primary">{pct(t.signal?.probability)}</span>

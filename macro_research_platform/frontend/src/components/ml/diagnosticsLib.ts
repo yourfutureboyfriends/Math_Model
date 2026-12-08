@@ -11,12 +11,23 @@ export type Fluctuation = {
 };
 export type Murphy = {
   brier: number; reliability: number; resolution: number; uncertainty: number; within_bin: number;
-  curve: { bin: number; forecast: number; observed: number; count: number }[];
+  curve: { bin: number; forecast: number; observed: number; count: number; band?: [number, number]; outside?: boolean }[];
+  bins_outside_band?: number;
 };
 export type DiagModel = {
   name: string; brier: number; skill: number | null; auc: number | null; murphy: Murphy;
   mcs_p: number | null; in_mcs: boolean; mcs_p_recent: number | null; in_mcs_recent: boolean | null;
   dm_vs_champion?: DmTest; fluctuation_vs_champion?: Fluctuation | null; value?: DecisionValue;
+  conditional_vs_champion?: Conditional | null; episodes?: Episodes;
+};
+export type Conditional = {
+  stat: number; p: number; reading: string; helps_in: string[]; slope: number; edge_grows_with_risk: boolean;
+  by_risk: { risk: string; months: number; mean_gain: number | null }[]; state: string;
+};
+export type Episodes = {
+  threshold: number; episodes: number; caught: number; median_delay: number | null; false_alarm_runs: number;
+  hit_rate: number; precision: number | null; false_positive_rate: number;
+  runs: { start: string; end: string; months: number; caught: boolean; first_warning: string | null; delay: number | null; flagged_share: number }[];
 };
 export type DecisionValue = {
   curve: { alpha: number; value: number | null }[]; peak: number | null; peak_alpha: number | null;
@@ -33,6 +44,8 @@ export type DiagnosticsSummaryRow = {
   best_skill?: number | null; mcs?: string[]; mcs_recent?: string[] | null; champion_in_mcs?: boolean | null;
   significant_vs_champion?: string[]; significant_names?: string[]; mcs_names?: string[]; deep_in_mcs?: boolean | null; error?: string;
   best_value_peak?: number | null; best_useful_range?: [number, number] | null;
+  state_dependent_vs_champion?: string[];
+  best_episodes?: { episodes: number; caught: number; median_delay: number | null; false_alarm_runs: number } | null;
 };
 export type DiagnosticsSummary = { tasks: DiagnosticsSummaryRow[]; alpha: number; recent_from: string; method: string };
 
@@ -78,3 +91,12 @@ export function usefulText(v: DecisionValue | undefined): string {
 export function valueChartModels(ranked: string[], base: string, n = 4): string[] {
   return [...new Set([base, ...ranked.filter((k) => k !== base).slice(0, n - 1)])].filter((k) => ranked.includes(k));
 }
+
+/** "caught 4/4 · flags 29% of quiet months" — the false-positive rate keeps an always-on model from looking good. */
+export function episodeText(e: Episodes | undefined): string {
+  if (!e?.episodes) return '—';
+  return `${e.caught}/${e.episodes} · flags ${Math.round(e.false_positive_rate * 100)}% of quiet months`;
+}
+
+/** An always-on signal: it flags almost every month without the event, so its catches carry no information. */
+export const alwaysOn = (e: Episodes | undefined) => !!e && e.false_positive_rate >= 0.9;

@@ -7,7 +7,7 @@ import { axisStyle, chartTheme } from '@/components/ml/ui/chartHelpers';
 import { DataGrid, type GridColumns } from '@/components/ml/ui/DataGrid';
 import { Hint, Panel, Stat } from '@/components/ml/ui/Controls';
 import { setMlTab, setMlTask } from '@/components/ml/mlShared';
-import { type DiagModel, type DiagnosticsSummaryRow, VERDICT_TEXT, edgeText, mcsVerdict, useDiagnosticsQ, useDiagnosticsSummaryQ, usefulText, valueChartModels, weakness } from './diagnosticsLib';
+import { type DiagModel, type DiagnosticsSummaryRow, VERDICT_TEXT, alwaysOn, edgeText, episodeText, mcsVerdict, useDiagnosticsQ, useDiagnosticsSummaryQ, usefulText, valueChartModels, weakness } from './diagnosticsLib';
 
 
 const level = (alpha: number) => `${Math.round((1 - alpha) * 100)}%`;
@@ -74,6 +74,13 @@ export function ForecastDiagnostics({ task }: { task: string }) {
     { id: 'value', header: 'Peak value', accessorFn: (r: DiagModel) => r.value?.peak ?? null, meta: { numeric: true, title: 'Best relative economic value over cost/loss ratios (Richardson 2000): share of a perfect forecast’s saving over the base rate' },
       cell: (c) => (c.getValue() == null ? '—' : pct(c.getValue())) },
     { id: 'useful', header: 'Worth acting on for', accessorFn: (r: DiagModel) => usefulText(r.value) },
+    { id: 'episodes', header: 'Episodes caught', accessorFn: (r: DiagModel) => r.episodes?.caught ?? null, meta: { numeric: true, title: 'Runs of yes-months in which the model crossed its best decision threshold, and the share of no-months it flagged (false-positive rate)' },
+      cell: (c) => { const e = c.row.original.episodes; return <Hint text={e ? `Threshold ${pct(e.threshold)} (the cost/loss ratio where its decision value peaks). Median first warning ${e.median_delay ?? '—'} months into a run; ${e.false_alarm_runs} runs of false alarms; precision ${e.precision == null ? '—' : pct(e.precision)}.` : ''}>
+        <span className={alwaysOn(e) ? 'text-amber' : ''}>{episodeText(e)}{alwaysOn(e) ? ' — always on' : ''}</span></Hint>; } },
+    { id: 'state', header: 'When it helps', accessorFn: (r: Row) => r.conditional_vs_champion?.reading ?? (r.k === d.base ? 'baseline' : '—'),
+      meta: { title: 'Giacomini–White conditional ability vs the champion: is the gap predictable from how risky the outlook looked (the champion’s probability, terciles)?' },
+      cell: (c) => { const g = c.row.original.conditional_vs_champion; return <Hint text={g ? `GW p ${p3(g.p)}. Mean Brier gain by risk: ${g.by_risk.map((b) => `${b.risk} ${b.mean_gain == null ? '—' : fixedDp(b.mean_gain * 1000, 1)}‰`).join(' · ')}` : ''}><span>{c.getValue() as string}</span></Hint>; } },
+    { id: 'bands', header: 'Calibration misses', accessorFn: (r: DiagModel) => r.murphy.bins_outside_band ?? null, meta: { numeric: true, title: 'Probability bins whose observed frequency falls outside the 5–95% consistency band (Bröcker & Smith 2007); bands assume independent months, so treat small counts as indicative' } },
     { id: 'edge', header: 'Edge over time', accessorFn: (r: DiagModel) => edgeText(r.fluctuation_vs_champion), cell: (c) => c.row.original.k === d.base ? 'baseline' : c.getValue() as string },
   ];
   return (
@@ -123,6 +130,8 @@ export function DiagnosticsSummaryPanel() {
     { id: 'recent', header: `Since ${q.data?.recent_from ?? '2013'}`, accessorFn: (r) => r.mcs_recent?.length ?? null, meta: { numeric: true } },
     { id: 'sig', header: 'Significantly beat champion', accessorFn: (r) => (r.significant_names ?? r.significant_vs_champion ?? []).join(', ') || 'none' },
     { id: 'value', header: 'Best’s peak value', accessorKey: 'best_value_peak', meta: { numeric: true, title: 'Relative economic value at the best cost/loss ratio' }, cell: (c) => (c.getValue() == null ? '—' : pct(c.getValue())) },
+    { id: 'best_ep', header: 'Best caught', accessorFn: (r) => (r.best_episodes ? `${r.best_episodes.caught}/${r.best_episodes.episodes}` : '—') },
+    { id: 'statedep', header: 'Helps in some states', accessorFn: (r) => (r.state_dependent_vs_champion ?? []).join(', ') || 'none' },
     { id: 'deep', header: 'Deep net tied for best', accessorFn: (r) => (r.deep_in_mcs == null ? '—' : r.deep_in_mcs ? 'yes' : 'no') },
   ];
   return (

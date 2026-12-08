@@ -580,6 +580,15 @@ async def ml_diagnostics_task(task: str, request: Request):
     return out
 
 
+@router.get('/api/v1/ml/global-vol')
+async def ml_global_vol(request: Request):
+    """Global volatility-regime shadow forecast: latest issue, preview, walk-forward record by market, prospective
+    scores and the pre-registered review policy. Starts the first computation in the background when none is cached."""
+    from api.ml import global_vol
+    _user(request)
+    return await asyncio.to_thread(global_vol.report)
+
+
 @router.get('/api/v1/ml/promotion-policy')
 async def ml_promotion_policy(request: Request):
     from api.ml.forecast_contract import policy, REASONS

@@ -122,6 +122,25 @@ and still goes through the existing promotion gates — that is a decision for t
     all nine tasks, reload 0.03 s). They are warmed 5 minutes after start-up and daily at 07:40 (`ml_diagnostics` job).
     The research MCP server exposes them as `ml_model_significance`.
 
+* **Stage E3 — state, calibration noise and episodes (2026-12-08).** Three more questions per model, all in the
+  Model lab table, with the cross-task summary under Experiments:
+  * *When does the edge show?* Giacomini & White (2006) conditional predictive ability against the champion. The
+    state is the champion's own probability at the forecast origin (how risky the outlook looked), with the mean Brier
+    gain by risk tercile. The reading is "better when risk is …", "better/worse in every state" or "no predictable
+    difference". The cross-task list counts only models that help in some state, since the test also rejects for a
+    uniformly worse model. Result: S&P drawdown — the small neural net beats the champion when risk is high; Fed cut —
+    the regime-switching model in some states; unemployment — the small neural net. The deep network is worse in every
+    state on recession, inflation and industrial production.
+  * *Is a calibration miss real?* 5–95% binomial consistency bands per probability bin (Bröcker & Smith 2007).
+    Overlapping outcomes make the bands too narrow, so the counts are indicative.
+  * *Does it warn in time?* Runs of yes-months caught at the model's best decision threshold (peak economic value),
+    the median delay to the first warning, false-alarm runs and the false-positive rate. Recession: best five and the
+    champion both catch 4 of 4, flagging 28% vs 39% of quiet months; the deep network catches 2 of 4 a median 7 months
+    into the run (3% false positives). Models flagging ≥ 90% of quiet months are marked "always on". The deep network
+    on S&P drawdown and housing flags 98%, so its catches there carry no information.
+
+  Tests: `test_forecast_diagnostics.py` 13, `diagnosticsLib.test.ts` 5. `DIAG_VERSION` 5.
+
 * **Stage D2 — validation block and significance (done; negative result).** The deep network early-stops on the last
   15 % of each training window, which often holds no positives for rare events. New opt-in `min_val_positives`
   (`deep.validation_cut`: extend the block back, at most to 35 %, until each task with training positives has that
