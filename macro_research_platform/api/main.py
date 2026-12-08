@@ -1497,6 +1497,8 @@ from api.routers.ops_diagnostics import router as ops_diagnostics_router   # per
 app.include_router(ops_diagnostics_router)
 from api.routers.macro_desk import router as macro_desk_router             # DLV, SWPM, CDSW, Global WIRP, FX-hedged WB, PORT attribution
 app.include_router(macro_desk_router)
+from api.routers.quant_models import router as quant_models_router         # HAR-RV, GJR-GARCH-t, Diebold-Li, DCC, Mean-CVaR, BVAR, Kalman DFM, GaR, Meta-Labeling
+app.include_router(quant_models_router)
 
 
 @app.get("/metrics", include_in_schema=False)

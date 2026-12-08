@@ -20228,6 +20228,216 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models Catalog
+         * @description Full inventory of institutional econometric, volatility, term-structure, portfolio & small-N neural models.
+         */
+        get: operations["models_catalog_api_v1_models_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/har-rv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Har Rv */
+        post: operations["post_har_rv_api_v1_models_har_rv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/gjr-garch-t": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Gjr Garch T */
+        post: operations["post_gjr_garch_t_api_v1_models_gjr_garch_t_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/diebold-li": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Diebold Li */
+        post: operations["post_diebold_li_api_v1_models_diebold_li_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/diebold-li/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Diebold Li Live
+         * @description Fit Dynamic Diebold-Li (2006) directly on live official US Treasury daily par yields (zero paid feeds).
+         */
+        get: operations["get_diebold_li_live_api_v1_models_diebold_li_live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/dcc-garch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Dcc Garch */
+        post: operations["post_dcc_garch_api_v1_models_dcc_garch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/mean-cvar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Mean Cvar */
+        post: operations["post_mean_cvar_api_v1_models_mean_cvar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/bvar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Bvar */
+        post: operations["post_bvar_api_v1_models_bvar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/kalman-dfm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Kalman Dfm */
+        post: operations["post_kalman_dfm_api_v1_models_kalman_dfm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/growth-at-risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Growth At Risk */
+        post: operations["post_growth_at_risk_api_v1_models_growth_at_risk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/hedge-ensemble": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Hedge Ensemble */
+        post: operations["post_hedge_ensemble_api_v1_models_hedge_ensemble_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/meta-labeling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Meta Labeling */
+        post: operations["post_meta_labeling_api_v1_models_meta_labeling_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/oms/status": {
         parameters: {
             query?: never;
@@ -21750,6 +21960,33 @@ export interface components {
             /** Corrected Price */
             corrected_price?: number | null;
         };
+        /** BvarIn */
+        BvarIn: {
+            /** Data Matrix */
+            data_matrix: number[][];
+            /** Var Names */
+            var_names: string[];
+            /**
+             * Lags
+             * @default 2
+             */
+            lags: number;
+            /**
+             * Horizon
+             * @default 6
+             */
+            horizon: number;
+            /**
+             * Lambda1
+             * @default 0.2
+             */
+            lambda1: number;
+            /**
+             * Lambda2
+             * @default 0.5
+             */
+            lambda2: number;
+        };
         /** CallIn */
         CallIn: {
             /** Held On */
@@ -22351,6 +22588,13 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** DccGarchIn */
+        DccGarchIn: {
+            /** Returns Matrix */
+            returns_matrix: number[][];
+            /** Names */
+            names?: string[] | null;
+        };
         /** DealIn */
         DealIn: {
             /** Inputs */
@@ -22540,6 +22784,17 @@ export interface components {
             model_id?: number | null;
             /** Result Id */
             result_id?: number | null;
+        };
+        /** DieboldLiIn */
+        DieboldLiIn: {
+            /** Maturities Yr */
+            maturities_yr: number[];
+            /** Yield History Pct */
+            yield_history_pct: number[][];
+            /** Forecast Horizons Months */
+            forecast_horizons_months?: number[];
+            /** Lam */
+            lam?: number | null;
         };
         /** DlvIn */
         DlvIn: {
@@ -23393,6 +23648,26 @@ export interface components {
             /** Value */
             value: number;
         };
+        /** GjrGarchIn */
+        GjrGarchIn: {
+            /** Returns */
+            returns: number[];
+            /**
+             * Horizon
+             * @default 10
+             */
+            horizon: number;
+            /**
+             * N Paths
+             * @default 2000
+             */
+            n_paths: number;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
         /** GlobalWirpIn */
         GlobalWirpIn: {
             /** Central Bank */
@@ -23412,6 +23687,21 @@ export interface components {
              * @default 25
              */
             step_bps: number;
+        };
+        /** GrowthAtRiskIn */
+        GrowthAtRiskIn: {
+            /** Fci */
+            fci: number[];
+            /** Growth Current */
+            growth_current: number[];
+            /** Growth Future */
+            growth_future: number[];
+            /** Quantiles */
+            quantiles?: number[];
+            /** Current Fci */
+            current_fci?: number | null;
+            /** Current Growth */
+            current_growth?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -23448,6 +23738,45 @@ export interface components {
             scenario_id?: string | null;
             /** Trade Idea Id */
             trade_idea_id?: string | null;
+        };
+        /** HarRvIn */
+        HarRvIn: {
+            /** Returns */
+            returns: number[];
+            /**
+             * Horizon
+             * @default 5
+             */
+            horizon: number;
+            /**
+             * Ridge Alpha
+             * @default 0.01
+             */
+            ridge_alpha: number;
+        };
+        /** HedgeEnsembleIn */
+        HedgeEnsembleIn: {
+            /** Model Names */
+            model_names: string[];
+            /** Loss History */
+            loss_history: number[][];
+            /** Latest Predictions */
+            latest_predictions?: number[] | null;
+            /**
+             * Eta
+             * @default 1.5
+             */
+            eta: number;
+            /**
+             * Discount
+             * @default 0.96
+             */
+            discount: number;
+            /**
+             * Min Weight
+             * @default 0.02
+             */
+            min_weight: number;
         };
         /**
          * ICPackResponse
@@ -23611,6 +23940,23 @@ export interface components {
             tags?: string[] | null;
             /** Status */
             status?: string | null;
+        };
+        /** KalmanDfmIn */
+        KalmanDfmIn: {
+            /** Panel Matrix */
+            panel_matrix: (number | null)[][];
+            /** Var Names */
+            var_names?: string[] | null;
+            /**
+             * N Factors
+             * @default 1
+             */
+            n_factors: number;
+            /**
+             * Max Iter
+             * @default 12
+             */
+            max_iter: number;
         };
         /**
          * KeyIn
@@ -24032,6 +24378,25 @@ export interface components {
              */
             confirm: boolean;
         };
+        /** MeanCvarIn */
+        MeanCvarIn: {
+            /** Returns Matrix */
+            returns_matrix: number[][];
+            /**
+             * Alpha
+             * @default 0.95
+             */
+            alpha: number;
+            /** Min Return Annual */
+            min_return_annual?: number | null;
+            /**
+             * Max Weight
+             * @default 0.4
+             */
+            max_weight: number;
+            /** Names */
+            names?: string[] | null;
+        };
         /**
          * Member
          * @description One member: a Yahoo symbol and, for custom weighting (or a short), a weight where 1 = 100%.
@@ -24046,6 +24411,37 @@ export interface components {
         MemberIn: {
             /** Candidate Id */
             candidate_id: string;
+        };
+        /** MetaLabelingIn */
+        MetaLabelingIn: {
+            /** Prices */
+            prices: number[];
+            /** Primary Signals */
+            primary_signals: number[];
+            /** Context Features */
+            context_features?: number[][] | null;
+            /** Current Features */
+            current_features?: number[] | null;
+            /**
+             * Primary Side
+             * @default 1
+             */
+            primary_side: number;
+            /**
+             * Pt Mult
+             * @default 2
+             */
+            pt_mult: number;
+            /**
+             * Sl Mult
+             * @default 1.5
+             */
+            sl_mult: number;
+            /**
+             * Max Horizon
+             * @default 20
+             */
+            max_horizon: number;
         };
         /**
          * MetricWithSparkline
@@ -57225,6 +57621,400 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    models_catalog_api_v1_models_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    post_har_rv_api_v1_models_har_rv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HarRvIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_gjr_garch_t_api_v1_models_gjr_garch_t_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GjrGarchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_diebold_li_api_v1_models_diebold_li_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DieboldLiIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_diebold_li_live_api_v1_models_diebold_li_live_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    post_dcc_garch_api_v1_models_dcc_garch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DccGarchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_mean_cvar_api_v1_models_mean_cvar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeanCvarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_bvar_api_v1_models_bvar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BvarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_kalman_dfm_api_v1_models_kalman_dfm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KalmanDfmIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_growth_at_risk_api_v1_models_growth_at_risk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrowthAtRiskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_hedge_ensemble_api_v1_models_hedge_ensemble_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HedgeEnsembleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_meta_labeling_api_v1_models_meta_labeling_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetaLabelingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

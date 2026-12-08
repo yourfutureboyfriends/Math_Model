@@ -67,6 +67,25 @@ interface GateEvalResp {
   };
 }
 
+interface DieboldLiLiveResp {
+  available: boolean;
+  source?: string;
+  as_of?: string;
+  lambda_decay?: number;
+  rmse_bps?: number;
+  current_factors?: { level_pct: number; slope_pct: number; curvature_pct: number };
+  maturities_yr?: number[];
+  fitted_latest_pct?: number[];
+  forecasts_pct?: Record<string, number[]>;
+  carry_rolldown?: Array<{ tenor_yr: number; fitted_yield_pct: number; carry_bps: number; rolldown_12m_bps: number; total_carry_roll_bps: number }>;
+  error?: string;
+}
+
+interface ModelCatalogResp {
+  suite: string;
+  models: Array<{ id: string; name: string; citation: string; endpoint: string; domain: string }>;
+}
+
 const inp = 'rounded-md bg-surface-2 border border-border px-2 py-1 text-xs font-mono text-text-primary w-24';
 
 export function QuantMlUpgrades() {
@@ -85,6 +104,9 @@ export function QuantMlUpgrades() {
   const [coverage, setCoverage] = useState('0.88');
   const [driftAlarm, setDriftAlarm] = useState(false);
   const [gateRes, setGateRes] = useState<GateEvalResp | null>(null);
+  const [dlLive, setDlLive] = useState<DieboldLiLiveResp | null>(null);
+  const [dlBusy, setDlBusy] = useState(false);
+  const [catalog, setCatalog] = useState<ModelCatalogResp | null>(null);
   const [aciRes, setAciRes] = useState<{
     next_interval: { lower: number; upper: number; alpha_t: number; sizing_multiplier: number; empirical_coverage: number | null };
     observations: number;
@@ -162,10 +184,25 @@ export function QuantMlUpgrades() {
     }
   }, [loadCaps]);
 
+  const loadDieboldLi = useCallback(async () => {
+    setDlBusy(true);
+    try {
+      const [dl, cat] = await Promise.all([
+        apiCall<DieboldLiLiveResp>('/api/v1/models/diebold-li/live').catch(() => null),
+        apiCall<ModelCatalogResp>('/api/v1/models/catalog').catch(() => null),
+      ]);
+      if (dl && typeof dl.available === 'boolean') setDlLive(dl);
+      if (cat && Array.isArray(cat.models)) setCatalog(cat);
+    } finally {
+      setDlBusy(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadCaps();
     void evalGate();
-  }, [loadCaps, evalGate]);
+    void loadDieboldLi();
+  }, [loadCaps, evalGate, loadDieboldLi]);
 
   // ECharts 1: 2-Stage Gate Scorecard Visual (normalized % of threshold)
   const gateOption = useMemo<EChartsCoreOption | null>(() => {
@@ -274,6 +311,69 @@ export function QuantMlUpgrades() {
       {err && (
         <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">{err}</div></div>
       )}
+
+      {/* Live Diebold-Li 3D Yield Curve Forecast & Institutional Quant Model Catalog */}
+      <Panel
+        title="Institutional Econometric, Volatility & Term-Structure Model Suite"
+        sub="HAR-RV · GJR-GARCH(1,1)-t · Diebold-Li (2006) · DCC-GARCH · Rockafellar-Uryasev Mean-CVaR · Minnesota BVAR · EM-Kalman DFM · ABG Growth-at-Risk · Meta-Labeling · DLinear/PatchTST"
+        actions={
+          <button type="button" className="ml-btn" disabled={dlBusy} onClick={() => void loadDieboldLi()}>
+            {dlBusy ? 'Fitting Live Curve…' : 'Refresh Live Diebold-Li Fit'}
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          {dlLive?.available && dlLive.maturities_yr && dlLive.fitted_latest_pct && dlLive.forecasts_pct && (
+            <div className="space-y-2.5">
+              {dlLive.current_factors && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">NS Level (L_t)</div>
+                    <div className="text-sm font-semibold text-text-primary">{fixedDp(dlLive.current_factors.level_pct, 2)}%</div>
+                  </div>
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">NS Slope (S_t)</div>
+                    <div className="text-sm font-semibold text-bloomberg">{fixedDp(dlLive.current_factors.slope_pct, 2)}%</div>
+                  </div>
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">NS Curvature (C_t)</div>
+                    <div className="text-sm font-semibold text-text-primary">{fixedDp(dlLive.current_factors.curvature_pct, 2)}%</div>
+                  </div>
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">Fit RMSE · λ</div>
+                    <div className="text-sm font-semibold text-green">{fixedDp(dlLive.rmse_bps ?? 0, 1)} bp · {fixedDp(dlLive.lambda_decay ?? 0.73, 2)}</div>
+                  </div>
+                </div>
+              )}
+              <Surface3D
+                title="Live 3D Diebold-Li US Treasury Yield Curve Forecast Surface"
+                subtitle={`Official US Treasury Par Curve (${dlLive.as_of ?? 'latest'}) · Spot → 12M VAR(1) projection`}
+                xLabels={dlLive.maturities_yr.map((m) => (m < 1 ? `${Math.round(m * 12)}M` : `${fixedDp(m, 0)}Y`))}
+                yLabels={['Spot', ...Object.keys(dlLive.forecasts_pct)]}
+                zMatrix={[dlLive.fitted_latest_pct, ...Object.values(dlLive.forecasts_pct)]}
+                xTitle="Maturity"
+                yTitle="Horizon"
+                zUnit="%"
+                zDecimals={2}
+                palette="cyber"
+                height={250}
+              />
+            </div>
+          )}
+
+          {catalog && catalog.models.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+              {catalog.models.map((m) => (
+                <div key={m.id} className="rounded-lg border border-border-subtle bg-surface-1 p-2.5 space-y-0.5">
+                  <div className="font-semibold text-text-primary">{m.name}</div>
+                  <div className="text-[10px] text-text-tertiary">{m.citation}</div>
+                  <div className="text-[10px] font-mono text-bloomberg truncate">{m.endpoint}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Panel>
 
       {caps && (
         <>
@@ -449,6 +549,69 @@ export function QuantMlUpgrades() {
             />
           </div>
         )}
+      </Panel>
+
+      {/* Live Diebold-Li 3D Yield Curve Forecast & Institutional Quant Model Catalog */}
+      <Panel
+        title="Institutional Econometric, Volatility & Term-Structure Model Suite"
+        sub="HAR-RV · GJR-GARCH(1,1)-t · Diebold-Li (2006) · DCC-GARCH · Rockafellar-Uryasev Mean-CVaR · Minnesota BVAR · EM-Kalman DFM · ABG Growth-at-Risk · Meta-Labeling · DLinear/PatchTST"
+        actions={
+          <button type="button" className="ml-btn" disabled={dlBusy} onClick={() => void loadDieboldLi()}>
+            {dlBusy ? 'Fitting Live Curve…' : 'Refresh Live Diebold-Li Fit'}
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          {dlLive?.available && dlLive.maturities_yr && dlLive.fitted_latest_pct && dlLive.forecasts_pct && (
+            <div className="space-y-2.5">
+              {dlLive.current_factors && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">NS Level (L_t)</div>
+                    <div className="text-sm font-semibold text-text-primary">{fixedDp(dlLive.current_factors.level_pct, 2)}%</div>
+                  </div>
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">NS Slope (S_t)</div>
+                    <div className="text-sm font-semibold text-bloomberg">{fixedDp(dlLive.current_factors.slope_pct, 2)}%</div>
+                  </div>
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">NS Curvature (C_t)</div>
+                    <div className="text-sm font-semibold text-text-primary">{fixedDp(dlLive.current_factors.curvature_pct, 2)}%</div>
+                  </div>
+                  <div className="rounded-lg border border-border-subtle bg-surface-1 p-2.5">
+                    <div className="text-[10px] uppercase text-text-tertiary">Fit RMSE · λ</div>
+                    <div className="text-sm font-semibold text-green">{fixedDp(dlLive.rmse_bps ?? 0, 1)} bp · {fixedDp(dlLive.lambda_decay ?? 0.73, 2)}</div>
+                  </div>
+                </div>
+              )}
+              <Surface3D
+                title="Live 3D Diebold-Li US Treasury Yield Curve Forecast Surface"
+                subtitle={`Official US Treasury Par Curve (${dlLive.as_of ?? 'latest'}) · Spot → 12M VAR(1) projection`}
+                xLabels={dlLive.maturities_yr.map((m) => (m < 1 ? `${Math.round(m * 12)}M` : `${fixedDp(m, 0)}Y`))}
+                yLabels={['Spot', ...Object.keys(dlLive.forecasts_pct)]}
+                zMatrix={[dlLive.fitted_latest_pct, ...Object.values(dlLive.forecasts_pct)]}
+                xTitle="Maturity"
+                yTitle="Horizon"
+                zUnit="%"
+                zDecimals={2}
+                palette="cyber"
+                height={250}
+              />
+            </div>
+          )}
+
+          {catalog && catalog.models.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+              {catalog.models.map((m) => (
+                <div key={m.id} className="rounded-lg border border-border-subtle bg-surface-1 p-2.5 space-y-0.5">
+                  <div className="font-semibold text-text-primary">{m.name}</div>
+                  <div className="text-[10px] text-text-tertiary">{m.citation}</div>
+                  <div className="text-[10px] font-mono text-bloomberg truncate">{m.endpoint}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Panel>
 
       {caps && (

@@ -72,20 +72,42 @@ def ewma_cov(returns: np.ndarray, halflife: float = 63.0) -> np.ndarray:
 
 
 def regime_conditioned_cov(returns: np.ndarray, regimes: Sequence[str], current_regime: str,
-                           shrinkage: float = 0.25, halflife: float = 63.0) -> np.ndarray:
-    """Blend regime-specific covariance (observations matching `current_regime`) with full-sample EWMA covariance
-    to adapt quickly to correlation regime shifts without overfitting small regime samples."""
+                           shrinkage: float = 0.25, halflife: float = 63.0,
+                           regime_probs: Optional[Dict[str, float]] = None) -> np.ndarray:
+    """Blend regime-specific Ledoit-Wolf shrunk covariance with full-sample EWMA covariance.
+
+    When `regime_probs` (e.g. from an HMM or soft 2x2 classifier) is supplied, computes the
+    posterior-probability-weighted mixture `Σ = Σ_k p_k Σ_k^LW`, preventing hard-threshold
+    whipsaws and ill-conditioned small-sample matrices.
+    """
     r = np.asarray(returns, dtype=float)
     base = ewma_cov(r, halflife=halflife)
     reg = [str(x).strip().lower() for x in regimes]
+    min_obs = max(15, r.shape[1] + 2)
+    alpha = float(np.clip(shrinkage, 0.0, 1.0))
+
+    if regime_probs and len(reg) == r.shape[0]:
+        total_w = 0.0
+        mix = np.zeros_like(base)
+        for name, prob in regime_probs.items():
+            p = float(prob)
+            if p <= 0.0:
+                continue
+            key = str(name).strip().lower()
+            mask = np.array([x == key for x in reg], dtype=bool)
+            cov_k = shrunk_cov(r[mask]) if int(mask.sum()) >= min_obs else base
+            mix += p * cov_k
+            total_w += p
+        if total_w > 0.0:
+            mix /= total_w
+            return (1.0 - alpha) * mix + alpha * base
+
     cur = str(current_regime or "").strip().lower()
     mask = np.array([x == cur for x in reg], dtype=bool)
-    if mask.size != r.shape[0] or int(mask.sum()) < max(15, r.shape[1] + 2):
+    if mask.size != r.shape[0] or int(mask.sum()) < min_obs:
         return base
-    r_sub = r[mask]
-    cov_sub = np.cov(r_sub, rowvar=False) * PERIODS
+    cov_sub = shrunk_cov(r[mask])
     cov_sub = np.atleast_2d(0.5 * (cov_sub + cov_sub.T))
-    alpha = float(np.clip(shrinkage, 0.0, 1.0))
     return (1.0 - alpha) * cov_sub + alpha * base
 
 
@@ -285,16 +307,30 @@ def max_diversification(cov: np.ndarray, max_w: float) -> np.ndarray:
 
 
 def black_litterman_returns(cov: np.ndarray, prior_w: np.ndarray, views: np.ndarray, confidence: np.ndarray,
-                            delta: float = 2.5, tau: float = 0.05) -> np.ndarray:
-    """Posterior expected excess returns. One absolute view per asset: `views[i]` its expected
-    annual excess return, `confidence[i]` ∈ (0, 1) — Ω_ii = (1/c − 1)·τ·Σ_ii (Idzorek-style:
-    c→1 trusts the view fully, c→0 ignores it)."""
-    pi = delta * cov @ prior_w                           # reverse-optimised equilibrium returns
+                            delta: float = 2.5, tau: float = 0.05,
+                            P: Optional[np.ndarray] = None) -> np.ndarray:
+    """Posterior expected excess returns (Black & Litterman 1992; Idzorek 2005).
+
+    Supports both absolute views (default `P = I`, one view per asset) and general linear/relative
+    views via `P` (`[K, N]` pick matrix, e.g. long Tech vs short Utilities). Solved via numerically
+    stable linear systems (`np.linalg.solve`) instead of explicit matrix inversion.
+    """
+    S = np.asarray(cov, dtype=float)
+    n = S.shape[0]
+    pi = delta * (S @ np.asarray(prior_w, dtype=float))
+    q = np.asarray(views, dtype=float)
     c = np.clip(np.asarray(confidence, dtype=float), 0.01, 0.99)
-    omega = np.diag((1 / c - 1) * tau * np.diag(cov))
-    ts = tau * cov
-    a = np.linalg.inv(np.linalg.inv(ts) + np.linalg.inv(omega))
-    return a @ (np.linalg.inv(ts) @ pi + np.linalg.inv(omega) @ np.asarray(views, dtype=float))
+    P_mat = np.eye(n, dtype=float) if P is None else np.atleast_2d(np.asarray(P, dtype=float))
+
+    ts = float(tau) * S + np.eye(n) * 1e-10
+    p_ts_pt_diag = np.maximum(np.diag(P_mat @ ts @ P_mat.T), 1e-10)
+    omega = np.diag(((1.0 / c) - 1.0) * p_ts_pt_diag)
+
+    # Woodbury / Kalman-gain form: mu_BL = pi + τΣ P' (P τΣ P' + Ω)^{-1} (Q - P pi)
+    innov = q - P_mat @ pi
+    S_inn = P_mat @ ts @ P_mat.T + omega
+    gain = np.linalg.solve(S_inn, innov)
+    return pi + ts @ P_mat.T @ gain
 
 
 def max_sharpe(mu: np.ndarray, cov: np.ndarray, max_w: float) -> np.ndarray:

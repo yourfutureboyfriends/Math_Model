@@ -786,6 +786,8 @@ async def ml_institutional_capabilities(request: Request):
                     'Bounded Portfolio Head (max gross leverage cap)',
                     'MacroTFTDeepEnsemble (multi-seed epistemic uncertainty)',
                     'Batched Padded Graph Collation (node_mask)',
+                    'DLinearMacroForecaster (small-N trend/seasonal baseline)',
+                    'PatchTSTMacroForecaster (channel-independent temporal patching)',
                 ],
                 'losses': [
                     'MultiTaskLoss (Kendall-Gal homoscedastic + Focal)',
@@ -802,7 +804,16 @@ async def ml_institutional_capabilities(request: Request):
                 'calibration': ['Platt', 'BetaCalibrator (Kull et al.)'],
                 'validation': ['PurgedKFold', 'WalkForward', 'CombinatorialPurgedCV (CPCV)', 'DeflatedSharpeRatio (DSR)', 'PBO'],
                 'promotion_gate': 'TwoStagePromotionGate (Stage A: PIT CPCV/DSR/PBO -> Stage B: live ECE/ACI/CUSUM)',
-                'econometric_upgrades': ['MacroRegimeHMM expanding walk-forward', 'RecessionProbit Newey-West HAC CIs'],
+                'econometric_upgrades': [
+                    'MacroRegimeHMM expanding walk-forward',
+                    'RecessionProbit Newey-West HAC CIs',
+                    'HAR-RV & GJR-GARCH(1,1)-t Fat-Tail Vol/VaR',
+                    'Diebold-Li (2006) State-Space Yield Curve',
+                    'DCC-GARCH(1,1) & Rockafellar-Uryasev Mean-CVaR',
+                    'Minnesota-Prior BVAR (GIRF/FEVD) & EM-Kalman DFM',
+                    'ABG (2019) Growth-at-Risk & Discounted Hedge BMA',
+                    'Triple-Barrier + Meta-Labeling Signal Filter',
+                ],
             },
             'promotion_bridge': promotion_bridge.load_promoted_ml_signals(),
             'institutional_feature_domains': {
