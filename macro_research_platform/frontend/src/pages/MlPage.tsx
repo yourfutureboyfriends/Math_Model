@@ -280,7 +280,7 @@ function ModelLab({ period, picked }: { period: string; picked: string[] }) {
     auroc: r.auroc, brier: r.brier, hit: r.hit_rate, p: d.models[m]?.gain?.p_no_gain, gate: d.models[m].gate, serving: d.signal.model === m }; });
   type LeaderRow = (typeof lb)[number];
   const cols: GridColumns<LeaderRow> = [
-    { id: 'model', header: 'Model', accessorKey: 'name', enableHiding: false, cell: (c) => <Hint text={c.row.original.what}><span className="inline-flex items-center gap-2"><span className="ml-dot" style={{ background: sel4.includes(c.row.original.m) ? colourFor(sel4, c.row.original.m) : 'var(--border)' }} /><span className="text-text-primary">{c.getValue()}</span></span></Hint> },
+    { id: 'model', header: 'Model', accessorKey: 'name', enableHiding: false, cell: (c) => <Hint text={<><b>{c.getValue()}</b><br />{c.row.original.what}</>}><span className="inline-flex items-center gap-2 whitespace-nowrap"><span className="ml-dot" style={{ background: sel4.includes(c.row.original.m) ? colourFor(sel4, c.row.original.m) : 'var(--border)' }} /><span className="text-text-primary">{SHORT[c.row.original.m] ?? c.getValue()}</span></span></Hint> },
     { header: 'Today', accessorKey: 'now', meta: { numeric: true }, cell: (c) => pct(c.getValue()) },
     { header: 'Skill', accessorKey: 'skill', meta: { numeric: true, title: 'Brier skill vs the base rate, whole period' }, cell: (c) => <span className={toneOf(c.getValue())}>{skillText(c.getValue())}</span> },
     { header: recentEra ?? 'Recent', accessorKey: 'recent', meta: { numeric: true }, cell: (c) => <span className={toneOf(c.getValue())}>{skillText(c.getValue())}</span> },
@@ -560,10 +560,19 @@ function Registry() {
   const byTask: Record<string, StageRow> = {};
   for (const s of reg.data.stages) (byTask[s.task] ??= { task: s.task, title: s.task_title, models: {} }).models[s.model] = s;
   const rows = Object.values(byTask);
+  // One row per task: who serves, who could be promoted, and the shadow models behind them (details on hover).
+  // A column per model needed ~1,100 px of pills and always scrolled sideways.
+  const stageTip = (s: StageRow['models'][string]) => <>{s.model_name}<br />skill {skillText(s.skill)} · today {pct(s.probability)}{s.gate ? <><br />{s.gate}</> : null}</>;
   const stageCols: GridColumns<StageRow> = [
-    { header: 'Task', accessorKey: 'title', enableHiding: false, cell: (c) => <span className="text-text-primary whitespace-nowrap">{c.getValue()}</span> },
-    ...MODEL_ORDER.map((m): GridColumns<StageRow>[number] => ({ id: m, header: SHORT[m], accessorFn: (r) => r.models[m]?.stage, cell: (c) => { const s = c.row.original.models[m]; if (!s) return '—';
-      return <Hint text={<>{s.model_name}<br />skill {skillText(s.skill)} · today {pct(s.probability)}<br />{s.gate}</>}><span className="ml-pill" data-tone={s.stage === 'production' ? 'prod' : s.gate === 'eligible' ? 'eligible' : 'shadow'}>{s.stage === 'production' ? 'production' : s.gate === 'eligible' ? 'eligible' : 'shadow'}</span></Hint>; } })),
+    { header: 'Task', accessorKey: 'title', enableHiding: false, cell: (c) => <span className="text-text-primary">{c.getValue()}</span> },
+    { id: 'serving', header: 'Served by', accessorFn: (r) => Object.values(r.models).find((s) => s.stage === 'production')?.model ?? '',
+      cell: (c) => { const s = Object.values(c.row.original.models).find((x) => x.stage === 'production'); return s ? <Hint text={stageTip(s)}><span className="ml-pill whitespace-nowrap" data-tone="prod">{SHORT[s.model] ?? s.model_name}</span></Hint> : '—'; } },
+    { id: 'eligible', header: 'Eligible to promote', accessorFn: (r) => Object.values(r.models).filter((s) => s.gate === 'eligible' && s.stage !== 'production').length,
+      cell: (c) => { const el = Object.values(c.row.original.models).filter((s) => s.gate === 'eligible' && s.stage !== 'production');
+        return el.length ? <span className="inline-flex flex-wrap gap-1">{el.map((s) => <Hint key={s.model} text={stageTip(s)}><span className="ml-pill whitespace-nowrap" data-tone="eligible">{SHORT[s.model] ?? s.model_name}</span></Hint>)}</span> : <span className="text-text-tertiary">none</span>; } },
+    { id: 'shadow', header: 'Shadow models', meta: { numeric: true }, accessorFn: (r) => Object.values(r.models).filter((s) => s.stage === 'shadow').length,
+      cell: (c) => { const sh = Object.values(c.row.original.models).filter((s) => s.stage === 'shadow');
+        return <Hint text={<>{sh.map((s) => <span key={s.model} className="block">{SHORT[s.model] ?? s.model_name}: skill {skillText(s.skill)}, {s.live_months} live months</span>)}</>}><span className="underline decoration-dotted cursor-help">{sh.length}</span></Hint>; } },
     { id: 'action', header: 'Action', cell: (c) => { const r = c.row.original; const prom = reg.data.promotions.find((p) => p.task === r.task); const el = Object.values(r.models).filter((s) => s.gate === 'eligible');
       return prom ? <button className="ml-btn" onClick={() => act(r.task, 'DELETE')}>Demote</button> : el.length ? <button className="ml-btn" data-variant="primary" onClick={() => act(r.task, 'POST')}>Promote {SHORT[el[0].model]}</button> : <span className="text-text-tertiary">none eligible</span>; } },
   ];
