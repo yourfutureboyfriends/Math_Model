@@ -15,18 +15,18 @@
 .ml-analysis-controls label { display:flex; align-items:center; gap:6px; color:var(--text-secondary); }
 .ml-timeline-caption { display:flex; justify-content:space-between; gap:12px; align-items:center; font-size:10px; color:var(--text-secondary); letter-spacing:.06em; }
 .ml-timeline-caption strong { font-size:16px; color:var(--text-primary); }
-.ml-canvas-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px; margin-top:16px; border:1px solid var(--border); border-bottom:0; border-radius:12px 12px 0 0; background:var(--surface-2); font-size:12px; }
-.ml-canvas-toolbar i { display:inline-block; width:6px; height:6px; border-radius:50%; background:rgb(var(--ml-accent)); margin-right:8px; }
-.ml-canvas-frame { border:1px solid var(--border); border-radius:0 0 12px 12px; }
-.ml-shell .ml-flow { border:0; overflow:hidden; background:radial-gradient(ellipse at 50% 45%,rgb(var(--ml-accent) / .065),transparent 65%),var(--surface-1); }
-.ml-shell .ml-flow-floor { inset:0; height:auto; transform:none; opacity:.2; background-image:radial-gradient(var(--text-tertiary) .6px,transparent .6px); background-size:22px 22px; }
+.ml-canvas-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; margin-top:16px; border:1px solid rgb(var(--c-border) / 0.9); border-bottom:0; border-radius:12px 12px 0 0; background:linear-gradient(90deg, rgb(56 189 248 / 0.08), rgb(var(--c-surface-2) / 0.85)); font-size:12px; }
+.ml-canvas-toolbar i { display:inline-block; width:7px; height:7px; border-radius:50%; background:rgb(56 189 248); box-shadow:0 0 10px rgb(56 189 248 / 0.85); margin-right:8px; }
+.ml-canvas-frame { border:1px solid rgb(var(--c-border) / 0.9); border-radius:0 0 12px 12px; overflow:hidden; }
+.ml-shell .ml-flow { border:0; overflow:hidden; background:radial-gradient(ellipse at 50% 45%,rgb(56 189 248 / 0.09),transparent 65%),radial-gradient(ellipse at 85% 20%,rgb(var(--c-bloomberg) / 0.06),transparent 60%),var(--surface-1); }
+.ml-shell .ml-flow-floor { inset:0; height:auto; transform:none; opacity:.26; background-image:linear-gradient(rgb(56 189 248 / 0.08) 1px, transparent 1px), linear-gradient(90deg, rgb(56 189 248 / 0.08) 1px, transparent 1px); background-size:28px 28px; }
 .ml-stage-labels { font-size:10px; letter-spacing:.09em; }
-.ml-inspection-card { border:1px solid var(--border); border-left:3px solid rgb(var(--ml-accent)); background:var(--surface-2); border-radius:8px; padding:14px 16px; margin-top:12px; font-size:12px; line-height:1.6; }
+.ml-inspection-card { border:1px solid rgb(var(--c-border) / 0.85); border-left:3px solid rgb(56 189 248); background:linear-gradient(135deg, rgb(var(--c-surface-2) / 0.85), rgb(var(--c-surface-1) / 0.95)); border-radius:10px; padding:14px 16px; margin-top:12px; font-size:12px; line-height:1.6; box-shadow:inset 0 1px 0 rgb(255 255 255 / 0.05); }
 .ml-value-row { margin-top:14px; }
 .ml-value-row > div:first-child { display:flex; justify-content:space-between; gap:12px; margin-bottom:6px; }
-.ml-value-track { height:5px; background:rgb(var(--ml-accent) / .09); border-radius:8px; overflow:hidden; }
-.ml-value-track span { display:block; height:100%; background:rgb(var(--ml-accent)); border-radius:inherit; transition:width 250ms ease; }
-.ml-output-row .ml-value-track span { background:rgb(var(--c-bloomberg)); }
+.ml-value-track { height:6px; background:rgb(var(--ml-accent) / .11); border-radius:999px; overflow:hidden; }
+.ml-value-track span { display:block; height:100%; background:linear-gradient(90deg, rgb(56 189 248), rgb(var(--ml-accent))); border-radius:inherit; transition:width 250ms ease; box-shadow:0 0 10px rgb(56 189 248 / 0.45); }
+.ml-output-row .ml-value-track span { background:linear-gradient(90deg, rgb(var(--c-bloomberg)), rgb(244 63 94)); box-shadow:0 0 10px rgb(var(--c-bloomberg) / 0.5); }
 @media(max-width:640px) { .ml-shell { padding:12px 8px 24px; gap:12px; } .ml-playback-controls,.ml-analysis-controls { padding:10px; } .ml-analysis-controls label { flex-wrap:wrap; } }
 @media(prefers-reduced-motion:reduce) { .ml-value-track span { transition:none; } }
 .terminal-reduce-motion .ml-value-track span { transition:none; }

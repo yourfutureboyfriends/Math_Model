@@ -350,6 +350,128 @@ aside[class*="border-r"][class*="bg-surface-1"] {
   background: rgb(var(--c-bloomberg) / 0.65);
 }
 
+/* ── Global Futuristic Shell HUD: Sidebar, Bottom Dock, Ticker, Section Headers ── */
+.workspace-navigation,
+.markets-navigation {
+  background: var(--fx-glass-bg) !important;
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  border-right: 1px solid rgb(var(--c-border) / 0.78);
+}
+
+.workspace-navigation button[aria-current="page"],
+.markets-navigation button[aria-current="page"] {
+  position: relative;
+  background: linear-gradient(90deg, rgb(var(--c-bloomberg) / 0.16), rgb(56 189 248 / 0.06)) !important;
+  box-shadow: inset 2px 0 0 rgb(var(--c-bloomberg)), 0 0 16px -8px rgb(var(--c-bloomberg) / 0.65);
+}
+
+.nav-dot.is-active {
+  background: rgb(var(--c-bloomberg)) !important;
+  box-shadow: 0 0 10px rgb(var(--c-bloomberg) / 0.85), 0 0 4px rgb(255 255 255 / 0.6);
+}
+
+/* Frosted-Glass Bottom Telemetry Dock & Glowing World Session LEDs */
+.bottom-dock {
+  background: var(--fx-glass-strong) !important;
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-top: 1px solid rgb(var(--c-border) / 0.85) !important;
+  box-shadow: 0 -8px 28px -12px rgb(0 0 0 / 0.45);
+}
+
+.bottom-dock::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(56 189 248 / 0.55) 28%, rgb(var(--c-bloomberg) / 0.65) 64%, transparent);
+  pointer-events: none;
+}
+
+.status-light.open {
+  box-shadow: 0 0 8px rgb(var(--c-green) / 0.85) !important;
+}
+.status-light.warn,
+.status-light.lunch {
+  box-shadow: 0 0 8px rgb(var(--c-amber) / 0.8) !important;
+}
+.status-light.breach {
+  box-shadow: 0 0 9px rgb(var(--c-red) / 0.9) !important;
+}
+
+.status-account {
+  border-radius: 6px;
+  border: 1px solid rgb(var(--c-border) / 0.85);
+  background: rgb(var(--c-surface-2) / 0.65);
+  padding: 2px 8px;
+  transition: border-color 0.16s ease, box-shadow 0.18s ease;
+}
+.status-account:hover {
+  border-color: rgb(var(--c-bloomberg) / 0.65);
+  box-shadow: 0 0 14px -4px rgb(var(--c-bloomberg) / 0.45);
+}
+
+/* Futuristic Luminous Section Headers across Dashboard, Risk, Quant & PE */
+.terminal-section {
+  position: relative;
+}
+.terminal-section > .section-header {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgb(var(--c-border) / 0.72);
+  background: linear-gradient(90deg, rgb(var(--c-surface-2) / 0.82), rgb(var(--c-surface-1) / 0.92));
+  box-shadow: inset 0 1px 0 var(--fx-bevel);
+}
+.terminal-section > .section-header .section-tag {
+  background: linear-gradient(135deg, rgb(var(--c-bloomberg) / 0.2), rgb(56 189 248 / 0.16));
+  border: 1px solid rgb(var(--c-bloomberg) / 0.42);
+  color: rgb(var(--c-bloomberg));
+  box-shadow: 0 0 12px -4px rgb(var(--c-bloomberg) / 0.55);
+}
+
+/* Topbar Mode Switcher & Futuristic Pill Controls */
+.topbar-hubs button[aria-pressed="true"],
+.topbar-hubs button[data-active="true"] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 16px -4px rgb(var(--c-bloomberg) / 0.55);
+}
+
+/* Futuristic Command Palette & Modals */
+.workspace-dialog,
+[role="dialog"] > div[class*="bg-surface-1"] {
+  border: 1px solid rgb(var(--c-border-strong) / 0.8);
+  background: var(--fx-glass-strong);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 var(--fx-bevel),
+    0 24px 64px -16px rgb(0 0 0 / 0.65),
+    0 0 0 1px rgb(56 189 248 / 0.12);
+}
+
+/* Futuristic Keycap Chips */
+kbd {
+  border-radius: 4px;
+  border: 1px solid rgb(var(--c-border-strong) / 0.7);
+  background: linear-gradient(180deg, rgb(var(--c-surface-3) / 0.8), rgb(var(--c-surface-2) / 0.9));
+  box-shadow: inset 0 1px 0 var(--fx-bevel), 0 1px 2px rgb(0 0 0 / 0.25);
+  padding: 0 4px;
+}
+
+/* Luminous Data Table Hover & Sticky Headers */
+:root:not(#rd) table thead th {
+  letter-spacing: 0.04em;
+}
+:root:not(#rd) tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+/* Futuristic Inputs & Selects Glow */
+:root:not(#rd) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+  border-color: rgb(56 189 248 / 0.7);
+  box-shadow: 0 0 0 3px rgb(56 189 248 / 0.15), 0 0 14px -4px rgb(56 189 248 / 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fx-beacon::after,
   .fx-enter {

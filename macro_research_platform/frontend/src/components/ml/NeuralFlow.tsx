@@ -11,7 +11,14 @@
  * change (what-if sliders, or replaying history month by month) the flow changes with them.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Layers } from 'lucide-react';
 import { EChart } from '@/components/charts/EChart';
+import {
+  type NeuralEdge3D,
+  NeuralGraph3D,
+  type NeuralLayer3D,
+  type NeuralNode3D,
+} from '@/components/charts/Neural3D';
 import { useChartTheme } from '../charts/EChart.lib';
 import { alpha } from '../charts/EChart.lib';
 import { color } from '../charts/EChart.lib';
@@ -31,8 +38,102 @@ export function NeuralFlow({ w, netIdx, x, labels, cal, recent, month, outcome, 
   recent?: number[][];                    // per input: its last values (oldest first), drawn as the wave
   month?: string; outcome?: number | null; height?: number;
 }) {
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const t = useChartTheme();
   const net = w.nets[netIdx];
+
+  // Build true 3D neural architecture geometry directly from the real forward pass & exported weights
+  const neural3D = useMemo(() => {
+    const { z, h, p: raw } = forward(net, w, x);
+    const pCal = selectedPrediction(net, w, x, cal).p;
+    const s1 = connectionSignals(net, w, x).input;
+    const s2 = net.W2.map((v, j) => v * h[j]);
+    const nIn = labels.length;
+    const nH = net.b1.length;
+
+    const layers: NeuralLayer3D[] = [
+      { id: 'in', label: `Inputs (${nIn})`, x: -0.95, accent: 'cyan' },
+      { id: 'hid', label: `Hidden tanh (${nH})`, x: 0.0, accent: 'violet' },
+      { id: 'out', label: 'Calibrated Output', x: 0.92, accent: 'coral' },
+    ];
+
+    const nodes: NeuralNode3D[] = [];
+    // Arrange inputs on a clean 3D vertical-depth arc for crystal-clear reading
+    labels.forEach((lbl, i) => {
+      const frac = nIn > 1 ? i / (nIn - 1) : 0.5;
+      const yPos = 0.66 - frac * 1.32;
+      const zPos = Math.sin((frac - 0.5) * Math.PI) * 0.22;
+      const act = Math.tanh(z[i] ?? 0);
+      nodes.push({
+        id: `in-${i}`,
+        layerId: 'in',
+        label: lbl,
+        pos: { x: -0.95, y: yPos, z: zPos },
+        activation: act,
+        size: 0.95,
+        tone: act >= 0 ? 'pos' : 'neg',
+        badge: `${(z[i] ?? 0) >= 0 ? '+' : ''}${fixedDp(z[i] ?? 0, 1)}σ`,
+        detail: `Input feature · z-score ${(z[i] ?? 0) >= 0 ? '+' : ''}${fixedDp(z[i] ?? 0, 2)} sd\ntanh(z) = ${fixedDp(act, 3)}`,
+      });
+    });
+
+    // Arrange hidden tanh units in a 3D staggered lattice inside the hidden holographic plane
+    const cols = nH > 6 ? 2 : 1;
+    const rows = Math.ceil(nH / cols);
+    h.forEach((act, j) => {
+      const col = j % cols;
+      const row = Math.floor(j / cols);
+      const yPos = rows > 1 ? 0.58 - (row / (rows - 1)) * 1.16 : 0;
+      const zPos = cols > 1 ? (col === 0 ? -0.32 : 0.32) : ((j % 2 === 0 ? -1 : 1) * 0.14);
+      nodes.push({
+        id: `hid-${j}`,
+        layerId: 'hid',
+        label: `Hidden H${j + 1}`,
+        pos: { x: 0.0, y: yPos, z: zPos },
+        activation: act,
+        size: 1.0 + Math.abs(act) * 0.35,
+        tone: act >= 0 ? 'pos' : 'neg',
+        detail: `Hidden unit ${j + 1} (tanh)\nActivation ${fixedDp(act, 3)} · Bias ${fixedDp(net.b1[j], 3)}\nOutput weight ${fixedDp(net.W2[j], 3)}`,
+      });
+    });
+
+    // Calibrated output core orb
+    nodes.push({
+      id: 'out-0',
+      layerId: 'out',
+      label: `Seed ${netIdx + 1} Output`,
+      pos: { x: 0.92, y: 0, z: 0 },
+      activation: pCal,
+      size: 1.55 + pCal * 0.55,
+      tone: 'output',
+      badge: `${fixedDp(pCal * 100, 1)}%`,
+      detail: `Calibrated probability: ${fixedDp(pCal * 100, 1)}%\nRaw sigmoid: ${fixedDp(raw * 100, 1)}%${month ? `\nMonth: ${month}` : ''}`,
+    });
+
+    const edges: NeuralEdge3D[] = [];
+    net.W1.forEach((row, i) => {
+      row.forEach((wt, j) => {
+        edges.push({
+          from: `in-${i}`,
+          to: `hid-${j}`,
+          signal: s1[i][j],
+          weight: wt,
+          kind: 'flow',
+        });
+      });
+    });
+    net.W2.forEach((wt, j) => {
+      edges.push({
+        from: `hid-${j}`,
+        to: 'out-0',
+        signal: s2[j],
+        weight: wt,
+        kind: 'flow',
+      });
+    });
+
+    return { layers, nodes, edges, pCal, raw };
+  }, [cal, labels, month, net, netIdx, w, x]);
   const option = useMemo(() => {
     const { z, h, p: raw } = forward(net, w, x);
     const pCal = selectedPrediction(net,w,x,cal).p;
@@ -100,36 +201,77 @@ export function NeuralFlow({ w, netIdx, x, labels, cal, recent, month, outcome, 
     return () => ro.disconnect();
   }, []);
   const labelMax = Math.max(48, ((X.input - PANELS[0].x0) / 100) * W - 14 - 34 - 8 - 14);   // room left of the wave inside the panel
+  const statusPill = `${fixedDp(read.p * 100, 1)}%${month ? ` · ${month}` : ''}${outcome == null ? '' : outcome ? ' · YES' : ' · NO'}`;
+
   return (
-    <div ref={stage} className="ml-flow relative overflow-hidden rounded-md" style={{ height }}>
-      <div className="ml-flow-floor" aria-hidden />
-      <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-        <defs>{PANELS.map((_, k) => (
-          <linearGradient key={k} id={`nf-panel${k}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor={k ? pos : t.textStrong} stopOpacity={0.08} /><stop offset="100%" stopColor={k ? pos : t.textStrong} stopOpacity={0.02} /></linearGradient>))}</defs>
-        {PANELS.map((pn, k) => <polygon key={k} points={poly(pn.x0, pn.x1)} fill={`url(#nf-panel${k})`} stroke={alpha(k ? pos : t.textStrong, 0.3)} strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
-      </svg>
-      <div className="absolute inset-0 z-[1]">
-        <EChart option={option} height={height} merge ariaLabel={`Neural network ${netIdx + 1} signal flow: ${labels.length} inputs, ${net.b1.length} hidden units, one output`} />
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-2xs font-mono">
+        <span className="text-text-tertiary">
+          Seed {netIdx + 1} · {nIn} standardized inputs → {net.b1.length} tanh neurons → calibrated output ({fixedDp(read.p * 100, 1)}%)
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="stage-3d-btn"
+            data-active={viewMode === '3d'}
+            onClick={() => setViewMode('3d')}
+          >
+            <Box className="w-3 h-3" /> 3D Neural Core
+          </button>
+          <button
+            type="button"
+            className="stage-3d-btn"
+            data-active={viewMode === '2d'}
+            onClick={() => setViewMode('2d')}
+          >
+            <Layers className="w-3 h-3" /> 2D Signal Flow
+          </button>
+        </div>
       </div>
-      <div className="absolute inset-0 z-[2] pointer-events-none font-mono text-[10px] text-text-tertiary">
-        <span className="absolute" style={{ ...at(PANELS[0].x0 + 1.5, 5), transform: 'translateY(-50%)' }}>Inputs: {nIn} · standardised</span>
-        <span className="absolute" style={{ ...at(PANELS[1].x0 + 1.5, 5.5), transform: 'translateY(-50%)' }}>Neurons: {net.b1.length} · Activation: tanh → output (logistic)</span>
-        {month && <span className={`absolute whitespace-nowrap font-semibold text-[11px] ${outcome ? 'text-red' : 'text-text-secondary'}`} style={{ ...at(96.5, 5.5), transform: 'translate(-100%,-50%)' }}>
-          {month}{outcome == null ? '' : outcome ? ' · answer: yes' : ' · answer: no'}</span>}
-        {labels.map((l, i) => { const r = recent?.[i]?.filter((v) => Number.isFinite(v)); const pt = at(X.input, yAt(i, nIn));
-          let d = '';
-          if (r && r.length > 1) { const lo = Math.min(...r), hi = Math.max(...r), span = hi - lo || 1;
-            d = r.map((v, k) => `${k ? 'L' : 'M'}${fixedDp(((k / (r.length - 1)) * 32 + 1), 1)},${fixedDp((13 - ((v - lo) / span) * 10), 1)}`).join(''); }
-          return (
-            <span key={l} className="absolute flex items-center gap-2" style={{ left: `calc(${pt.left} - 14px)`, top: pt.top, transform: 'translate(-100%,-50%)' }}>
-              <span className="font-sans text-[11px] text-text-secondary truncate text-right" style={{ maxWidth: labelMax }} title={l}>{l}</span>
-              <svg width={34} height={16} className="shrink-0 rounded-[3px] bg-surface-2/90 border border-border-subtle" aria-hidden>{d && <path d={d} fill="none" stroke={t.green} strokeWidth={1.4} />}</svg>
-            </span>); })}
-        <span className="absolute text-center" style={{ ...at(X.output, 50), transform: 'translate(-50%, 26px)' }}>
-          <span className="block text-[15px] font-semibold text-text-primary">{fixedDp((read.p * 100), 1)}%</span>
-          <span className="block">selected seed · raw {fixedDp((read.raw * 100), 1)}%</span></span>
-      </div>
+
+      {viewMode === '3d' ? (
+        <NeuralGraph3D
+          title={`Neural Network ${netIdx + 1} — 3D Forward-Pass Hologram`}
+          subtitle="Real weights × live activations · drag to orbit · click any neuron to isolate synapses"
+          ariaLabel={`Neural network ${netIdx + 1} signal flow: ${labels.length} inputs, ${net.b1.length} hidden units, one output`}
+          layers={neural3D.layers}
+          nodes={neural3D.nodes}
+          edges={neural3D.edges}
+          height={Math.max(380, height - 36)}
+          statusPill={statusPill}
+        />
+      ) : (
+        <div ref={stage} className="ml-flow relative overflow-hidden rounded-md" style={{ height }}>
+          <div className="ml-flow-floor" aria-hidden />
+          <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+            <defs>{PANELS.map((_, k) => (
+              <linearGradient key={k} id={`nf-panel${k}`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor={k ? pos : t.textStrong} stopOpacity={0.08} /><stop offset="100%" stopColor={k ? pos : t.textStrong} stopOpacity={0.02} /></linearGradient>))}</defs>
+            {PANELS.map((pn, k) => <polygon key={k} points={poly(pn.x0, pn.x1)} fill={`url(#nf-panel${k})`} stroke={alpha(k ? pos : t.textStrong, 0.3)} strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+          </svg>
+          <div className="absolute inset-0 z-[1]">
+            <EChart option={option} height={height} merge ariaLabel={`Neural network ${netIdx + 1} signal flow: ${labels.length} inputs, ${net.b1.length} hidden units, one output`} />
+          </div>
+          <div className="absolute inset-0 z-[2] pointer-events-none font-mono text-[10px] text-text-tertiary">
+            <span className="absolute" style={{ ...at(PANELS[0].x0 + 1.5, 5), transform: 'translateY(-50%)' }}>Inputs: {nIn} · standardised</span>
+            <span className="absolute" style={{ ...at(PANELS[1].x0 + 1.5, 5.5), transform: 'translateY(-50%)' }}>Neurons: {net.b1.length} · Activation: tanh → output (logistic)</span>
+            {month && <span className={`absolute whitespace-nowrap font-semibold text-[11px] ${outcome ? 'text-red' : 'text-text-secondary'}`} style={{ ...at(96.5, 5.5), transform: 'translate(-100%,-50%)' }}>
+              {month}{outcome == null ? '' : outcome ? ' · answer: yes' : ' · answer: no'}</span>}
+            {labels.map((l, i) => { const r = recent?.[i]?.filter((v) => Number.isFinite(v)); const pt = at(X.input, yAt(i, nIn));
+              let d = '';
+              if (r && r.length > 1) { const lo = Math.min(...r), hi = Math.max(...r), span = hi - lo || 1;
+                d = r.map((v, k) => `${k ? 'L' : 'M'}${fixedDp(((k / (r.length - 1)) * 32 + 1), 1)},${fixedDp((13 - ((v - lo) / span) * 10), 1)}`).join(''); }
+              return (
+                <span key={l} className="absolute flex items-center gap-2" style={{ left: `calc(${pt.left} - 14px)`, top: pt.top, transform: 'translate(-100%,-50%)' }}>
+                  <span className="font-sans text-[11px] text-text-secondary truncate text-right" style={{ maxWidth: labelMax }} title={l}>{l}</span>
+                  <svg width={34} height={16} className="shrink-0 rounded-[3px] bg-surface-2/90 border border-border-subtle" aria-hidden>{d && <path d={d} fill="none" stroke={t.green} strokeWidth={1.4} />}</svg>
+                </span>); })}
+            <span className="absolute text-center" style={{ ...at(X.output, 50), transform: 'translate(-50%, 26px)' }}>
+              <span className="block text-[15px] font-semibold text-text-primary">{fixedDp((read.p * 100), 1)}%</span>
+              <span className="block">selected seed · raw {fixedDp((read.raw * 100), 1)}%</span></span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

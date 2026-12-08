@@ -11,6 +11,7 @@ import {
   shadeFace,
 } from '@/components/charts/Interactive3D.lib';
 import { MacroGlobe3D, PhaseSpace3D, Surface3D } from '@/components/charts/Visuals3D';
+import { NeuralGraph3D } from '@/components/charts/Neural3D';
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -83,6 +84,19 @@ describe('Interactive3D pure projection math & React visualizers', () => {
             yAxisLabel="Rates"
             zAxisLabel="Vol"
           />
+          <NeuralGraph3D
+            title="Test 3D Neural Brain"
+            ariaLabel="Test 3D neural signal flow"
+            layers={[
+              { id: 'in', label: 'Inputs', x: -0.9, accent: 'cyan' },
+              { id: 'out', label: 'Output', x: 0.9, accent: 'coral' },
+            ]}
+            nodes={[
+              { id: 'n1', layerId: 'in', label: 'Yield Curve', pos: { x: -0.9, y: 0.2, z: 0 }, activation: 0.8, detail: 'z = +0.8' },
+              { id: 'n2', layerId: 'out', label: 'Recession Prob', pos: { x: 0.9, y: 0, z: 0 }, activation: 0.42, tone: 'output', badge: '42.0%', detail: 'Calibrated 42%' },
+            ]}
+            edges={[{ from: 'n1', to: 'n2', signal: 0.6, weight: 0.9 }]}
+          />
         </div>,
       );
     });
@@ -91,6 +105,7 @@ describe('Interactive3D pure projection math & React visualizers', () => {
     expect(host.textContent).toContain('Test 3D Sovereign Globe');
     expect(host.textContent).toContain('2 LIVE HUBS');
     expect(host.textContent).toContain('Test 3D Regime Cube');
-    expect(host.querySelectorAll('canvas')).toHaveLength(3);
+    expect(host.textContent).toContain('Test 3D Neural Brain');
+    expect(host.querySelectorAll('canvas')).toHaveLength(4);
   });
 });

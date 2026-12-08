@@ -1,6 +1,13 @@
 import { exportObservations } from '../markets/trackerAnalysis';
 import { MODULE_NAMES, TASK_NAMES } from './liveFlow';
 import {useEffect,useMemo,useState} from 'react';
+import { Box, Layers } from 'lucide-react';
+import {
+  type NeuralEdge3D,
+  NeuralGraph3D,
+  type NeuralLayer3D,
+  type NeuralNode3D,
+} from '@/components/charts/Neural3D';
 import {Panel,RangeSlider,Segmented} from './ui/Controls';
 import {EChart} from './ui/EChart';
 import {axisStyle,chartTheme} from './ui/chartHelpers';
@@ -20,6 +27,7 @@ export function LiveModularFlow(){
  const [focusModule,setFocusModule]=useState('');
  const [effectTask,setEffectTask]=useState(0);
  const [expanded,setExpanded]=useState(false);
+ const [canvasMode,setCanvasMode]=useState<'3d'|'2d'>('3d');
  const canvasHeight=expanded?680:500;
  const [speed,setSpeed]=useState(1),[inspection,setInspection]=useState(''),[reference,setReference]=useState<{month:string;probabilities:(number|null)[];identity:string}|null>(null);
  const [seed,setSeed]=useState(0),[step,setStep]=useState(23),[playing,setPlaying]=useState(false),[follow,setFollow]=useState(true),[error,setError]=useState('');
@@ -41,6 +49,152 @@ export function LiveModularFlow(){
  const seek=(value:number)=>{if(!trace)return;setPlaying(false);setFollow(false);setStep(Math.max(0,Math.min(trace.months.length-1,value)));};
  const identity=String(trace?.trained_at)+':'+String(trace?.input_digest)+':'+seed;
  const graph=useMemo(()=>measurement&&trace?measuredFlowOption(measurement,trace,at,theme,moving,focusModule):null,[measurement,at,trace?.trained_at,trace?.input_digest,theme,moving,focusModule]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the trace's identity (training time / inputs digest)
+
+ // Build 5-stage 3D Holographic Deep Architecture directly from live measured checkpoint tensors
+ const modular3D = useMemo(() => {
+  if (!measurement || !trace) return null;
+  const layers: NeuralLayer3D[] = [
+   { id: 'spec', label: 'Specialists', x: -1.12, accent: 'cyan' },
+   { id: 'fuse', label: 'Softmax Fusion', x: -0.56, accent: 'emerald' },
+   { id: 'gru', label: 'GRU Memory', x: 0.0, accent: 'violet' },
+   { id: 'attn', label: 'Attention', x: 0.56, accent: 'amber' },
+   { id: 'heads', label: 'Task Heads', x: 1.12, accent: 'coral' },
+  ];
+  const nodes: NeuralNode3D[] = [];
+  const edges: NeuralEdge3D[] = [];
+
+  const mods = measurement.modules;
+  const routeRow = measurement.routing[at] ?? [];
+  const rmsRow = measurement.module_rms?.[at] ?? [];
+  mods.forEach((m, i) => {
+   const w = routeRow[i] ?? 0;
+   const rms = rmsRow[i] ?? 0.25;
+   const frac = mods.length > 1 ? i / (mods.length - 1) : 0.5;
+   const focused = !focusModule || focusModule === m;
+   nodes.push({
+    id: `spec-${m}`,
+    layerId: 'spec',
+    label: MODULE_NAMES[m] ?? m,
+    pos: { x: -1.12, y: 0.62 - frac * 1.24, z: Math.sin((frac - 0.5) * Math.PI) * 0.24 },
+    activation: focused ? w : w * 0.25,
+    size: 0.85 + w * 1.1,
+    tone: focused ? 'pos' : 'neutral',
+    badge: `${fixedDp(w * 100, 1)}%`,
+    detail: `Specialist: ${MODULE_NAMES[m] ?? m}\nMeasured routing share: ${fixedDp(w * 100, 1)}%\nRepresentation RMS: ${fixedDp(rms, 3)}`,
+   });
+   edges.push({
+    from: `spec-${m}`,
+    to: 'fuse-core',
+    signal: focused ? w : w * 0.12,
+    weight: Math.max(0.15, w),
+    kind: 'flow',
+   });
+  });
+
+  // Fusion hub
+  const memRms = measurement.memory_rms?.[at] ?? 0.5;
+  nodes.push({
+   id: 'fuse-core',
+   layerId: 'fuse',
+   label: 'Routing Gate',
+   pos: { x: -0.56, y: 0, z: 0 },
+   activation: Math.min(1, memRms),
+   size: 1.35,
+   tone: 'pos',
+   detail: `Softmax routing & specialist fusion\nActive specialists: ${mods.length}\nMemory RMS: ${fixedDp(memRms, 3)}`,
+  });
+
+  // GRU hidden memory lattice (up to 12 measured units in a 3D 4×3 grid)
+  const hidRow = (measurement.hidden[at] ?? []).slice(0, 12);
+  const cols = hidRow.length > 4 ? 3 : Math.max(1, hidRow.length);
+  const rows = Math.max(1, Math.ceil(hidRow.length / cols));
+  hidRow.forEach((v, idx) => {
+   const c = idx % cols;
+   const r = Math.floor(idx / cols);
+   const y = rows > 1 ? 0.52 - (r / (rows - 1)) * 1.04 : 0;
+   const z = cols > 1 ? -0.36 + (c / (cols - 1)) * 0.72 : 0;
+   nodes.push({
+    id: `gru-${idx}`,
+    layerId: 'gru',
+    label: `GRU h${idx + 1}`,
+    pos: { x: 0.0, y, z },
+    activation: Math.tanh(v),
+    size: 0.78 + Math.min(0.45, Math.abs(v) * 0.5),
+    tone: v >= 0 ? 'pos' : 'neg',
+    detail: `Measured GRU hidden unit h${idx + 1}\nState value: ${fixedDp(v, 3)}\nMonth: ${trace.months[at]}`,
+   });
+   edges.push({ from: 'fuse-core', to: `gru-${idx}`, signal: v, weight: Math.max(0.15, Math.abs(v)), kind: 'flow' });
+  });
+
+  // Temporal attention ring (top 6 recent prefix steps)
+  const attnFull = measurement.attention[at] ?? [];
+  const startIdx = Math.max(0, attnFull.length - 6);
+  const attnSlice = attnFull.slice(startIdx);
+  const attnIds: string[] = [];
+  if (attnSlice.length > 0) {
+   attnSlice.forEach((aw, i) => {
+    const mLabel = trace.months[startIdx + i] ?? `t-${attnSlice.length - i}`;
+    const frac = attnSlice.length > 1 ? i / (attnSlice.length - 1) : 0.5;
+    const id = `attn-${i}`;
+    attnIds.push(id);
+    nodes.push({
+     id,
+     layerId: 'attn',
+     label: `Attn ${mLabel}`,
+     pos: { x: 0.56, y: 0.54 - frac * 1.08, z: Math.cos(frac * Math.PI) * 0.24 },
+     activation: aw,
+     size: 0.8 + aw * 1.4,
+     tone: 'attn',
+     badge: aw >= 0.12 ? `${fixedDp(aw * 100, 0)}%` : undefined,
+     detail: `Temporal attention on ${mLabel}\nWeight: ${fixedDp(aw * 100, 1)}% of prefix attention`,
+    });
+    // Connect representative GRU units into attention ring
+    hidRow.slice(0, 4).forEach((hv, j) => {
+     edges.push({ from: `gru-${j}`, to: id, signal: aw * (hv >= 0 ? 1 : -1), weight: Math.max(0.12, aw), kind: 'attention' });
+    });
+   });
+  } else {
+   attnIds.push('attn-pass');
+   nodes.push({
+    id: 'attn-pass',
+    layerId: 'attn',
+    label: 'Last State',
+    pos: { x: 0.56, y: 0, z: 0 },
+    activation: 0.6,
+    size: 1.0,
+    tone: 'attn',
+    detail: 'Temporal attention disabled — passing final GRU memory state directly to task heads.',
+   });
+   hidRow.slice(0, 4).forEach((hv, j) => {
+    edges.push({ from: `gru-${j}`, to: 'attn-pass', signal: hv, weight: Math.abs(hv) + 0.2, kind: 'attention' });
+   });
+  }
+
+  // Task head output orbs
+  const probs = measurement.probabilities[at] ?? [];
+  trace.tasks.forEach((tk, i) => {
+   const pv = probs[i] ?? 0;
+   const frac = trace.tasks.length > 1 ? i / (trace.tasks.length - 1) : 0.5;
+   const id = `head-${tk}`;
+   nodes.push({
+    id,
+    layerId: 'heads',
+    label: TASK_NAMES[tk] ?? tk,
+    pos: { x: 1.12, y: 0.6 - frac * 1.2, z: Math.sin((frac - 0.5) * Math.PI) * 0.2 },
+    activation: pv,
+    size: 1.1 + pv * 0.7,
+    tone: 'output',
+    badge: `${fixedDp(pv * 100, 1)}%`,
+    detail: `Task head: ${TASK_NAMES[tk] ?? tk}\nRaw measured probability: ${fixedDp(pv * 100, 1)}%\nMonth: ${trace.months[at]}`,
+   });
+   attnIds.forEach((aid, ai) => {
+    const aw = attnSlice[ai] ?? 0.5;
+    edges.push({ from: aid, to: id, signal: pv * aw, weight: Math.max(0.15, pv), kind: 'flow' });
+   });
+  });
+
+  return { layers, nodes, edges };
+ }, [at, focusModule, measurement, trace]);
  const training=d?.training,preview=d?.preview_training;
  const progress=[['Full research training',training],['Inspection checkpoint',preview]].filter(([,p])=>p) as [string,TrainingProgress][];
  return <Panel className="ml-signal-panel" title="Live modular signal flow" sub="Measured states from an actual saved checkpoint. Moving signals connect specialists, sequence memory, attention and task outputs. Measurements control line strength and node brightness; motion illustrates flow.">
@@ -59,13 +213,30 @@ export function LiveModularFlow(){
    <div className="ml-analysis-controls"><button className="ml-btn" disabled={at===0} onClick={()=>seek(at-1)}>Previous month</button><button className="ml-btn" disabled={at>=trace.months.length-1} onClick={()=>seek(at+1)}>Next month</button><label>Focus specialist <select aria-label="Focus measured specialist" className="ml-btn" value={focusModule} onChange={e=>setFocusModule(e.target.value)}><option value="">All specialists</option>{measurement.modules.map((name:string)=><option key={name} value={name}>{MODULE_NAMES[name]??name}</option>)}</select></label><label>Replay speed <select aria-label="Measured replay speed" className="ml-btn" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select></label><label>Jump to month <select aria-label="Jump to measured month" className="ml-btn" value={at} onChange={e=>seek(Number(e.target.value))}>{trace.months.map((m:string,i:number)=><option key={m} value={i}>{m}</option>)}</select></label><button className="ml-btn" onClick={()=>setReference({month:trace.months[at],probabilities:[...measurement.probabilities[at]],identity})}>Pin comparison month</button><button className="ml-btn" onClick={()=>exportObservations('ml-measured-snapshot',[],{month:trace.months[at],seed,checkpoint:trace.trained_at,input_digest:trace.input_digest,inferred_at:trace.inferred_at,routing:measurement.routing[at],modules:measurement.modules,tasks:trace.tasks,raw_probabilities:measurement.probabilities[at],scope:'measured checkpoint inspection, not an out-of-sample forecast'})}>Export measured snapshot</button></div>
    <div className="ml-timeline-caption"><span>SEQUENCE TIMELINE</span><strong>{trace.months[at]}</strong><span>{at+1} / {trace.months.length} months</span></div>
    <RangeSlider label="Measured month" value={at} min={0} max={trace.months.length-1} step={1} onChange={v=>{setPlaying(false);setFollow(false);setStep(v);}}/>
-   <div className="ml-canvas-toolbar"><span><i/> Measured signal architecture</span><button className="ml-btn" aria-pressed={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Compact canvas':'Expand canvas'}</button></div>
-   <div className="ml-canvas-frame overflow-x-auto"><div className="min-w-[650px] relative ml-flow" style={{height:canvasHeight}} tabIndex={0} role="group" aria-label="Measured network canvas. Arrow keys step months; Home and End jump to sequence boundaries." onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();seek(e.key==='Home'?0:e.key==='End'?trace.months.length-1:at+(e.key==='ArrowLeft'?-1:1));}}}>
-    <div className="ml-flow-floor" aria-hidden/>
-    <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>{[[1,29],[31,44],[46,62],[64,78],[80,99]].map(([a,b],i)=><polygon key={i} points={[flowPoint(a,3),flowPoint(b,3),flowPoint(b,97),flowPoint(a,97)].map(p=>p.join(',')).join(' ')} fill={theme.series[i===3?1:0]} fillOpacity={.045} stroke={theme.muted} strokeOpacity={.16} strokeWidth={.12}/>)}</svg>
-    <div className="absolute inset-0 z-[1]"><EChart option={graph!} height={canvasHeight} merge ariaLabel="Measured modular neural signal flow" onReady={chart=>{chart.off('click');chart.on('click',(event:unknown)=>{const data=(event as {data?:{tip?:unknown;measuredMonth?:unknown}}).data;const tip=data?.tip;if(typeof tip==='string')setInspection(String(data?.measuredMonth??'Month unavailable')+' · '+tip.replace(/<br\s*\/?\s*>/gi,' · ').replace(/<[^>]*>/g,''));});}}/></div>
-    <div className="absolute inset-0 pointer-events-none z-[2] ml-stage-labels font-mono text-text-secondary">{[[3,'SPECIALISTS'],[32,'FUSION'],[47,'GRU MEMORY'],[65,'ATTENTION'],[77,'TASK HEADS']].map(([x,label])=><span key={label} className="absolute" style={{left:`${x}%`,top:'5%'}}>{label}</span>)}</div>
-   </div></div>
+   <div className="ml-canvas-toolbar"><span><i/> Measured signal architecture</span><div className="flex items-center gap-1.5"><button type="button" className="stage-3d-btn" data-active={canvasMode==='3d'} onClick={()=>setCanvasMode('3d')}><Box className="w-3 h-3"/> 3D Neural Core</button><button type="button" className="stage-3d-btn" data-active={canvasMode==='2d'} onClick={()=>setCanvasMode('2d')}><Layers className="w-3 h-3"/> 2D Signal Flow</button><button className="ml-btn" aria-pressed={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?'Compact canvas':'Expand canvas'}</button></div></div>
+   {canvasMode==='3d'&&modular3D?(
+    <div className="ml-canvas-frame" tabIndex={0} role="group" aria-label="Measured network canvas. Arrow keys step months; Home and End jump to sequence boundaries." onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();seek(e.key==='Home'?0:e.key==='End'?trace.months.length-1:at+(e.key==='ArrowLeft'?-1:1));}}}>
+     <NeuralGraph3D
+      title={`Live Modular Neural Core · ${trace.months[at]}`}
+      subtitle={`Seed ${seed+1} · Specialists → Fusion → GRU Tensor → Attention → Task Heads`}
+      ariaLabel="Measured modular neural signal flow"
+      layers={modular3D.layers}
+      nodes={modular3D.nodes}
+      edges={modular3D.edges}
+      height={canvasHeight}
+      animatePhotons={moving}
+      statusPill={`${trace.months[at]} · Seed ${seed+1}`}
+      onSelectNode={node=>setInspection(node?`${trace.months[at]} · ${node.label} · ${node.detail.replace(/\n/g,' · ')}`:'')}
+     />
+    </div>
+   ):(
+    <div className="ml-canvas-frame overflow-x-auto"><div className="min-w-[650px] relative ml-flow" style={{height:canvasHeight}} tabIndex={0} role="group" aria-label="Measured network canvas. Arrow keys step months; Home and End jump to sequence boundaries." onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();seek(e.key==='Home'?0:e.key==='End'?trace.months.length-1:at+(e.key==='ArrowLeft'?-1:1));}}}>
+     <div className="ml-flow-floor" aria-hidden/>
+     <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>{[[1,29],[31,44],[46,62],[64,78],[80,99]].map(([a,b],i)=><polygon key={i} points={[flowPoint(a,3),flowPoint(b,3),flowPoint(b,97),flowPoint(a,97)].map(p=>p.join(',')).join(' ')} fill={theme.series[i===3?1:0]} fillOpacity={.045} stroke={theme.muted} strokeOpacity={.16} strokeWidth={.12}/>)}</svg>
+     <div className="absolute inset-0 z-[1]"><EChart option={graph!} height={canvasHeight} merge ariaLabel="Measured modular neural signal flow" onReady={chart=>{chart.off('click');chart.on('click',(event:unknown)=>{const data=(event as {data?:{tip?:unknown;measuredMonth?:unknown}}).data;const tip=data?.tip;if(typeof tip==='string')setInspection(String(data?.measuredMonth??'Month unavailable')+' · '+tip.replace(/<br\s*\/?\s*>/gi,' · ').replace(/<[^>]*>/g,''));});}}/></div>
+     <div className="absolute inset-0 pointer-events-none z-[2] ml-stage-labels font-mono text-text-secondary">{[[3,'SPECIALISTS'],[32,'FUSION'],[47,'GRU MEMORY'],[65,'ATTENTION'],[77,'TASK HEADS']].map(([x,label])=><span key={label} className="absolute" style={{left:`${x}%`,top:'5%'}}>{label}</span>)}</div>
+    </div></div>
+   )}
    <div className="ml-inspection-card" aria-live="polite"><b>Pinned node inspection</b><p className="mt-1">{inspection||'Click any network node or connection to keep its measured details here. Values describe the month shown when clicked.'}</p>{inspection&&<button className="ml-btn mt-2" onClick={()=>setInspection('')}>Clear inspection</button>}</div>
    <div className="grid md:grid-cols-2 gap-3 mt-3"><div className="border border-border rounded p-3 text-xs"><b>Specialist routing · {trace.months[at]}</b>{measurement.modules.map((name:string,i:number)=><div key={name} className="ml-value-row"><div><span>{MODULE_NAMES[name]??name}</span><strong>{number(measurement.routing[at]?.[i]*100,1)}%</strong></div><div className="ml-value-track" aria-hidden><span style={{width:`${Math.max(0,Math.min(100,(measurement.routing[at]?.[i]??0)*100))}%`}}/></div></div>)}</div><div className="border border-border rounded p-3 text-xs"><b>Raw task outputs · {trace.months[at]}</b>{trace.tasks.map((task:string,i:number)=>{const value=measurement.probabilities[at]?.[i],before=reference?.identity===identity?reference.probabilities[i]:null;return <div key={task} className="ml-value-row ml-output-row"><div><span>{TASK_NAMES[task]??task}</span><span>{value==null?'—':number(value*100,1)+'%'}{before!=null&&value!=null?' · Δ '+number((value-before)*100,1)+' pp':''}</span></div><div className="ml-value-track" aria-hidden><span style={{width:`${value==null?0:Math.max(0,Math.min(100,value*100))}%`}}/></div></div>;})}{reference&&<p className="text-text-tertiary mt-3">{reference.identity===identity?'Compared with '+reference.month+'. Same saved checkpoint and seed; prefix inference comparison, not historical forecast performance.':'Comparison withheld: checkpoint, input digest or seed changed. Pin a new reference.'}<button className="ml-btn ml-2" onClick={()=>setReference(null)}>Clear reference</button></p>}</div></div>
    <p className="text-[10px] text-text-tertiary mt-2">Blue: routing and state flow · gold: temporal attention. Memory nodes group monthly states; hover for measured values. Lines summarize stages rather than individual neural weights.</p>
