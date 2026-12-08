@@ -558,6 +558,28 @@ async def ml_comparisons(request: Request):
             'protocol': comparison.PROTOCOL}
 
 
+@router.get('/api/v1/ml/diagnostics')
+async def ml_diagnostics(request: Request):
+    """Per task: the Model Confidence Set, the best model and which models significantly beat the champion."""
+    from api.ml import forecast_diagnostics
+    _user(request)
+    return await asyncio.to_thread(forecast_diagnostics.summary)
+
+
+@router.get('/api/v1/ml/diagnostics/{task}')
+async def ml_diagnostics_task(task: str, request: Request):
+    """One task: MCS p-values, Diebold–Mariano and fluctuation tests against the champion, Murphy decomposition."""
+    from api.ml import forecast_diagnostics
+    from api.ml.tasks import TASKS
+    _user(request)
+    if task not in TASKS:
+        raise HTTPException(404, 'Unknown task')
+    out = await asyncio.to_thread(forecast_diagnostics.task_diagnostics, task)
+    if out is None:
+        raise HTTPException(404, 'No published walk-forward record for this task yet')
+    return out
+
+
 @router.get('/api/v1/ml/promotion-policy')
 async def ml_promotion_policy(request: Request):
     from api.ml.forecast_contract import policy, REASONS

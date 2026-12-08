@@ -42,10 +42,50 @@ export function AutonomousStatus(){
  {s.debate&&<p className="mt-3 text-xs text-text-secondary">Evidence debate: {s.debate.status?.replace(/_/g,' ')}{s.debate.reason?` · ${s.debate.reason}`:''}</p>}
  {validationPending&&<p className="mt-2 text-xs text-text-secondary">Learning completed. Deployment is waiting for independently observed outcomes; the existing served model stays active.</p>}
  {s.last_run&&<p className="mt-2 text-xs">Last decision: {String(s.last_run.reason??s.last_run.status??'Recorded').replace(/_/g,' ')}{s.last_run.source_failures?.length?` · ${s.last_run.source_failures.length} source/extraction checks need a retry`:''}</p>}
- {f&&<details className="mt-3 text-xs"><summary className="cursor-pointer">Research forecasts · {f.graph_nodes} graph nodes · recorded {time(f.origin)}</summary><p className="my-2 text-text-secondary">These values are research outputs. “Raw” means that cell lacks sufficient calibration data.</p><div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th className="text-left">Task</th>{f.horizons.map((h:number)=><th key={h}>{h} month</th>)}</tr></thead><tbody>{f.tasks.map((task:string,j:number)=><tr key={task}><td className="py-2">{LABELS[task]??task}</td>{f.horizons.map((h:number,i:number)=><td key={h} className="text-center">{fixedDp((f.probabilities[i][j]*100), 1)}%{!f.calibration_ready[i][j]&&<span className="text-text-tertiary"> raw</span>}</td>)}</tr>)}</tbody></table></div><p className="mt-2 text-text-tertiary">{s.foundation_history} {s.evaluation?.note}</p></details>}
+ {f && <ForecastMatrix forecast={f}/>}
+ {f && <p className="mt-2 text-text-tertiary">{s.foundation_history} {s.evaluation?.note}</p>}
  {!!d.recent_events?.length&&<details className="mt-3 text-xs"><summary className="cursor-pointer">Recent cited events ({d.recent_events.length})</summary><ul className="mt-2 space-y-3">{d.recent_events.map((e,i)=><li key={i} className="rounded border border-border p-2"><b>{e.entity} · {e.action?.replace(/_/g,' ')}</b><p className="mt-1">{e.evidence}</p><div className="mt-1 text-text-tertiary">Observed {time(e.available_at)} · extraction confidence {typeof e.confidence==='number'?`${Math.round(e.confidence*100)}% (uncalibrated)`:'not reported'}</div>{typeof e.source_url==='string'&&e.source_url.startsWith('https://')&&<a href={e.source_url} target="_blank" rel="noreferrer" className="text-blue underline">Original source</a>}</li>)}</ul></details>}
  {(d.failure!=null||d.job?.error)&&<p className="mt-3 text-xs text-red" role="alert">{d.failure?.message??d.job.error}</p>}
  <p className="mt-3 text-[11px] text-text-tertiary">{d.schedule} Data collected now are not backfilled as historical point-in-time observations.</p>
  </>}{message&&<p className="mt-2 text-xs" role="status">{message}</p>}
  </Panel>;
+}
+
+function ForecastMatrix({forecast}: {forecast: NonNullable<AutonomousStatusResponse['forecast']>}) {
+ const [calibratedOnly, setCalibratedOnly] = useState(false);
+ const [selected, setSelected] = useState('all');
+ const {tasks, horizons, probabilities, calibration_ready: ready} = forecast;
+ const horizon = horizons.some(h => String(h) === selected) ? selected : 'all';
+ const columns = horizons.map((months, index) => ({months, index}))
+   .filter(col => horizon === 'all' || String(col.months) === horizon);
+ return <section aria-label="Research forecast matrix" className="mt-4 rounded-md border border-border bg-surface-1 p-3">
+   <div className="flex flex-wrap items-end justify-between gap-3">
+     <div><h3 className="text-sm font-semibold">Research forecasts</h3>
+       <p className="text-xs text-text-secondary">Recorded {time(forecast.origin)}{forecast.graph_nodes != null && ` · ${forecast.graph_nodes} graph nodes`}</p></div>
+     <div className="flex flex-wrap items-center gap-3 text-xs">
+       <select aria-label="Forecast horizon" className="rounded border border-border bg-surface-2 p-1" value={horizon} onChange={e=>setSelected(e.target.value)}>
+         <option value="all">All horizons</option>
+         {horizons.map(h=><option key={h} value={h}>{h} {h===1?'month':'months'}</option>)}
+       </select>
+       <label><input type="checkbox" checked={calibratedOnly} onChange={e=>setCalibratedOnly(e.target.checked)}/> Calibrated only</label>
+     </div>
+   </div>
+   <div className="mt-3 overflow-x-auto"><table className="w-full text-xs"><caption className="sr-only">Research event probabilities by task and horizon</caption>
+     <thead><tr><th scope="col" className="text-left">Forecast event</th>{columns.map(col=><th scope="col" key={col.months}>{col.months}m</th>)}</tr></thead>
+     <tbody>{tasks.map((task,j)=><tr key={task} className="border-t border-border">
+       <th scope="row" className="p-2 text-left font-medium">{LABELS[task]??task}</th>
+       {columns.map(({months,index})=>{
+         const value=probabilities[index]?.[j], calibrated=ready[index]?.[j]===true;
+         const valid=Number.isFinite(value) && value>=0 && value<=1;
+         return <td key={months} className="min-w-20 p-2 text-center">
+           {valid && (!calibratedOnly || calibrated) ? <>
+             <span className="font-mono">{fixedDp(100*value,1)}%</span>
+             {!calibrated && <span className="text-text-tertiary"> raw</span>}
+             <div aria-hidden="true" className="mt-1 h-1 overflow-hidden rounded bg-surface-3"><div className={calibrated?'h-full bg-blue':'h-full bg-text-tertiary'} style={{width:`${value*100}%`}}/></div>
+           </> : <span className="text-text-tertiary">{valid?'Uncalibrated':'Unavailable'}</span>}
+         </td>;
+       })}
+     </tr>)}</tbody></table></div>
+   <p className="mt-2 text-2xs text-text-tertiary">Bar length shows event probability. Raw estimates have insufficient calibration evidence.</p>
+ </section>;
 }

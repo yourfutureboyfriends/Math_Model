@@ -105,9 +105,9 @@ export function AlertsPanel({
       {/* Panel */}
       <div
         className={cn(
-          'fixed top-16 right-0 bottom-0 w-80 bg-surface-1 border-l border-border z-50',
+          'fixed top-16 right-0 bottom-0 w-80 max-w-full bg-surface-1 border-l border-border z-50',
           'transform transition-transform duration-200 ease-out',
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+          isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
         )}
       >
         {/* Header */}

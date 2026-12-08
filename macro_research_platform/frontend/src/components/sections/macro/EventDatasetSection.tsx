@@ -5,6 +5,7 @@
  * Backend: /api/v1/research/events (api/event_dataset.py).
  */
 import { useEffect, useState } from 'react';
+import { EChart } from '@/components/charts/EChart';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
@@ -22,6 +23,25 @@ export function EventDatasetSection() {
   const [s, setS] = useState<EventSummaryResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ideaId, setIdeaId] = useState('');
+  const [houseView, setHouseView] = useState('');
+  const [decisionAction, setDecisionAction] = useState('hold');
+  const [decisionStatus, setDecisionStatus] = useState('');
+  async function saveDecision(period: string) {
+    const paperIdea = s?.inflation_pilot?.paper_link_supported && ideaId ? Number(ideaId) : null;
+    try {
+      const response = await fetch('/api/v1/research/events/inflation-decision', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({period, view: Number(houseView), action: decisionAction, paper_idea_id: paperIdea}),
+      });
+      const data = await response.json();
+      if (response.ok && paperIdea !== null && data.paper_idea_id !== paperIdea) {
+        setDecisionStatus('Decision saved. The API did not confirm the paper idea link.');
+        return;
+      }
+      setDecisionStatus(response.ok ? `Recorded decision ${data.decision_id.slice(0,12)}` : String(data.detail));
+    } catch (error) { setDecisionStatus(errorMessage(error)); }
+  }
   const [shock,setShock] = useState('1');
   const magnitude = shock.trim() ? Number(shock) : NaN;
   const [nonce, setNonce] = useState(0);
@@ -69,6 +89,38 @@ export function EventDatasetSection() {
         {err ? null : !d || !s ? <div className="text-2xs text-text-tertiary flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" />Building the dataset (first time ≈ 20 s)…</div> : (<>
           <div>
             <div className="text-2xs text-text-tertiary uppercase mb-1">Reaction per 1 s.d. surprise — {s.events} events ({horizon === 'h0' ? 'first close after the release' : 'five sessions later'})</div>
+            {s.inflation_pilot && <div className="mb-2 border border-border p-2">
+              <strong>US headline CPI · seasonally adjusted monthly first print</strong>
+              <div>{s.inflation_pilot.issued ? `Last shadow issuance · ${s.inflation_pilot.issued.period}: ${f(s.inflation_pilot.issued.estimate)}% · last print ${f(s.inflation_pilot.issued.baseline)}% · issued ${s.inflation_pilot.issued.recorded_at}` : 'Awaiting first scheduled shadow forecast'}</div>
+              {s.inflation_pilot.issued && <div>Inputs through {s.inflation_pilot.issued.inputs_through} · snapshot <a className="underline" href={`/api/v1/research/events/inflation-evidence?period=${s.inflation_pilot.issued.period}`} target="_blank" rel="noreferrer">{s.inflation_pilot.issued.snapshot.slice(0,12)}</a> · historical 90th percentile absolute error {f(s.inflation_pilot.issued.empirical_radius,3)} pp</div>}
+              {s.inflation_pilot.issued?.adaptive && <div>Adaptive shadow forecast · {f(s.inflation_pilot.issued.adaptive.estimate,3)}% · {f(100*s.inflation_pilot.issued.adaptive.ridge_weight,1)}% ridge weight from {s.inflation_pilot.issued.adaptive.origins} historical forecast errors</div>}
+              {s.inflation_pilot.scored?.adaptive_error != null && <div>Settled adaptive error · {s.inflation_pilot.scored.period} · {f(s.inflation_pilot.scored.adaptive_error,3)} pp</div>}
+              {s.inflation_pilot.latest_cycle && <div>Last CPI job · {s.inflation_pilot.latest_cycle.recorded_at} · {s.inflation_pilot.latest_cycle.status}</div>}
+              {s.inflation_pilot.issued?.challenger && <div>Neural challenger · {s.inflation_pilot.issued.challenger.estimate == null ? s.inflation_pilot.issued.challenger.status : `${f(s.inflation_pilot.issued.challenger.estimate,3)}% for ${s.inflation_pilot.issued.period}`}</div>}
+              {s.inflation_pilot.scored && <div>Latest scored shadow forecast · {s.inflation_pilot.scored.period} · first print {f(s.inflation_pilot.scored.actual)}% · ridge error {f(s.inflation_pilot.scored.error,3)} pp{s.inflation_pilot.scored.challenger_error != null && ` · neural error ${f(s.inflation_pilot.scored.challenger_error,3)} pp`}</div>}
+              {s.inflation_pilot.issued && !s.inflation_pilot.decision_open && <div>Decision window closed for {s.inflation_pilot.issued.period}</div>}
+              {s.inflation_pilot.issued && s.inflation_pilot.decision_open && <form onSubmit={e => { e.preventDefault(); void saveDecision(s.inflation_pilot!.issued!.period); }}>
+                <label>House CPI forecast (%) <input className={sel} type="number" step="any" required value={houseView} onChange={e => setHouseView(e.target.value)}/></label>
+                <select aria-label="Desk decision" className={sel} value={decisionAction} onChange={e => setDecisionAction(e.target.value)}>
+                  {['hold', 'review exposure', 'retain exposure'].map(action => <option key={action}>{action}</option>)}
+                </select>
+                {s.inflation_pilot.paper_link_supported ? <label>Paper trade idea ID (optional) <input className={sel} type="number" min="1" step="1" value={ideaId} onChange={e => setIdeaId(e.target.value)}/></label> : <span>Paper linking unavailable on this API version.</span>}
+                <button className={sel}>Record desk decision</button> <span role="status">{decisionStatus}</span>
+              </form>}
+              {s.inflation_pilot.desk_review && <div>Your latest scored decision · {s.inflation_pilot.desk_review.period} · {s.inflation_pilot.desk_review.action} · house forecast {f(s.inflation_pilot.desk_review.house_view)}% · first print {f(s.inflation_pilot.desk_review.actual)}% · signed errors: house {f(s.inflation_pilot.desk_review.house_error,3)} pp, model {f(s.inflation_pilot.desk_review.model_error,3)} pp</div>}
+              {s.inflation_pilot.desk_review?.paper && <div>Paper idea #{s.inflation_pilot.desk_review.paper.idea_id} · {s.inflation_pilot.desk_review.paper.status} · signed quantity {f(s.inflation_pilot.desk_review.paper.position)} · fees and taxes {f(s.inflation_pilot.desk_review.paper.costs)} {s.inflation_pilot.desk_review.paper.currency} · net realised P&amp;L {f(s.inflation_pilot.desk_review.paper.net_pnl)} {s.inflation_pilot.desk_review.paper.currency}</div>}
+              <div>Historical replay · {s.inflation_pilot.origins} forecasts · latest {s.inflation_pilot.assessed} mean absolute error in percentage points: ridge {f(s.inflation_pilot.model_mae,3)}, last print {f(s.inflation_pilot.baseline_mae,3)}</div>
+              {!!s.inflation_pilot.replay_history?.length && <CpiReplayChart rows={s.inflation_pilot.replay_history} mae={s.inflation_pilot.adaptive_mae}/>}
+              <div>Replay interval coverage {f(s.inflation_pilot.interval_coverage == null ? null : 100*s.inflation_pilot.interval_coverage, 1)}% · mean width {f(s.inflation_pilot.interval_width,3)} pp</div>
+              {s.inflation_pilot.paired_performance && <div>
+                Prospective neural comparison · {s.inflation_pilot.paired_performance.paired}/{s.inflation_pilot.paired_performance.matured} settled releases with both estimates · {s.inflation_pilot.paired_performance.awaiting_print} awaiting first print
+                {s.inflation_pilot.paired_performance.paired > 0 && <> · paired MAE: ridge {f(s.inflation_pilot.paired_performance.ridge_mae,3)} pp · neural {f(s.inflation_pilot.paired_performance.neural_mae,3)} pp</>}
+              </div>}
+              {s.inflation_pilot.paired_performance?.review && <div>Neural versus ridge · {s.inflation_pilot.paired_performance.review.status} · review at {s.inflation_pilot.paired_performance.review.required} settled releases{s.inflation_pilot.paired_performance.review.lower_gain_pp != null && <> · lower gain bound {f(s.inflation_pilot.paired_performance.review.lower_gain_pp,3)} pp</>}</div>}
+              {s.inflation_pilot.promotion && <div>Ridge versus last print · {s.inflation_pilot.promotion.status} · {s.inflation_pilot.promotion.observed}/{s.inflation_pilot.promotion.required} scored releases</div>}
+              {s.inflation_pilot.latest_replay && <div>Latest replay · {s.inflation_pilot.latest_replay.period} · estimate {f(s.inflation_pilot.latest_replay.estimate)}% · first print {f(s.inflation_pilot.latest_replay.actual)}%</div>}
+              <div className="text-text-tertiary">ALFRED CPIAUCSL · {s.inflation_pilot.version}</div>
+            </div>}
             {s.opinion && <div className="mb-2 border border-border p-2">
               <strong>ML second opinion · next release surprise</strong>
               <div>{s.opinion.status}{s.opinion.forecast != null && ` · ${f(s.opinion.forecast)} standard deviations versus the proxy expectation`}</div>
@@ -107,4 +159,30 @@ export function EventDatasetSection() {
       </div>
     </div>
   );
+}
+
+type ReplayRows = NonNullable<NonNullable<EventSummaryResponse['inflation_pilot']>['replay_history']>;
+
+function CpiReplayChart({ rows, mae }: { rows: ReplayRows; mae?: number | null }) {
+  const [weights, setWeights] = useState(false);
+  return <section className="my-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <strong>Historical CPI replay · adaptive MAE {f(mae,3)} pp</strong>
+      <select aria-label="CPI replay chart" className={sel} value={weights ? 'weights' : 'forecasts'}
+        onChange={e => setWeights(e.target.value === 'weights')}>
+        <option value="forecasts">Forecasts and first prints</option>
+        <option value="weights">Ridge share of blend</option>
+      </select>
+    </div>
+    <EChart height={260} ariaLabel={weights ? 'Historical ridge weight in percent' : 'Monthly CPI forecasts and first prints in percent'} option={{
+      grid: {top: 48, bottom: 30, left: 50, right: 20},
+      tooltip: {trigger: 'axis'}, legend: {show: true},
+      xAxis: {type: 'category', data: rows.map(r => r.period)},
+      yAxis: {type: 'value', axisLabel: {formatter: '{value}%'}, ...(weights ? {min: 0, max: 100} : {})},
+      series: weights ? [{type: 'bar', name: 'Ridge share', data: rows.map(r => +(100*r.adaptive.ridge_weight).toFixed(1))}]
+        : [{name: 'First print', data: rows.map(r => r.actual)}, {name: 'Adaptive', data: rows.map(r => r.adaptive.estimate)},
+           {name: 'Ridge', data: rows.map(r => r.estimate)}, {name: 'Last print', data: rows.map(r => r.baseline)}]
+          .map(series => ({...series, type: 'line', symbolSize: 4})),
+    }}/>
+  </section>;
 }

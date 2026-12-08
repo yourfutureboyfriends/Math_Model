@@ -36,6 +36,7 @@ source, QuantConnect's alternative datasets.
 from __future__ import annotations
 
 import json
+import math
 import logging
 import os
 import re
@@ -627,6 +628,8 @@ def custom_sources(code: str) -> List[Dict[str, Any]]:
     sandbox). Raises with the reason when a source cannot be served to LEAN."""
     from api.quant import sandbox
     found = sandbox.discover(code)
+    if found.get("error"):
+        raise LeanError(f"Custom data discovery failed: {found['error']}")
     recs = found.get("custom_sources") or []
     urls = []
     for r in recs:
@@ -730,14 +733,20 @@ def _ql_hourly(sym):
     return sym is not None and (sym in _QL_HOUR or (sym == "*" and bool(_QL_HOUR)))
 
 
+def _ql_resolution_change(what):
+    if {bool((overrides or {}).get("strict_resolution"))!r}:
+        raise ValueError("Requested bar resolution unavailable: " + what)
+    _ql_note(what)
+
+
 def _ql_res(x, where, sym=None):
     if type(x).__name__ == "Resolution" and str(x).split(".")[-1].capitalize() in _QL_FINE:
         name = str(x).split(".")[-1].upper()
         if _ql_hourly(sym):
             if name != "HOUR":
-                _ql_note(f"{{where}}: Resolution.{{name}} served as hourly (free intraday data is hourly)")
+                _ql_resolution_change(f"{{where}}: Resolution.{{name}} served as hourly (free intraday data is hourly)")
             return _ql_ai.Resolution.HOUR
-        _ql_note(f"{{where}}: Resolution.{{name}} served as daily (no free intraday data for it)")
+        _ql_resolution_change(f"{{where}}: Resolution.{{name}} served as daily (no free intraday data for it)")
         return _ql_ai.Resolution.DAILY
     return x
 
@@ -750,9 +759,9 @@ def _ql_wrap(name):
             if key in k:
                 k[key] = _ql_res(k[key], name, sym)
         if name.lower().replace("_", "") in ("addequity", "addcrypto", "addforex", "addcfd", "addindex") and \\
-                not any(type(x).__name__ == "Resolution" for x in a) and "resolution" not in k:
+                not any(type(x).__name__ == "Resolution" for x in a) and "resolution" not in k and "Resolution" not in k:
             hourly = _ql_hourly(sym)
-            _ql_note(f"{{name}}: no resolution given (LEAN's default is minute) — served as {{'hourly' if hourly else 'daily'}}")
+            _ql_resolution_change(f"{{name}}: no resolution given (LEAN's default is minute) — served as {{'hourly' if hourly else 'daily'}}")
             k["resolution"] = _ql_ai.Resolution.HOUR if hourly else _ql_ai.Resolution.DAILY
         return getattr(super(zzQuantLabDaily, self), name)(*a, **k)
     call.__name__ = name
@@ -770,7 +779,7 @@ class zzQuantLabDaily({cls}):
                 _f(self)
                 break
         if str(self.UniverseSettings.Resolution).split(".")[-1].capitalize() in _QL_FINE:
-            _ql_note(f"universe_settings.resolution {{self.UniverseSettings.Resolution}} served as daily")
+            _ql_resolution_change(f"universe_settings.resolution {{self.UniverseSettings.Resolution}} served as daily")
             self.UniverseSettings.Resolution = _ql_ai.Resolution.Daily
         if _QL_START:
             y, m, d = (int(x) for x in _QL_START.split("-"))
@@ -1033,7 +1042,7 @@ def _execute(ctx: Dict[str, Any], job: Optional[Any] = None, timeout: int = 1800
             if str(parent) != ".":
                 (algo_dir / parent / "__init__.py").touch()
     (algo_dir / "main.py").write_text((custom_prelude(ctx["mapping"]) if ctx["mapping"] else "") + ctx["main"]
-                                      + daily_wrapper(ctx["qc"]["class"], ctx["hour"]["tickers"], overrides))
+                                      + daily_wrapper(ctx["qc"]["class"], ctx["hour"]["tickers"], {**(overrides or {}), "strict_resolution": ctx.get("strict_resolution", False)}))
     name = f"qlean-{uuid.uuid4().hex[:12]}"
     log_path = tmp / f"lean{k}.log"
     try:
@@ -1085,11 +1094,12 @@ def _execute(ctx: Dict[str, Any], job: Optional[Any] = None, timeout: int = 1800
             pass
 
 
-def run(code: str, job: Optional[Any] = None, timeout: int = 1800, through_today: bool = False) -> Dict[str, Any]:
+def run(code: str, job: Optional[Any] = None, timeout: int = 1800, through_today: bool = False, strict_resolution: bool = False) -> Dict[str, Any]:
     """Backtest a QuantConnect algorithm on real LEAN. Returns LEAN's statistics, equity curve, orders and final
     holdings. through_today: run to the latest data whatever end date the algorithm sets (paper trading)."""
     say = (lambda m: job.progress(m)) if job is not None else (lambda m: None)
     ctx = _setup(code, say)
+    ctx["strict_resolution"] = strict_resolution
     try:
         say(f"Running on LEAN ({IMAGE}) — {len(ctx['prep']['tickers'])} tickers…")
         ov = {"end": ctx["prep"]["data_end"]} if through_today else None
@@ -1101,7 +1111,7 @@ def run(code: str, job: Optional[Any] = None, timeout: int = 1800, through_today
 # ── parameter optimisation on real LEAN (QuantConnect's optimizer, with a hold-out) ─────────────────────────────────
 PARAM_RE = re.compile(r"""\b(?:get_parameter|GetParameter)\(\s*["']([^"']+)["']\s*(?:,\s*([^)]+))?\)""")
 MAX_COMBOS = 60
-OBJECTIVES = ("sharpe", "cagr", "calmar", "sortino")
+OBJECTIVES = ("sharpe", "cagr", "calmar", "sortino", "vol")
 
 
 def parameters_in(code: str) -> List[Dict[str, Any]]:
@@ -1114,7 +1124,7 @@ def parameters_in(code: str) -> List[Dict[str, Any]]:
 
 
 def optimize(code: str, grid: Dict[str, List[Any]], split: Optional[str] = None, objective: str = "sharpe",
-             job: Optional[Any] = None, timeout: int = 1800, parallel: int = 2) -> Dict[str, Any]:
+             job: Optional[Any] = None, timeout: int = 1800, parallel: int = 2, max_loss: Optional[float] = None, strict_resolution: bool = False) -> Dict[str, Any]:
     """Every combination of `grid` on real LEAN up to `split` (in-sample); the best by `objective` then runs on the
     hold-out after `split`, which no combination saw. Data is prepared once."""
     import itertools
@@ -1125,10 +1135,14 @@ def optimize(code: str, grid: Dict[str, List[Any]], split: Optional[str] = None,
     names = [n for n, v in grid.items() if v]
     if not names:
         raise LeanError("Give at least one parameter with values to try.")
+    count = math.prod(len(grid[name]) for name in names)
+    if count > MAX_COMBOS:
+        raise LeanError(f"{count} combinations — keep it to {MAX_COMBOS} or fewer.")
+    if max_loss is not None and not 0 <= max_loss <= 1:
+        raise LeanError("Maximum drawdown must be a fraction between zero and one.")
     combos = [dict(zip(names, vals)) for vals in itertools.product(*[grid[n] for n in names])]
-    if len(combos) > MAX_COMBOS:
-        raise LeanError(f"{len(combos)} combinations — keep it to {MAX_COMBOS} or fewer.")
     ctx = _setup(code, say)
+    ctx["strict_resolution"] = strict_resolution
     try:
         head = ctx["head"]
         start = ctx["qc"].get("start") or head["start"]
@@ -1157,13 +1171,29 @@ def optimize(code: str, grid: Dict[str, List[Any]], split: Optional[str] = None,
             return row
         with ThreadPoolExecutor(max_workers=max(1, parallel)) as ex:
             rows = list(ex.map(one, combos))
-        ok = [r for r in rows if r.get("metrics") and r["metrics"].get(objective) is not None and not r.get("errors")]
-        if not ok:
-            raise LeanError("No combination finished cleanly: " + (rows[0].get("error") or str(rows[0].get("errors")))[:300])
-        ok.sort(key=lambda r: -float(r["metrics"][objective]))
-        best = ok[0]
-        result: Dict[str, Any] = {"objective": objective, "split": split, "combinations": len(combos), "rows": rows,
-                                  "best": best, "ranked": [r["parameters"] for r in ok]}
+        eligible = []
+        clean = 0
+        for row in rows:
+            metrics = row.get("metrics") or {}
+            value = metrics.get(objective)
+            if row.get("errors") or value is None or not math.isfinite(value):
+                continue
+            clean += 1
+            loss = metrics.get("max_drawdown")
+            if max_loss is not None and (loss is None or not math.isfinite(loss) or abs(loss) > max_loss):
+                row["excluded"] = "Drawdown missing or above limit"
+                continue
+            eligible.append(row)
+        if not clean:
+            raise LeanError("No combination finished with a valid objective: " + str(rows[0].get("error") or rows[0].get("errors") or objective)[:300])
+        eligible.sort(key=lambda row: row["metrics"][objective], reverse=objective != "vol")
+        best = eligible[0] if eligible else None
+        result = dict(objective=objective, split=split, max_loss=max_loss, combinations=len(combos), rows=rows,
+                      best=best, ranked=[row["parameters"] for row in eligible],
+                      data={k: ctx["prep"][k] for k in ("notes", "data_start", "data_end")})
+        if best is None:
+            result["note"] = "No in-sample combination met the drawdown limit. Hold-out skipped."
+            return result
         if split:
             say(f"Hold-out: the best parameters on {split} → end, which no combination saw…")
             oos = _execute(ctx, job, timeout, {"parameters": best["parameters"], "start": split})
@@ -1171,11 +1201,9 @@ def optimize(code: str, grid: Dict[str, List[Any]], split: Optional[str] = None,
                                  "statistics": oos.get("statistics"), "orders": oos.get("order_count"),
                                  "errors": oos.get("runtime_errors")[:2]}
             ins, hold = best["metrics"].get(objective), (result["holdout"]["metrics"] or {}).get(objective)
-            result["decay"] = (round(float(hold) / float(ins), 2) if ins not in (None, 0) and hold is not None else None)
+            result["decay"] = (round(float(hold) / float(ins), 2) if objective != "vol" and ins not in (None, 0) and hold is not None else None)
         result["note"] = (f"Best of {len(combos)} tries by in-sample {objective}: the more tries, the more the best one "
                           "is luck — judge it on the hold-out" + ("" if split else " (no hold-out was set)") + ".")
-        result["data"] = {"notes": ctx["prep"]["notes"], "data_start": ctx["prep"]["data_start"],
-                          "data_end": ctx["prep"]["data_end"]}
         return result
     finally:
         _cleanup(ctx)

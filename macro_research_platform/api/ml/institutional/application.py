@@ -121,7 +121,9 @@ class AppPorts:
 
     def load(self,identifier):
         base,manifest=self._bundle_record(identifier)
-        cfg=ModelConfig(**json.loads((base/'configuration.json').read_text()))
+        settings=json.loads((base/'configuration.json').read_text())
+        settings.setdefault('architecture_version', 1)
+        cfg=ModelConfig(**settings)
         model=TrainableMacroSystem(cfg,('binary',)*6)
         model.load_state_dict(torch.load(base/'weights.pt',map_location='cpu',weights_only=True));model.eval()
         payload=torch.load(base/'preprocessor.pt',map_location='cpu',weights_only=True)

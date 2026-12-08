@@ -136,7 +136,7 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
         className={cn(
           'hidden lg:block fixed top-16 right-0 bottom-0 w-72 bg-surface-1 border-l border-border z-30',
           'transform transition-transform duration-200',
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+          isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
         )}
       >
         <div className="h-full overflow-y-auto">{renderContent()}</div>
@@ -152,7 +152,7 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
         )}
         <div
           className={cn(
-            'lg:hidden fixed top-16 right-0 bottom-0 w-80 bg-surface-1 border-l border-border z-50',
+            'lg:hidden fixed top-16 right-0 bottom-0 w-80 max-w-full bg-surface-1 border-l border-border z-50',
             'transform transition-[transform,visibility] duration-200',
             // closed: off-screen and invisible — a translated-away fixed panel still widened the phone layout
             isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
@@ -160,7 +160,7 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
         >
           <div className="h-12 flex items-center justify-between px-4 border-b border-border">
             <span className="text-sm font-medium text-text-primary">Details</span>
-            <button onClick={onClose} className="p-1 text-text-tertiary hover:text-text-primary">
+            <button aria-label="Close details" onClick={onClose} className="p-1 text-text-tertiary hover:text-text-primary">
               <X className="w-4 h-4" />
             </button>
           </div>

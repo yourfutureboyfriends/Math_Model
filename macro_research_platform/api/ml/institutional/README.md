@@ -131,3 +131,9 @@ The bundled disabled configuration starts no job. No changes were made to the cu
 ## Connected causal/continual extensions (6 November 2026)
 
 The application worker now runs the connected PCMCI/scenario and graph-conditioned VAE research probes. It uses the EWC-DR binary adaptation and population-proportional regime replay for supervised updates. Optional provider debate inputs feed the existing TFT through a zero-initialized static projection; agents can explicitly abstain. Every audited inference also emits PROV-JSON. The Gymnasium/SB3 source-selection adapter consumes real frozen query alternatives through the same heads; live PPO selection remains inactive without an audited episode dataset. See `docs/causal_autonomous_upgrade_2026-11-06.md` for integration boundaries and real-run results.
+
+### MacroTFT architecture v2
+
+New research models fuse each historical token with the origin-frozen graph via cross-attention, add learned monthly lead-time embeddings to the causal decoder, and fit residual bottleneck adapters for individual task heads. Existing bundles without an architecture version load with the original v1 layout. The configuration and weights remain part of the registered bundle. New CPI challenger scores use a separate v2 version identity.
+
+Run `../.venv/bin/python -m scripts.compare_macro_architectures` from the platform directory for the matched CPI comparison. On cached vintage 375f68b626d2ba10, the 24 eligible historical origins from July 2024 to October 2026 produced mean absolute errors of 0.16536 pp (v1), 0.16364 pp (v2) and 0.16461 pp (ridge). Both neural ensembles used seeds 7 and 23 and twelve updates per origin. The cohort has been used in earlier experiments. Other macro tasks require separate prospective evaluation.

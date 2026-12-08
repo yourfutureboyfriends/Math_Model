@@ -3,12 +3,13 @@ deployed strategies) and the Macro Trader (paper-trades the macro model) — api
 api/macro_trader."""
 import asyncio
 import logging
+import math
 import time
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Union
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from api.core import web
 
 logger = logging.getLogger(__name__)
@@ -357,14 +358,14 @@ def _code_job_fn(code: str, costs: Optional[Dict[str, float]]):
     return lambda job: sandbox.run(code, costs, job)
 
 
-def _lean_job_fn(code: str):
+def _lean_job_fn(code: str, strict_resolution: bool = False):
     from api.quant import leanrun
-    return lambda job: leanrun.run(code, job)
+    return lambda job: leanrun.run(code, job, strict_resolution=strict_resolution)
 
 
-def _lean_opt_fn(code: str, grid: Dict[str, List[Any]], split: Optional[str], objective: str):
+def _lean_opt_fn(code: str, grid: Dict[str, List[Any]], split: Optional[str], objective: str, max_loss: Optional[float] = None, strict_resolution: bool = False):
     from api.quant import leanrun
-    return lambda job: leanrun.optimize(code, grid, split, objective, job)
+    return lambda job: leanrun.optimize(code, grid, split, objective, job, max_loss=max_loss, strict_resolution=strict_resolution)
 
 
 @router.post("/api/v1/quant/code/jobs")
@@ -393,8 +394,12 @@ async def lean_status(request: Request):
     return await asyncio.to_thread(leanrun.status, True)
 
 
+class LeanJobIn(JobIn):
+    strict_resolution: bool = False
+
+
 @router.post("/api/v1/quant/lean/jobs")
-async def lean_job_submit(body: JobIn, request: Request):
+async def lean_job_submit(body: LeanJobIn, request: Request):
     """Backtest a QuantConnect algorithm on real LEAN (unmodified engine, platform daily data) as a background job;
     poll GET /api/v1/quant/code/jobs/{id}."""
     from api.quant import sandbox
@@ -403,7 +408,7 @@ async def lean_job_submit(body: JobIn, request: Request):
         await asyncio.to_thread(sandbox.check, body.code, False)     # custom data comes from the algorithm's get_source
     except sandbox.SandboxError as e:
         _spec_error(e)
-    return await asyncio.to_thread(_submit, u, "lean_run", _lean_job_fn(body.code), {"code": body.code}, body.idempotency_key)
+    return await asyncio.to_thread(_submit, u, "lean_run", _lean_job_fn(body.code, body.strict_resolution), {"code": body.code, "strict_resolution": body.strict_resolution}, body.idempotency_key)
 
 
 class LeanParamsIn(BaseModel):
@@ -417,6 +422,8 @@ class LeanOptimizeIn(BaseModel):
     grid: Dict[str, List[Union[float, int, str]]]
     split: Optional[str] = None                 # hold-out start (YYYY-MM-DD): in-sample before it, best re-run after
     objective: str = "sharpe"
+    strict_resolution: bool = False
+    max_loss: Optional[float] = Field(default=None, ge=0, le=1)
     idempotency_key: Optional[str] = None
 
 
@@ -438,13 +445,19 @@ async def lean_optimize_submit(body: LeanOptimizeIn, request: Request):
     u = _user(request)
     if body.split and not _re.fullmatch(r"\d{4}-\d{2}-\d{2}", body.split):
         raise HTTPException(400, "split must be a date (YYYY-MM-DD)")
+    grid = {key: list(dict.fromkeys(values)) for key, values in body.grid.items()}
+    if not grid or any(not values for values in grid.values()):
+        raise HTTPException(400, "Each parameter needs at least one value.")
+    if any(len(values) > 20 for values in grid.values()):
+        raise HTTPException(400, "Use at most 20 distinct values per parameter.")
+    if math.prod(map(len, grid.values())) > leanrun.MAX_COMBOS:
+        raise HTTPException(400, f"Use at most {leanrun.MAX_COMBOS} parameter combinations.")
     try:
         await asyncio.to_thread(sandbox.check, body.code, False)
     except sandbox.SandboxError as e:
         _spec_error(e)
-    grid = {k: list(dict.fromkeys(v))[:20] for k, v in body.grid.items() if v}
-    return await asyncio.to_thread(_submit, u, "lean_optimize", _lean_opt_fn(body.code, grid, body.split, body.objective),
-                                   {"code": body.code, "grid": grid, "split": body.split, "objective": body.objective},
+    return await asyncio.to_thread(_submit, u, "lean_optimize", _lean_opt_fn(body.code, grid, body.split, body.objective, body.max_loss, body.strict_resolution),
+                                   {"code": body.code, "grid": grid, "split": body.split, "objective": body.objective, "max_loss": body.max_loss, "strict_resolution": body.strict_resolution},
                                    body.idempotency_key)
 
 
@@ -487,8 +500,8 @@ async def code_job_cancel(job_id: str, request: Request):
 
 
 _RESUBMIT = {"code_run": lambda q: _code_job_fn(q["code"], q.get("costs")),
-             "lean_run": lambda q: _lean_job_fn(q["code"]),
-             "lean_optimize": lambda q: _lean_opt_fn(q["code"], q["grid"], q.get("split"), q.get("objective") or "sharpe")}
+             "lean_run": lambda q: _lean_job_fn(q["code"], q.get("strict_resolution", False)),
+             "lean_optimize": lambda q: _lean_opt_fn(q["code"], q["grid"], q.get("split"), q.get("objective") or "sharpe", q.get("max_loss"), q.get("strict_resolution", False))}
 
 
 class ResubmitIn(BaseModel):

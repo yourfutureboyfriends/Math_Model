@@ -33,3 +33,31 @@ it('survives valid JSON with an invalid saved-workspace shape',()=>{
   act(()=>root.render(<WorkspaceTools onCommand={()=>{}} onHelp={()=>{}} onSidebar={()=>{}}/>));
   expect(container.textContent).toContain('Pinned (0)');
 });
+
+it('exposes the navigation drawer state and activates the shared toggle', () => {
+  const toggle = vi.fn();
+  const render = (sidebarExpanded: boolean) => act(() => root.render(
+    <WorkspaceTools onCommand={() => {}} onHelp={() => {}} onSidebar={toggle} sidebarExpanded={sidebarExpanded} />
+  ));
+  render(false);
+  const button = container.querySelector<HTMLButtonElement>('[aria-controls="terminal-navigation"]')!;
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  act(() => button.click());
+  expect(toggle).toHaveBeenCalledOnce();
+  render(true);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('returns a pinned ML view to its original tab and task', async () => {
+  const { setMlTab, setMlTask } = await import('../ml/mlShared');
+  act(() => { setHubMode('ml'); setMlTab('visualizer'); setMlTask('recession_12m'); });
+  act(() => root.render(<WorkspaceTools onCommand={() => {}} onHelp={() => {}} onSidebar={() => {}} />));
+  act(() => container.querySelector<HTMLButtonElement>('[title="Pin this workspace"]')!.click());
+  act(() => { setMlTab('overview'); setMlTask('different_task'); setHubMode('trading'); });
+  const pins = container.querySelector<HTMLSelectElement>('[aria-label="Pinned workspaces"]')!;
+  act(() => { pins.selectedIndex = 1; pins.dispatchEvent(new Event('change', { bubbles: true })); });
+  const url = new URL(window.location.href);
+  expect(url.searchParams.get('mode')).toBe('ml');
+  expect(url.searchParams.get('mltab')).toBe('visualizer');
+  expect(url.searchParams.get('task')).toBe('recession_12m');
+});

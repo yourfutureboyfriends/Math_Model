@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Weights, ensemble, forward, sigmoid } from './mlShared';
+import { ML_NAV_GROUPS, ML_TABS, type Weights, ensemble, forward, sigmoid } from './mlShared';
 
 // one input, two hidden units: h = tanh(z·W1 + b1), p = sigmoid(h·W2 + b2), z = (x − mu) / sd
 const w: Weights = { mu: [1], sd: [2], nets: [
@@ -40,4 +40,8 @@ it('rejects incompatible or degenerate exports',()=>{
  expect(validWeights({...w,sd:[0]},1)).toBe(false);
  expect(validWeights(w,2)).toBe(false);
  expect(validWeights({...w,nets:[]},1)).toBe(false);
+});
+
+it('exposes every ML destination exactly once in grouped navigation', () => {
+  expect(ML_NAV_GROUPS.flatMap(group => group.tabs).sort()).toEqual(ML_TABS.map(tab => tab.id).sort());
 });

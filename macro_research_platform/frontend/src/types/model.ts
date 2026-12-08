@@ -209,6 +209,7 @@ export interface StrategyLabResponse {
   combined_weights?: Record<string, number>;
   combined_avg_weights?: Record<string, number>;
   trials?: number;
+  drawdowns?: Record<string, {peak: string | null; trough: string; depth: number; recovery: string | null; sessions: number}[]>;
   curve?: ({ date: string } & Record<string, number | string>)[];
   /** Strategy key → its current positions. */
   positions?: Record<string, { symbol: string; name: string; weight: number; side: string; as_of?: string; country: string | null; cagr?: number | null; sharpe?: number | null; max_drawdown?: number | null }[]>;

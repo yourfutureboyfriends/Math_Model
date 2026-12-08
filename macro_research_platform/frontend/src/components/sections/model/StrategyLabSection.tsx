@@ -3,7 +3,7 @@
 // correlations, an equal-risk combination, and each model's positions today.
 
 import { usePollWhile } from '@/hooks/usePollWhile';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, FlaskConical, Layers, Loader2, MinusCircle, RefreshCw, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LineChart } from '@/components/ui/LineChart';
@@ -31,6 +31,8 @@ const TONE: Record<string, { cls: string; Icon: typeof CheckCircle2 }> = {
 export function StrategyLabSection() {
   const [data, setData] = useState<StrategyLabResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [underwater, setUnderwater] = useState(false);
+  const [riskModel, setRiskModel] = useState('combined');
   const [model, setModel] = useState('trend');
 
   const load = useCallback(async () => {
@@ -46,7 +48,8 @@ export function StrategyLabSection() {
   usePollWhile(!!data?.status?.running || data?.available === false, !!data?.status?.running, load);
   const rerun = async () => {
     const r = await fetch('/api/v1/strategies/run', { method: 'POST' }).catch(() => null);
-    if (r && !r.ok) { const j = await r.json().catch(() => ({})); setErr(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`); return; }
+    if (!r) { setErr('Could not reach Strategy Lab to start the run.'); return; }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); setErr(typeof j?.detail === 'string' ? j.detail : `HTTP ${r.status}`); return; }
     setData((d) => ({ available: true, ...d, status: { running: true } }));
     setTimeout(load, 1500);
   };
@@ -54,6 +57,21 @@ export function StrategyLabSection() {
   const sp: Record<string, StrategyPerformance> = data?.same_period ?? {};
   const strat = data?.strategies ?? [];
   const corr = data?.correlation;
+  const sampledDrawdowns = useMemo(() => {
+    const peaks: Record<string, number> = {};
+    return (data?.curve ?? []).map(point => {
+      const row: Record<string, string | number | null> = {date: point.date};
+      for (const key of Object.keys(SHORT)) {
+        const equity = point[key];
+        row[key] = null;
+        if (typeof equity === 'number' && Number.isFinite(equity) && equity >= 0) {
+          peaks[key] = Math.max(peaks[key] ?? 1, equity);
+          row[key] = equity / peaks[key] - 1;
+        }
+      }
+      return row;
+    });
+  }, [data?.curve]);
   const positions = data?.positions?.[model] ?? [];
 
   return (
@@ -117,10 +135,32 @@ export function StrategyLabSection() {
 
           <div className="grid gap-2 xl:grid-cols-3">
             <div className="px-3 py-2 bg-surface-1 border border-border xl:col-span-2">
-              <div className="text-2xs text-text-tertiary mb-1">Growth of 1 on a common window — after costs, log scale</div>
-              <div className="workspace-chart"><LineChart rows={data.curve ?? []} x="date" height={250} log baseline={1} fmt={(x) => `${fixedDp(x, 2)}×`}
-                axisFmt={(x) => `${x >= 1 ? fixedDp(x, x >= 10 ? 0 : 1) : fixedDp(x, 2)}×`}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs">{underwater ? 'Drawdown from sampled peaks' : 'Growth of 1 after costs'}</span>
+                <select aria-label="Strategy comparison chart" className="rounded bg-surface-2 px-2 py-1 text-xs" value={underwater?'drawdown':'growth'} onChange={e=>setUnderwater(e.target.value==='drawdown')}>
+                  <option value="growth">Equity · log scale</option><option value="drawdown">Drawdown · %</option>
+                </select>
+              </div>
+              {underwater && <p className="text-2xs text-text-tertiary">Chart uses sampled closes. Daily losses between points can be deeper.</p>}
+              <div className="workspace-chart"><LineChart key={underwater ? "drawdown" : "growth"} rows={underwater ? sampledDrawdowns : data.curve ?? []} x="date" height={250} log={!underwater} baseline={underwater ? 0 : 1} fmt={(x) => underwater ? pct(x, 2) : `${fixedDp(x, 2)}×`}
+                axisFmt={(x) => underwater ? pct(x, 0) : `${x >= 1 ? fixedDp(x, x >= 10 ? 0 : 1) : fixedDp(x, 2)}×`}
                 lines={[...PRIMARY, 'combined'].map((k) => ({ key: k, label: SHORT[k], color: COLOR[k] }))} /></div>
+              <section className="mt-3 border-t border-border pt-3" aria-label="Drawdown episodes">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold">Drawdown and recovery</h3>
+                  <select aria-label="Drawdown strategy" className="rounded bg-surface-2 px-2 py-1 text-xs" value={riskModel} onChange={e=>setRiskModel(e.target.value)}>
+                    {Object.entries(SHORT).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+                  </select>
+                </div>
+                {data.drawdowns?.[riskModel] ? <div className="overflow-x-auto"><table className="w-full text-left text-xs">
+                  <caption className="py-2 text-left text-text-secondary">Five deepest declines on the common daily backtest window</caption>
+                  <thead><tr>{['Peak','Trough','Loss','Recovered','Sessions from peak'].map(label=><th className="p-1" key={label}>{label}</th>)}</tr></thead>
+                  <tbody>{data.drawdowns[riskModel].slice(0,5).map(row=><tr className="border-t border-border" key={row.trough}>
+                    <td className="p-1">{row.peak ?? 'Starting capital'}</td><td>{row.trough}</td><td className="text-red">{pct(row.depth,2)}</td>
+                    <td>{row.recovery ?? 'Open at window end'}</td><td>{row.sessions}</td>
+                  </tr>)}</tbody></table>{!data.drawdowns[riskModel].length && <p className="text-xs">No drawdown recorded.</p>}</div>
+                : <p className="py-2 text-xs text-text-secondary">Re-run Strategy Lab to calculate daily drawdowns for this saved result.</p>}
+              </section>
             </div>
             <div className="space-y-2">
               <div className="px-3 py-2 bg-surface-1 border border-border">

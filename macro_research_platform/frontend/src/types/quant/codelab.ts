@@ -442,9 +442,9 @@ export interface SmartMoneyLatest {
 export interface DeployResponse { name: string; book: string; deployed_at: string; preparing?: boolean }
 
 /** One LEAN optimisation run (api/quant/leanrun.py optimize). */
-export interface LeanOptRow { parameters?: Record<string, number | string>; metrics?: Record<string, number | null>; orders?: number | null; period?: [string, string] | null; error?: string; errors?: string[] | null }
+export interface LeanOptRow { excluded?: string; parameters?: Record<string, number | string>; metrics?: Record<string, number | null>; orders?: number | null; period?: [string, string] | null; error?: string; errors?: string[] | null }
 /** The finished LEAN optimisation job result. */
-export interface LeanOptResult { rows?: LeanOptRow[]; best?: LeanOptRow | null; holdout?: LeanOptRow | null; decay?: number | null; note?: string }
+export interface LeanOptResult { objective?: string; split?: string | null; ranked?: Record<string, number | string>[]; rows?: LeanOptRow[]; best?: LeanOptRow | null; holdout?: LeanOptRow | null; decay?: number | null; note?: string }
 
 /** A saved strategy (GET /quant/strategies, api/quant/store.py); code strategies carry spec.code. */
 export interface SavedStrategy {

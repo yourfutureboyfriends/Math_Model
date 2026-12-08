@@ -1,0 +1,97 @@
+"""Forecast diagnostics: MCS, Diebold–Mariano, Murphy decomposition, fluctuation test (api/ml/forecast_diagnostics.py)."""
+import numpy as np
+
+from api.ml import forecast_diagnostics as F
+
+
+def _months(n, start=1985):
+    return [f"{start + i // 12}-{i % 12 + 1:02d}" for i in range(n)]
+
+
+def _world(n=480, seed=0):
+    rng = np.random.default_rng(seed)
+    signal = rng.normal(size=n)
+    p_true = 1 / (1 + np.exp(-(signal * 1.5 - 0.5)))
+    y = (rng.random(n) < p_true).astype(float)
+    return rng, signal, p_true, y
+
+
+def test_hac_variance_lag_zero_is_sample_variance():
+    d = np.random.default_rng(1).normal(size=300)
+    assert abs(F.hac_variance(d, 0) - np.var(d)) < 1e-12
+    assert F.hac_variance(d, 5) > 0
+
+
+def test_diebold_mariano_finds_the_better_model_only():
+    rng, _, p_true, y = _world()
+    good = np.clip(p_true + rng.normal(0, 0.02, len(y)), 0.01, 0.99)
+    bad = np.full(len(y), y.mean())
+    lg, lb = (good - y) ** 2, (bad - y) ** 2
+    better = F.diebold_mariano(lb, lg, horizon=3)
+    worse = F.diebold_mariano(lg, lb, horizon=3)
+    assert better["p"] < 0.01 and better["mean_gain"] > 0
+    assert worse["p"] > 0.99
+    assert F.diebold_mariano(lg, lg, 3)["stat"] is None          # identical losses: no test
+
+
+def test_murphy_decomposition_adds_up_and_flags_miscalibration():
+    rng, _, p_true, y = _world(4000)
+    calibrated = F.murphy(p_true, y)
+    total = calibrated["reliability"] - calibrated["resolution"] + calibrated["uncertainty"] + calibrated["within_bin"]
+    assert abs(total - calibrated["brier"]) < 1e-4
+    shifted = F.murphy(np.clip(p_true + 0.25, 0, 1), y)
+    assert shifted["reliability"] > 5 * calibrated["reliability"]
+    assert sum(b["count"] for b in calibrated["curve"]) == len(y)
+
+
+def test_block_indices_are_circular_blocks():
+    idx = F.block_indices(50, 12, 30, seed=3)
+    assert idx.shape == (30, 50)
+    row = idx[0]
+    assert all((row[i + 1] - row[i]) % 50 == 1 for i in range(11))  # first block is consecutive (mod n)
+
+
+def test_mcs_drops_a_clearly_worse_model_and_keeps_equals():
+    rng, _, p_true, y = _world()
+    a = np.clip(p_true + rng.normal(0, 0.03, len(y)), 0.01, 0.99)
+    b = np.clip(p_true + rng.normal(0, 0.03, len(y)), 0.01, 0.99)
+    junk = np.clip(1 - p_true, 0.01, 0.99)
+    L = np.column_stack([(a - y) ** 2, (b - y) ** 2, (junk - y) ** 2])
+    res = F.model_confidence_set(L, ["a", "b", "junk"], draws=500)
+    assert "junk" not in res["members"] and {"a", "b"} <= set(res["members"])
+    assert res["eliminated_in_order"][0] == "junk"
+    assert max(res["p_values"].values()) == 1.0
+    assert res["p_values"]["junk"] < 0.10
+
+
+def test_fluctuation_dates_an_edge_that_appears_later():
+    rng, _, p_true, y = _world(480)
+    n = len(y)
+    base = np.full(n, y.mean())
+    model = base.copy()
+    model[n // 2:] = np.clip(p_true[n // 2:], 0.01, 0.99)           # skilful only in the second half
+    months = _months(n)
+    f = F.fluctuation((base - y) ** 2, (model - y) ** 2, months, horizon=1)
+    assert f["significantly_better_windows"] > 0
+    assert f["first_better_end"] > months[n // 2]
+    assert 2.2 < f["critical"] < 3.4 and len(f["series"]) <= 241
+
+
+def test_analyse_end_to_end():
+    rng, _, p_true, y = _world(360)
+    months = _months(len(y))
+    models = {"champion": np.full(len(y), 0.4),
+              "smart": np.clip(p_true + rng.normal(0, 0.03, len(y)), 0.01, 0.99),
+              "broken": [float("nan")] * len(y)}                      # non-finite forecasts are left out
+    out = F.analyse(models, y, months, horizon=3, known_after=4, names={"smart": "Smart"}, draws=300)
+    assert out["ranked"][0] == "smart" and "broken" not in out["models"]
+    assert out["models"]["smart"]["name"] == "Smart"
+    assert out["models"]["smart"]["dm_vs_champion"]["p"] < 0.05
+    assert "smart" in out["significant_vs_base"]
+    assert out["mcs"]["full"]["members"] == ["smart"]
+    assert out["models"]["smart"]["skill"] > 0.2
+
+
+def test_horizon_from_task_name():
+    assert F.horizon_of("recession_12m", 24) == 12
+    assert F.horizon_of("odd_task", 5) == 5

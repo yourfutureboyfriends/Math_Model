@@ -9,16 +9,18 @@ import { setWorkspace, useWorkspace } from '@/lib/focusMode';
 import { HUB_MODES, isDashboardMode, setHubMode, useHubMode } from '@/lib/hubMode';
 import { usePeTab } from '../pe/peShared.lib';
 import { setPeTab } from '../pe/peShared.lib';
+import { ML_TABS, setMlTab, setMlTask, useMlTab, useMlTask } from '../ml/mlShared';
 import { PE_TABS } from '../pe/peShared.lib';
 
 function decodeHash(hash: string) { try { return decodeURIComponent(hash); } catch { return hash; } }
 type View = SavedView;
 function read<T>(key: string, fallback: T): T { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback; } catch { return fallback; } }
 function write(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* optional browser storage */ } }
-export function WorkspaceTools({ onCommand, onHelp, onSidebar, refreshing }: {
-  onCommand: () => void; onHelp: () => void; onSidebar: () => void; refreshing?: boolean;
+export function WorkspaceTools({ onCommand, onHelp, onSidebar, sidebarExpanded, refreshing }: {
+  onCommand: () => void; onHelp: () => void; onSidebar: () => void; sidebarExpanded?: boolean; refreshing?: boolean;
 }) {
   const mode = useHubMode(), workspace = useWorkspace(), pe = usePeTab();
+  const mlTab = useMlTab(), mlTask = useMlTask();
   const { user } = useAuth();
   const scope = `terminal.views:${user?.username ?? 'local'}:${currentFund()}`;
   const [hash, setHash] = useState(window.location.hash);
@@ -38,9 +40,10 @@ export function WorkspaceTools({ onCommand, onHelp, onSidebar, refreshing }: {
   useEffect(() => { setRecent(savedViews(read(`${scope}:recent`, []))); setPins(savedViews(read(`${scope}:pins`, []))); }, [scope]);
   const area = HUB_MODES.find(m => m.id === mode)?.label ?? mode;
   const suffix = mode === 'markets' ? decodeHash(hash.replace(/^#mkt\/?/, '')).replace(/\//g, ' · ')
+    : mode === 'ml' ? `${ML_TABS.find(t => t.id === mlTab)?.label ?? mlTab} · ${mlTask}`
     : mode === 'pe' ? PE_TABS.find(t => t.id === pe)?.label : workspace === 'all' ? 'All panels' : workspace === 'focus' ? 'My focus' : workspace;
-  const view: View = { id: `${mode}:${isDashboardMode(mode) ? workspace : mode === 'pe' ? pe : hash}`,
-    mode, label: `${area} · ${suffix || 'Workspace'}`, workspace, hash: mode === 'markets' ? hash : undefined, pe };
+  const view: View = { id: `${mode}:${isDashboardMode(mode) ? workspace : mode === 'pe' ? pe : mode === 'ml' ? `${mlTab}:${mlTask}` : hash}`,
+    mode, label: `${area} · ${suffix || 'Workspace'}`, workspace, hash: mode === 'markets' ? hash : undefined, pe, ...(mode === 'ml' ? {mlTab, mlTask} : {}) };
   useEffect(() => {
     setRecent(previous => { const next = [view, ...previous.filter(v => v.id !== view.id)].slice(0, 12); write(`${scope}:recent`, next); return next; });
   }, [view.id, scope]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the view's id; its label follows from the same fields
@@ -54,12 +57,16 @@ export function WorkspaceTools({ onCommand, onHelp, onSidebar, refreshing }: {
     if (v.mode === 'markets' && v.hash?.startsWith('#mkt/')) window.location.hash = v.hash;
     setHubMode(v.mode);
     if (isDashboardMode(v.mode) && v.workspace) setWorkspace(v.workspace, v.mode);
+    if (v.mode === 'ml' && v.mlTab) {
+      setMlTab(v.mlTab);
+      if (v.mlTask) setMlTask(v.mlTask);
+    }
     if (v.mode === 'pe' && v.pe) setPeTab(v.pe);
   };
   const pinned = pins.some(v => v.id === view.id);
   return <>
     <div className="workspace-tools flex flex-wrap items-center gap-2 px-4 py-2 border-b border-border-subtle bg-surface-1 text-[11px]" aria-label="Workspace tools">
-      <button onClick={onSidebar} aria-label="Toggle navigation sidebar" title="Toggle sidebar · Ctrl/⌘ B" className="p-1.5 rounded border border-border"><PanelLeft className="w-3.5 h-3.5" /></button>
+      <button onClick={onSidebar} aria-label="Toggle navigation sidebar" aria-controls="terminal-navigation" aria-expanded={sidebarExpanded} title="Toggle sidebar · Ctrl/⌘ B" className="p-1.5 rounded border border-border"><PanelLeft className="w-3.5 h-3.5" /></button>
       <span className="font-medium text-text-primary max-w-[240px] truncate" title={view.label}>{view.label}</span>
       <button onClick={() => { const next = pinned ? pins.filter(v => v.id !== view.id) : [...pins, view].slice(-20); setPins(next); write(`${scope}:pins`, next); }}
         aria-pressed={pinned} title={pinned ? 'Unpin this workspace' : 'Pin this workspace'} className="p-1.5 rounded border border-border"><Bookmark className={`w-3.5 h-3.5 ${pinned ? 'fill-current text-bloomberg' : ''}`} /></button>

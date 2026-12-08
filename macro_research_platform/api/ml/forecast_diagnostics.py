@@ -1,0 +1,282 @@
+"""Forecast diagnostics: which models are genuinely better, why, and whether their edge is stable.
+
+Reads every model's recalibrated walk-forward forecasts from `engine.history(task)` (the published record; nothing is
+refitted) and adds four research-grade tests the leaderboard's single skill number cannot answer:
+
+  Model Confidence Set   the set of models that cannot be distinguished from the best at level alpha, by Brier loss
+                         (Hansen, Lunde & Nason, Econometrica 2011; T_max statistic, circular moving-block bootstrap
+                         because outcomes overlap for `horizon` months). Reported over the whole record and since 2013.
+  Diebold–Mariano        each model against the champion logistic: HAC (Newey–West, Bartlett, lag = horizon − 1)
+                         variance and the Harvey, Leybourne & Newbold (1997) small-sample correction; one-sided p that
+                         the model's Brier is not lower (Diebold & Mariano, JBES 1995).
+  Murphy decomposition   Brier = reliability − resolution + uncertainty (Murphy 1973), binned in tenths: is a model
+                         losing on calibration (reliability, lower is better) or on discrimination (resolution, higher
+                         is better)? With the reliability curve for charts.
+  Fluctuation test       rolling-window Diebold–Mariano statistic against the champion with Giacomini & Rossi (2010)
+                         critical values: did a model's edge appear, persist or vanish over time?
+
+These are diagnostics of past out-of-sample forecasts. They do not change what is served; promotion still goes through
+the engine's gate and a person. Memoised per published backtest (recomputed when a new fit is published, or after six hours).
+"""
+from __future__ import annotations
+
+import re
+import time
+from typing import Any, Dict, List, Optional, Sequence
+
+import numpy as np
+
+ALPHA = 0.10                     # MCS level (Hansen et al. report 10% and 25%); DM uses 5%
+BOOT = 2000
+RECENT_FROM = "2013"
+FLUCT_WINDOW = 60                # months in each rolling fluctuation window
+TTL_S = 6 * 3600                 # results are keyed by the published backtest, so they change only with a new fit
+_MEMO: Dict[str, Any] = {}
+
+# Giacomini & Rossi (2010), Table 1: two-sided 5% critical values of the fluctuation test by mu = window / sample.
+_GR_MU = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+_GR_CV = np.array([3.393, 3.179, 3.012, 2.890, 2.779, 2.634, 2.560, 2.433, 2.248])
+
+
+# ── statistics (pure) ─────────────────────────────────────────────────────────
+def horizon_of(name: str, known_after: int) -> int:
+    """Forecast horizon in months from the task name ('…_12m'), else the answer delay."""
+    m = re.search(r"_(\d+)m$", name)
+    return int(m.group(1)) if m else max(1, int(known_after))
+
+
+def hac_variance(d: np.ndarray, lag: int) -> float:
+    """Newey–West long-run variance of a series (Bartlett weights)."""
+    d = np.asarray(d, float) - np.mean(d)
+    n = len(d)
+    v = float(d @ d) / n
+    for k in range(1, min(lag, n - 1) + 1):
+        v += 2 * (1 - k / (lag + 1)) * float(d[k:] @ d[:-k]) / n
+    return max(v, 1e-18)
+
+
+def diebold_mariano(loss_base: np.ndarray, loss_model: np.ndarray, horizon: int) -> Dict[str, Any]:
+    """H0: the model's expected loss is not lower than the base's. d = base − model, positive = model better.
+    Returns the HLN-corrected statistic and the one-sided p from Student t with n − 1 degrees of freedom."""
+    from scipy import stats
+    d = np.asarray(loss_base, float) - np.asarray(loss_model, float)
+    n, h = len(d), max(1, int(horizon))
+    if n < 24 or not np.any(d):
+        return {"stat": None, "p": None, "mean_gain": float(np.mean(d)) if n else None, "n": n}
+    dm = float(np.mean(d)) / np.sqrt(hac_variance(d, h - 1) / n)
+    corr = np.sqrt(max((n + 1 - 2 * h + h * (h - 1) / n) / n, 1e-9))
+    stat = dm * corr
+    return {"stat": round(stat, 3), "p": round(float(1 - stats.t.cdf(stat, df=n - 1)), 4),
+            "mean_gain": float(np.mean(d)), "n": n}
+
+
+def murphy(p: np.ndarray, y: np.ndarray, bins: int = 10) -> Dict[str, Any]:
+    """Binned Murphy decomposition of the Brier score and the reliability curve."""
+    p, y = np.clip(np.asarray(p, float), 0, 1), np.asarray(y, float)
+    n, obar = len(y), float(np.mean(y))
+    k = np.minimum((p * bins).astype(int), bins - 1)
+    rel = res = 0.0
+    curve = []
+    for b in range(bins):
+        m = k == b
+        if not m.any():
+            continue
+        pb, ob, nb = float(p[m].mean()), float(y[m].mean()), int(m.sum())
+        rel += nb * (pb - ob) ** 2
+        res += nb * (ob - obar) ** 2
+        curve.append({"bin": b, "forecast": round(pb, 4), "observed": round(ob, 4), "count": nb})
+    brier = float(np.mean((p - y) ** 2))
+    rel, res, unc = rel / n, res / n, obar * (1 - obar)
+    return {"brier": round(brier, 5), "reliability": round(rel, 5), "resolution": round(res, 5),
+            "uncertainty": round(unc, 5), "within_bin": round(brier - (rel - res + unc), 5), "curve": curve}
+
+
+def block_indices(n: int, block: int, draws: int, seed: int = 0) -> np.ndarray:
+    """Circular moving-block bootstrap index matrix (draws × n)."""
+    rng = np.random.default_rng(seed)
+    block = max(1, min(block, n))
+    nb = -(-n // block)
+    starts = rng.integers(0, n, size=(draws, nb))
+    idx = (starts[:, :, None] + np.arange(block)[None, None, :]) % n
+    return idx.reshape(draws, -1)[:, :n]
+
+
+def model_confidence_set(L: np.ndarray, names: Sequence[str], alpha: float = ALPHA, block: int = 12,
+                         draws: int = BOOT, seed: int = 0) -> Dict[str, Any]:
+    """Hansen–Lunde–Nason MCS with the T_max statistic. L: (n, m) losses. Returns the surviving set and the MCS
+    p-value of every model (the model is in the (1 − alpha) set iff its p-value ≥ alpha)."""
+    L = np.asarray(L, float)
+    n, m = L.shape
+    idx = block_indices(n, block, draws, seed)
+    Lbar = L.mean(0)
+    Lboot = np.stack([L[i].mean(0) for i in idx])                     # (draws, m)
+    alive = list(range(m))
+    pvals: Dict[str, float] = {}
+    running = 0.0
+    order: List[str] = []
+    # Run the elimination to the end so every model gets its own MCS p-value (the running maximum of the test
+    # p-values up to its elimination); the (1 − alpha) set is then every model with p ≥ alpha.
+    while len(alive) > 1:
+        a = np.array(alive)
+        dbar = Lbar[a] - Lbar[a].mean()
+        dboot = Lboot[:, a] - Lboot[:, a].mean(1, keepdims=True)
+        var = np.maximum(np.mean((dboot - dbar) ** 2, axis=0), 1e-18)
+        t = dbar / np.sqrt(var)
+        tboot = ((dboot - dbar) / np.sqrt(var)).max(1)
+        running = max(running, float(np.mean(tboot >= float(t.max()))))
+        worst = int(a[int(np.argmax(t))])
+        pvals[names[worst]] = round(running, 4)
+        order.append(names[worst])
+        alive.remove(worst)
+    pvals[names[alive[0]]] = 1.0
+    members = [k for k in names if pvals[k] >= alpha]
+    return {"members": members, "p_values": pvals, "eliminated_in_order": order,
+            "alpha": alpha, "block_months": block, "draws": draws, "months": n}
+
+
+def fluctuation(loss_base: np.ndarray, loss_model: np.ndarray, months: Sequence[str], horizon: int,
+                window: int = FLUCT_WINDOW) -> Optional[Dict[str, Any]]:
+    """Giacomini–Rossi rolling DM statistic (positive = model better than the base) with the 5% two-sided bound.
+    The long-run variance is estimated once on the full sample, as in their test."""
+    d = np.asarray(loss_base, float) - np.asarray(loss_model, float)
+    n = len(d)
+    if n < 2 * window or not np.any(d):
+        return None
+    sigma = np.sqrt(hac_variance(d, max(0, horizon - 1)))
+    c = np.concatenate([[0.0], np.cumsum(d)])
+    roll = (c[window:] - c[:-window]) / window                       # mean of d over each window
+    stat = roll * np.sqrt(window) / sigma
+    mu = window / n
+    cv = float(np.interp(mu, _GR_MU, _GR_CV))
+    ends = list(months[window - 1:])
+    better = np.where(stat > cv)[0]
+    worse = np.where(stat < -cv)[0]
+    step = max(1, len(stat) // 120)                                  # ≤ ~120 points for charts
+    return {"window": window, "critical": round(cv, 3), "max": round(float(stat.max()), 3),
+            "min": round(float(stat.min()), 3), "latest": round(float(stat[-1]), 3),
+            "significantly_better_windows": int(len(better)), "significantly_worse_windows": int(len(worse)),
+            "first_better_end": ends[int(better[0])] if len(better) else None,
+            "last_better_end": ends[int(better[-1])] if len(better) else None,
+            "series": [{"end": ends[i], "stat": round(float(stat[i]), 3)} for i in range(0, len(stat), step)]}
+
+
+def _auc(p: np.ndarray, y: np.ndarray) -> Optional[float]:
+    pos, neg = p[y == 1], p[y == 0]
+    if not len(pos) or not len(neg):
+        return None
+    from scipy.stats import rankdata
+    r = rankdata(np.concatenate([pos, neg]))
+    return float((r[:len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg)))
+
+
+def expanding_base(y: np.ndarray, months: Sequence[str], known_after: int) -> np.ndarray:
+    """Base-rate forecast known at each yearly refit (the engine's benchmark for skill)."""
+    from api.ml.engine import cutoff
+    out = np.empty(len(y))
+    for i, m in enumerate(months):
+        cut = cutoff(int(m[:4]), known_after)
+        known = [y[j] for j in range(i) if months[j] < cut]
+        out[i] = float(np.mean(known)) if known else float(np.mean(y[:12]))
+    return out
+
+
+def analyse(models: Dict[str, Sequence[float]], y: Sequence[float], months: Sequence[str], horizon: int,
+            known_after: int, names: Optional[Dict[str, str]] = None, base: str = "champion",
+            draws: int = BOOT) -> Dict[str, Any]:
+    """Every diagnostic for one task from aligned forecasts. Pure apart from `expanding_base`'s cutoff rule."""
+    names = names or {}
+    y = np.asarray(y, float)
+    months = list(months)
+    keys = [k for k, v in models.items() if len(v) == len(y) and np.all(np.isfinite(np.asarray(v, float)))]
+    P = {k: np.clip(np.asarray(models[k], float), 1e-6, 1 - 1e-6) for k in keys}
+    loss = {k: (P[k] - y) ** 2 for k in keys}
+    br = expanding_base(y, months, known_after)
+    base_brier = float(np.mean((br - y) ** 2))
+    block = max(12, horizon)
+    L = np.column_stack([loss[k] for k in keys])
+    recent = np.array([m[:4] >= RECENT_FROM for m in months])
+    mcs_full = model_confidence_set(L, keys, block=block, draws=draws)
+    mcs_recent = (model_confidence_set(L[recent], keys, block=block, draws=draws, seed=1)
+                  if recent.sum() >= 4 * block else None)
+    out_models: Dict[str, Any] = {}
+    for k in keys:
+        mk = murphy(P[k], y)
+        rec = {"name": names.get(k, k), "brier": mk["brier"],
+               "skill": round(1 - mk["brier"] / base_brier, 4) if base_brier else None,
+               "auc": (round(a, 3) if (a := _auc(P[k], y)) is not None else None),
+               "murphy": mk,
+               "mcs_p": mcs_full["p_values"].get(k), "in_mcs": k in mcs_full["members"],
+               "mcs_p_recent": (mcs_recent or {}).get("p_values", {}).get(k),
+               "in_mcs_recent": (k in mcs_recent["members"]) if mcs_recent else None}
+        if base in loss and k != base:
+            rec["dm_vs_" + base] = diebold_mariano(loss[base], loss[k], horizon)
+            rec["fluctuation_vs_" + base] = fluctuation(loss[base], loss[k], months, horizon)
+        out_models[k] = rec
+    ranked = sorted(keys, key=lambda k: out_models[k]["brier"])
+    return {"months": len(y), "period": [months[0], months[-1]] if months else None, "positives": int(y.sum()),
+            "horizon": horizon, "base_rate_brier": round(base_brier, 5), "base": base,
+            "models": out_models, "ranked": ranked,
+            "mcs": {"full": mcs_full, "recent": mcs_recent, "recent_from": RECENT_FROM},
+            "significant_vs_base": [k for k in keys if k != base and
+                                    _p(out_models[k].get("dm_vs_" + base)) < 0.05]}
+
+
+def _p(test: Optional[Dict[str, Any]]) -> float:
+    p = (test or {}).get("p")
+    return 1.0 if p is None else float(p)
+
+
+# ── engine adapter ────────────────────────────────────────────────────────────
+def task_diagnostics(name: str, draws: int = BOOT) -> Optional[Dict[str, Any]]:
+    from api.ml import engine
+    from api.ml.tasks import TASKS
+    task = TASKS.get(name)
+    if not task:
+        return None
+    key = ((engine.cached(name) or {}).get("backtest_key"))
+    hit = _MEMO.get(name)
+    if hit and hit["key"] == key and time.time() - hit["at"] < TTL_S:
+        return hit["value"]
+    h = engine.history(name)
+    if not h:
+        return None
+    keep = [i for i, v in enumerate(h["outcome"]) if v is not None]
+    months = [h["months"][i] for i in keep]
+    y = [float(h["outcome"][i]) for i in keep]
+    models = {k: [v[i] for i in keep] for k, v in h["models"].items()}
+    res = analyse(models, y, months, horizon_of(name, task.known_after), task.known_after, h.get("names"), draws=draws)
+    value = {"task": name, "title": task.title, "question": task.question, "backtest_key": key,
+             "restricted_outcomes_masked": h.get("restricted_outcomes_masked"), **res,
+             "basis": "Recalibrated walk-forward forecasts of the published fit; losses are Brier. Diagnostics only — "
+                      "serving still follows the engine's promotion gate and human approval."}
+    _MEMO[name] = {"key": key, "at": time.time(), "value": value}
+    return value
+
+
+def summary() -> Dict[str, Any]:
+    """Compact cross-task view: the confidence set, the best model and who significantly beats the champion."""
+    from api.ml.tasks import TASKS
+    rows = []
+    for name in TASKS:
+        try:
+            d = task_diagnostics(name)
+        except Exception as e:                                       # noqa: BLE001 — one task must not hide the rest
+            rows.append({"task": name, "error": type(e).__name__})
+            continue
+        if not d:
+            continue
+        best = d["ranked"][0] if d["ranked"] else None
+        m = d["models"]
+        rows.append({"task": name, "title": d["title"], "months": d["months"], "horizon": d["horizon"],
+                     "best": best, "best_name": m[best]["name"] if best else None,
+                     "best_skill": m[best]["skill"] if best else None,
+                     "mcs": d["mcs"]["full"]["members"],
+                     "mcs_recent": (d["mcs"]["recent"] or {}).get("members"),
+                     "champion_in_mcs": m.get("champion", {}).get("in_mcs"),
+                     "significant_vs_champion": d["significant_vs_base"],
+                     "significant_names": [m[k]["name"] for k in d["significant_vs_base"]],
+                     "mcs_names": [m[k]["name"] for k in d["mcs"]["full"]["members"] if k in m],
+                     "deep_in_mcs": m.get("deep_sequence", {}).get("in_mcs")})
+    return {"tasks": rows, "alpha": ALPHA, "recent_from": RECENT_FROM,
+            "method": "Model Confidence Set (Hansen, Lunde & Nason 2011), Diebold–Mariano with HLN correction, Murphy "
+                      "decomposition, Giacomini–Rossi fluctuation test."}

@@ -184,3 +184,13 @@ it('shows the change from last month\'s logged forecast, and a dash when there i
  const cell=[...host.querySelectorAll('td span')].find((s)=>s.textContent==='▲ +12.0 pts');
  expect(cell?.getAttribute('title')).toBe('6.0% for 2026-10, logged 2026-10-02');
 });
+
+it('opens a workspace from the compact selector and synchronises the desktop tabs', async()=>{
+ seed(true);await mount();
+ const selector=host.querySelector<HTMLSelectElement>('select[aria-label="ML workspace"]')!;
+ expect(selector.querySelectorAll('optgroup')).toHaveLength(3);
+ await act(async()=>{selector.value='registry';selector.dispatchEvent(new Event('change',{bubbles:true}));});
+ await settle();
+ expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Registry');
+ expect(selector.value).toBe('registry');
+});

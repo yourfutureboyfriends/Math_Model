@@ -67,17 +67,18 @@ export function setDeskPanels(ids: string[]) { deskPanelsCache = ids; }
 export function workspacePanels(w: Workspace, deskPanels: string[] = deskPanelsCache, area: AreaId = currentArea()): Set<string> {
   const mine = areaPanels(area);
   if (w === 'focus') return new Set(['my-desk', ...['macro-model', 'morning-brief', ...deskPanels].filter((id) => mine.has(id))]);
-  const group = navigationFor(area).find((s) => s.title === w);
+  const groups = navigationFor(area);
+  const group = groups.find((s) => s.title === w);
   if (w === 'all' || !group) return mine;
   const ids = group.items.map((i) => i.id);
-  return new Set(group === navigationFor(area)[0] ? ['my-desk', ...ids] : ids);
+  return new Set(group === groups[0] ? ['my-desk', ...ids] : ids);
 }
 
 /** Make sure a panel is visible before scrolling to it: switch to its area and group if hidden. True if anything
  *  changed (the caller waits for the re-render before scrolling). */
 export function revealPanel(id: string): boolean {
   const area = areaOf(id);
-  if (area && area !== currentArea()) { setHubMode(area); setWorkspace('all', area); return true; }
+  if (area && area !== getHubMode()) { setHubMode(area); setWorkspace('all', area); return true; }
   const cur = workspacePanels(getWorkspace());
   if (cur.has(id)) return false;
   setWorkspace(navigationFor(currentArea()).find((s) => s.items.some((i) => i.id === id))?.title ?? 'all');

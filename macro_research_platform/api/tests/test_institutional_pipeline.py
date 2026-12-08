@@ -36,6 +36,9 @@ def test_tft_shapes_gradients_and_decoder_causality():
     torch.testing.assert_close(a['predictions'][:,0],b['predictions'][:,0])
     loss = a['predictions'].square().mean()+.01*a['load_balance']
     loss.backward()
+    assert model.graph_fusion.value.weight.grad.abs().sum() > 0
+    assert model.horizon_embedding.weight.grad.abs().sum() > 0
+    assert all(adapter[-1].weight.grad.abs().sum() > 0 for adapter in model.task_adapters)
     assert model.moe.router.weight.grad.abs().sum()>0
     assert model.graph.first.projection.weight.grad.abs().sum()>0
     assert (a['routing']>0).sum(-1).max()<=2

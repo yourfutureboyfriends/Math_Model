@@ -303,7 +303,7 @@ export function CommandPalette({
     // Standard Actions
     {
       id: 'export',
-      label: 'Export PDF Report',
+      label: 'Print workspace or save as PDF',
       shortcut: '⌘E',
       category: 'action' as const,
       action: () => {

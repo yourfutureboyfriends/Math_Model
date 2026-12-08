@@ -4,9 +4,11 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import PlainTextResponse
 
 router = APIRouter(tags=["research"])
@@ -33,14 +35,53 @@ async def events(event: Optional[str] = Query(None, pattern=r"^[a-z_]{2,30}$"), 
 
 
 @router.get("/api/v1/research/events/summary")
-async def events_summary(event: str = Query("us_cpi", pattern=r"^[a-z_]{2,30}$"), horizon: str = Query("h0", pattern="^h[05]$")):
+async def events_summary(request: Request, response: Response, event: str = Query("us_cpi", pattern=r"^[a-z_]{2,30}$"), horizon: str = Query("h0", pattern="^h[05]$")):
     """Reaction of each asset per 1 s.d. surprise for an event type and horizon — in-sample and descriptive."""
     from api import event_dataset as ed
     d = await _ds()
     if event not in d["event_types"]:
         raise HTTPException(400, f"event must be one of {', '.join(d['event_types'])}")
     from api.ml.release_opinion import opinion
-    return {"opinion": await asyncio.to_thread(opinion, d["events"], event), **ed.summary(d, event, horizon), "hash": d["hash"], "version": d["version"]}
+    pilot = {}
+    if event == "us_cpi":
+        from api.ml.inflation_pilot import report
+        from api.core.access import current_user
+        from api.funds import CURRENT
+        response.headers["Cache-Control"] = "private, no-store"
+        user = current_user(request)
+        pilot["inflation_pilot"] = await asyncio.to_thread(report, d, CURRENT.get(), user["username"] if user else None)
+    return {**pilot, "opinion": await asyncio.to_thread(opinion, d["events"], event), **ed.summary(d, event, horizon), "hash": d["hash"], "version": d["version"]}
+
+
+@router.get("/api/v1/research/events/inflation-evidence")
+async def inflation_evidence(period: str = Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
+    from api.ml.inflation_pilot import issue_evidence
+    try:
+        return await asyncio.to_thread(issue_evidence, period)
+    except KeyError as exc:
+        raise HTTPException(404, "No issued CPI forecast for this period") from exc
+    except (ValueError, OSError) as exc:
+        raise HTTPException(503, "Issued CPI evidence is unavailable or failed verification") from exc
+
+
+class InflationDecision(BaseModel):
+    paper_idea_id: Optional[int] = Field(default=None, gt=0)
+    period: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    view: float = Field(allow_inf_nan=False)
+    action: Literal["hold", "review exposure", "retain exposure"]
+
+
+@router.post("/api/v1/research/events/inflation-decision")
+async def inflation_decision(body: InflationDecision, request: Request):
+    from api.core.access import require_roles
+    from api.funds import CURRENT
+    from api.ml.inflation_pilot import save_decision
+    user = require_roles(request, {"pm", "analyst", "quant", "risk"})
+    try:
+        return await asyncio.to_thread(save_decision, CURRENT.get(), user["username"], body.period,
+                                       body.view, body.action, body.paper_idea_id)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @router.post("/api/v1/research/events/rebuild")

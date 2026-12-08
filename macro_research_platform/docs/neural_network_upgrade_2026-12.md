@@ -72,6 +72,39 @@ and still goes through the existing promotion gates — that is a decision for t
 
 (updated as stages land)
 
+* **Stage E — forecast diagnostics (done, 2026-12-08).** `api/ml/forecast_diagnostics.py` runs four tests on the
+  engine's recalibrated walk-forward record (`engine.history`; nothing is refitted): the **Model Confidence Set**
+  (Hansen, Lunde & Nason 2011; T_max, circular block bootstrap with blocks of max(12, horizon) months, 2,000 draws,
+  90% level, whole record and since 2013), **Diebold–Mariano** against the champion (Newey–West HAC with lag
+  horizon − 1, Harvey–Leybourne–Newbold correction, one-sided), the **Murphy decomposition** of the Brier score
+  (reliability / resolution / uncertainty) and the **Giacomini–Rossi fluctuation test** (rolling 60-month DM
+  statistic with their 5% critical values). Routes `GET /api/v1/ml/diagnostics` and `/api/v1/ml/diagnostics/{task}`;
+  shown as "Which models are really better?" in the Model lab and "Model significance across tasks" under
+  Experiments. Memoised per published backtest. Diagnostics only — serving and the promotion gate are unchanged.
+  Tests: `api/tests/test_forecast_diagnostics.py` (8), `frontend/src/components/ml/diagnosticsLib.test.ts` (3).
+
+  Findings on the current published record (90% MCS, 11 candidates incl. average and best five):
+
+  | Task | Lowest Brier | Models tied for best (all / since 2013) | Significantly beat champion (DM, 5%) |
+  |---|---|---|---|
+  | Recession, 12 m | best five | 11 / 11 | none |
+  | S&P drawdown, 6 m | champion | 10 / 11 | none |
+  | 10Y yield up, 3 m | deep sequence | 11 / 11 | none |
+  | Inflation up, 3 m | best five | 7 / 8 | none |
+  | Oil up, 3 m | average | 11 / 11 | none |
+  | Unemployment up, 6 m | forest | 10 / 7 | bagged net, average, best five |
+  | Fed cut, 6 m | forest | 11 / 9 | none |
+  | Industrial production down, 6 m | champion | 9 / 11 | none |
+  | Housing starts down, 6 m | factor network | 10 / 11 | bagged net |
+
+  Reading: on most tasks the record **cannot separate the models** — about 450–500 overlapping monthly outcomes
+  hold only a handful of independent episodes, so the leaderboard's skill gaps are largely within noise. This
+  supports the D1 conclusion that combination, not architecture, is where gains come from, and is a reason not to
+  switch the served deep profile on skill differences alone. The deep network falls outside the set only on
+  inflation (MCS p < 0.001, with sections and regime switching; forest p = 0.07) and industrial production
+  (p = 0.014, forest p = 0.075). On unemployment the forest's edge over the champion is significant only in the
+  rolling windows ending March–May 2025 (fluctuation test).
+
 * **Stage D2 — validation block and significance (done; negative result).** The deep network early-stops on the last
   15 % of each training window, which often holds no positives for rare events. New opt-in `min_val_positives`
   (`deep.validation_cut`: extend the block back, at most to 35 %, until each task with training positives has that

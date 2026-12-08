@@ -904,3 +904,32 @@ def test_alpaca_algo_limit_instruction(algorithm):
     with pytest.raises(Refused):
         adapter.submit(dict(order, tif="gtc"))
     assert len(session.calls) == 1
+
+
+def test_cpi_decision_reads_only_linked_paper_cashflows(fund, tmp_path, monkeypatch):
+    from api import funds
+    from api.ml import inflation_pilot as pilot
+    from api.ml.cpi_paper import paper_result
+    from api.oms import service
+    monkeypatch.setattr(pilot.ledger, "ROOT", tmp_path / "research")
+    period = datetime.now(pilot.NY).strftime("%Y-%m")
+    pilot.ledger.append("cpi_first_print", "fixture", {"period": period})
+    idea = _approved_idea()
+    decision = pilot.save_decision(funds.current(), "pm", period, .3, "review exposure", idea)
+    recorded = pilot.ledger.events("cpi_analyst_decision", 1)[0]["recorded_at"]
+    assert paper_result(funds.current(), idea, recorded)["net_pnl"] is None
+    time.sleep(.005)
+    sim = _sim(100, cost=0)
+    sim.commission_bps = 10.
+    order = service.submit(_sim_claim(idea, take_profit=120.)["id"], sim, "pm", CTX)
+    assert paper_result(funds.current(), idea, recorded)["position"] == 100
+    assert decision == pilot.save_decision(funds.current(), "pm", period, .3, "review exposure", idea)
+    with pytest.raises(ValueError, match="before its first order"):
+        pilot.save_decision(funds.current(), "analyst", period, .4, "hold", idea)
+    exit_sim = _sim(121, cost=0)
+    exit_sim.commission_bps = 10.
+    service.reconcile(_kids(order["id"])["take_profit"]["id"], exit_sim)
+    review = paper_result(funds.current(), idea, recorded)
+    assert review["position"] == 0
+    assert review["costs"] == pytest.approx(22.1)
+    assert review["net_pnl"] == pytest.approx(2077.9)

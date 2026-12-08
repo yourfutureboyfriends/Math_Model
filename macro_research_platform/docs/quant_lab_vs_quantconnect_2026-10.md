@@ -1,5 +1,22 @@
 # Quant Lab vs QuantConnect (LEAN) — audit and upgrade, 13 October 2026
 
+## Recheck on 4 December 2026
+
+The October tables below are historical. The current assessment covers the Quant workspace and its normal execution paths. Passing compatibility tests applies to the specific algorithms and data conventions exercised.
+
+| Workflow | Current implementation | Outstanding parity check |
+|---|---|---|
+| Algorithm backtests | Native event engine, Python QCAlgorithm compatibility layer, separate Docker LEAN runner | Run the same project and versioned data in both environments and reconcile orders, fills, cash, holdings and P&L. Docker LEAN was unavailable during this check. |
+| Data and universes | Native daily and limited hourly inputs, scoped point-in-time membership and SEC fundamentals | Verify historical constituents, delisted instruments, exact timestamps, adjustments and licensed minute/tick data per instrument. The real-LEAN free-data path maps finer requests to hourly bars when available and otherwise to daily bars. |
+| Derivatives | Options modelling, options research and continuous futures workflows | Verify point-in-time chains, bid/ask quotes, expiry, assignment, rolls and settlement against matched histories. |
+| Research and projects | Server-saved notebooks, Python multi-file projects, stored jobs and a scoped object store | Full QuantBook, C# project tooling, collaborative editing and organization-wide storage compatibility remain unverified. |
+| Optimization | Bounded parameter grid, maximize four return/risk metrics or minimize annualized volatility, optional in-sample maximum drawdown, separate hold-out | Constrained selection tested with injected engine results. Run the same grid on both LEAN runtimes. Full constraint language and cloud scheduling remain outside this implementation. |
+| Deployment | Prospective paper decisions and recorded results; execution capability reported separately | End-to-end broker, market-data entitlement, reconnect, order-state and account reconciliation require separate verification for each provider. |
+| Hosted services | Local research and job workflows | Cloud compute provisioning, dataset marketplace, research pipeline and community services have no established equivalent in this audit. |
+
+Reference scope: [QuantConnect Cloud Platform](https://www.quantconnect.com/docs/v2/cloud-platform), [optimization objectives](https://www.quantconnect.com/docs/v2/cloud-platform/optimization/objectives) and [live trading](https://www.quantconnect.com/docs/v2/cloud-platform/live-trading).
+
+
 QuantConnect is the reference open platform for algorithmic research: the LEAN engine (open source), hosted data,
 research notebooks, optimisation and live brokerage connections. This compares the Quant Lab with it feature by
 feature, after the upgrade in this commit. ✅ at or above parity · ⚠️ partial · ❌ missing.

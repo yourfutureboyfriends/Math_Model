@@ -20,6 +20,7 @@ import { useMacroStore } from '@/store/macroStore';
 import { type HelpAnchor, PanelHelpPopover } from '@/components/ui/PanelHelpPopover';
 import { ResearchExpander } from '@/components/markets/ResearchExpander';
 import { WhenNear } from '@/components/ui/WhenNear';
+import { MacroSignalChart } from '@/components/sections/macro/MacroSignalChart';
 import { MacroGlanceSection } from '@/components/sections/macro/MacroGlanceSection';
 import { QuantGlanceSection } from '@/components/sections/model/QuantGlanceSection';
 import { useHubMode } from '@/lib/hubMode';
@@ -158,6 +159,7 @@ export function DashboardPage() {
   // P3: subscribe to ONLY the fields this component reads, so the whole 50-section tree
   // doesn't re-render on every WebSocket price tick (was `useMacroStore((s) => s)`).
   const dataStatus = useMacroStore((s) => s.meta.dataStatus);
+  const macroSignals = useMacroStore(s => hub === 'macro' ? s.fullDashboard?.signals : undefined);
   const wsError = useMacroStore((s) => s.wsError);
   const fetchDashboard = useMacroStore((s) => s.fetchDashboard);
   // Skeleton / error screens only before the first payload. A background refresh used to
@@ -185,7 +187,9 @@ export function DashboardPage() {
     };
     run();
     let t: ReturnType<typeof setTimeout> | undefined;
-    const obs = new MutationObserver(() => { clearTimeout(t); t = setTimeout(run, 150); });
+    const obs = new MutationObserver(() => {
+      if (t === undefined) t = setTimeout(() => { t = undefined; run(); }, 150);
+    });
     obs.observe(root, { childList: true, subtree: true });
     return () => { obs.disconnect(); clearTimeout(t); };
   }, [ws, hub, desk, collapsed, hasData]);
@@ -263,6 +267,9 @@ export function DashboardPage() {
   return (
     <div className="dashboard-workspace workspace-page" data-dashboard-area={hub}>
     <WorkspaceHeader area={isDashboardMode(hub)?hub:'macro'} context={ws==='all'?'All panels':ws==='focus'?'My focus':ws} visibleCount={visibleCount} items={navigationFor(isDashboardMode(hub)?hub:'macro').flatMap(g=>g.items.map(p=>({id:p.id,label:panelLabel(p.id,p.label),group:g.title})))} onPick={openPanel}/>
+    {hub === 'macro' && <div className="mx-4 mb-3 overflow-hidden rounded-lg border border-border bg-surface-1">
+      <MacroSignalChart signals={macroSignals}/>
+    </div>}
     <WorkspaceBar onCollapseAll={collapseAll} visibleCount={visibleCount} />
     {help && <PanelHelpPopover anchor={help} onClose={closeHelp} />}
     <div ref={rootRef} onClick={toggleFold} className="dashboard-panels px-4 pb-4">

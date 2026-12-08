@@ -12,6 +12,8 @@ import torch
 from torch import Tensor, nn
 import torch.nn.functional as F
 
+from api.ml.institutional.fusion import GraphCrossAttentionLayer
+
 
 class GatedResidualNetwork(nn.Module):
     """Context-conditioned GRN with gated skip connection and layer normalization."""
@@ -202,6 +204,7 @@ class ModelConfig:
     top_k: int = 2
     horizons: tuple[int,...] = (1,3,6,12)
     dropout: float = .1
+    architecture_version: int = 2
 
     def __post_init__(self) -> None:
         object.__setattr__(self,'horizons',tuple(self.horizons))
@@ -209,6 +212,8 @@ class ModelConfig:
             value = getattr(self,name)
             if isinstance(value,bool) or not isinstance(value,int) or value<1:
                 raise ValueError('Positive integer model dimensions required: '+name)
+        if type(self.architecture_version) is not int or self.architecture_version not in (1, 2):
+            raise ValueError('Unsupported MacroTFT architecture version')
         if self.hidden%self.heads or self.top_k>self.domains or not 0<=self.dropout<1:
             raise ValueError('Invalid attention, routing or dropout configuration')
         if not self.horizons or any(isinstance(h,bool) or not isinstance(h,int) or not 1<=h<=60 for h in self.horizons):
@@ -251,6 +256,18 @@ class MacroTFT(nn.Module):
         self.reconstruction_head = nn.Linear(h,cfg.domains*cfg.domain_inputs)
         self.task_heads = nn.ModuleList([nn.Linear(h,1) for _ in range(cfg.tasks)])
 
+        if cfg.architecture_version == 2:
+            self.graph_fusion = GraphCrossAttentionLayer(h, h, cfg.heads)
+            self.horizon_embedding = nn.Embedding(max(cfg.horizons), h)
+            nn.init.normal_(self.horizon_embedding.weight, std=.02)
+            self.task_adapters = nn.ModuleList([
+                nn.Sequential(nn.Linear(h, max(1, h // 4)), nn.GELU(), nn.Linear(max(1, h // 4), h))
+                for _ in range(cfg.tasks)
+            ])
+            for adapter in self.task_adapters:
+                nn.init.zeros_(adapter[-1].weight)
+                nn.init.zeros_(adapter[-1].bias)
+
     def forward(self, specialists: Tensor, graph_nodes: Tensor, edge_index: Tensor,
                 known_future: Tensor, available: Tensor | None = None, edge_weight: Tensor | None = None,
                 causal_mask: Tensor | None = None, debate_features: Tensor | None = None) -> dict[str,Tensor]:
@@ -269,9 +286,13 @@ class MacroTFT(nn.Module):
         context = self.static_selection(static)
         encoded, prior, auxiliary = self.moe(specialists,available)
         selected, selection = self.vsn(encoded,context,prior)
+        if self.cfg.architecture_version == 2:
+            selected = self.graph_fusion(selected, node_embeddings)
         initial = (self.initial_hidden(context).unsqueeze(0),self.initial_cell(context).unsqueeze(0))
         past, state = self.encoder(selected,initial)
         future_inputs = self.future_projection(known_future)
+        if self.cfg.architecture_version == 2:
+            future_inputs = future_inputs + self.horizon_embedding.weight
         future, _ = self.decoder(future_inputs,state)
         local = self.local_norm(torch.cat([selected,future_inputs],1) + self.local_gate(torch.cat([past,future],1)))
         enriched = self.enrichment(local,context)
@@ -279,7 +300,12 @@ class MacroTFT(nn.Module):
         decoder = self.attention_norm(enriched[:,selected.shape[1]:] + self.attention_gate(attended))
         decoder = self.final_norm(local[:,selected.shape[1]:] + self.final_gate(self.positionwise(decoder)))
         ix = torch.tensor(self.cfg.horizons,device=decoder.device)-1
-        forecasts = torch.cat([head(decoder[:,ix]) for head in self.task_heads],-1)
+        horizon_states = decoder[:,ix]
+        if self.cfg.architecture_version == 2:
+            forecasts = torch.cat([head(horizon_states + adapter(horizon_states))
+                                   for head, adapter in zip(self.task_heads, self.task_adapters)], -1)
+        else:
+            forecasts = torch.cat([head(horizon_states) for head in self.task_heads], -1)
         return {'reconstruction':self.reconstruction_head(local[:,:selected.shape[1]]).view(specialists.shape),'predictions':forecasts,'load_balance':auxiliary,'variable_selection':selection,
                 'routing':prior,'temporal_attention':attention,'graph_attention':graph_attention,
                 'node_embeddings':node_embeddings}

@@ -1412,20 +1412,6 @@ button, a, [role="button"],
    SIDEBAR — Fixed Left Navigation (Ensure Always Visible)
    ═══════════════════════════════════════════════════════════════════════════════ */
 
-aside[class*="sidebar"],
-aside[style*="fixed"] {
-  display: flex !important;
-  flex-direction: column;
-  flex-shrink: 0;
-  visibility: visible !important;
-  opacity: 1 !important;
-}
-
-/* Ensure sidebar doesn't get hidden by flexbox or transforms */
-aside.fixed {
-  transform: none !important;
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════════
    RESPONSIVE LAYOUT
    ═══════════════════════════════════════════════════════════════════════════════ */
@@ -2904,3 +2890,11 @@ nav[aria-label="Functions"] > div:not([role="tablist"]) > button { padding: 2px 
 }
 
 :root[data-content-density="compact"]:not([data-skin="terminal"]):not(#rd) .section-header { min-height: 36px; padding: 7px 12px; }
+
+@media print {
+  .terminal-workspace .app-sidebar, .terminal-workspace .workspace-tools, .terminal-workspace .app-header { display: none !important; }
+  .terminal-workspace .app-main { padding: 0 !important; }
+}
+@media (max-width: 767px) {
+  .gcmd-list { max-width: calc(100vw - 12px); max-height: min(360px, 60dvh); }
+}

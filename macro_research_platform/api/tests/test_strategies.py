@@ -75,3 +75,16 @@ def test_residual_momentum_ignores_market_beta():
     px = np.column_stack([mkt * idio_good, beta_hi])
     s = sg.residual_momentum_scores(px, np.column_stack([mkt, mkt]), M - 1)
     assert s[0] > s[1]
+
+
+def test_drawdown_episodes_use_daily_troughs_and_keep_open_episodes():
+    from api.strategy_lab import drawdown_episodes
+    dates = list("abcdefg")
+    episodes = drawdown_episodes(dates, [.9, .8, 1, 1, 1.2, .9, 1.1])
+    assert len(episodes) == 2
+    assert episodes[0]["peak"] == "e" and episodes[0]["trough"] == "f"
+    assert episodes[0]["recovery"] is None and episodes[0]["sessions"] == 2
+    assert abs(episodes[0]["depth"] + .25) < 1e-12
+    assert episodes[1]["peak"] is None and episodes[1]["recovery"] == "c"
+    assert episodes[1]["sessions"] == 3
+    assert drawdown_episodes(dates[:3], [1, 1, 2]) == []

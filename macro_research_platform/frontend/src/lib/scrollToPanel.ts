@@ -9,7 +9,7 @@
  * two seconds after the click — no longer pushes the target away), with a hard stop at `maxMs`. It stops at once
  * when the reader scrolls, drags, touches or types.
  */
-import { revealNear } from '@/components/ui/WhenNear.lib';
+import { hasPlaceholderFor, revealNear } from '@/components/ui/WhenNear.lib';
 
 let cancelPrevious: (() => void) | undefined;
 
@@ -17,7 +17,9 @@ export function scrollToPanel(id: string, { quietMs = 1500, maxMs = 10_000, step
   cancelPrevious?.();
   let stopped = false;
   let firstTop: number | null = null;
-  let quietSince = Date.now();
+  const started = Date.now();
+  let quietSince = started;
+  let triedUnnamed = false;
   const events = ['wheel', 'touchstart', 'keydown', 'mousedown'] as const;
   const stop = () => {
     stopped = true;
@@ -29,7 +31,14 @@ export function scrollToPanel(id: string, { quietMs = 1500, maxMs = 10_000, step
   const align = () => {
     if (stopped) return;
     const el = document.getElementById(id);
-    if (!el || el.closest('[hidden]')) { revealNear(id); quietSince = Date.now(); return; }            // not mounted yet: keep waiting (until maxMs)
+    if (!el || el.closest('[hidden]')) {
+      if (!el && !triedUnnamed && Date.now() - started >= 400 && !hasPlaceholderFor(id)) {
+        triedUnnamed = true;
+        revealNear('*');
+      } else revealNear(id);
+      quietSince = Date.now();
+      return;
+    }            // not mounted yet: keep waiting (until maxMs)
     if (firstTop == null) { el.scrollIntoView({ block: 'start' }); firstTop = el.getBoundingClientRect().top; quietSince = Date.now(); return; }
     if (Math.abs(el.getBoundingClientRect().top - firstTop) > tolerancePx) { el.scrollIntoView({ block: 'start' }); quietSince = Date.now(); return; }
     if (Date.now() - quietSince >= quietMs) stop();          // settled

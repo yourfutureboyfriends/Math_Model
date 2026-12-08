@@ -23,7 +23,6 @@ import { LivePopups } from './LivePopups';
 import { HoverCards } from './HoverCard';
 import { BlackoutBanner } from '../EconomicCalendar';
 import { cn } from '@/lib/utils';
-import { hasPlaceholderFor, revealNear } from '../ui/WhenNear.lib';
 import { revealPanel } from '@/lib/focusMode';
 import { scrollToPanel } from '@/lib/scrollToPanel';
 import { ErrorBoundary } from '../ErrorBoundary';
@@ -95,9 +94,21 @@ export function TerminalShell({
   useEffect(() => {
     if (!narrow || !drawerOpen) return;
     drawerOpener.current = document.activeElement as HTMLElement | null;
-    const first = asideRef.current?.querySelector<HTMLElement>('a[href], button, input, select, [tabindex]:not([tabindex="-1"])');
-    first?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setDrawerOpen(false); } };
+    const controls = () => Array.from(asideRef.current?.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'
+    ) ?? []).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
+    (controls()[0] ?? asideRef.current)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setDrawerOpen(false); return; }
+      if (e.key !== 'Tab') return;
+      const items = controls();
+      const first = items[0], last = items[items.length - 1];
+      const atEdge = document.activeElement === (e.shiftKey ? first : last);
+      if (!items.length || atEdge || !items.includes(document.activeElement as HTMLElement)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
     document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('keydown', onKey, true);
@@ -120,6 +131,7 @@ export function TerminalShell({
   // UPGRADE-6: Enhanced Keyboard Shortcuts — Analyst Workflow
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.altKey) return;
       // Skip if user is typing in an input
       if (e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable)) {
         return;
@@ -149,24 +161,24 @@ export function TerminalShell({
           case 'e':
             e.preventDefault();
             // Export data
-            window.dispatchEvent(new CustomEvent('export-data'));
+            window.print();
             return;
-          case 's':
-            e.preventDefault();
-            // Save snapshot
-            window.dispatchEvent(new CustomEvent('save-snapshot'));
+          default:
             return;
         }
       }
 
       // Escape to close panels
       if (e.key === 'Escape') {
+        setDetailPanelOpen(false);
         setCommandPaletteOpen(false);
         setAlertsPanelOpen(false);
         setShortcutsHelpOpen(false);
         setModelInfoOpen(false);
         return;
       }
+
+      if (drawerOpen || commandPaletteOpen || alertsPanelOpen || shortcutsHelpOpen || modelInfoOpen) return;
 
       // ? for help
       if (key === '?') {
@@ -210,8 +222,8 @@ export function TerminalShell({
         e.preventDefault();
         const sectionId = sectionMap[key];
         setActiveSection(sectionId);
-        if (revealPanel(sectionId)) setTimeout(() => scrollToPanel(sectionId), 250);
-        else scrollToPanel(sectionId);
+        revealPanel(sectionId);
+        scrollToPanel(sectionId);
         return;
       }
 
@@ -233,8 +245,8 @@ export function TerminalShell({
         if (numSections[index]) {
           const sectionId = numSections[index];
           setActiveSection(sectionId);
-          if (revealPanel(sectionId)) setTimeout(() => scrollToPanel(sectionId), 250);
-          else scrollToPanel(sectionId);
+          revealPanel(sectionId);
+          scrollToPanel(sectionId);
         }
         return;
       }
@@ -264,7 +276,7 @@ export function TerminalShell({
         clearTimeout(keyTimeoutRef.current);
       }
     },
-    [activeSection, onRefresh, setActiveSection, toggleSidebar]   // toggleSidebar changes with `narrow`: drawer vs collapse
+    [activeSection, onRefresh, setActiveSection, toggleSidebar, drawerOpen, commandPaletteOpen, alertsPanelOpen, shortcutsHelpOpen, modelInfoOpen]   // toggleSidebar changes with `narrow`: drawer vs collapse
   );
 
   useEffect(() => {
@@ -347,17 +359,8 @@ export function TerminalShell({
     setDrawerOpen(false);
     // A panel outside the current workspace is hidden: switch to its group first, then
     // scroll once the workspace has re-rendered.
-    const switched = revealPanel(sectionId);
-    const go = () => scrollToPanel(sectionId);
-    if (!document.getElementById(sectionId)) {         // its panel hasn't mounted yet (panels mount as they come near)
-      // Wake that panel only. The wider fallback is for an anchor that lives inside another panel's component (no
-      // placeholder names it), and even then wakes only visible placeholders. It used to fire whenever the panel's code
-      // took over 120 ms to arrive, mounting every panel on the page (240 requests from one click, measured).
-      const named = hasPlaceholderFor(sectionId);
-      revealNear(sectionId);
-      if (!named) setTimeout(() => { if (!document.getElementById(sectionId)) revealNear('*'); }, 400);
-      setTimeout(go, 350);
-    } else if (switched) setTimeout(go, 250); else go();
+    revealPanel(sectionId);
+    scrollToPanel(sectionId);
     // Call external handler if provided
     externalOnNavigate?.(sectionId);
   };
@@ -383,13 +386,15 @@ export function TerminalShell({
       {/* Sidebar */}
       <aside
         ref={asideRef}
+        tabIndex={-1}
+        id="terminal-navigation"
         aria-label="Navigation"
         {...(narrow && drawerOpen ? { role: 'dialog', 'aria-modal': true } : {})}
         className={cn(
           'app-sidebar fixed left-0 top-16 z-40 flex flex-col transition-all duration-200 bg-surface-1 border-r border-border overflow-hidden',
           collapsed ? 'w-[48px] min-w-[48px]' : 'w-[224px] min-w-[224px]', narrow && !collapsed && 'shadow-2xl'
         )}
-        style={{ bottom: dockH }}
+        style={{ bottom: dockH, display: narrow && !drawerOpen ? 'none' : undefined }}
       >
         <ErrorBoundary sectionName="Sidebar">
           {sidebar ? <div className="h-full flex flex-col"><SidebarIdentity collapsed={collapsed} currentRegime={currentRegime}/><div className="flex-1 min-h-0 overflow-hidden">{sidebar(collapsed)}</div></div> : (
@@ -411,14 +416,14 @@ export function TerminalShell({
       <main
         className={cn(
           'app-main pt-16 transition-all duration-200 min-h-screen',
-          collapsed || narrow ? 'pl-[48px]' : 'pl-[224px]',
+          narrow ? 'pl-0' : collapsed ? 'pl-[48px]' : 'pl-[224px]',
           detailPanelOpen ? 'lg:pr-72' : 'pr-0'
         )}
         style={{ paddingBottom: `calc(${dockH}px + var(--popup-stack-h, 0px))` }}
       >
         <a href="#terminal-content" onClick={e=>{e.preventDefault();document.getElementById('terminal-content')?.focus();document.getElementById('terminal-content')?.scrollIntoView();}} className="sr-only focus:not-sr-only focus:block focus:p-3">Skip to workspace content</a>
         <WorkspaceTools onCommand={() => setCommandPaletteOpen(true)} onHelp={() => setShortcutsHelpOpen(true)}
-          onSidebar={toggleSidebar} refreshing={_loading} />
+          onSidebar={toggleSidebar} sidebarExpanded={!collapsed} refreshing={_loading} />
         <DeskOpinions />
         <div id="terminal-content" tabIndex={-1} className="min-h-[calc(100vh-64px)]">
           {children}
@@ -447,7 +452,7 @@ export function TerminalShell({
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         onNavigate={handleNavigate}
-        onExport={() => {}}
+        onExport={() => window.setTimeout(() => window.print(), 0)}
         onRefresh={onRefresh}
         onToggleFullscreen={() => {
           if (!document.fullscreenElement) {

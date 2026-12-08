@@ -25,6 +25,12 @@ export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'architecture', label: 'Architecture & operations', desc: 'Repository architecture, runtime boundaries and read-only operational status' },
   { id: 'method', label: 'Method & research', desc: 'How it works and the research it follows' },
 ];
+export const ML_NAV_GROUPS: {label: string; tabs: MlTab[]}[] = [
+  {label: 'Forecast desk', tabs: ['overview', 'lab', 'sections', 'visualizer', 'explain']},
+  {label: 'Research', tabs: ['experiments', 'campaigns', 'candidates', 'thresholds', 'knowledge', 'method']},
+  {label: 'Operations', tabs: ['jobs', 'monitoring', 'data', 'inputaudit', 'registry', 'architecture']},
+];
+
 const TAB_KEY = 'ml_tab', TASK_KEY = 'ml_task', TAB_EVT = 'ml-tab', TASK_EVT = 'ml-task';
 
 const tab = urlSticky<MlTab>('mltab', TAB_KEY, TAB_EVT, (v): v is MlTab => ML_TABS.some((t) => t.id === v), 'overview');

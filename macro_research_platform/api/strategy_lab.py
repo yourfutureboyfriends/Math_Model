@@ -174,10 +174,12 @@ def run() -> Dict[str, Any]:
     strategies = [_stats(k, v) for k, v in results.items()]
     # Same-period comparison (the combination's window) for the primary streams.
     same = {}
+    eqs = {}
     for k in list(PRIMARY) + ["combined"]:
         m = dict(zip(results[k]["dates"], results[k]["returns"]))
         r = np.array([m[d] for d in combo_dates])
-        same[k] = ab.perf(np.concatenate([[1.0], np.cumprod(1 + r)]), [combo_dates[0]] + combo_dates)
+        eqs[k] = np.cumprod(1 + r)
+        same[k] = ab.perf(np.concatenate([[1.0], eqs[k]]), [combo_dates[0]] + combo_dates)
     trials = []
     for k, v in results.items():
         r = v["returns"]
@@ -193,9 +195,7 @@ def run() -> Dict[str, Any]:
     corr = sg.correlation({k: aligned[k][252:] for k in PRIMARY})
 
     curve, step = [], 5
-    eqs = {k: np.cumprod(1 + np.array([dict(zip(results[k]["dates"], results[k]["returns"]))[d] for d in combo_dates]))
-           for k in list(PRIMARY) + ["combined"]}
-    for i in range(0, len(combo_dates), step):
+    for i in sorted(set(range(0, len(combo_dates), step)) | {len(combo_dates)-1}):
         curve.append({"date": combo_dates[i], **{k: round(float(eqs[k][i]), 4) for k in eqs}})
 
     out = {"available": True, "as_of": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M+00:00"),
@@ -203,6 +203,7 @@ def run() -> Dict[str, Any]:
            "window": {"start": combo_dates[0], "end": combo_dates[-1]}, "correlation": corr,
            "combined_weights": combo["weights"], "combined_avg_weights": combo["avg_weights"],
            "trials": len(trials), "curve": curve,
+           "drawdowns": {k: drawdown_episodes(combo_dates, eq) for k, eq in eqs.items()},
            "positions": current_positions(results, cols_t, cols_s, panel, meta),
            "labels": LABELS, "citations": CITES}
     out["findings"] = findings(out)
@@ -210,6 +211,32 @@ def run() -> Dict[str, Any]:
     RESULT_FILE.write_text(json.dumps(out, default=float))
     logger.info("[strategy-lab] done in %.0fs", time.time() - t0)
     return out
+
+
+def drawdown_episodes(dates, equity):
+    """Peak, trough and first recovery on the common daily return window."""
+    peak = 1.0
+    peak_index = -1
+    active = None
+    episodes = []
+    for i, value in enumerate(equity):
+        if value >= peak:
+            if active is not None:
+                active.update(recovery=dates[i], sessions=i - peak_index)
+                episodes.append(active)
+                active = None
+            peak, peak_index = value, i
+        else:
+            depth = float(value / peak - 1)
+            if active is None:
+                active = dict(peak=dates[peak_index] if peak_index >= 0 else None,
+                              trough=dates[i], depth=depth, recovery=None)
+            elif depth < active["depth"]:
+                active.update(trough=dates[i], depth=depth)
+    if active is not None:
+        active["sessions"] = len(dates) - 1 - peak_index
+        episodes.append(active)
+    return sorted(episodes, key=lambda row: row["depth"])
 
 
 def current_positions(results, cols_t, cols_s, panel, meta) -> Dict[str, List[Dict[str, Any]]]:

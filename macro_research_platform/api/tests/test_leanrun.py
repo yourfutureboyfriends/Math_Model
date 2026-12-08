@@ -254,13 +254,24 @@ class VixTiming(QCAlgorithm):
 
 
 @pytest.mark.network
-def test_crypto_volume_is_in_units_of_the_asset():
+def test_crypto_volume_is_in_units_of_the_asset(monkeypatch):
     """Yahoo's BTC-USD volume is dollars; the loader converts it to BTC so traded value (close × volume), impact,
     capacity and LEAN's bars are right — not inflated by the price."""
     from api.quant import codeserver
+    # Frozen vendor bars keep this units test independent of provider uptime and live caches.
+    idx = pd.date_range("2024-01-01", periods=30)
+    close = pd.DataFrame({"BTC-USD": 40000., "SPY": 450.}, index=idx)
+    panel = {key: close.copy() for key in ("open", "close", "high", "low")}
+    panel["volume"] = pd.DataFrame({"BTC-USD": 4e9, "SPY": 1e6}, index=idx)
+    monkeypatch.setattr(codeserver.qdata, "panel", lambda *a, **kw: (panel, []))
+    monkeypatch.setattr(codeserver, "_index_series", lambda *a: None)
+    from api.quant import corpactions, rates
+    monkeypatch.setattr(rates, "daily", lambda *a: pd.Series(0., index=idx))
+    monkeypatch.setattr(rates, "describe", lambda *a: "fixture")
+    monkeypatch.setattr(corpactions, "frames", lambda *a: (close, close * 0, []))
     d = codeserver.load_data(["BTC-USD", "SPY"], "2024-01-01", allow_missing=True)
     btc = d.volume["BTC-USD"].dropna()
-    assert 1e3 < btc.median() < 1e7                     # coins per day, not ~$3e10
+    assert (btc == 100000).all() and len(btc) == 30                     # coins per day, not ~$3e10
     assert (d.close["BTC-USD"] * d.volume["BTC-USD"]).dropna().median() > 1e9          # ≈ dollars traded
 
 
@@ -442,3 +453,49 @@ def test_a_container_docker_cannot_remove_is_reported_not_ignored(monkeypatch):
             calls.append("client")
     assert leanrun._remove_container("qlean-x", P()) is False
     assert calls == ["kill", "rm", "client"]
+
+
+@pytest.mark.parametrize("limit,winner", [(None, 1), (.10, 2), (0, None)])
+def test_minimum_volatility_subject_to_drawdown(monkeypatch, limit, winner):
+    ctx = dict(head={"start": "2020-01-01"}, qc={}, prep=dict(notes=[], data_start="2020", data_end="2024"))
+    monkeypatch.setattr(leanrun, "_setup", lambda *args: ctx)
+    monkeypatch.setattr(leanrun, "_cleanup", lambda ctx: None)
+    holdouts = []
+    def execute(ctx, job, timeout, overrides):
+        setting = overrides["parameters"]["n"]
+        if "start" in overrides:
+            holdouts.append(setting)
+        return dict(runtime_errors=[], codelab={"metrics": {"vol": .1 * setting,
+                    "max_drawdown": -.2 if setting == 1 else -.1}})
+    monkeypatch.setattr(leanrun, "_execute", execute)
+    result = leanrun.optimize("", {"n": [2, 1]}, "2022-01-01", "vol", max_loss=limit)
+    assert holdouts == ([] if winner is None else [winner])
+    assert result["best"] is None if winner is None else result["best"]["parameters"] == {"n": winner}
+
+def test_resolution_substitution_policy_runs_in_generated_wrapper(monkeypatch):
+    from enum import Enum
+    from types import ModuleType
+    import sys
+    module = ModuleType("AlgorithmImports")
+    module.Resolution = Enum("Resolution", {"Daily": 1, "DAILY": 1, "Hour": 2, "HOUR": 2, "Minute": 3, "Tick": 4, "Second": 5})
+    monkeypatch.setitem(sys.modules, "AlgorithmImports", module)
+    for strict in (False, True):
+        namespace = {"Algorithm": object}
+        exec(leanrun.daily_wrapper("Algorithm", ["SPY"], {"strict_resolution": strict}), namespace)
+        resolve = namespace["_ql_res"]
+        assert resolve(module.Resolution.Hour, "history", "SPY") == module.Resolution.Hour
+        assert resolve(module.Resolution.Daily, "history", "QQQ") == module.Resolution.Daily
+        for requested, symbol, fallback in [(module.Resolution.Minute, "SPY", module.Resolution.Hour),
+                                            (module.Resolution.Hour, "QQQ", module.Resolution.Daily)]:
+            if strict:
+                with pytest.raises(ValueError, match="Requested bar resolution unavailable"):
+                    resolve(requested, "history", symbol)
+            else:
+                assert resolve(requested, "history", symbol) == fallback
+
+
+def test_custom_data_reports_discovery_failure(monkeypatch):
+    from api.quant import sandbox
+    monkeypatch.setattr(sandbox, "discover", lambda code: {"error": "discovery produced no result"})
+    with pytest.raises(leanrun.LeanError, match="Custom data discovery failed"):
+        leanrun.custom_sources("")

@@ -411,8 +411,14 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   const ccy = check?.ok ? check.account ?? 'USD' : 'USD';
   // keep the header (account currency, universe size) current while editing, without running anything
   useEffect(() => {
-    const t = setTimeout(() => { api<CodeCheck>('/api/v1/quant/code/check', { json: { code } }).then(setCheck).catch(() => {}); }, 800);
-    return () => clearTimeout(t);
+    let current = true;
+    setCheck(null);
+    const timer = setTimeout(() => {
+      api<CodeCheck>('/api/v1/quant/code/check', { json: { code } })
+        .then(result => { if (current) setCheck(result); })
+        .catch(() => { if (current) setCheck(null); });
+    }, 800);
+    return () => { current = false; clearTimeout(timer); };
   }, [code]);
   // the server sandbox: big universes, and event-driven strategies with a PARAMS grid (a Python loop per bar per
   // parameter set is several times faster natively than in the browser)
@@ -477,13 +483,14 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   };
 
   // QuantConnect algorithms on QuantConnect's own LEAN engine (unmodified; platform daily data) as a server job
+  const [strictResolution,setStrictResolution] = useState(false);
   const [lean, setLean] = useState<LeanRunResult | null>(null);
   const [leanOk, setLeanOk] = useState<LeanStatus | null>(null);
   useEffect(() => { api<LeanStatus>('/api/v1/quant/lean/status').then(setLeanOk).catch(() => setLeanOk(null)); }, []);
   const runLean = async () => {
     setBusy(true); setErr(null); setNote(null); setLean(null); setResult(null); setAnalysis(null);
     try {
-      const j = await runJob<LeanRunResult>('/api/v1/quant/lean/jobs', { code }, 'lean_run');
+      const j = await runJob<LeanRunResult>('/api/v1/quant/lean/jobs', { code, strict_resolution: strictResolution }, 'lean_run');
       setLean(j.result ?? null);
       const r = j.result?.codelab;
       if (r) {                     // LEAN's equity curve through the same results view, deep analysis and run store
@@ -511,7 +518,7 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
   const run = useCallback(async () => {
     setBusy(true); setErr(null); setNote(null); setLog([]); setResult(null); setAnalysis(null); setLean(null);
     let chk: CodeCheck | null = null;
-    try { chk = await api<CodeCheck>('/api/v1/quant/code/check', { json: { code } }); setCheck(chk); } catch { setCheck(null); }
+    chk = await api<CodeCheck>('/api/v1/quant/code/check', { json: { code } }).catch(() => null);
     try {
       if (onServer(chk)) {
         const r = await runOnServer(chk);
@@ -631,8 +638,9 @@ export function CodeLab({ code, setCode, name, setName, strategyId, setStrategyI
           {check?.qc && <QcReport qc={check.qc} />}
           {leanFirst && (
             <div className="text-[10px] text-bloomberg">QuantConnect algorithm — <b>Run</b> executes it unmodified on QuantConnect's own LEAN engine with the platform's free data (US equities, point-in-time S&amp;P 500 universes with SEC fundamentals, crypto, FX, custom data from your get_source). The report below is the built-in layer's; it does not limit a LEAN run.</div>)}
+          {leanFirst && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={strictResolution} onChange={e=>setStrictResolution(e.target.checked)}/> Stop LEAN backtests and optimizations when a requested bar size would be substituted</label>}
           {lean && <LeanResult r={lean} />}
-          {leanFirst && <LeanOptimizer code={code} disabled={busy} />}
+          {leanFirst && <LeanOptimizer code={code} disabled={busy} strictResolution={strictResolution} />}
           <CustomData />
           {status && <div className="flex items-center gap-2 text-2xs text-text-secondary"><Loader2 className="w-3 h-3 animate-spin" />{status}
             {jobId && <button onClick={cancelJob} className="ml-2 px-2 py-0.5 border border-border hover:border-red hover:text-red">Cancel</button>}</div>}

@@ -52,3 +52,15 @@ it('does not report zero extraction confidence for an event that has none',async
  expect(host.textContent).toContain('extraction confidence not reported');
  expect(host.textContent).not.toContain('0% (uncalibrated)');
 });
+it('filters forecast horizons and preserves calibrated zero probabilities', async()=>{
+ state.data.forecast={tasks:['oil_up_3m','inflation_up_3m'],horizons:[1,3],probabilities:[[.4,.3],[0,.9]],calibration_ready:[[true,true],[true,false]]};
+ await act(async()=>root.render(<AutonomousStatus/>));
+ const matrix=host.querySelector('[aria-label="Research forecast matrix"]')!;
+ const select=matrix.querySelector('select')!;
+ await act(async()=>{select.value='3';select.dispatchEvent(new Event('change',{bubbles:true}));});
+ await act(async()=>matrix.querySelector('input')!.click());
+ expect(matrix.textContent).toContain('0.0%');
+ expect(matrix.textContent).toContain('Uncalibrated');
+ expect(matrix.textContent).not.toContain('90.0%');
+ expect(matrix.textContent).not.toContain('40.0%');
+});

@@ -46,6 +46,7 @@ export function WhatChanged() {
   const url = useMemo(() => `${WS_API}/overview?compare=${encodeURIComponent(comparePoint(choice))}`, [choice]);
   const load = useWorkspaceJSON<Overview>(url);
   const [handoff, setHandoff] = useState<string | null>(null);
+  const [filter, setFilter] = useState('all');
   const [drafting, setDrafting] = useState(false);
   const attach = async () => {
     try {
@@ -55,9 +56,9 @@ export function WhatChanged() {
     } catch (e) { setHandoff(`Could not attach: ${e instanceof Error ? e.message : e}`); }
   };
   return (
-    <section aria-label="What changed" className="mt-3 border border-border bg-surface-1 p-2" data-testid="what-changed">
+    <section aria-label="What changed" className="mt-3 rounded-lg border border-border bg-surface-1 p-3 sm:p-4" data-testid="what-changed">
       <div className="flex flex-wrap items-center gap-2 mb-2">
-        <h3 className="text-xs font-semibold text-text-primary">What changed</h3>
+        <h3 className="text-sm font-semibold text-text-primary">What changed</h3>
         <label className="text-2xs text-text-tertiary flex items-center gap-1">since
           <select value={choice} onChange={(e) => setChoice(e.target.value)} className="bg-surface-2 border border-border text-2xs px-1 py-0.5">
             <option value="previous">previous snapshot</option>
@@ -81,9 +82,16 @@ export function WhatChanged() {
               last confirmed {fmtTime(d.current?.last_seen_at)}, model {d.current?.model_version}).
               {d.comparison_available ? ` Compared with snapshot #${d.base?.id} (${fmtTime(d.base?.captured_at)}).` : ` ${d.reason ?? ''}`}
             </p>
-            {d.comparison_available && (d.items.length
-              ? <ul>{d.items.map((i, k) => <Row key={k} i={i} />)}</ul>
-              : <p className="text-xs text-text-tertiary">No new releases, revisions or material model-output changes between these snapshots.</p>)}
+            {d.comparison_available && <div className="space-y-2">
+              <label className="inline-flex items-center gap-2 text-xs text-text-secondary">Change type
+                <select className="rounded border border-border bg-surface-2 px-2 py-1" value={filter} onChange={e=>setFilter(e.target.value)}>
+                  <option value="all">All changes ({d.items.length})</option>
+                  {[...new Set([...['new_release', 'revision', 'model_output', 'attribution'], ...(filter==='all' ? [] : [filter]), ...d.items.map(item=>item.type)])].map(type=>
+                    <option key={type} value={type}>{GLYPH[type] ?? type} ({d.items.filter(item=>item.type===type).length})</option>)}
+                </select>
+              </label>
+              <ChangeRows items={d.items} filter={filter}/>
+            </div>}
             {d.disagreements.length > 0 && <div><h4 className="text-2xs uppercase text-text-tertiary">Disagreements</h4><ul>{d.disagreements.map((i, k) => <Row key={k} i={i} />)}</ul></div>}
             {d.gaps.length > 0 && <div><h4 className="text-2xs uppercase text-text-tertiary">Data gaps and unavailable sources</h4><ul>{d.gaps.map((i, k) => <Row key={k} i={i} />)}</ul></div>}
             {d.upcoming.length > 0 && (
@@ -104,4 +112,12 @@ export function WhatChanged() {
       </States>
     </section>
   );
+}
+
+function ChangeRows({items, filter}: {items: Item[]; filter: string}) {
+  const visible = filter === 'all' ? items : items.filter(item=>item.type===filter);
+  if (!visible.length) return <p role="status" className="text-xs text-text-tertiary">{items.length
+    ? 'No changes of this type between these snapshots.'
+    : 'No new releases, revisions or material model-output changes between these snapshots.'}</p>;
+  return <ul>{visible.map((item,index)=><Row key={index} i={item}/>)}</ul>;
 }

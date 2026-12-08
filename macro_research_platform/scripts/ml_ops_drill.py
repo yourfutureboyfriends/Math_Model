@@ -133,12 +133,18 @@ def wait_job(port, token, jid, states, timeout=90):
 
 
 def alive(pid):
+    if not pid or pid <= 0:
+        return False
     try:
         os.kill(pid, 0)
-        out = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
-        return bool(out) and not out.startswith('Z')
     except ProcessLookupError:
         return False
+    try:
+        out = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True).stdout.strip()
+        return bool(out) and not out.startswith('Z')
+    except (FileNotFoundError, PermissionError):
+        # PID existence was verified; without process state, count it as present.
+        return True
 
 
 def graceful(proc, log):

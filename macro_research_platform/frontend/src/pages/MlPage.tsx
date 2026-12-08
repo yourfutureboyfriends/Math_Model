@@ -7,6 +7,7 @@ import {FactorDiscovery} from '@/components/ml/FactorDiscovery';
 import {UnifiedRegistry} from '@/components/ml/UnifiedRegistry';
 import '@/styles/ml-workbench.css';
 import { ArchitectureOperations, DecisionThresholds, InputAudit } from '@/components/ml/AuditPages';
+import { DiagnosticsSummaryPanel, ForecastDiagnostics } from '@/components/ml/ForecastDiagnostics';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
  * Apache ECharts (zoomable, linked charts with export), TanStack Table (sortable, filterable grids), TanStack Query
@@ -45,7 +46,7 @@ import { ModularNetwork } from '@/components/ml/ModularNetwork';
 import { NeuralFlow } from '@/components/ml/NeuralFlow';
 import { SignalBoard, TaskHero } from '@/components/ml/SignalBoard';
 import { mlQueryClient, send, useFeaturesQ, useHistoryQ, useInputsQ, useKnowledgeQ, useRegistryQ, useTaskQ, useTasksQ, useVisualizerQ } from '@/components/ml/api';
-import { KNOWN_TASKS, ML_TABS, type Weights, ensemble, forward, setMlTab, setMlTask, skillText, useMlTab, useMlTask, validWeights } from '@/components/ml/mlShared';
+import { KNOWN_TASKS, ML_NAV_GROUPS, ML_TABS, type Weights, ensemble, forward, setMlTab, setMlTask, skillText, useMlTab, useMlTask, validWeights } from '@/components/ml/mlShared';
 import { errorMessage } from '@/lib/errors';
 
 const MODEL_ORDER = ['champion', 'network', 'factor_logit', 'factor_network', 'forest', 'boosting', 'regime_switch', 'deep_sequence', 'sections', 'autonomous_tft', 'average', 'top5'];
@@ -299,6 +300,7 @@ function ModelLab({ period, picked }: { period: string; picked: string[] }) {
         <div style={span(4)} className="ml-span-4"><Panel title="Calibration — honest probabilities?" sub="On the diagonal = probabilities mean what they say; marker size = months.">{H ? <EChart option={rel!} height={300} ariaLabel="Calibration curves" /> : <Skeleton h={300} />}</Panel></div>
         <div style={span(4)} className="ml-span-4"><Panel title="Skill by era" sub="Below zero = worse than always guessing the base rate.">{eras.length ? <EChart option={eraOpt} height={300} ariaLabel="Skill by era" /> : <Skeleton h={300} />}</Panel></div>
       </div>
+      <ForecastDiagnostics task={sel} />
     </div>
   );
 }
@@ -780,9 +782,19 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   return (
     <div className="ml-shell">
       <Toolbar tasks={tasksQ.data} period={period} setPeriod={setPeriod} picked={picked} toggle={toggle} models={models} onExport={exportCsv} stream={stream} />
+      <label className="flex items-center justify-between gap-3 rounded border border-border bg-surface-1 p-2 text-xs md:hidden">
+        ML workspace
+        <select aria-label="ML workspace" className="min-w-0 rounded bg-surface-3 px-2 py-1" value={tab}
+          onChange={e => {const item = ML_TABS.find(t => t.id === e.target.value); if (item) setMlTab(item.id);}}>
+          {ML_NAV_GROUPS.map(group => <optgroup key={group.label} label={group.label}>
+            {group.tabs.map(id => <option key={id} value={id}>{ML_TABS.find(t => t.id === id)?.label}</option>)}
+          </optgroup>)}
+        </select>
+      </label>
+      <div className="hidden md:block">
       <nav className="ml-tabs" role="tablist" aria-label="Machine learning">
         {ML_TABS.map((x) => <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setMlTab(x.id)}>{x.label}</button>)}
-      </nav>
+      </nav></div>
       <ErrorBoundary key={tab + ':' + sel} sectionName={ML_TABS.find(item => item.id === tab)?.label}>
       {['lab', 'sections', 'visualizer', 'explain', 'monitoring'].includes(tab) && <TaskHero tasks={tasksQ.data} />}
       {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. <button className="underline" onClick={() => tasksQ.refetch()}>Retry</button></div></div>}
@@ -791,7 +803,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {tab === 'candidates' && <div className="space-y-2.5"><CandidateDecisions /><MaturityCalendar /></div>}
       {tab === 'campaigns' && <CampaignCentre />}
       {tab === 'data' && <div className="space-y-2.5"><ReadinessPanel /><RevisionExplorer /><DataContracts /></div>}
-      {tab === 'experiments' && <div className="space-y-2.5"><EfficiencyReport /><ComparisonsPanel /><RetrainingPanel /><ExperimentsForecasts /></div>}
+      {tab === 'experiments' && <div className="space-y-2.5"><EfficiencyReport /><DiagnosticsSummaryPanel /><ComparisonsPanel /><RetrainingPanel /><ExperimentsForecasts /></div>}
       {tab === 'lab' && <ModelLab period={period} picked={picked} />}
       {tab === 'sections' && <Sections />}
       {tab === 'visualizer' && <Visualizer />}

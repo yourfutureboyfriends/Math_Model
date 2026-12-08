@@ -806,6 +806,8 @@ async def lifespan(app: FastAPI):
         # the ML challenger's shadow record: one forecast a month, scored as outcomes arrive
         _scheduler.add_job(func=_challenger, trigger=CronTrigger(hour=6, minute=30), id="recession_challenger",
                            replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=12 * 3600)
+        from api.ml.inflation_pilot import register_job as register_cpi_job
+        register_cpi_job(_scheduler, MORNING_GRACE)
         def _ml_tasks():
             from api.ml import engine as _ml
             logger.info("[ml] tasks: %s", _ml.run_all())                  # queues a durable native_fit job if a result is not fresh; never fits here
