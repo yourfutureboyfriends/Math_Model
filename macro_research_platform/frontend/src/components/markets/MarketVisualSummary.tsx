@@ -12,15 +12,31 @@
  */
 import { useMemo, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
-import { BarChart2, LayoutGrid, TrendingDown, TrendingUp } from 'lucide-react';
+import { BarChart2, Globe2, LayoutGrid, TrendingDown, TrendingUp } from 'lucide-react';
 import { EChart, type ECharts } from '@/components/charts/EChart';
 import { alpha, axisStyle, inkOn, useChartTheme } from '@/components/charts/EChart.lib';
+import { type GlobeHub, MacroGlobe3D } from '@/components/charts/Visuals3D';
 import { fixedDp } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { OverviewGroup, OverviewRow } from '@/types/markets/misc';
 
 type Horizon = '1d' | '1m' | 'ytd';
-type VizMode = 'bars' | 'treemap';
+type VizMode = 'bars' | 'treemap' | 'globe';
+
+const HUB_GEO_MATCHERS: Array<{ match: RegExp; lat: number; lon: number; region: string }> = [
+  { match: /\b(S&P|SPX|SPY|NASDAQ|NDX|QQQ|DOW|DJI|US|RUSSELL|IWM)\b/i, lat: 40.7, lon: -74.0, region: 'New York' },
+  { match: /\b(FTSE|UK|GBP|LON)\b/i, lat: 51.5, lon: -0.1, region: 'London' },
+  { match: /\b(DAX|EURO|STOXX|CAC|EUR|FEZ|EWG)\b/i, lat: 50.1, lon: 8.7, region: 'Frankfurt' },
+  { match: /\b(SMI|CHF|SWISS)\b/i, lat: 47.4, lon: 8.5, region: 'Zurich' },
+  { match: /\b(NIKKEI|N225|TOPIX|JPY|EWJ|JAPAN)\b/i, lat: 35.7, lon: 139.7, region: 'Tokyo' },
+  { match: /\b(HANG SENG|HSI|CHINA|FXI|SHANGHAI|CNY|SSE)\b/i, lat: 22.3, lon: 114.2, region: 'Hong Kong' },
+  { match: /\b(KOSPI|KOREA|EWY)\b/i, lat: 37.6, lon: 127.0, region: 'Seoul' },
+  { match: /\b(ASX|AUD|AORD|AUSTRALIA|EWA)\b/i, lat: -33.9, lon: 151.2, region: 'Sydney' },
+  { match: /\b(TSX|CAD|CANADA|EWC)\b/i, lat: 43.7, lon: -79.4, region: 'Toronto' },
+  { match: /\b(NIFTY|SENSEX|INDIA|INDA)\b/i, lat: 19.1, lon: 72.9, region: 'Mumbai' },
+  { match: /\b(BOVESPA|IBOV|BRAZIL|EWZ)\b/i, lat: -23.5, lon: -46.6, region: 'São Paulo' },
+  { match: /\b(STRAITS|STI|SINGAPORE|EWS)\b/i, lat: 1.3, lon: 103.8, region: 'Singapore' },
+];
 
 interface EnrichedRow extends OverviewRow {
   group: string;
@@ -236,11 +252,43 @@ export function MarketVisualSummary({
     });
   };
 
+  // Map live regional instruments into interactive 3D Globe hubs (deduplicated by region)
+  const globeHubs = useMemo<GlobeHub[]>(() => {
+    const seen = new Set<string>();
+    const out: GlobeHub[] = [];
+    for (const r of priceRows) {
+      const p = metricPct(r, horizon);
+      if (p == null) continue;
+      const hay = `${r.symbol} ${r.name}`;
+      const hit = HUB_GEO_MATCHERS.find((m) => m.match.test(hay));
+      if (!hit || seen.has(hit.region)) continue;
+      seen.add(hit.region);
+      out.push({
+        id: hit.region,
+        label: hit.region,
+        sublabel: `${r.name} (${r.symbol})`,
+        lat: hit.lat,
+        lon: hit.lon,
+        value: p,
+        valueText: `${p >= 0 ? '+' : ''}${fixedDp(p, 2)}%`,
+        tone: p > 0.05 ? 'positive' : p < -0.05 ? 'negative' : 'neutral',
+        symbol: r.symbol,
+      });
+    }
+    return out;
+  }, [horizon, priceRows]);
+
+  const globeArcs = useMemo(() => {
+    if (globeHubs.length < 2) return [];
+    const anchor = globeHubs.find((h) => h.id === 'New York')?.id ?? globeHubs[0].id;
+    return globeHubs.filter((h) => h.id !== anchor).slice(0, 7).map((h) => ({ fromId: anchor, toId: h.id }));
+  }, [globeHubs]);
+
   if (!groups.length || stats.total === 0) return null;
 
   const upPct = Math.round((stats.up / stats.total) * 100);
   const downPct = Math.round((stats.down / stats.total) * 100);
-  const activeOption = mode === 'bars' ? barsOption : treemapOption;
+  const activeOption = mode === 'bars' ? barsOption : mode === 'treemap' ? treemapOption : null;
 
   return (
     <section
@@ -339,6 +387,20 @@ export function MarketVisualSummary({
               <LayoutGrid size={11} aria-hidden />
               Heatmap
             </button>
+            {globeHubs.length >= 2 && (
+              <button
+                type="button"
+                aria-pressed={mode === 'globe'}
+                onClick={() => setMode('globe')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-mono transition-colors',
+                  mode === 'globe' ? 'bg-surface-1 font-semibold text-bloomberg shadow-sm' : 'text-text-secondary hover:text-text-primary',
+                )}
+              >
+                <Globe2 size={11} aria-hidden />
+                3D Globe
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -375,15 +437,26 @@ export function MarketVisualSummary({
         })}
       </div>
 
-      {/* Main Interactive Graphic */}
-      {activeOption && (
+      {/* Main Interactive Graphic (2D ECharts or Interactive 3D Globe) */}
+      {(Boolean(activeOption) || (mode === 'globe' && globeHubs.length >= 2)) && (
         <div className="p-2.5">
-          <EChart
-            height={compact ? 210 : 265}
-            option={activeOption}
-            onReady={handleChartReady}
-            ariaLabel={mode === 'bars' ? `Cross-asset ${horizon} performance bars` : `Cross-asset ${horizon} market heatmap`}
-          />
+          {mode === 'globe' && globeHubs.length >= 2 ? (
+            <MacroGlobe3D
+              title={`Global Cross-Asset ${horizon.toUpperCase()} 3D Market Globe`}
+              subtitle="Live regional benchmarks & cross-market pulse"
+              hubs={globeHubs}
+              arcs={globeArcs}
+              height={compact ? 250 : 300}
+              onSelectHub={(hub) => { if (hub.symbol) onOpen(hub.symbol); }}
+            />
+          ) : activeOption ? (
+            <EChart
+              height={compact ? 210 : 265}
+              option={activeOption}
+              onReady={handleChartReady}
+              ariaLabel={mode === 'bars' ? `Cross-asset ${horizon} performance bars` : `Cross-asset ${horizon} market heatmap`}
+            />
+          ) : null}
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-text-tertiary">
             <span>Click any bar or heatmap tile to launch its instrument workstation.</span>
             {onGo && (

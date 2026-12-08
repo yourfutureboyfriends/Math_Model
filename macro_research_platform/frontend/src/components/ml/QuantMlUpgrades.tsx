@@ -7,6 +7,18 @@ import { errorMessage } from '@/lib/errors';
 import { Panel, Stat } from '@/components/ml/ui/Controls';
 import { EChart } from '@/components/charts/EChart';
 import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
+import { Surface3D } from '@/components/charts/Visuals3D';
+
+/** Standard normal CDF via Abramowitz–Stegun rational approximation for analytical DSR surface. */
+function normCdf(z: number): number {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989422804 * Math.exp((-z * z) / 2);
+  const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+  return z >= 0 ? 1 - p : p;
+}
+
+const DSR_TRIAL_GRID = [1, 3, 8, 20, 50, 120] as const;
+const DSR_SHARPE_GRID = [0.4, 0.8, 1.1, 1.4, 1.8, 2.2] as const;
 
 interface CapabilitiesResp {
   neural_architecture: {
@@ -237,6 +249,26 @@ export function QuantMlUpgrades() {
     };
   }, [caps?.institutional_feature_domains.domains, theme]);
 
+  // 3D Deflated Sharpe Ratio Overfitting Landscape (Bailey & Lopez de Prado 2014)
+  const dsrSurface = useMemo(() => {
+    const tObs = Math.max(24, (Number(liveMonths) || 8) * 21);
+    const euler = 0.5772156649;
+    const zMatrix = DSR_TRIAL_GRID.map((n) => {
+      // Expected max null Sharpe across N independent trials (extreme value scaling)
+      const srStar = n <= 1 ? 0 : Math.sqrt(2 * Math.log(n)) - (Math.log(Math.log(n) + 1) + euler) / (2 * Math.sqrt(2 * Math.log(n)));
+      const srStarAnnual = Math.max(0, srStar) * Math.sqrt(252 / tObs);
+      return DSR_SHARPE_GRID.map((sr) => {
+        const z = ((sr - srStarAnnual) * Math.sqrt(tObs - 1)) / Math.sqrt(Math.max(0.25, 1 + 0.5 * sr * sr));
+        return normCdf(z) * 100;
+      });
+    });
+    return {
+      xLabels: DSR_SHARPE_GRID.map((s) => `SR ${fixedDp(s, 1)}`),
+      yLabels: DSR_TRIAL_GRID.map((n) => `${n} trials`),
+      zMatrix,
+    };
+  }, [liveMonths]);
+
   return (
     <div className="space-y-3">
       {err && (
@@ -365,41 +397,56 @@ export function QuantMlUpgrades() {
         )}
 
         {gateRes && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-            {gateOption && (
-              <div className="lg:col-span-5 rounded-lg border border-border-subtle bg-surface-1 p-2">
-                <EChart height={168} ariaLabel="Two-stage promotion gate metric readiness chart" option={gateOption} />
-              </div>
-            )}
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
-              <div className={`rounded-lg border p-3 space-y-1.5 ${gateRes.stage_a.passed ? 'border-green/40 bg-green/5' : 'border-red/35 bg-red/5'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-text-tertiary">Stage A · Paper Allocation</span>
-                  <span className={gateRes.stage_a.passed ? 'text-green font-semibold' : 'text-red font-semibold'}>
-                    {gateRes.stage_a.passed ? 'PASSED' : 'HELD'}
-                  </span>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+              {gateOption && (
+                <div className="lg:col-span-5 rounded-lg border border-border-subtle bg-surface-1 p-2">
+                  <EChart height={168} ariaLabel="Two-stage promotion gate metric readiness chart" option={gateOption} />
                 </div>
-                <div>
-                  DSR Probability: <b>{gateRes.stage_a.dsr.dsr != null ? fixedDp(gateRes.stage_a.dsr.dsr, 4) : '—'}</b> (threshold SR{' '}
-                  {gateRes.stage_a.dsr.sr_threshold_annual != null ? fixedDp(gateRes.stage_a.dsr.sr_threshold_annual, 2) : '—'})
+              )}
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+                <div className={`rounded-lg border p-3 space-y-1.5 ${gateRes.stage_a.passed ? 'border-green/40 bg-green/5' : 'border-red/35 bg-red/5'}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-text-tertiary">Stage A · Paper Allocation</span>
+                    <span className={gateRes.stage_a.passed ? 'text-green font-semibold' : 'text-red font-semibold'}>
+                      {gateRes.stage_a.passed ? 'PASSED' : 'HELD'}
+                    </span>
+                  </div>
+                  <div>
+                    DSR Probability: <b>{gateRes.stage_a.dsr.dsr != null ? fixedDp(gateRes.stage_a.dsr.dsr, 4) : '—'}</b> (threshold SR{' '}
+                    {gateRes.stage_a.dsr.sr_threshold_annual != null ? fixedDp(gateRes.stage_a.dsr.sr_threshold_annual, 2) : '—'})
+                  </div>
+                  <div>Relative Brier Gain: <b>{fixedDp(gateRes.stage_a.relative_brier_gain * 100, 2)}%</b></div>
+                  {gateRes.stage_a.holds.length > 0 && <div className="text-amber">Holds: {gateRes.stage_a.holds.join('; ')}</div>}
                 </div>
-                <div>Relative Brier Gain: <b>{fixedDp(gateRes.stage_a.relative_brier_gain * 100, 2)}%</b></div>
-                {gateRes.stage_a.holds.length > 0 && <div className="text-amber">Holds: {gateRes.stage_a.holds.join('; ')}</div>}
-              </div>
-              <div className={`rounded-lg border p-3 space-y-1.5 ${gateRes.stage_b.passed ? 'border-green/40 bg-green/5' : 'border-red/35 bg-red/5'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-text-tertiary">Stage B · Core Capital Scaling</span>
-                  <span className={gateRes.stage_b.passed ? 'text-green font-semibold' : 'text-red font-semibold'}>
-                    {gateRes.stage_b.passed ? 'PASSED' : 'HELD'}
-                  </span>
+                <div className={`rounded-lg border p-3 space-y-1.5 ${gateRes.stage_b.passed ? 'border-green/40 bg-green/5' : 'border-red/35 bg-red/5'}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-text-tertiary">Stage B · Core Capital Scaling</span>
+                    <span className={gateRes.stage_b.passed ? 'text-green font-semibold' : 'text-red font-semibold'}>
+                      {gateRes.stage_b.passed ? 'PASSED' : 'HELD'}
+                    </span>
+                  </div>
+                  <div>
+                    Live Months: <b>{gateRes.stage_b.live_months}</b> · ECE: <b>{fixedDp(gateRes.stage_b.ece, 4)}</b> · ACI Coverage:{' '}
+                    <b>{fixedDp(gateRes.stage_b.empirical_coverage * 100, 1)}%</b>
+                  </div>
+                  {gateRes.stage_b.holds.length > 0 && <div className="text-amber">Holds: {gateRes.stage_b.holds.join('; ')}</div>}
                 </div>
-                <div>
-                  Live Months: <b>{gateRes.stage_b.live_months}</b> · ECE: <b>{fixedDp(gateRes.stage_b.ece, 4)}</b> · ACI Coverage:{' '}
-                  <b>{fixedDp(gateRes.stage_b.empirical_coverage * 100, 1)}%</b>
-                </div>
-                {gateRes.stage_b.holds.length > 0 && <div className="text-amber">Holds: {gateRes.stage_b.holds.join('; ')}</div>}
               </div>
             </div>
+            <Surface3D
+              title="3D Deflated Sharpe Ratio (DSR) Overfitting Cliff"
+              subtitle="Annual Sharpe × Multiple-Testing Trials → Out-of-Sample Skill Probability (%)"
+              xLabels={dsrSurface.xLabels}
+              yLabels={dsrSurface.yLabels}
+              zMatrix={dsrSurface.zMatrix}
+              xTitle="Annual SR"
+              yTitle="Trials (N)"
+              zUnit="%"
+              zDecimals={1}
+              palette="emerald"
+              height={240}
+            />
           </div>
         )}
       </Panel>

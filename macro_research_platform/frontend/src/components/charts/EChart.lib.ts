@@ -95,11 +95,19 @@ export const axisStyle = (t = chartTheme()) => ({
 export function baseOption(t = chartTheme()): EChartsCoreOption {
   return {
     backgroundColor: 'transparent',
-    animationDuration: 300,
+    animationDuration: 450,
+    animationEasing: 'cubicOut',
+    animationDurationUpdate: 280,
     textStyle: { color: t.text, fontFamily: t.sans, fontSize: 11 },
     grid: { left: 48, right: 16, top: 36, bottom: 34, containLabel: false },
-    tooltip: { backgroundColor: t.surface, borderColor: t.border, textStyle: { color: t.textStrong, fontSize: 11 }, confine: true,
-      extraCssText: 'box-shadow:0 8px 24px rgba(0,0,0,.25);border-radius:8px;' },
+    tooltip: {
+      backgroundColor: alpha(t.surface, 0.92),
+      borderColor: alpha(t.accent, 0.38),
+      borderWidth: 1,
+      textStyle: { color: t.textStrong, fontSize: 11, fontFamily: t.mono },
+      confine: true,
+      extraCssText: 'backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 12px 32px rgba(0,0,0,.38),0 0 0 1px rgba(255,255,255,.04) inset;border-radius:10px;padding:8px 10px;',
+    },
     legend: { top: 4, left: 0, textStyle: { color: t.text, fontSize: 11 }, itemWidth: 14, itemHeight: 3, icon: 'roundRect', inactiveColor: t.mutedText },
     toolbox: { right: 0, top: 0, itemSize: 12, iconStyle: { borderColor: t.mutedText }, emphasis: { iconStyle: { borderColor: t.textStrong } },
       feature: { dataZoom: { yAxisIndex: 'none', title: { zoom: 'Zoom', back: 'Reset zoom' } }, restore: { title: 'Restore' },

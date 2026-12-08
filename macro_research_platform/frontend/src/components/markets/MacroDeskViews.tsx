@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
 import { EChart } from '@/components/charts/EChart';
 import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
+import { Surface3D } from '@/components/charts/Visuals3D';
 import { apiCall } from '@/lib/http';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
@@ -262,6 +263,25 @@ export function SwpmView() {
               </div>
             </Panel>
           </div>
+          {Object.keys(data.key_rate_dv01).length >= 2 && (
+            <Surface3D
+              title="3D Swap Key-Rate Convexity & Shock Surface"
+              subtitle="Tenor Pillar × Rate Shock (bp) → Nonlinear Pillar P&L ($k)"
+              xLabels={['-100bp', '-50bp', '-25bp', '0bp', '+25bp', '+50bp', '+100bp']}
+              yLabels={Object.keys(data.key_rate_dv01)}
+              zMatrix={Object.values(data.key_rate_dv01).map((krd) =>
+                [-100, -50, -25, 0, 25, 50, 100].map(
+                  (bp) => (krd * bp + 0.5 * (data.convexity_1bp2 / Math.max(1, Object.keys(data.key_rate_dv01).length)) * bp * bp) / 1000,
+                ),
+              )}
+              xTitle="Rate Shock"
+              yTitle="KRD Pillar"
+              zUnit="k"
+              zDecimals={1}
+              palette="diverging"
+              height={260}
+            />
+          )}
         </>
       )}
     </div>

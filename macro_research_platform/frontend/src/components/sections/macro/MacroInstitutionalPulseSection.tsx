@@ -3,7 +3,7 @@
 // Promoted ML Signals, Interactive ECharts Visuals & Quick Launch into Bloomberg Macro Desk Workstations.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
-import { Activity, ArrowUpRight, Globe2, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
+import { Activity, ArrowUpRight, Box, Globe2, RefreshCw, ShieldAlert, Sparkles } from 'lucide-react';
 import { apiCall } from '@/lib/http';
 import { fixedDp } from '@/lib/format';
 import { errorMessage } from '@/lib/errors';
@@ -11,6 +11,7 @@ import { goMarkets } from '@/lib/marketsRoute';
 import { setHubMode } from '@/lib/hubMode';
 import { EChart } from '@/components/charts/EChart';
 import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
+import { type GlobeHub, MacroGlobe3D, Surface3D } from '@/components/charts/Visuals3D';
 
 interface SovereignRow {
   country: string;
@@ -69,8 +70,22 @@ const DESK_SHORTCUTS: ReadonlyArray<{ code: string; label: string }> = [
 
 const BASE_CCYS = ['USD', 'EUR', 'GBP', 'JPY'] as const;
 
+const SOVEREIGN_COORDS: Record<string, { lat: number; lon: number }> = {
+  USD: { lat: 40.7, lon: -74.0 },
+  EUR: { lat: 50.1, lon: 8.7 },
+  GBP: { lat: 51.5, lon: -0.1 },
+  JPY: { lat: 35.7, lon: 139.7 },
+  CAD: { lat: 43.7, lon: -79.4 },
+  AUD: { lat: -33.9, lon: 151.2 },
+  CHF: { lat: 47.4, lon: 8.5 },
+  CNY: { lat: 31.2, lon: 121.5 },
+};
+
+const SHOCK_STEPS_BPS = [-100, -50, -25, 0, 25, 50, 100] as const;
+
 export function MacroInstitutionalPulseSection() {
   const [base, setBase] = useState<string>('USD');
+  const [view3D, setView3D] = useState<'globe' | 'surface' | 'off'>('globe');
   const [data, setData] = useState<PulseResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -230,8 +245,47 @@ export function MacroInstitutionalPulseSection() {
 
   const hasVisuals = Boolean(repoOption ?? volOption ?? sovOption);
 
+  // 3D Sovereign Globe Hubs & Capital-Flow Arcs derived strictly from live ranked sovereign feeds
+  const globeHubs = useMemo<GlobeHub[]>(() => {
+    const rows = data?.global_sovereigns.ranked ?? [];
+    return rows
+      .filter((r) => Boolean(SOVEREIGN_COORDS[r.currency]))
+      .map((r) => {
+        const coord = SOVEREIGN_COORDS[r.currency];
+        const spread = r.spread_vs_domestic_bps ?? r.fx_hedge_pickup_bps;
+        return {
+          id: r.currency,
+          label: `${r.country} (${r.currency})`,
+          sublabel: `Unhedged ${fixedDp(r.unhedged_10y_pct, 2)}% · FX pickup ${r.fx_hedge_pickup_bps >= 0 ? '+' : ''}${fixedDp(r.fx_hedge_pickup_bps, 0)}bp`,
+          lat: coord.lat,
+          lon: coord.lon,
+          value: r.hedged_10y_pct,
+          valueText: `${fixedDp(r.hedged_10y_pct, 2)}%`,
+          tone: spread > 15 ? 'positive' : spread < -15 ? 'negative' : 'accent',
+          symbol: r.currency,
+        };
+      });
+  }, [data?.global_sovereigns.ranked]);
+
+  const globeArcs = useMemo(() => {
+    const ids = globeHubs.map((h) => h.id);
+    if (ids.length < 2) return [];
+    const anchor = ids.includes(base) ? base : ids[0];
+    return ids.filter((id) => id !== anchor).map((id) => ({ fromId: anchor, toId: id }));
+  }, [base, globeHubs]);
+
+  // 3D Sovereign Yield × Rate Shock Surface (live FX-hedged 10Y yields across parallel curve shocks)
+  const surface3dData = useMemo(() => {
+    const rows = (data?.global_sovereigns.ranked ?? []).slice(0, 6);
+    if (rows.length < 2) return null;
+    const xLabels = SHOCK_STEPS_BPS.map((bp) => `${bp >= 0 ? '+' : ''}${bp}bp`);
+    const yLabels = rows.map((r) => r.currency);
+    const zMatrix = rows.map((r) => SHOCK_STEPS_BPS.map((bp) => r.hedged_10y_pct + bp / 100));
+    return { xLabels, yLabels, zMatrix };
+  }, [data?.global_sovereigns.ranked]);
+
   return (
-    <section aria-label="Institutional macro pulse" className="overflow-hidden rounded-xl border border-border bg-surface-1 shadow-sm">
+    <section aria-label="Institutional macro pulse" className="workspace-surface fx-enter overflow-hidden rounded-xl border border-border bg-surface-1 shadow-sm">
       <header
         data-panel-head
         className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-surface-2/80 via-surface-1 to-surface-1 px-4 py-2.5"
@@ -404,6 +458,75 @@ export function MacroInstitutionalPulseSection() {
               <div className="flex h-[155px] items-center justify-center text-2xs text-text-tertiary">Awaiting global sovereign curves</div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Interactive 3D Sovereign Telemetry Stage (Globe / Yield Shock Surface) */}
+      {(globeHubs.length > 0 || surface3dData) && (
+        <div className="border-t border-border bg-surface-1/60 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Box size={13} className="text-bloomberg" />
+              <span className="text-2xs font-semibold uppercase tracking-wider text-text-secondary">
+                3D Global Sovereign Telemetry ({base} Base)
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="stage-3d-btn"
+                data-active={view3D === 'globe'}
+                onClick={() => setView3D('globe')}
+              >
+                <Globe2 className="w-3 h-3" /> 3D Globe
+              </button>
+              {surface3dData && (
+                <button
+                  type="button"
+                  className="stage-3d-btn"
+                  data-active={view3D === 'surface'}
+                  onClick={() => setView3D('surface')}
+                >
+                  <Box className="w-3 h-3" /> 3D Yield Surface
+                </button>
+              )}
+              <button
+                type="button"
+                className="stage-3d-btn"
+                data-active={view3D === 'off'}
+                onClick={() => setView3D(view3D === 'off' ? 'globe' : 'off')}
+              >
+                {view3D === 'off' ? 'Show 3D' : 'Hide 3D'}
+              </button>
+            </div>
+          </div>
+
+          {view3D === 'globe' && globeHubs.length > 0 && (
+            <MacroGlobe3D
+              title={`Global ${base}-Hedged 10Y Sovereign Globe`}
+              subtitle="Live official central bank curves & capital-flow links"
+              hubs={globeHubs}
+              arcs={globeArcs}
+              height={295}
+              onSelectHub={() => goMarkets('FXWB')}
+            />
+          )}
+
+          {view3D === 'surface' && surface3dData && (
+            <Surface3D
+              title={`G7/G10 ${base}-Hedged 10Y Yield × Rate Shock Surface`}
+              subtitle="Interactive 3D parallel shift sensitivity"
+              xLabels={surface3dData.xLabels}
+              yLabels={surface3dData.yLabels}
+              zMatrix={surface3dData.zMatrix}
+              xTitle="Rate Shock"
+              yTitle="Sovereign"
+              zUnit="%"
+              zDecimals={2}
+              palette="cyber"
+              height={295}
+            />
+          )}
         </div>
       )}
 

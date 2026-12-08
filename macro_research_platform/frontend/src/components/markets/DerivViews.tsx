@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
 import { EChart } from '@/components/charts/EChart';
 import { alpha, axisStyle, inkOn, useChartTheme } from '@/components/charts/EChart.lib';
+import { Surface3D } from '@/components/charts/Visuals3D';
 import { cn } from '@/lib/utils';
 import { fixedDp } from '@/lib/format';
 import { ErrorBox, Loading, Panel } from './shared';
@@ -214,7 +215,29 @@ export function SwptView() {
           </Panel>
         </div>
         <Panel title={`At-the-money straddles, bp upfront (curve ${d.curve_date})`}>
-          {heatmapOption && <div className="mb-3"><EChart height={210} ariaLabel="ATM swaption expiry by tenor straddle heatmap" option={heatmapOption} /></div>}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 mb-3">
+            {heatmapOption && <EChart height={265} ariaLabel="ATM swaption expiry by tenor straddle heatmap" option={heatmapOption} />}
+            {d.grid.length >= 2 && tenors.length >= 2 && (
+              <Surface3D
+                title={`${d.ccy} 3D Swaption Volatility / Straddle Surface`}
+                subtitle="Expiry × Swap Tenor → ATM straddle (bp upfront)"
+                xLabels={tenors}
+                yLabels={d.grid.map((row) => row.expiry)}
+                zMatrix={d.grid.map((row) =>
+                  tenors.map((t) => {
+                    const cell = row[t] as { straddle_bp?: number } | null;
+                    return cell?.straddle_bp != null && Number.isFinite(cell.straddle_bp) ? cell.straddle_bp : null;
+                  }),
+                )}
+                xTitle="Tenor"
+                yTitle="Expiry"
+                zUnit=" bp"
+                zDecimals={0}
+                palette="thermal"
+                height={235}
+              />
+            )}
+          </div>
           <div className="mkt-table-scroll" tabIndex={0} role="group" aria-label="Scrollable swaption straddle grid"><table className="w-full text-xs">
             <thead><tr className="text-[10px] uppercase text-text-tertiary"><th className="text-left font-normal">Expiry ↓ / tenor →</th>{tenors.map((t) => <th key={t} className="text-right font-normal">{t}</th>)}</tr></thead>
             <tbody>{d.grid.map((row) => (

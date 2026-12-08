@@ -54,15 +54,17 @@ function OptimizerForm({ code, disabled, strictResolution = false }: OptimizerPr
 
   // the parameters the algorithm reads (re-read when the code changes, debounced)
   useEffect(() => {
+    let cancelled = false;
     if (!/get_?parameter/i.test(code)) { setParams([]); return; }
     const t = setTimeout(() => {
       api<{ parameters?: Param[] }>('/api/v1/quant/lean/parameters', { json: { code } }).then((j) => {
-        if (!mounted.current) return;
+        if (!mounted.current || cancelled) return;
+        setDiscoveryError(null);
         setParams(j.parameters ?? []);
         setValues((prev) => Object.fromEntries((j.parameters ?? []).map((p: Param) => [p.name, prev[p.name] ?? suggest(p.default)])));
-      }).catch(error => { if (mounted.current) setDiscoveryError(errorMessage(error)); });
+      }).catch(error => { if (mounted.current && !cancelled) setDiscoveryError(errorMessage(error)); });
     }, 600);
-    return () => clearTimeout(t);
+    return () => { cancelled = true; clearTimeout(t); };
   }, [code, attempt]);
 
   const parsed = useMemo(() => {

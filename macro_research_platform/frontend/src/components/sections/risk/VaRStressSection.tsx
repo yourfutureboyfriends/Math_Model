@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts/core';
 import { EChart } from '@/components/charts/EChart';
 import { alpha, axisStyle, useChartTheme } from '@/components/charts/EChart.lib';
+import { Surface3D } from '@/components/charts/Visuals3D';
 import { errorMessage } from '@/lib/errors';
 import { baseMoney, useBaseCurrency } from '@/lib/baseCurrency';
 import { BarList } from '@/components/ui/BarList';
@@ -198,13 +199,33 @@ export function VaRStressSection() {
             )}
           </div>
 
-          {/* Predefined stress scenarios */}
-          {stress?.available && stressOption && (
-            <div className="rounded-xl p-3 bg-surface-1 border border-border space-y-2 shadow-sm">
-              <div className="text-2xs font-semibold text-text-tertiary uppercase tracking-wider">Historical Stress Scenarios (est. P&amp;L)</div>
-              <EChart height={Math.max(170, stress.scenarios.length * 28 + 26)} ariaLabel="Historical stress scenarios estimated P&L" option={stressOption} />
-            </div>
-          )}
+          {/* Predefined stress scenarios + Interactive 3D VaR Risk Surface */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+            {stress?.available && stressOption && (
+              <div className="rounded-xl p-3 bg-surface-1 border border-border space-y-2 shadow-sm">
+                <div className="text-2xs font-semibold text-text-tertiary uppercase tracking-wider">Historical Stress Scenarios (est. P&amp;L)</div>
+                <EChart height={Math.max(220, stress.scenarios.length * 28 + 26)} ariaLabel="Historical stress scenarios estimated P&L" option={stressOption} />
+              </div>
+            )}
+            <Surface3D
+              title="3D Value-at-Risk Tail Landscape"
+              subtitle="Methodology × Confidence/Horizon → Potential Loss ($k)"
+              xLabels={['95% 1d', '95% 10d', '99% 1d', '99% 10d']}
+              yLabels={['Historical', 'Parametric', 'Monte Carlo']}
+              zMatrix={(['historical', 'parametric', 'monte_carlo'] as const).map((m) => [
+                Math.abs(varData.var['95'][m]['1d']) / 1000,
+                Math.abs(varData.var['95'][m]['10d']) / 1000,
+                Math.abs(varData.var['99'][m]['1d']) / 1000,
+                Math.abs(varData.var['99'][m]['10d']) / 1000,
+              ])}
+              xTitle="Tail Horizon"
+              yTitle="VaR Engine"
+              zUnit="k"
+              zDecimals={1}
+              palette="thermal"
+              height={240}
+            />
+          </div>
 
           {/* Custom scenario builder */}
           <div className="p-3 bg-surface-1 border border-border">

@@ -1,6 +1,8 @@
-import { Activity, ArrowUpRight, BarChart3, CalendarDays, Gauge, Landmark, Layers, Radar, Radio, TrendingUp, Workflow } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Activity, ArrowUpRight, BarChart3, Box, CalendarDays, Gauge, Landmark, Layers, Radar, Radio, TrendingUp, Workflow } from 'lucide-react';
 import { openPanel } from '@/lib/commands';
 import { useMacroStore } from '@/store/macroStore';
+import { type PhasePoint3D, PhaseSpace3D } from '@/components/charts/Visuals3D';
 import { type Dash, glanceTiles } from './MacroGlanceSection.lib';
 import { WhatChanged } from './workspace/WhatChanged';
 
@@ -43,18 +45,41 @@ function tileMeterPct(key: string, dash: Dash | null): number | null {
 
 export function MacroGlanceSection() {
   const dash = useMacroStore((s) => s.fullDashboard) as Dash | null;
+  const [show3D, setShow3D] = useState(true);
   const [regime, ...indicators] = glanceTiles(dash);
   const accent = regimeAccent(regime.value);
 
+  // Build real 3D Macro State-Space coordinates from live dashboard metrics + canonical regime quadrant anchors
+  const phasePoints = useMemo<PhasePoint3D[]>(() => {
+    const score = dash?.ensemble?.score;
+    const vix = dash?.keyMetrics?.vix;
+    const tenYr = dash?.keyMetrics?.tenYearYield;
+    const rec = dash?.recession?.probability;
+    const gdp = dash?.nowcast?.gdpNowcast;
+    if (score == null && vix == null && tenYr == null && gdp == null) return [];
+
+    const growthZ = gdp != null ? (gdp - 2.0) / 1.5 : score != null ? (score - 0.5) * 3.0 : 0;
+    const ratesZ = tenYr != null ? (tenYr - 3.5) / 1.2 : 0;
+    const stressZ = vix != null ? (vix - 18.0) / 8.0 : rec != null ? (rec - 0.25) * 4.0 : 0;
+
+    return [
+      { label: 'Goldilocks Ref', x: 1.2, y: -0.6, z: -0.9, regime: 'Q1 Expansion' },
+      { label: 'Reflation Ref', x: 1.0, y: 1.2, z: -0.2, regime: 'Q2 Overheat' },
+      { label: 'Stagflation Ref', x: -1.1, y: 1.3, z: 1.1, regime: 'Q3 Stagflation' },
+      { label: 'Contraction Ref', x: -1.3, y: -0.9, z: 1.4, regime: 'Q4 Recession' },
+      { label: 'LIVE NOW', x: growthZ, y: ratesZ, z: stressZ, regime: regime.value },
+    ];
+  }, [dash, regime.value]);
+
   return (
     <>
-      <section aria-label="Macro overview" className="overflow-hidden rounded-xl border border-border bg-surface-1 shadow-sm">
+      <section aria-label="Macro overview" className="workspace-surface fx-enter overflow-hidden rounded-xl border border-border bg-surface-1 shadow-sm">
         <header
           data-panel-header
           className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-surface-2/80 via-surface-1 to-surface-1 px-4 py-3"
         >
           <div className="flex items-center gap-2.5">
-            <span className={`inline-block h-2 w-2 rounded-full ${accent.dot}`} aria-hidden />
+            <span className="fx-beacon" aria-hidden="true" />
             <h2 className="text-base font-semibold tracking-tight text-text-primary">Macro overview</h2>
             <span className="hidden sm:inline-block text-2xs font-mono text-text-tertiary">
               {dash?.timestamp ? `Snapshot · ${dash.timestamp.slice(0, 16).replace('T', ' ')}` : 'Awaiting snapshot'}
@@ -64,6 +89,17 @@ export function MacroGlanceSection() {
             <span className="sm:hidden text-2xs text-text-secondary">
               {dash?.timestamp ? `Snapshot · ${dash.timestamp.slice(0, 16).replace('T', ' ')}` : 'Awaiting snapshot'}
             </span>
+            {phasePoints.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShow3D((v) => !v)}
+                className="stage-3d-btn"
+                data-active={show3D}
+              >
+                <Box size={11} aria-hidden />
+                3D State Cube
+              </button>
+            )}
             <button
               type="button"
               onClick={() => openPanel('macro-institutional-pulse')}
@@ -131,6 +167,20 @@ export function MacroGlanceSection() {
             );
           })}
         </div>
+
+        {show3D && phasePoints.length > 0 && (
+          <div className="border-t border-border bg-surface-1/60 p-3">
+            <PhaseSpace3D
+              title="3D Macro Regime Phase-Space"
+              subtitle={`Live state (${regime.value}) vs. canonical growth × rates × stress quadrants`}
+              points={phasePoints}
+              xAxisLabel="Growth"
+              yAxisLabel="Rates"
+              zAxisLabel="Vol/Stress"
+              height={250}
+            />
+          </div>
+        )}
 
         <nav aria-label="Macro workflows" className="grid grid-cols-2 gap-1.5 border-t border-border bg-surface-2/40 p-2 sm:grid-cols-4">
           {destinations.map(({ panel, label, Icon }) => (
