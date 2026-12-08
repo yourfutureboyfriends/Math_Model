@@ -105,6 +105,23 @@ and still goes through the existing promotion gates — that is a decision for t
   (p = 0.014, forest p = 0.075). On unemployment the forest's edge over the champion is significant only in the
   rolling windows ending March–May 2025 (fluctuation test).
 
+* **Stage E2 — decision value, confidence-set combination, operations (2026-12-08).**
+  * *Decision value.* Each model now has a relative-economic-value curve (Richardson 2000) over cost/loss ratios
+    2–98%. 100% means the full saving a perfect forecast brings over acting on the base rate. Shown as
+    "Decision value — who is this forecast worth acting on for?" in the Model lab, with peak value and the useful
+    cost/loss range in the tables. Peak value, best model vs champion: unemployment forest 56% vs 33%, Fed cut forest
+    50% vs 34%, housing factor network 20% vs 15%, recession best five 61% vs 61%, inflation best five 37% vs 39%;
+    yields and oil about 0–2% for every model. Where the MCS cannot separate models, the decision value can still
+    differ by user. Above roughly 80% cost/loss the champion becomes harmful on unemployment.
+  * *Confidence-set combination (negative).* `scripts/ml_combination_experiment.py` gains rule `mcs`: each year,
+    equal weights over the 90% MCS members on the trailing 120 known months. Mean skill over 9 tasks is 0.139, the
+    same as the plain average (0.138) and below best five (0.146). It is significantly better than the average only on
+    inflation and S&P drawdown. The trailing MCS usually keeps nearly every model, so this rule collapses to the
+    average. Not added as a candidate. Results: `data/processed/ml_experiments/combination_2026-12-08.json`.
+  * *Operations.* Diagnostics are stored on disk per published backtest and `DIAG_VERSION` (cold run about 15 s for
+    all nine tasks, reload 0.03 s). They are warmed 5 minutes after start-up and daily at 07:40 (`ml_diagnostics` job).
+    The research MCP server exposes them as `ml_model_significance`.
+
 * **Stage D2 — validation block and significance (done; negative result).** The deep network early-stops on the last
   15 % of each training window, which often holds no positives for rare events. New opt-in `min_val_positives`
   (`deep.validation_cut`: extend the block back, at most to 35 %, until each task with training positives has that

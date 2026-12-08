@@ -16,7 +16,11 @@ export type Murphy = {
 export type DiagModel = {
   name: string; brier: number; skill: number | null; auc: number | null; murphy: Murphy;
   mcs_p: number | null; in_mcs: boolean; mcs_p_recent: number | null; in_mcs_recent: boolean | null;
-  dm_vs_champion?: DmTest; fluctuation_vs_champion?: Fluctuation | null;
+  dm_vs_champion?: DmTest; fluctuation_vs_champion?: Fluctuation | null; value?: DecisionValue;
+};
+export type DecisionValue = {
+  curve: { alpha: number; value: number | null }[]; peak: number | null; peak_alpha: number | null;
+  useful_from: number | null; useful_to: number | null; useful_share: number;
 };
 export type Mcs = { members: string[]; p_values: Record<string, number>; eliminated_in_order: string[]; alpha: number; block_months: number; draws: number; months: number };
 export type TaskDiagnostics = {
@@ -28,6 +32,7 @@ export type DiagnosticsSummaryRow = {
   task: string; title?: string; months?: number; horizon?: number; best?: string | null; best_name?: string | null;
   best_skill?: number | null; mcs?: string[]; mcs_recent?: string[] | null; champion_in_mcs?: boolean | null;
   significant_vs_champion?: string[]; significant_names?: string[]; mcs_names?: string[]; deep_in_mcs?: boolean | null; error?: string;
+  best_value_peak?: number | null; best_useful_range?: [number, number] | null;
 };
 export type DiagnosticsSummary = { tasks: DiagnosticsSummaryRow[]; alpha: number; recent_from: string; method: string };
 
@@ -62,3 +67,14 @@ export function edgeText(f: Fluctuation | null | undefined): string {
 
 export const useDiagnosticsQ = (task: string) => useQuery({ queryKey: ['ml', 'diagnostics', task], queryFn: () => get<TaskDiagnostics>(`/api/v1/ml/diagnostics/${task}`), staleTime: 10 * 60_000, retry: 1 });
 export const useDiagnosticsSummaryQ = () => useQuery({ queryKey: ['ml', 'diagnostics'], queryFn: () => get<DiagnosticsSummary>('/api/v1/ml/diagnostics'), staleTime: 10 * 60_000, retry: 1 });
+
+/** Who the forecast helps: the cost/loss range where acting on it beats the base rate. */
+export function usefulText(v: DecisionValue | undefined): string {
+  if (v?.useful_from == null || v.useful_to == null) return 'no cost/loss ratio';
+  return `cost/loss ${Math.round(v.useful_from * 100)}–${Math.round(v.useful_to * 100)}%`;
+}
+
+/** Models to draw on the value chart: the champion plus the best few by Brier, without duplicates. */
+export function valueChartModels(ranked: string[], base: string, n = 4): string[] {
+  return [...new Set([base, ...ranked.filter((k) => k !== base).slice(0, n - 1)])].filter((k) => ranked.includes(k));
+}

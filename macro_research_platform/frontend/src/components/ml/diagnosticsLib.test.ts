@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgeText, mcsVerdict, weakness } from './diagnosticsLib';
+import { edgeText, mcsVerdict, usefulText, valueChartModels, weakness } from './diagnosticsLib';
 
 const murphy = (reliability: number, resolution: number) => ({ brier: 0.1, reliability, resolution, uncertainty: 0.2, within_bin: 0, curve: [] });
 const fl = (better: number, worse: number, first: string | null = null, last: string | null = null) => ({
@@ -26,5 +26,12 @@ describe('forecast diagnostics helpers', () => {
     expect(edgeText(fl(0, 0))).toBe('no significant window');
     expect(edgeText(fl(5, 0, '2001-01', '2003-06'))).toBe('better 2001-01–2003-06');
     expect(edgeText(fl(1, 2, '2009-12', '2009-12'))).toBe('better to 2009-12; worse in 2 windows');
+  });
+
+  it('describes who the forecast helps and picks chart models', () => {
+    expect(usefulText(undefined)).toBe('no cost/loss ratio');
+    expect(usefulText({ curve: [], peak: 0.4, peak_alpha: 0.2, useful_from: 0.06, useful_to: 0.5, useful_share: 0.5 })).toBe('cost/loss 6–50%');
+    expect(valueChartModels(['top5', 'champion', 'average', 'forest', 'network'], 'champion')).toEqual(['champion', 'top5', 'average', 'forest']);
+    expect(valueChartModels(['a'], 'champion')).toEqual(['a']);
   });
 });

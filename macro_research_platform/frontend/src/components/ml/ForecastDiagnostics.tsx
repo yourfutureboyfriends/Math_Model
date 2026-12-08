@@ -7,7 +7,7 @@ import { axisStyle, chartTheme } from '@/components/ml/ui/chartHelpers';
 import { DataGrid, type GridColumns } from '@/components/ml/ui/DataGrid';
 import { Hint, Panel, Stat } from '@/components/ml/ui/Controls';
 import { setMlTab, setMlTask } from '@/components/ml/mlShared';
-import { type DiagModel, type DiagnosticsSummaryRow, VERDICT_TEXT, edgeText, mcsVerdict, useDiagnosticsQ, useDiagnosticsSummaryQ, weakness } from './diagnosticsLib';
+import { type DiagModel, type DiagnosticsSummaryRow, VERDICT_TEXT, edgeText, mcsVerdict, useDiagnosticsQ, useDiagnosticsSummaryQ, usefulText, valueChartModels, weakness } from './diagnosticsLib';
 
 
 const level = (alpha: number) => `${Math.round((1 - alpha) * 100)}%`;
@@ -43,6 +43,21 @@ export function ForecastDiagnostics({ task }: { task: string }) {
         data: [{ yAxis: f.critical }, { yAxis: -f.critical }, { yAxis: 0, lineStyle: { type: 'solid', color: t.border }, label: { show: false } }] },
     }],
   };
+  const valueKeys = valueChartModels(d.ranked, d.base).filter((k) => d.models[k].value);
+  const valueOpt = valueKeys.length > 0 && {
+    tooltip: { trigger: 'axis', valueFormatter: (v: number) => (v == null ? '—' : pct(v)) },
+    legend: { top: 0, left: 0, type: 'scroll' },
+    grid: { left: 44, right: 16, top: 28, bottom: 36 },
+    xAxis: { type: 'category', data: d.models[valueKeys[0]].value!.curve.map((c) => `${Math.round(c.alpha * 100)}%`), boundaryGap: false,
+      name: 'cost of acting ÷ loss avoided', nameLocation: 'middle', nameGap: 24, ...axisStyle(t) },
+    yAxis: { type: 'value', min: -0.5, max: 1, ...axisStyle(t), axisLabel: { ...axisStyle(t).axisLabel, formatter: (v: number) => `${Math.round(v * 100)}%` } },
+    series: valueKeys.map((k, i) => ({
+      name: d.models[k].name, type: 'line', showSymbol: false, data: d.models[k].value!.curve.map((c) => (c.value == null ? null : Math.max(c.value, -0.5))),
+      lineStyle: { width: k === d.base ? 1.5 : 2, type: k === d.base ? 'dashed' : 'solid', color: k === d.base ? t.mutedText : t.series[i % t.series.length] },
+      itemStyle: { color: k === d.base ? t.mutedText : t.series[i % t.series.length] },
+      ...(i === 0 ? { markLine: { silent: true, symbol: 'none', lineStyle: { color: t.border }, label: { show: false }, data: [{ yAxis: 0 }] } } : {}),
+    })),
+  };
   const mcsPill = (inSet: boolean | null, p: number | null) => inSet == null ? '—'
     : <span className="ml-pill" data-tone={inSet ? 'eligible' : 'shadow'}>{inSet ? 'tied for best' : 'worse'} · p {p3(p)}</span>;
   const cols: GridColumns<Row> = [
@@ -56,6 +71,9 @@ export function ForecastDiagnostics({ task }: { task: string }) {
     { id: 'rel', header: 'Reliability', accessorFn: (r) => r.murphy.reliability, meta: { numeric: true, title: 'Calibration error (lower is better)' }, cell: (c) => fixedDp(c.getValue(), 4) },
     { id: 'res', header: 'Resolution', accessorFn: (r) => r.murphy.resolution, meta: { numeric: true, title: 'Discrimination (higher is better)' }, cell: (c) => fixedDp(c.getValue(), 4) },
     { id: 'weak', header: 'Main weakness', accessorFn: (r) => weakness(r.murphy), cell: (c) => c.getValue() as string },
+    { id: 'value', header: 'Peak value', accessorFn: (r: DiagModel) => r.value?.peak ?? null, meta: { numeric: true, title: 'Best relative economic value over cost/loss ratios (Richardson 2000): share of a perfect forecast’s saving over the base rate' },
+      cell: (c) => (c.getValue() == null ? '—' : pct(c.getValue())) },
+    { id: 'useful', header: 'Worth acting on for', accessorFn: (r: DiagModel) => usefulText(r.value) },
     { id: 'edge', header: 'Edge over time', accessorFn: (r: DiagModel) => edgeText(r.fluctuation_vs_champion), cell: (c) => c.row.original.k === d.base ? 'baseline' : c.getValue() as string },
   ];
   return (
@@ -82,6 +100,12 @@ export function ForecastDiagnostics({ task }: { task: string }) {
         </div>
         <EChart option={fluctOpt!} height={220} ariaLabel="Fluctuation test statistic over time" />
       </div>}
+      {valueOpt && <div className="mt-3">
+        <Hint text="Relative economic value (Richardson 2000). A user pays a cost C to protect against a loss L and acts when the forecast probability exceeds C/L. 100% = all the saving a perfect forecast would bring over acting on the base rate; 0 = none; below 0 = acting on the model costs more than ignoring it.">
+          <span className="text-xs font-medium">Decision value — who is this forecast worth acting on for?</span>
+        </Hint>
+        <EChart option={valueOpt} height={240} ariaLabel="Relative economic value by cost/loss ratio" />
+      </div>}
     </Panel>
   );
 }
@@ -98,6 +122,7 @@ export function DiagnosticsSummaryPanel() {
       cell: (c) => <Hint text={(c.row.original.mcs_names ?? c.row.original.mcs ?? []).join(', ')}><span>{c.getValue() as number}</span></Hint> },
     { id: 'recent', header: `Since ${q.data?.recent_from ?? '2013'}`, accessorFn: (r) => r.mcs_recent?.length ?? null, meta: { numeric: true } },
     { id: 'sig', header: 'Significantly beat champion', accessorFn: (r) => (r.significant_names ?? r.significant_vs_champion ?? []).join(', ') || 'none' },
+    { id: 'value', header: 'Best’s peak value', accessorKey: 'best_value_peak', meta: { numeric: true, title: 'Relative economic value at the best cost/loss ratio' }, cell: (c) => (c.getValue() == null ? '—' : pct(c.getValue())) },
     { id: 'deep', header: 'Deep net tied for best', accessorFn: (r) => (r.deep_in_mcs == null ? '—' : r.deep_in_mcs ? 'yes' : 'no') },
   ];
   return (

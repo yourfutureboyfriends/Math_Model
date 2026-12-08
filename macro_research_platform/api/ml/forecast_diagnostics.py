@@ -14,9 +14,14 @@ refitted) and adds four research-grade tests the leaderboard's single skill numb
                          is better)? With the reliability curve for charts.
   Fluctuation test       rolling-window Diebold–Mariano statistic against the champion with Giacomini & Rossi (2010)
                          critical values: did a model's edge appear, persist or vanish over time?
+  Decision value         relative economic value in the cost/loss model (Richardson, QJRMS 2000; Wilks 2001): for a
+                         user who pays C to protect against a loss L and acts when the probability exceeds C/L, the
+                         share of the perfect forecast's saving over the base rate the model delivers. Shows for which
+                         cost/loss ratios — which kinds of decisions — a forecast is worth acting on.
 
 These are diagnostics of past out-of-sample forecasts. They do not change what is served; promotion still goes through
-the engine's gate and a person. Memoised per published backtest (recomputed when a new fit is published, or after six hours).
+the engine's gate and a person. Memoised per published backtest, in memory and on disk (recomputed when a new fit is published or this module's
+DIAG_VERSION changes).
 """
 from __future__ import annotations
 
@@ -32,6 +37,8 @@ RECENT_FROM = "2013"
 FLUCT_WINDOW = 60                # months in each rolling fluctuation window
 TTL_S = 6 * 3600                 # results are keyed by the published backtest, so they change only with a new fit
 _MEMO: Dict[str, Any] = {}
+DIAG_VERSION = 3                 # bump when the payload changes; disk entries of other versions are ignored
+VALUE_ALPHAS = np.round(np.arange(0.02, 0.99, 0.02), 2)
 
 # Giacomini & Rossi (2010), Table 1: two-sided 5% critical values of the fluctuation test by mu = window / sample.
 _GR_MU = np.array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
@@ -169,6 +176,30 @@ def _auc(p: np.ndarray, y: np.ndarray) -> Optional[float]:
     return float((r[:len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg)))
 
 
+def decision_value(p: np.ndarray, y: np.ndarray, base_rate: float,
+                   alphas: Sequence[float] = VALUE_ALPHAS) -> Dict[str, Any]:
+    """Relative economic value V(alpha) of acting when p > alpha, alpha = cost/loss (Richardson 2000).
+    Expense per period with L = 1: protect -> alpha; unprotected event -> 1. Climatology protects always or never,
+    whichever is cheaper at the base rate; a perfect forecast protects exactly before events.
+    V = (E_clim - E_model) / (E_clim - E_perfect); 1 = perfect, 0 = no better than the base rate, < 0 = harmful."""
+    p, y = np.asarray(p, float), np.asarray(y, float)
+    obar = float(base_rate)
+    curve = []
+    for a in alphas:
+        act = p > a
+        e_model = float(np.mean(np.where(act, a, y)))
+        e_clim = min(a, obar)
+        e_perf = obar * a
+        v = (e_clim - e_model) / (e_clim - e_perf) if e_clim - e_perf > 1e-12 else None
+        curve.append({"alpha": float(a), "value": None if v is None else round(max(v, -1.0), 4) + 0.0})
+    vals = [(c["alpha"], c["value"]) for c in curve if c["value"] is not None]
+    useful = [a for a, v in vals if v > 0]
+    peak = max(vals, key=lambda t: t[1]) if vals else (None, None)
+    return {"curve": curve, "peak": peak[1], "peak_alpha": peak[0],
+            "useful_from": min(useful) if useful else None, "useful_to": max(useful) if useful else None,
+            "useful_share": round(len(useful) / len(vals), 3) if vals else 0.0}
+
+
 def expanding_base(y: np.ndarray, months: Sequence[str], known_after: int) -> np.ndarray:
     """Base-rate forecast known at each yearly refit (the engine's benchmark for skill)."""
     from api.ml.engine import cutoff
@@ -207,7 +238,8 @@ def analyse(models: Dict[str, Sequence[float]], y: Sequence[float], months: Sequ
                "murphy": mk,
                "mcs_p": mcs_full["p_values"].get(k), "in_mcs": k in mcs_full["members"],
                "mcs_p_recent": (mcs_recent or {}).get("p_values", {}).get(k),
-               "in_mcs_recent": (k in mcs_recent["members"]) if mcs_recent else None}
+               "in_mcs_recent": (k in mcs_recent["members"]) if mcs_recent else None,
+               "value": decision_value(P[k], y, float(np.mean(y)))}
         if base in loss and k != base:
             rec["dm_vs_" + base] = diebold_mariano(loss[base], loss[k], horizon)
             rec["fluctuation_vs_" + base] = fluctuation(loss[base], loss[k], months, horizon)
@@ -237,6 +269,10 @@ def task_diagnostics(name: str, draws: int = BOOT) -> Optional[Dict[str, Any]]:
     hit = _MEMO.get(name)
     if hit and hit["key"] == key and time.time() - hit["at"] < TTL_S:
         return hit["value"]
+    disk = _disk_get(name, key)
+    if disk is not None:
+        _MEMO[name] = {"key": key, "at": time.time(), "value": disk}
+        return disk
     h = engine.history(name)
     if not h:
         return None
@@ -250,7 +286,30 @@ def task_diagnostics(name: str, draws: int = BOOT) -> Optional[Dict[str, Any]]:
              "basis": "Recalibrated walk-forward forecasts of the published fit; losses are Brier. Diagnostics only — "
                       "serving still follows the engine's promotion gate and human approval."}
     _MEMO[name] = {"key": key, "at": time.time(), "value": value}
+    _disk_put(name, key, value)
     return value
+
+
+def _disk_get(name: str, key: Optional[str]) -> Optional[Dict[str, Any]]:
+    if not key:
+        return None
+    from api.handlers.macro_inputs import _disk_load
+    d = _disk_load(f"ml_diag_{name}") or {}
+    return d.get("value") if d.get("key") == key and d.get("version") == DIAG_VERSION else None
+
+
+def _disk_put(name: str, key: Optional[str], value: Dict[str, Any]) -> None:
+    if key:
+        from api.handlers.macro_inputs import _disk_save
+        _disk_save(f"ml_diag_{name}", {"key": key, "version": DIAG_VERSION, "value": value})
+
+
+def warm() -> Dict[str, Any]:
+    """Compute (or load) every task's diagnostics so the first page view is instant; for the scheduler."""
+    t0 = time.time()
+    s = summary()
+    return {"tasks": len(s["tasks"]), "errors": [r["task"] for r in s["tasks"] if r.get("error")],
+            "seconds": round(time.time() - t0, 1)}
 
 
 def summary() -> Dict[str, Any]:
@@ -276,7 +335,11 @@ def summary() -> Dict[str, Any]:
                      "significant_vs_champion": d["significant_vs_base"],
                      "significant_names": [m[k]["name"] for k in d["significant_vs_base"]],
                      "mcs_names": [m[k]["name"] for k in d["mcs"]["full"]["members"] if k in m],
-                     "deep_in_mcs": m.get("deep_sequence", {}).get("in_mcs")})
+                     "deep_in_mcs": m.get("deep_sequence", {}).get("in_mcs"),
+                     "best_value_peak": (m[best].get("value") or {}).get("peak") if best else None,
+                     "best_useful_range": ([m[best]["value"]["useful_from"], m[best]["value"]["useful_to"]]
+                                           if best and (m[best].get("value") or {}).get("useful_from") is not None
+                                           else None)})
     return {"tasks": rows, "alpha": ALPHA, "recent_from": RECENT_FROM,
             "method": "Model Confidence Set (Hansen, Lunde & Nason 2011), Diebold–Mariano with HLN correction, Murphy "
-                      "decomposition, Giacomini–Rossi fluctuation test."}
+                      "decomposition, Giacomini–Rossi fluctuation test, relative economic value (Richardson 2000)."}

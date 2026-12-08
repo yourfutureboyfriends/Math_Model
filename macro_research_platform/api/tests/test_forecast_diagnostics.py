@@ -95,3 +95,24 @@ def test_analyse_end_to_end():
 def test_horizon_from_task_name():
     assert F.horizon_of("recession_12m", 24) == 12
     assert F.horizon_of("odd_task", 5) == 5
+
+
+def test_decision_value_bounds():
+    rng, _, p_true, y = _world(2000)
+    obar = float(y.mean())
+    perfect = F.decision_value(y * 0.98 + 0.01, y, obar)
+    assert all(abs(c["value"] - 1) < 1e-9 for c in perfect["curve"])
+    flat = F.decision_value(np.full(len(y), obar), y, obar)
+    assert max(c["value"] for c in flat["curve"]) <= 1e-9          # the base rate itself adds no value
+    skilful = F.decision_value(p_true, y, obar)
+    assert 0 < skilful["peak"] < 1 and skilful["useful_share"] > 0.3
+    assert skilful["useful_from"] < skilful["peak_alpha"] < skilful["useful_to"]
+    # peak value sits near the base rate for a calibrated forecast (Richardson 2000)
+    assert abs(skilful["peak_alpha"] - obar) < 0.15
+
+
+def test_analyse_reports_decision_value():
+    rng, _, p_true, y = _world(240)
+    out = F.analyse({"champion": np.full(len(y), 0.4), "smart": np.clip(p_true, 0.01, 0.99)}, y, _months(len(y)),
+                    horizon=3, known_after=4, draws=200)
+    assert out["models"]["smart"]["value"]["peak"] > out["models"]["champion"]["value"]["peak"]

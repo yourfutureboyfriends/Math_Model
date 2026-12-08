@@ -875,6 +875,14 @@ async def lifespan(app: FastAPI):
         from datetime import datetime as _dt, timedelta as _td, timezone as _tz
         _scheduler.add_job(func=_ml_tasks, trigger="date", run_date=_dt.now(_tz.utc) + _td(seconds=60), id="ml_tasks_warm",
                            replace_existing=True, misfire_grace_time=3600)
+        def _ml_diagnostics():
+            from api.ml import forecast_diagnostics as _fd
+            logger.info("[ml] forecast diagnostics warm: %s", _fd.warm())   # reads published records; never fits
+        # daily after the 07:00 task check, and once after start-up (results are also kept on disk per published fit)
+        _scheduler.add_job(func=_ml_diagnostics, trigger=CronTrigger(hour=7, minute=40), id="ml_diagnostics",
+                           replace_existing=True, max_instances=1, coalesce=True, misfire_grace_time=12 * 3600)
+        _scheduler.add_job(func=_ml_diagnostics, trigger="date", run_date=_dt.now(_tz.utc) + _td(seconds=300),
+                           id="ml_diagnostics_warm", replace_existing=True, misfire_grace_time=3600)
         _scheduler.add_job(func=_archive_packs, trigger=CronTrigger(day=1, hour=7, minute=0), id="governance_monthly_pack",
                            replace_existing=True, misfire_grace_time=3 * 24 * 3600, coalesce=True)
 

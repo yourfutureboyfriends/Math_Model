@@ -18,6 +18,8 @@ yearly cutoff (`engine.cutoff`), refitting once per year like the engine:
   stack            L2-penalised logistic regression on the models' calibrated logits, fitted on known months
   top5             equal-weight mean of the five models with the lowest trailing Brier
   screened         equal-weight mean of the models whose trailing Brier beats the trailing base rate (all if none)
+  mcs              equal-weight mean of the models in the 90% Model Confidence Set on the trailing 120 known months
+                   (Hansen, Lunde & Nason 2011; api/ml/forecast_diagnostics.py), re-chosen each year
 
 Scores: Brier skill against the engine's base rate, AUC, by era, and the year-block bootstrap probability that the
 rule is no better than `average` (`engine._block_p`). Research evidence only.
@@ -70,7 +72,8 @@ def combine(cal: dict, y: np.ndarray, tm: list, known_after: int) -> dict:
     out = {"average": M.mean(1), "median": np.median(M, 1)}
     pre = {"average_recal": M.mean(1), "logit_recal": 1 / (1 + np.exp(-logit(M).mean(1)))}
     inv, top3, stack = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)
-    top5, screened = np.full(n, np.nan), np.full(n, np.nan)
+    top5, screened, mcs = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)
+    from api.ml.forecast_diagnostics import model_confidence_set
     by_year = {}
     for i, m in enumerate(tm):
         yr = int(m[:4])
@@ -86,14 +89,17 @@ def combine(cal: dict, y: np.ndarray, tm: list, known_after: int) -> dict:
                 base_brier = float(np.mean((np.mean(y[known]) - y[recent]) ** 2))
                 good = np.where(brier < base_brier)[0]
                 good = good if len(good) else np.arange(len(names))
+                ms = model_confidence_set((M[recent] - y[recent, None]) ** 2, names, block=12, draws=500, seed=yr)
+                inset = np.array([names.index(k) for k in ms["members"]])
             else:
                 w, best = np.ones(len(names)), np.arange(len(names))
-                best5 = good = np.arange(len(names))
+                best5 = good = inset = np.arange(len(names))
             coef = None
             if len(known) >= 120 and 10 <= y[known].sum() <= len(known) - 10:
                 coef = stack_fit(logit(M[known]), y[known])
-            by_year[yr] = (w / w.sum(), best, coef, best5, good)
-        w, best, coef, best5, good = by_year[yr]
+            by_year[yr] = (w / w.sum(), best, coef, best5, good, inset)
+        w, best, coef, best5, good, inset = by_year[yr]
+        mcs[i] = M[i, inset].mean()
         top5[i] = M[i, best5].mean()
         screened[i] = M[i, good].mean()
         inv[i] = M[i] @ w
@@ -103,7 +109,7 @@ def combine(cal: dict, y: np.ndarray, tm: list, known_after: int) -> dict:
     for k, v in pre.items():
         out[k] = _platt_series(list(v), [int(t) for t in y], tm, known_after)
     out["stack"] = stack
-    out["top5"], out["screened"] = top5, screened
+    out["top5"], out["screened"], out["mcs"] = top5, screened, mcs
     return out
 
 

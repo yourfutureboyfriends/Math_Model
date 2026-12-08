@@ -69,8 +69,17 @@ TOOLS: Dict[str, Tuple[str, str, Dict[str, Any], List[str], bool]] = {
                    "(needs MACRO_API_TOKEN).", {}, [], True),
     "ml_task": ("/api/v1/ml/tasks/{task}", "One ML task in full: champion and network forecasts, what moved them, walk-forward record by "
                 "era, live record and promotion status (needs MACRO_API_TOKEN).",
-                {"task": {"type": "string", "description": "recession_12m, spx_drawdown_6m, yields_up_3m, inflation_up_3m, oil_up_3m or unemployment_up_6m"}},
+                {"task": {"type": "string", "description": "recession_12m, spx_drawdown_6m, yields_up_3m, inflation_up_3m, oil_up_3m, "
+                          "unemployment_up_6m, fed_cut_6m, indpro_down_6m or housing_down_6m"}},
                 ["task"], True),
+    "ml_model_significance": ("/api/v1/ml/diagnostics/{task}", "Statistical tests on one ML task's walk-forward record: which "
+                              "models are tied for best (Model Confidence Set), which significantly beat the baseline "
+                              "(Diebold-Mariano), calibration vs discrimination (Murphy), when an edge held (fluctuation "
+                              "test) and for which cost/loss ratios acting on the forecast pays (economic value). Use it "
+                              "before treating one model's higher skill as real (needs MACRO_API_TOKEN).",
+                              {"task": {"type": "string", "description": "recession_12m, spx_drawdown_6m, yields_up_3m, inflation_up_3m, "
+                                        "oil_up_3m, unemployment_up_6m, fed_cut_6m, indpro_down_6m or housing_down_6m"}},
+                              ["task"], True),
 }
 ARG_RE = {"symbol": re.compile(r"^[A-Za-z0-9.\-=^]{1,15}$"), "iso2": re.compile(r"^[A-Za-z]{2}$"),
           "task": re.compile(r"^[a-z0-9_]{3,40}$")}
