@@ -1,11 +1,13 @@
 // Workspace tabs above the dashboard: one navigation group at a time (or the role's focus
 // set, or everything), plus fold/unfold for all visible panels. Keys: [ and ] cycle.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setWorkspace, useWorkspace, workspacePanels, workspacesFor } from '@/lib/focusMode';
 import { isDashboardMode, useHubMode } from '@/lib/hubMode';
+import { panelLabel } from '@/lib/panels';
+import { scrollToPanel } from '@/lib/scrollToPanel';
 
 interface Props {
   onCollapseAll: (collapse: boolean) => void;
@@ -17,6 +19,7 @@ export function WorkspaceBar({ onCollapseAll, visibleCount }: Props) {
   const hub = useHubMode();
   const area = isDashboardMode(hub) ? hub : 'macro';
   const WORKSPACES = workspacesFor(area);
+  const activePanelIds = useMemo(() => [...workspacePanels(ws, undefined, area)], [ws, area]);
   // One indicator that slides to the active tab (measured, so it follows label widths and the tab strip's scroll)
   const list = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
@@ -84,6 +87,22 @@ export function WorkspaceBar({ onCollapseAll, visibleCount }: Props) {
             className="p-1 text-text-tertiary hover:text-bloomberg"><ChevronsUpDown className="w-3.5 h-3.5" /></button>
         </div>
       </div>
+      {activePanelIds.length > 1 && (
+        <nav aria-label="Panels in this tab" className="workspace-panel-strip">
+          <span className="workspace-quick-label">Sections:</span>
+          {activePanelIds.slice(0, 14).map((id) => (
+            <button
+              key={id}
+              type="button"
+              className="workspace-panel-pill"
+              onClick={() => scrollToPanel(id)}
+              title={`Jump to ${panelLabel(id)}`}
+            >
+              {panelLabel(id)}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

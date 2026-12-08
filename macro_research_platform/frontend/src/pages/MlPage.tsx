@@ -13,6 +13,8 @@ import { SystemFlow } from '@/components/ml/SystemFlow';
 import { Autopilot } from '@/components/ml/Autopilot';
 import { QuantMlUpgrades } from '@/components/ml/QuantMlUpgrades';
 import { ForecastMoves, MovesSummaryPanel } from '@/components/ml/ForecastMoves';
+import { PageSections } from '@/components/markets/PageSections';
+import { useReadingMode } from '@/lib/readingMode';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
  * Apache ECharts (zoomable, linked charts with export), TanStack Table (sortable, filterable grids), TanStack Query
@@ -796,6 +798,8 @@ function Sections() {
 
 function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const tab = useMlTab();
+  const { readingMode, setReadingMode } = useReadingMode();
+  const [groupFilter, setGroupFilter] = useState<string>('all');
   const tasksQ = useTasksQ();
   const sel = useMlTask();
   const taskQ = useTaskQ(sel, !['quant_ml','inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments','global','autopilot'].includes(tab));
@@ -804,6 +808,12 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const task = taskQ.data?.available ? taskQ.data : null;
   const models = task ? MODEL_ORDER.filter((m) => task.models?.[m]) : [];
   const hist = useHistoryQ(sel, tab === 'lab' && !!taskQ.data?.available);
+  const visibleTabs = useMemo(() => {
+    if (groupFilter === 'all') return ML_TABS;
+    const grp = ML_NAV_GROUPS.find((g) => g.label === groupFilter);
+    if (!grp) return ML_TABS;
+    return ML_TABS.filter((x) => grp.tabs.includes(x.id) || x.id === tab);
+  }, [groupFilter, tab]);
   const exportCsv = tab === 'lab' && hist.data ? () => {
     const h = hist.data; const ks = Object.keys(h.models);
     const csv = ['month,outcome,' + ks.join(','), ...h.months.map((m: string, i: number) => [m, h.outcome[i], ...ks.map((k) => h.models[k][i])].join(','))].join('\n');
@@ -821,11 +831,43 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
           </optgroup>)}
         </select>
       </label>
-      <div className="hidden md:block">
-      <nav className="ml-tabs" role="tablist" aria-label="Machine learning">
-        {ML_TABS.map((x) => <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setMlTab(x.id)}>{x.label}</button>)}
-      </nav></div>
+      <div className="hidden md:block space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter ML pages by category">
+            <button
+              type="button"
+              className="workspace-panel-pill"
+              style={groupFilter === 'all' ? { borderColor: 'rgb(var(--c-bloomberg) / 0.6)', color: 'rgb(var(--c-bloomberg))' } : undefined}
+              onClick={() => setGroupFilter('all')}
+            >
+              All ({ML_TABS.length})
+            </button>
+            {ML_NAV_GROUPS.map((g) => (
+              <button
+                key={g.label}
+                type="button"
+                className="workspace-panel-pill"
+                style={groupFilter === g.label ? { borderColor: 'rgb(var(--c-bloomberg) / 0.6)', color: 'rgb(var(--c-bloomberg))' } : undefined}
+                onClick={() => setGroupFilter(g.label)}
+              >
+                {g.label} ({g.tabs.length})
+              </button>
+            ))}
+          </div>
+          <div className="workspace-reading-toggle" role="group" aria-label="ML text detail level">
+            {(['brief', 'detailed'] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={m === readingMode} onClick={() => setReadingMode(m)}>
+                {m === 'brief' ? 'Brief' : 'Detailed'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <nav className="ml-tabs" role="tablist" aria-label="Machine learning">
+          {visibleTabs.map((x) => <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setMlTab(x.id)}>{x.label}</button>)}
+        </nav>
+      </div>
       <ErrorBoundary key={tab + ':' + sel} sectionName={ML_TABS.find(item => item.id === tab)?.label}>
+      <PageSections page={`ml-${tab}`} />
       {['lab', 'sections', 'visualizer', 'explain', 'monitoring'].includes(tab) && <TaskHero tasks={tasksQ.data} />}
       {tasksQ.isError && <div className="ml-panel"><div className="ml-panel-body text-xs text-amber">Could not reach the ML engine — {(tasksQ.error as Error).message}. <button className="underline" onClick={() => tasksQ.refetch()}>Retry</button></div></div>}
       {tab === 'overview' && <Overview tasks={tasksQ.data} />}

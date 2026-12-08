@@ -6,11 +6,11 @@ import { type Load, fmtTime } from './shared.lib';
 
 export function PanelHeader({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
   return (
-    <div className="section-header mb-3 rounded-lg border border-border-subtle bg-gradient-to-r from-surface-2/75 via-surface-1 to-surface-1 px-3.5 py-2.5">
-      <div className="section-header-left">
+    <div data-page-section data-panel-title={title} className="section-header mb-3 rounded-lg border border-border-subtle bg-gradient-to-r from-surface-2/75 via-surface-1 to-surface-1 px-3.5 py-2.5">
+      <div className="section-header-left min-w-0">
         <span className="section-tag" aria-hidden />
-        <h2 className="section-title">{title}</h2>
-        {sub && <span className="text-2xs text-text-tertiary ml-2">{sub}</span>}
+        <h2 className="section-title shrink-0">{title}</h2>
+        {sub && <span className="text-2xs text-text-tertiary ml-2 truncate max-w-[46ch]" title={sub}>{sub}</span>}
       </div>
       {right && <div className="flex items-center gap-2 flex-wrap">{right}</div>}
     </div>

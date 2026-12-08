@@ -63,7 +63,7 @@ export function SourcesBar({ className, extra }: { className?: string; extra?: R
       <DataInspector datasets={evidence}/>
       {extra}
       {items.map((m) => (
-        <span key={m.source} className="inline-flex items-center gap-1 px-2 py-0.5 border border-border-subtle rounded-full bg-surface-1/60" title={m.source}>
+        <span key={m.source} className="mkt-source-inline-pill inline-flex items-center gap-1 px-2 py-0.5 border border-border-subtle rounded-full bg-surface-1/60" title={m.source}>
           <span className={cn('w-1.5 h-1.5 rounded-full', m.stale ? 'bg-amber' : m.delay === 0 ? 'live-dot-tick' : 'bg-text-tertiary')} />
           <span className="truncate max-w-[16rem] text-text-secondary">{m.source}</span>
           {m.stale ? <span className="text-amber">· saved / stale copy</span>

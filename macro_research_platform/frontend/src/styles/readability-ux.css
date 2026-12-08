@@ -1,0 +1,208 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   SCANNABILITY, PROGRESSIVE DISCLOSURE & NAVIGATION UX LAYER
+   Makes every page concise, clean, and effortless to scan in `brief` mode while
+   keeping 100% of institutional methodology and footnotes accessible in 1 click.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Brief Mode Progressive Clamping (Zero DOM Info Removed) ────────────── */
+:root[data-reading-mode="brief"] .workspace-hero p {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 72ch;
+}
+
+/* Clamp multi-sentence ML panel subtitles unless individually expanded */
+:root[data-reading-mode="brief"] .ml-panel-head p:not([data-expanded="true"]) {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 76ch;
+}
+
+/* Softly condense long secondary footnotes & caveats across all panels */
+:root[data-reading-mode="brief"] :is(.terminal-section, .ml-panel-body, .mkt-panel-body) > p[class*="text-[10px]"],
+:root[data-reading-mode="brief"] :is(.terminal-section, .ml-panel-body, .mkt-panel-body) > p[class*="text-2xs"] {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  opacity: 0.78;
+  transition: opacity 0.15s ease;
+}
+
+:root[data-reading-mode="brief"] :is(.terminal-section, .ml-panel-body, .mkt-panel-body) > p[class*="text-[10px]"]:hover,
+:root[data-reading-mode="brief"] :is(.terminal-section, .ml-panel-body, .mkt-panel-body) > p[class*="text-2xs"]:hover {
+  -webkit-line-clamp: unset;
+  opacity: 1;
+}
+
+/* Hide repetitive inline provider pill clutter in Brief mode (all provenance stays inside Source details ▾) */
+:root[data-reading-mode="brief"] .mkt-source-inline-pill {
+  display: none;
+}
+
+/* ── 2. Quick-Jump Destination Chips in WorkspaceHero & WorkspaceBar ───────── */
+.workspace-quick-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  margin-top: 8px;
+  border-top: 1px solid rgb(var(--c-border-subtle) / 0.75);
+}
+
+.workspace-quick-label {
+  font-family: var(--font-data);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(var(--c-text-tertiary));
+  margin-right: 2px;
+}
+
+.workspace-jump-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgb(var(--c-text-secondary));
+  background: rgb(var(--c-surface-2) / 0.75);
+  border: 1px solid rgb(var(--c-border) / 0.85);
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+.workspace-jump-chip:hover {
+  color: rgb(var(--c-text-primary));
+  border-color: rgb(var(--c-bloomberg) / 0.6);
+  background: rgb(var(--c-bloomberg) / 0.12);
+  transform: translateY(-0.5px);
+}
+
+.workspace-jump-chip small {
+  font-family: var(--font-data);
+  font-size: 9.5px;
+  color: rgb(var(--c-bloomberg));
+  opacity: 0.9;
+}
+
+/* In-page panel jump strip beneath WorkspaceBar */
+.workspace-panel-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 0 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-top: 1px solid rgb(var(--c-border-subtle) / 0.55);
+}
+
+.workspace-panel-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-panel-pill {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgb(var(--c-text-tertiary));
+  background: rgb(var(--c-surface-2) / 0.55);
+  border: 1px solid rgb(var(--c-border-subtle) / 0.9);
+  white-space: nowrap;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.workspace-panel-pill:hover {
+  color: rgb(var(--c-text-primary));
+  border-color: rgb(var(--c-bloomberg) / 0.55);
+  background: rgb(var(--c-bloomberg) / 0.1);
+}
+
+/* ── 3. Progressive Disclosure "Notes ▾" Chip on Panel Headers ─────────────── */
+.panel-sub-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-data);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgb(var(--c-text-tertiary));
+  background: rgb(var(--c-surface-2) / 0.8);
+  border: 1px solid rgb(var(--c-border) / 0.75);
+  vertical-align: middle;
+  transition: color 0.14s ease, border-color 0.14s ease;
+}
+
+.panel-sub-toggle:hover {
+  color: rgb(var(--c-bloomberg));
+  border-color: rgb(var(--c-bloomberg) / 0.55);
+}
+
+/* Clean pill styling for <details> methodology accordions everywhere */
+:is(.terminal-workspace, .ml-shell, .mkt-root) details > summary {
+  user-select: none;
+  transition: color 0.14s ease;
+}
+:is(.terminal-workspace, .ml-shell, .mkt-root) details > summary:hover {
+  color: rgb(var(--c-text-primary));
+}
+
+/* ── 4. Reading Mode Toggle Pill (Brief / Detailed) ────────────────────────── */
+.workspace-reading-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid rgb(var(--c-border) / 0.85);
+  background: rgb(var(--c-surface-2) / 0.75);
+}
+
+.workspace-reading-toggle button {
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgb(var(--c-text-secondary));
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.workspace-reading-toggle button[aria-pressed="true"] {
+  background: rgb(var(--c-surface-1));
+  color: rgb(var(--c-bloomberg));
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+
+/* Markets inline filter input inside More menu */
+.market-more-search {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid rgb(var(--c-border));
+  background: rgb(var(--c-surface-2));
+  color: rgb(var(--c-text-primary));
+  font-size: 11px;
+}
+
+.market-page-code-tag {
+  font-family: var(--font-data);
+  font-size: 9.5px;
+  margin-left: 5px;
+  color: rgb(var(--c-bloomberg));
+  opacity: 0.85;
+}

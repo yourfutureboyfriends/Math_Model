@@ -1,7 +1,9 @@
 /** Controls for the ML workbench on Radix primitives: slider, segmented toggle, tooltip; plus panel and stat tile. */
+import { useState } from 'react';
 import * as Slider from '@radix-ui/react-slider';
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import * as Tip from '@radix-ui/react-tooltip';
+import { useReadingMode } from '@/lib/readingMode';
 import { AnimatedText } from './AnimatedText';
 
 export function RangeSlider({ value, min, max, step, onChange, label }: { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string }) {
@@ -32,13 +34,36 @@ export function Hint({ children, text }: { children: React.ReactNode; text: Reac
   );
 }
 
-/** A dashboard panel: header with title, subtitle and actions; body; optional footer. */
+/** A dashboard panel: header with title, progressively-disclosed subtitle and actions; body; optional footer. */
 export function Panel({ title, sub, actions, children, footer, className = '', bodyClass = '' }: {
   title: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; className?: string; bodyClass?: string;
 }) {
+  const { readingMode } = useReadingMode();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const titleText = typeof title === 'string' ? title : undefined;
+  const subLen = typeof sub === 'string' ? sub.length : 120;
+  const showToggle = Boolean(sub) && readingMode === 'brief' && subLen > 75;
   return (
-    <section className={`ml-panel ${className}`}>
-      <header className="ml-panel-head"><div className="min-w-0"><h3>{title}</h3>{sub && <p>{sub}</p>}</div>{actions && <div className="ml-panel-actions">{actions}</div>}</header>
+    <section data-panel-title={titleText} className={`ml-panel ${className}`}>
+      <header className="ml-panel-head">
+        <div className="min-w-0">
+          <h3 className="flex flex-wrap items-center gap-1">
+            <span>{title}</span>
+            {showToggle && (
+              <button
+                type="button"
+                className="panel-sub-toggle"
+                aria-expanded={notesOpen}
+                onClick={() => setNotesOpen((v) => !v)}
+              >
+                {notesOpen ? 'Less ▴' : 'Notes ▾'}
+              </button>
+            )}
+          </h3>
+          {sub && <p data-expanded={notesOpen || readingMode === 'detailed' ? 'true' : 'false'}>{sub}</p>}
+        </div>
+        {actions && <div className="ml-panel-actions">{actions}</div>}
+      </header>
       <div className={`ml-panel-body ${bodyClass}`}>{children}</div>
       {footer && <footer className="ml-panel-foot">{footer}</footer>}
     </section>

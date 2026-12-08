@@ -42,13 +42,25 @@ export function Kpi({ label, value, sub, tone }: { label: string; value: React.R
 }
 
 export function Card({ title, right, children, className }: { title: string; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  const [collapsed, setCollapsed] = useState(false);
   return (
     <section data-panel-title={title} className={cn('workspace-card p-3.5 rounded-xl border border-border bg-surface-1', className)}>
       <div className="flex items-center gap-2 mb-2.5">
         <h2 className="text-[12px] font-semibold text-text-primary">{title}</h2>
-        <span className="ml-auto">{right}</span>
+        <span className="ml-auto flex items-center gap-2">
+          {right}
+          <button
+            type="button"
+            className="panel-sub-toggle"
+            aria-expanded={!collapsed}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title}`}
+            onClick={() => setCollapsed((v) => !v)}
+          >
+            {collapsed ? 'Show ▾' : 'Hide ▴'}
+          </button>
+        </span>
       </div>
-      {children}
+      {!collapsed && children}
     </section>
   );
 }
