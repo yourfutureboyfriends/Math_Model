@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { fixedDp } from '@/lib/format';
 import { urlSticky } from '@/lib/urlState';
 
-export type MlTab = 'overview' | 'jobs' | 'candidates' | 'campaigns' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture' | 'global';
+export type MlTab = 'overview' | 'jobs' | 'candidates' | 'campaigns' | 'data' | 'experiments' | 'lab' | 'sections' | 'visualizer' | 'explain' | 'monitoring' | 'registry' | 'knowledge' | 'method' | 'inputaudit' | 'thresholds' | 'architecture' | 'global' | 'autopilot';
 export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'overview', label: 'Overview', desc: 'Every task × every model, the served signals and the platform’s health' },
   { id: 'jobs', label: 'Jobs & health', desc: 'Durable research jobs: queue, progress, cancellation, budgets, worker and data health' },
@@ -14,6 +14,7 @@ export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'data', label: 'Data contracts', desc: 'Every research input: provider, units, lag, availability class, version, quality and receipts; label definitions' },
   { id: 'experiments', label: 'Experiments & forecasts', desc: 'Discovery runs, candidate evaluations, calibration, model comparisons, replays, shadow forecasts and outcomes' },
   { id: 'lab', label: 'Model lab', desc: 'Leaderboard and head-to-head comparison: forecasts over time, ROC, calibration, skill by era' },
+  { id: 'autopilot', label: 'Autopilot', desc: 'The self-learning loop: what the system learns on its own each month, and what it decided to promote, roll back or hold' },
   { id: 'global', label: 'Global volatility', desc: 'Pooled shadow forecast for 13 equity markets: will the next quarter be unusually turbulent?' },
   { id: 'sections', label: 'Sections & situations', desc: 'One expert per economic section, weighted by the current situation — what each section says and how much it is trusted' },
   { id: 'visualizer', label: 'Network visualizer', desc: 'How each forecast is made: every model, the combinations and the served path, month by month; plus the deep network and the research map' },
@@ -27,7 +28,7 @@ export const ML_TABS: { id: MlTab; label: string; desc: string }[] = [
   { id: 'method', label: 'Method & research', desc: 'How it works and the research it follows' },
 ];
 export const ML_NAV_GROUPS: {label: string; tabs: MlTab[]}[] = [
-  {label: 'Forecast desk', tabs: ['overview', 'lab', 'global', 'sections', 'visualizer', 'explain']},
+  {label: 'Forecast desk', tabs: ['overview', 'autopilot', 'lab', 'global', 'sections', 'visualizer', 'explain']},
   {label: 'Research', tabs: ['experiments', 'campaigns', 'candidates', 'thresholds', 'knowledge', 'method']},
   {label: 'Operations', tabs: ['jobs', 'monitoring', 'data', 'inputaudit', 'registry', 'architecture']},
 ];

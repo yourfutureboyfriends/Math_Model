@@ -595,6 +595,36 @@ async def ml_system(task: str, request: Request):
     return out
 
 
+class AutopilotModeIn(BaseModel):
+    mode: str = Field(pattern='^(advise|auto)$')
+    reason: str = Field('', max_length=300)
+
+
+@router.get('/api/v1/ml/autopilot')
+async def ml_autopilot(request: Request):
+    """The self-learning loop stage by stage, the autopilot's policy and mode, its latest decision per task and the
+    changes it has applied."""
+    from api.ml import autopilot
+    _user(request)
+    return await asyncio.to_thread(autopilot.status)
+
+
+@router.post('/api/v1/ml/autopilot/run')
+async def ml_autopilot_run(request: Request):
+    """Run one controller pass now (pm/risk). In advise mode it records decisions and changes nothing served."""
+    from api.ml import autopilot
+    _user(request, ('pm', 'risk'))
+    return await asyncio.to_thread(autopilot.run)
+
+
+@router.post('/api/v1/ml/autopilot/mode')
+async def ml_autopilot_mode(body: AutopilotModeIn, request: Request):
+    """Switch between advise and auto (pm/risk). A governance decision, recorded with who made it and why."""
+    from api.ml import autopilot
+    u = _user(request, ('pm', 'risk'))
+    return await asyncio.to_thread(autopilot.set_mode, body.mode, u['username'], body.reason)
+
+
 @router.get('/api/v1/ml/moves')
 async def ml_moves(request: Request, lag: int = Query(1, ge=1, le=12)):
     """Every task ranked by how much its served forecast moved over `lag` months, with the top driver and a 90% band."""

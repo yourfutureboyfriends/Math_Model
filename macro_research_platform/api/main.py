@@ -810,6 +810,8 @@ async def lifespan(app: FastAPI):
         register_cpi_job(_scheduler, MORNING_GRACE)
         from api.ml.global_vol import register_job as register_global_vol_job
         register_global_vol_job(_scheduler, MORNING_GRACE)            # global volatility shadow: settle, issue days 1–7
+        from api.ml.autopilot import register_job as register_autopilot_job
+        register_autopilot_job(_scheduler, MORNING_GRACE)             # 07:50 UTC: decide (advise) or apply (auto) per task
         def _ml_tasks():
             from api.ml import engine as _ml
             logger.info("[ml] tasks: %s", _ml.run_all())                  # queues a durable native_fit job if a result is not fresh; never fits here

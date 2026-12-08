@@ -10,6 +10,7 @@ import { ArchitectureOperations, DecisionThresholds, InputAudit } from '@/compon
 import { DiagnosticsSummaryPanel, ForecastDiagnostics } from '@/components/ml/ForecastDiagnostics';
 import { GlobalVolatility } from '@/components/ml/GlobalVolatility';
 import { SystemFlow } from '@/components/ml/SystemFlow';
+import { Autopilot } from '@/components/ml/Autopilot';
 import { ForecastMoves, MovesSummaryPanel } from '@/components/ml/ForecastMoves';
 /**
  * ML — the machine-learning workbench (top-bar mode 'ml'). Built like an ML platform on proven libraries:
@@ -95,7 +96,7 @@ function Toolbar({ tasks, period, setPeriod, picked, toggle, models, onExport, s
   const [busy, setBusy] = useState(false);
   // tasks nobody is fitting: a warm-up in progress marks its tasks training or queued
   const notReady = (tasks ?? []).filter((x) => !x.ready && !x.training && !x.queued);
-  const perTask = !['overview', 'global', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
+  const perTask = !['overview', 'autopilot', 'global', 'registry', 'knowledge', 'method', 'architecture'].includes(tab);
   // Collapse to one slim row once the page scrolls (hysteresis avoids flicker as the header's height changes).
   const [compact, setCompact] = useState(false);
   useEffect(() => {
@@ -796,7 +797,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
   const tab = useMlTab();
   const tasksQ = useTasksQ();
   const sel = useMlTask();
-  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments','global'].includes(tab));
+  const taskQ = useTaskQ(sel, !['inputaudit','thresholds','architecture','jobs','candidates','campaigns','data','experiments','global','autopilot'].includes(tab));
   const [period, setPeriod] = useState<'all' | '2000' | '2013'>('all');
   const { picked, toggle } = usePicked();
   const task = taskQ.data?.available ? taskQ.data : null;
@@ -844,6 +845,7 @@ function Workbench({ stream }: { stream: ReturnType<typeof useNeuralStream> }) {
       {tab === 'architecture' && <ArchitectureOperations />}
       {tab === 'method' && <Method />}
       {tab === 'global' && <GlobalVolatility />}
+      {tab === 'autopilot' && <Autopilot />}
       </ErrorBoundary>
     </div>
   );

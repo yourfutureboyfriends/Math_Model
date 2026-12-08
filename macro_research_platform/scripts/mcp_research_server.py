@@ -72,6 +72,10 @@ TOOLS: Dict[str, Tuple[str, str, Dict[str, Any], List[str], bool]] = {
                 {"task": {"type": "string", "description": "recession_12m, spx_drawdown_6m, yields_up_3m, inflation_up_3m, oil_up_3m, "
                           "unemployment_up_6m, fed_cut_6m, indpro_down_6m or housing_down_6m"}},
                 ["task"], True),
+    "ml_autopilot": ("/api/v1/ml/autopilot", "The ML autopilot: the self-learning loop stage by stage (data, refits, "
+                     "recalibration, factor discovery, retraining, decisions), its mode (advise or auto), the latest "
+                     "decision per forecast task with the evidence still missing, and changes it has applied "
+                     "(needs MACRO_API_TOKEN).", {}, [], True),
     "ml_forecast_moves": ("/api/v1/ml/moves/{task}", "What moved one ML task's served forecast over the last 1, 3, 6 and 12 "
                           "months, split exactly into each input's contribution (in probability points), with the "
                           "served probability's 90% estimation band (needs MACRO_API_TOKEN).",
