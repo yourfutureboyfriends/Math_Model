@@ -19,7 +19,7 @@ Based on:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 from enum import Enum
 
 import numpy as np
@@ -326,18 +326,12 @@ class ValuationRiskPremiumModel:
 
         # Calculate ERP if possible
         erp = None
-        erp_percentile = None
 
         if equity and rates:
             # Rough ERP = Earnings Yield - Real Yield estimate
             # Assuming 2% inflation expectation
             real_yield = rates.current_value - 2.0
             erp = equity.current_value - real_yield
-
-            # Estimate percentile
-            if equity.percentile_10y and rates.percentile_10y:
-                # Simplified: average of components
-                erp_percentile = (equity.percentile_10y + (100 - rates.percentile_10y)) / 2
 
         # Calculate composite risk premium
         premiums = []

@@ -1,20 +1,8 @@
 """
-Brokerage API Integration — Alpaca Paper Trading
+Broker links.
 
-Paper trading integration for strategy execution and portfolio management.
-Ready for live keys when available.
+  ibkr.py          Interactive Brokers — READ-ONLY (Flex statements, Client Portal Gateway positions / balances,
+                   reconciliation, staged book import). No order routing.
+  _legacy_alpaca/  quarantined former Alpaca client / router / mock (raises on import). Order submission lives in
+                   api/oms.
 """
-
-from .alpaca_client import AlpacaClient, get_alpaca_client
-from .order_manager import OrderManager
-from .portfolio_sync import PortfolioSync, run_daily_sync
-from .router import router
-
-__all__ = [
-    "AlpacaClient",
-    "get_alpaca_client",
-    "OrderManager",
-    "PortfolioSync",
-    "run_daily_sync",
-    "router",
-]

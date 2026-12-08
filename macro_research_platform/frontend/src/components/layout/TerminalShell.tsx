@@ -1,19 +1,37 @@
+import { DeskOpinions } from '../ml/DeskOpinions';
 // UPGRADE-6: Terminal Shell with Keyboard Shortcuts — Analyst Workflow
 // Comprehensive keyboard navigation for power users
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Topbar } from './Topbar';
+import { useTabNavigation } from '@/hooks/useTabNavigation';
+import { useContentDensity } from '@/lib/contentDensity';
+import { WorkspaceTools } from './WorkspaceTools';
+import { getHubMode, isDashboardMode, useHubMode } from '@/lib/hubMode';
+import { useNarrowViewport } from '@/hooks/useNarrowViewport';
 import { Sidebar } from './Sidebar';
+import { SidebarIdentity } from './SidebarIdentity';
 import { DetailPanel } from './DetailPanel';
 import { CommandPalette } from './CommandPalette';
 import { AlertsPanel } from './AlertsPanel';
 import { KeyboardShortcutsHelp } from './KeyboardShortcutsHelp';
+import { ModelInfoPanel } from './ModelInfoPanel';
+import { BottomDock } from './StatusBar';
+import { useTapeVisible } from './StatusBar.lib';
+import { DOCK_HEIGHT } from './StatusBar.lib';
+import { LivePopups } from './LivePopups';
+import { HoverCards } from './HoverCard';
 import { BlackoutBanner } from '../EconomicCalendar';
 import { cn } from '@/lib/utils';
+import { revealPanel } from '@/lib/focusMode';
+import { scrollToPanel } from '@/lib/scrollToPanel';
 import { ErrorBoundary } from '../ErrorBoundary';
+import type { DashboardData } from '@/types/dashboard';
 
 interface TerminalShellProps {
   children: React.ReactNode;
+  /** Replaces the Research navigation (the Markets mode has its own sidebar). */
+  sidebar?: (collapsed: boolean) => React.ReactNode;
   latestDate?: string;
   dataStatus?: 'current' | 'acceptable' | 'stale' | 'unknown';
   mode?: string;
@@ -21,13 +39,15 @@ interface TerminalShellProps {
   alertCount?: number;
   onRefresh?: () => void;
   loading?: boolean;
-  data?: any;
+  /** The dashboard payload; the detail panel reads its ensemble model breakdown. */
+  data?: Pick<DashboardData, 'ensembleSignal'> | null;
   activeSection?: string;
   onNavigate?: (sectionId: string) => void;
 }
 
 export function TerminalShell({
   children,
+  sidebar,
   latestDate,
   dataStatus,
   mode,
@@ -39,24 +59,81 @@ export function TerminalShell({
   activeSection: externalActiveSection,
   onNavigate: externalOnNavigate,
 }: TerminalShellProps) {
+  useTabNavigation();
+  const workspace=useHubMode();
+  const {density}=useContentDensity();
   const [internalActiveSection, setInternalActiveSection] = useState('master-signal');
   const [detailPanelOpen, setDetailPanelOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [alertsPanelOpen, setAlertsPanelOpen] = useState(false);
   // FIXED (BUG 2): Ensure sidebar is never undefined/null - always boolean
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => { try { return localStorage.getItem('terminal.sidebarCollapsed') === '1'; } catch { return false; } });
   const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false);
+  const [modelInfoOpen, setModelInfoOpen] = useState(false);
   const keyTimeoutRef = useRef<NodeJS.Timeout>();
+  // The bottom dock (ticker tape + status bar): page content and the sidebar stop above it.
+  const [tapeOn] = useTapeVisible();
+  const dockH = tapeOn ? DOCK_HEIGHT.withTape : DOCK_HEIGHT.withoutTape;
+  useEffect(() => { document.documentElement.style.setProperty('--dock-h', `${dockH}px`); }, [dockH]);
+
+  useEffect(() => { try { localStorage.setItem('terminal.sidebarCollapsed', sidebarCollapsed ? '1' : '0'); } catch { /* optional storage */ } }, [sidebarCollapsed]);
+  // Phones: the sidebar is a drawer over the page (closed by default, a backdrop tap closes it) instead of a docked
+  // column that squeezed every page into ~130 px. The remembered desktop setting is left untouched.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const narrow = useNarrowViewport(useCallback(() => setDrawerOpen(false), []));   // media query AND resize
+  const asideRef = useRef<HTMLElement>(null);
+  const drawerOpener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const close = () => setDrawerOpen(false);            // a Markets function picked in the drawer
+    const navigationEvents = ['hashchange', 'popstate', 'hub-mode', 'pe-tab', 'ml-tab', 'ml-task'];
+    navigationEvents.forEach(event => window.addEventListener(event, close));
+    return () => navigationEvents.forEach(event => window.removeEventListener(event, close));
+  }, []);
+  // Drawer focus: opening moves focus into the navigation; closing (Escape, backdrop, navigation) returns it to the
+  // control that opened it. Escape is handled here so it works even while focus is inside the drawer.
+  useEffect(() => {
+    if (!narrow || !drawerOpen) return;
+    drawerOpener.current = document.activeElement as HTMLElement | null;
+    const controls = () => Array.from(asideRef.current?.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'
+    ) ?? []).filter(el => el.tabIndex >= 0 && el.getClientRects().length > 0);
+    (controls()[0] ?? asideRef.current)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setDrawerOpen(false); return; }
+      if (e.key !== 'Tab') return;
+      const items = controls();
+      const first = items[0], last = items[items.length - 1];
+      const atEdge = document.activeElement === (e.shiftKey ? first : last);
+      if (!items.length || atEdge || !items.includes(document.activeElement as HTMLElement)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      const back = drawerOpener.current;
+      if (back && document.contains(back)) back.focus();
+    };
+  }, [narrow, drawerOpen]);
+  const collapsed = narrow ? !drawerOpen : sidebarCollapsed;
+  const toggleSidebar = useCallback(() => (narrow ? setDrawerOpen((v) => !v) : setSidebarCollapsed((v) => !v)), [narrow]);
 
   // Use external state if provided, otherwise internal
   const activeSection = externalActiveSection ?? internalActiveSection;
-  const setActiveSection = externalActiveSection ? () => {} : setInternalActiveSection;
+  // Stable setter (listeners registered once must not hold a stale one); a no-op while the
+  // parent controls the active section.
+  const controlled = externalActiveSection != null;
+  const setActiveSection = useCallback((id: string) => {
+    if (!controlled) setInternalActiveSection(id);
+  }, [controlled]);
 
   // UPGRADE-6: Enhanced Keyboard Shortcuts — Analyst Workflow
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.altKey) return;
       // Skip if user is typing in an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (e.target instanceof HTMLElement && (e.target.matches('input, textarea, select') || e.target.isContentEditable)) {
         return;
       }
 
@@ -75,7 +152,7 @@ export function TerminalShell({
             return;
           case 'b':
             e.preventDefault();
-            setSidebarCollapsed((prev) => !prev);
+            toggleSidebar();
             return;
           case 'd':
             e.preventDefault();
@@ -84,23 +161,24 @@ export function TerminalShell({
           case 'e':
             e.preventDefault();
             // Export data
-            window.dispatchEvent(new CustomEvent('export-data'));
+            window.print();
             return;
-          case 's':
-            e.preventDefault();
-            // Save snapshot
-            window.dispatchEvent(new CustomEvent('save-snapshot'));
+          default:
             return;
         }
       }
 
       // Escape to close panels
       if (e.key === 'Escape') {
+        setDetailPanelOpen(false);
         setCommandPaletteOpen(false);
         setAlertsPanelOpen(false);
         setShortcutsHelpOpen(false);
+        setModelInfoOpen(false);
         return;
       }
+
+      if (drawerOpen || commandPaletteOpen || alertsPanelOpen || shortcutsHelpOpen || modelInfoOpen) return;
 
       // ? for help
       if (key === '?') {
@@ -109,9 +187,11 @@ export function TerminalShell({
         return;
       }
 
+      if (!isDashboardMode(getHubMode())) return;
+
       // Single key navigation
       const sectionMap: Record<string, string> = {
-        'm': 'morning-brief',      // M = Morning Brief
+        'm': 'morning-brief',      // M = Daily Brief
         'g': 'master-signal',      // G = Master Signal (existing)
         'k': 'key-metrics',        // K = Key Metrics
         'r': 'regime',             // R = Regime (existing)
@@ -127,10 +207,10 @@ export function TerminalShell({
         'n': 'nowcast',            // N = Nowcast
         'l': 'liquidity',          // L = Liquidity
         'i': 'sentiment',          // I = Sentiment
-        'y': 'gmo-forecasts',     // Y = GMO (Yield forecasts)
+        'y': 'gmo-forecasts',     // Y = long-run return assumptions
         'u': 'valuation',           // U = Valuation
         'x': 'expected-returns',  // X = Expected Returns
-        'o': 'portfolio-analyser', // O = Portfolio
+        'o': 'portfolio',          // O = Model Portfolio
         'z': 'system-health',      // Z = System Health (instead of H)
         'h': 'horizon-tension',    // H = Horizon Tension
         'w': 'news-sentiment',    // W = News
@@ -142,7 +222,8 @@ export function TerminalShell({
         e.preventDefault();
         const sectionId = sectionMap[key];
         setActiveSection(sectionId);
-        document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        revealPanel(sectionId);
+        scrollToPanel(sectionId);
         return;
       }
 
@@ -164,7 +245,8 @@ export function TerminalShell({
         if (numSections[index]) {
           const sectionId = numSections[index];
           setActiveSection(sectionId);
-          document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+          revealPanel(sectionId);
+          scrollToPanel(sectionId);
         }
         return;
       }
@@ -194,7 +276,7 @@ export function TerminalShell({
         clearTimeout(keyTimeoutRef.current);
       }
     },
-    [activeSection, onRefresh]
+    [activeSection, onRefresh, setActiveSection, toggleSidebar, drawerOpen, commandPaletteOpen, alertsPanelOpen, shortcutsHelpOpen, modelInfoOpen]   // toggleSidebar changes with `narrow`: drawer vs collapse
   );
 
   useEffect(() => {
@@ -246,7 +328,6 @@ export function TerminalShell({
         'trade-ideas',
         'portfolio-fit',
         'economic-calendar',
-        'data-to-watch',
         'investment-memo',
         'business-layer',
         'system-health',
@@ -266,22 +347,26 @@ export function TerminalShell({
       }
     };
 
+    // When the parent controls the active section (App, with an IntersectionObserver) this handler would only
+    // measure ~40 sections on every scroll event for nothing — a forced layout per frame.
+    if (controlled) return;
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [setActiveSection, controlled]);
 
   const handleNavigate = (sectionId: string) => {
     setActiveSection(sectionId);
-    const element = document.getElementById(sectionId);
-    if (element) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    setDrawerOpen(false);
+    // A panel outside the current workspace is hidden: switch to its group first, then
+    // scroll once the workspace has re-rendered.
+    revealPanel(sectionId);
+    scrollToPanel(sectionId);
     // Call external handler if provided
     externalOnNavigate?.(sectionId);
   };
 
   return (
-    <div className="min-h-screen bg-bg">
+    <div className="terminal-workspace min-h-screen bg-bg" data-workspace={workspace} data-content-density={density}>
       {/* Economic Calendar Blackout Banner */}
       <BlackoutBanner />
 
@@ -294,39 +379,65 @@ export function TerminalShell({
         onRefresh={onRefresh}
         onCommandPalette={() => setCommandPaletteOpen(true)}
         onAlertsPanel={() => setAlertsPanelOpen(true)}
+        onModelInfo={() => setModelInfoOpen(true)}
         currentRegime={currentRegime}
       />
 
       {/* Sidebar */}
       <aside
+        ref={asideRef}
+        tabIndex={-1}
+        id="terminal-navigation"
+        aria-label="Navigation"
+        {...(narrow && drawerOpen ? { role: 'dialog', 'aria-modal': true } : {})}
         className={cn(
-          'fixed left-0 top-16 bottom-0 z-40 flex flex-col transition-all duration-200 bg-surface-1 border-r border-border overflow-hidden',
-          sidebarCollapsed ? 'w-[48px] min-w-[48px]' : 'w-[224px] min-w-[224px]'
+          'app-sidebar fixed left-0 top-16 z-40 flex flex-col transition-all duration-200 bg-surface-1 border-r border-border overflow-hidden',
+          collapsed ? 'w-[48px] min-w-[48px]' : 'w-[224px] min-w-[224px]', narrow && !collapsed && 'shadow-2xl'
         )}
+        style={{ bottom: dockH, display: narrow && !drawerOpen ? 'none' : undefined }}
       >
         <ErrorBoundary sectionName="Sidebar">
-          <Sidebar
-            activeSection={activeSection}
-            onNavigate={handleNavigate}
-            currentRegime={currentRegime}
-            collapsed={sidebarCollapsed}
-            onCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-          />
+          {sidebar ? <div className="h-full flex flex-col"><SidebarIdentity collapsed={collapsed} currentRegime={currentRegime}/><div className="flex-1 min-h-0 overflow-hidden">{sidebar(collapsed)}</div></div> : (
+            <Sidebar
+              activeSection={activeSection}
+              onNavigate={handleNavigate}
+              currentRegime={currentRegime}
+              collapsed={collapsed}
+              onCollapse={toggleSidebar}
+            />
+          )}
         </ErrorBoundary>
       </aside>
+
+      {narrow && drawerOpen && <button type="button" aria-label="Close the navigation" className="fixed inset-0 z-30 bg-black/45"
+        style={{ top: 64, bottom: dockH }} onClick={() => setDrawerOpen(false)} />}
 
       {/* Main Content */}
       <main
         className={cn(
-          'pt-16 transition-all duration-200 min-h-screen',
-          sidebarCollapsed ? 'pl-[48px]' : 'pl-[224px]',
+          'app-main pt-16 transition-all duration-200 min-h-screen',
+          narrow ? 'pl-0' : collapsed ? 'pl-[48px]' : 'pl-[224px]',
           detailPanelOpen ? 'lg:pr-72' : 'pr-0'
         )}
+        style={{ paddingBottom: `calc(${dockH}px + var(--popup-stack-h, 0px))` }}
       >
-        <div className="min-h-[calc(100vh-64px)]">
+        <a href="#terminal-content" onClick={e=>{e.preventDefault();document.getElementById('terminal-content')?.focus();document.getElementById('terminal-content')?.scrollIntoView();}} className="sr-only focus:not-sr-only focus:block focus:p-3">Skip to workspace content</a>
+        <WorkspaceTools onCommand={() => setCommandPaletteOpen(true)} onHelp={() => setShortcutsHelpOpen(true)}
+          onSidebar={toggleSidebar} sidebarExpanded={!collapsed} refreshing={_loading} />
+        <DeskOpinions />
+        <div id="terminal-content" tabIndex={-1} className="min-h-[calc(100vh-64px)]">
           {children}
         </div>
       </main>
+
+      {/* World ticker tape + status bar */}
+      <BottomDock />
+
+      {/* Live pop-ups: headlines, big moves, economic releases, regime changes */}
+      <LivePopups />
+
+      {/* Security hover cards: quote, sparkline, position and actions for any ticker under the pointer */}
+      <HoverCards />
 
       {/* Detail Panel */}
       <DetailPanel
@@ -341,7 +452,7 @@ export function TerminalShell({
         isOpen={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         onNavigate={handleNavigate}
-        onExport={() => {}}
+        onExport={() => window.setTimeout(() => window.print(), 0)}
         onRefresh={onRefresh}
         onToggleFullscreen={() => {
           if (!document.fullscreenElement) {
@@ -359,6 +470,12 @@ export function TerminalShell({
         isOpen={alertsPanelOpen}
         onClose={() => setAlertsPanelOpen(false)}
         onViewSection={handleNavigate}
+      />
+
+      {/* Model Info & Methodology */}
+      <ModelInfoPanel
+        isOpen={modelInfoOpen}
+        onClose={() => setModelInfoOpen(false)}
       />
 
       {/* UPGRADE-6: Keyboard Shortcuts Help */}

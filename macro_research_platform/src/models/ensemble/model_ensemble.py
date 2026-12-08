@@ -14,7 +14,6 @@ Key principle: When models disagree, show it clearly.
 Don't force a fake clean conclusion.
 """
 
-import pandas as pd
 import numpy as np
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, field

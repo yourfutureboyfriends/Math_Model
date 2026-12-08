@@ -24,22 +24,14 @@ from src.utils.metric_interpretation import (
     interpret_growth,
     interpret_financial_conditions_ease,
     interpret_risk_appetite,
-    interpret_recession_risk,
 )
 
 # Import new sector model (functions to be adapted)
 # from src.models.portfolio_construction.sector_allocation_model import ...
 
-# Placeholder for backward compatibility
-SECTOR_CONFIG = {
-    "Technology": {"rationale": "Growth-oriented, rates-sensitive"},
-    "Healthcare": {"rationale": "Defensive, stable demand"},
-    "Financials": {"rationale": "Rates-sensitive, cyclical"},
-    "Energy": {"rationale": "Commodity-driven, inflation-sensitive"},
-    "Utilities": {"rationale": "Defensive, bond-like"},
-    "Consumer_Discretionary": {"rationale": "Cyclical, consumer-driven"},
-    "Industrials": {"rationale": "Cyclical, global trade"},
-}
+# Sector descriptions come from config/sector_rules.yaml (via src.sector_model); the old
+# inline placeholder lacked the "description" key this module reads, raising KeyError.
+from src.sector_model import SECTOR_CONFIG  # noqa: E402
 
 
 def get_sectors_by_signal(sector_signals: dict) -> dict:
@@ -194,9 +186,9 @@ def generate_brief_memo(
     # Add allocation status warning if not allowed
     if not allocation_allowed:
         memo += (
-            f"\n\n**IMPORTANT:** Allocation is currently NOT ALLOWED due to insufficient live data. "
-            f"The signals below are partial model outputs and should not be treated as current "
-            f"portfolio recommendations. "
+            "\n\n**IMPORTANT:** Allocation is currently NOT ALLOWED due to insufficient live data. "
+            "The signals below are partial model outputs and should not be treated as current "
+            "portfolio recommendations. "
         )
     else:
         memo += (

@@ -400,9 +400,7 @@ class GlobalMacroAggregator:
 
         # Equities
         us = self.country_outputs.get("US")
-        euro = self.country_outputs.get("EuroArea")
         china = self.country_outputs.get("China")
-        japan = self.country_outputs.get("Japan")
 
         equity_bias = "neutral"
         equity_conf = 0.5
@@ -450,7 +448,7 @@ class GlobalMacroAggregator:
         comm_bias = "neutral"
         if china and china.growth_momentum > 0.5:
             comm_bias = "bullish"
-        elif global_recession_risk := (
+        elif (
             sum(o.recession_risk for o in self.country_outputs.values()) / len(self.country_outputs)
             if self.country_outputs else 0
         ) > 0.3:

@@ -14,14 +14,12 @@ Philosophy:
 """
 
 import logging
-from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import pandas as pd
 
 from .business_objectives import (
-    BusinessOutputType,
     ConvictionLevel,
     PositionSize,
     Recommendation,

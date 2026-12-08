@@ -6,12 +6,11 @@ United States macroeconomic model using FRED, BEA, and BLS data.
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
-import numpy as np
 import pandas as pd
 
-from .base_country_model import BaseCountryMacroModel, CountryMacroOutput
+from .base_country_model import BaseCountryMacroModel
 
 logger = logging.getLogger(__name__)
 

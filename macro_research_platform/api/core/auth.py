@@ -3,24 +3,17 @@
 import hashlib
 import logging
 import sqlite3
+from api.core.app_db import connect as connect_db
 from datetime import datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Optional
 
 import bcrypt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+from jose import jwt
 
-try:
-    from api.config import JWT_SECRET, JWT_ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES, ROLE_PERMISSIONS
-    from api.models.auth import User, TokenData
-except ImportError:
-    from config import JWT_SECRET, JWT_ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES, ROLE_PERMISSIONS
-    from models.auth import User, TokenData
+from api.config import JWT_SECRET, JWT_ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
-token_blacklist: set = set()
 
 
 def prehash_password(password: str) -> str:
@@ -44,107 +37,27 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     """Create a JWT access token."""
     to_encode = data.copy()
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = utcnow() + expires_delta
     else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        expire = utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
 def get_db_path() -> str:
     """Get absolute path to database file."""
-    import os
-    # Database is in api/ directory relative to this file
-    db_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(db_dir, "macro_terminal.db")
+    from api.core.app_db import app_db_path
+    return app_db_path()
 
 
-async def get_user_from_db(username: str) -> Optional[Dict[str, Any]]:
-    """Fetch user from database."""
-    try:
-        db_path = get_db_path()
-        conn = sqlite3.connect(db_path)
-        cursor = conn.execute(
-            "SELECT username, hashed_password, role, display_name FROM users WHERE username = ?",
-            (username,),
-        )
-        row = cursor.fetchone()
-        conn.close()
-
-        if row:
-            return {
-                "username": row[0],
-                "hashed_password": row[1],
-                "role": row[2],
-                "display_name": row[3],
-            }
-        return None
-    except Exception as e:
-        logger.error(f"[AUTH] Failed to fetch user: {e}")
-        return None
-
-
-async def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
-    """Authenticate a user by username and password."""
-    user = await get_user_from_db(username)
-    if not user:
-        return None
-    if not verify_password(password, user["hashed_password"]):
-        return None
-    return user
-
-
-async def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
-    """Get current user from JWT token."""
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-    if token in token_blacklist:
-        raise credentials_exception
-
-    try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-        username: str = payload.get("sub")
-        role: str = payload.get("role", "analyst")
-        if username is None:
-            raise credentials_exception
-        token_data = TokenData(username=username, role=role)
-    except JWTError:
-        raise credentials_exception
-
-    user = await get_user_from_db(token_data.username)
-    if user is None:
-        raise credentials_exception
-
-    permissions = ROLE_PERMISSIONS.get(role, [])
-    return User(
-        username=user["username"],
-        role=role,
-        display_name=user["display_name"],
-        permissions=permissions if permissions else [],
-    )
-
-
-def require_permission(permission: str):
-    """Dependency factory to check if user has required permission."""
-    async def permission_checker(current_user: User = Depends(get_current_user)):
-        if "*" in current_user.permissions or permission in current_user.permissions:
-            return current_user
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Permission denied: {permission} required",
-        )
-    return permission_checker
-
-
+# Identity resolution and endpoint authorization live in api/core/access.py -- current_user
+# for the verified user on a request, require_roles for the role check. What remains here is
+# the credential crypto and the users-table bootstrap those depend on.
 def init_users_table():
     """Create users table and seed default users if empty."""
     try:
         db_path = get_db_path()
-        conn = sqlite3.connect(db_path)
+        conn = connect_db(db_path)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS users (

@@ -9,16 +9,15 @@ Provides access to:
 All data cached to Parquet alongside FRED data.
 """
 
-import logging
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional
 
 import pandas as pd
 import requests
 import yfinance as yf
 
-from .base_client import BaseDataClient, SeriesMetadata, logger
+from .base_client import logger
 
 # Cache directory
 CACHE_DIR = Path(__file__).parent.parent.parent / "data" / "cache"

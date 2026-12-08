@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macro Terminal</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  body { font: 13px -apple-system, Segoe UI, sans-serif; margin: 12px; color: #1b1b1b; }
+  h1 { font-size: 15px; margin: 0 0 8px; } input { width: 100%; box-sizing: border-box; padding: 6px; font-family: ui-monospace, monospace; }
+  button { margin-top: 6px; padding: 6px 10px; } code { background: #f2f2f2; padding: 1px 3px; } .ok { color: #106b2b; } .err { color: #a4262c; }
+  li { margin: 3px 0; } small { color: #666; }
+</style></head>
+<body>
+<h1>Macro Terminal</h1>
+<p>Paste the API key you created in the app (<em>My tools › Excel</em>). It is stored in this Excel only.</p>
+<input id="key" type="password" placeholder="mt_…" autocomplete="off">
+<button id="save">Save and test</button> <button id="forget">Forget</button>
+<p id="status"></p>
+<h1>Functions</h1>
+<ul>
+  <li><code>=MT.PRICE("AAPL")</code></li>
+  <li><code>=MT.FIELD("AAPL,MSFT","price,pe,market_cap")</code> — or a range of symbols</li>
+  <li><code>=MT.HISTORY("AAPL","2025-01-01",,"close,volume")</code></li>
+  <li><code>=MT.SERIES("CPIAUCSL","2020-01-01")</code></li>
+  <li><code>=MT.POSITIONS()</code>, <code>=MT.PNL()</code>, <code>=MT.RISK()</code> — your fund</li>
+  <li><code>=MT.BASKET(3,"2y")</code> — a saved basket</li>
+</ul>
+<small>Read-only. The key reads the fund it was created in; revoke it in the app at any time.</small>
+<script src="functions.js"></script>
+<script>
+  function status(t, ok) { var s = document.getElementById('status'); s.textContent = t; s.className = ok ? 'ok' : 'err'; }
+  function setKey(v) { return (typeof OfficeRuntime !== 'undefined' && OfficeRuntime.storage) ? (v ? OfficeRuntime.storage.setItem(KEY_NAME, v) : OfficeRuntime.storage.removeItem(KEY_NAME)) : Promise.resolve(v ? localStorage.setItem(KEY_NAME, v) : localStorage.removeItem(KEY_NAME)); }
+  Office.onReady(function () {
+    document.getElementById('save').onclick = function () {
+      var v = document.getElementById('key').value.trim();
+      if (!/^mt_/.test(v)) { status('That is not a Macro Terminal key (they start with mt_).'); return; }
+      setKey(v).then(function () { return call('field', { symbols: 'SPY', fields: 'price' }); })
+        .then(function (j) { status('Connected — SPY ' + j.values[1][1], true); document.getElementById('key').value = ''; })
+        .catch(function (e) { status('Not connected: ' + (e.message || e)); });
+    };
+    document.getElementById('forget').onclick = function () { setKey(null).then(function () { status('Key removed from this Excel.', true); }); };
+  });
+</script>
+</body></html>

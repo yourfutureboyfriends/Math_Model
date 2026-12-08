@@ -1,22 +1,23 @@
+"""Celery tasks: generate signals with confidence intervals and publish them."""
 # ═══════════════════════════════════════════════════════════════════════════════
 # Celery Signal Tasks — Signal generation and regime classification
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, Any, List, Optional
 import uuid
 
 import numpy as np
 import pandas as pd
-from celery_app import app
+from api.celery_app import app
 from lightgbm import LGBMClassifier
-from sklearn.model_selection import TimeSeriesSplit
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://macro:macro_terminal_secure_2024@localhost:5432/macro_terminal")
+DATABASE_URL = os.getenv("DATABASE_URL")   # required; no credentials in source
 
 
 @app.task(bind=True, max_retries=3, default_retry_delay=60)
@@ -26,7 +27,7 @@ def generate_all_signals(self) -> Dict[str, Any]:
     Runs every 30 minutes
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "signals_generated": [],
         "errors": [],
     }
@@ -34,11 +35,11 @@ def generate_all_signals(self) -> Dict[str, Any]:
     try:
         # Signal types to generate
         signal_types = [
-            "master_signal",
-            "technical_signal",
-            "macro_signal",
-            "ml_signal",
-            "sentiment_signal",
+            "master_signal",      # composite (ensemble) score
+            "growth_signal",
+            "inflation_signal",
+            "liquidity_signal",
+            "risk_signal",
         ]
 
         for signal_type in signal_types:
@@ -70,56 +71,42 @@ def generate_all_signals(self) -> Dict[str, Any]:
         raise self.retry(exc=exc)
 
 
+def _live_dashboard():
+    """The dashboard's live computation (the same numbers the terminal shows)."""
+    import asyncio
+    from api.handlers.dashboard_handler import get_dashboard_data
+    return asyncio.run(get_dashboard_data(mode="live"))
+
+
 def generate_signal_with_ci(signal_type: str) -> Dict[str, Any]:
-    """Generate a signal with bootstrap confidence intervals"""
+    """Read a live signal from the dashboard computation, mapped to [-1, 1].
 
-    # This would use actual model calculations
-    # Placeholder for demonstration
-    np.random.seed(int(datetime.utcnow().timestamp()))
-
-    base_value = np.random.normal(0, 0.5)
-    base_value = np.clip(base_value, -1, 1)
-
-    # Generate bootstrap samples for confidence intervals
-    n_bootstrap = 1000
-    bootstrap_samples = np.random.normal(base_value, 0.2, n_bootstrap)
-
-    ci_80_lower = np.percentile(bootstrap_samples, 10)
-    ci_80_upper = np.percentile(bootstrap_samples, 90)
-    ci_95_lower = np.percentile(bootstrap_samples, 2.5)
-    ci_95_upper = np.percentile(bootstrap_samples, 97.5)
-
-    # Determine confidence level
-    ci_width = ci_95_upper - ci_95_lower
-    if ci_width < 0.5:
-        confidence = "high"
-    elif ci_width < 0.8:
-        confidence = "medium"
-    elif ci_width < 1.2:
-        confidence = "low"
-    else:
-        confidence = "uncertain"
-
-    # Direction
-    if base_value > 0.2:
-        direction = "bullish"
-    elif base_value < -0.2:
-        direction = "bearish"
-    else:
-        direction = "neutral"
-
+    This used to draw a random value and a random "bootstrap" interval ("Placeholder for
+    demonstration") and publish it as a signal event. Confidence intervals are not modelled,
+    so they are None.
+    """
+    d = _live_dashboard()
+    raw = {
+        "master_signal": d.ensemble.score if d.ensemble else None,
+        "growth_signal": d.scores.growth / 100 if d.scores else None,
+        "inflation_signal": d.scores.inflation / 100 if d.scores else None,
+        "liquidity_signal": d.scores.liquidity / 100 if d.scores else None,
+        "risk_signal": d.scores.risk / 100 if d.scores else None,
+    }.get(signal_type)
+    if raw is None:
+        raise ValueError(f"{signal_type} unavailable")
+    value = float(np.clip(2 * raw - 1, -1, 1))       # 0-1 score -> -1..+1
+    direction = "bullish" if value > 0.2 else "bearish" if value < -0.2 else "neutral"
     return {
         "id": str(uuid.uuid4()),
         "type": signal_type,
-        "timestamp": datetime.utcnow(),
-        "value": float(base_value),
+        "timestamp": utcnow(),
+        "value": value,
         "direction": direction,
-        "confidence_level": confidence,
-        "confidence_lower_80": float(ci_80_lower),
-        "confidence_upper_80": float(ci_80_upper),
-        "confidence_lower_95": float(ci_95_lower),
-        "confidence_upper_95": float(ci_95_upper),
-        "model_version": "1.0.0",
+        "confidence_level": "unrated",
+        "confidence_lower_80": None, "confidence_upper_80": None,
+        "confidence_lower_95": None, "confidence_upper_95": None,
+        "model_version": "dashboard",
     }
 
 
@@ -140,7 +127,7 @@ def publish_signal_events(signals: List[Dict[str, Any]]):
         for signal in signals:
             event = {
                 "type": "signal_update",
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": utcnow().isoformat(),
                 "data": signal,
             }
             r.publish("signal_events", json.dumps(event))
@@ -158,7 +145,7 @@ def classify_regime(self) -> Dict[str, Any]:
     Runs hourly
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "regime": None,
         "probabilities": {},
     }
@@ -167,15 +154,12 @@ def classify_regime(self) -> Dict[str, Any]:
         # Calculate regime probabilities based on economic indicators
         # This would use actual regime classification model
 
-        regimes = ["goldilocks", "inflation", "deflation", "stagflation", "recession", "recovery"]
-        probs = np.random.dirichlet(np.ones(6))  # Random probabilities for demo
-
-        regime_probs = dict(zip(regimes, probs))
-        current_regime = max(regime_probs, key=regime_probs.get)
-
+        # The dashboard's regime classifier (this used to draw random Dirichlet "probabilities").
+        d = _live_dashboard()
+        current_regime = d.regime.current
         results["regime"] = current_regime
-        results["probabilities"] = {k: float(v) for k, v in regime_probs.items()}
-        results["confidence"] = float(regime_probs[current_regime])
+        results["probabilities"] = {}            # the classifier does not produce a distribution
+        results["confidence"] = d.regime.confidenceScore
 
         # Store in database
         store_regime_classification(results)
@@ -183,7 +167,7 @@ def classify_regime(self) -> Dict[str, Any]:
         # Publish regime event if changed
         publish_regime_event(results)
 
-        logger.info(f"Regime classified: {current_regime} ({results['confidence']:.2%})")
+        logger.info(f"Regime classified: {current_regime} (confidence {results['confidence']})")
         return results
 
     except Exception as exc:
@@ -206,7 +190,7 @@ def publish_regime_event(regime_data: Dict[str, Any]):
 
         event = {
             "type": "regime_update",
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": utcnow().isoformat(),
             "data": regime_data,
         }
         r.publish("regime_events", json.dumps(event))
@@ -222,7 +206,7 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
     Runs daily (Phase 13B)
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "current_regime": None,
         "transition_probabilities": {},
     }
@@ -231,7 +215,14 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
         # Load features for regime transition model
         features = load_regime_features()
 
-        if features is not None and len(features) > 100:
+        if features is None:
+            # Reported apart from a short history: the loader is unimplemented, so this task can
+            # never forecast however much data accumulates.
+            results["status"] = "feature_loader_unimplemented"
+            logger.warning("Regime transition forecast skipped: load_regime_features() is not implemented")
+            return results
+
+        if len(features) > 100:
             # Train or load GBM model
             model = train_regime_transition_model(features)
 
@@ -254,7 +245,7 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
             logger.info(f"Regime transition forecast: {transition_probs}")
         else:
             results["status"] = "insufficient_data"
-            logger.warning("Insufficient data for regime transition forecast")
+            logger.warning("Insufficient data for regime transition forecast (%d rows)", len(features))
 
         return results
 
@@ -264,20 +255,29 @@ def forecast_regime_transition(self) -> Dict[str, Any]:
 
 
 def load_regime_features() -> Optional[pd.DataFrame]:
-    """Load features for regime transition model"""
-    # Implementation would load from database
+    """Feature frame for the regime-transition model — **not implemented**, returns None.
+
+    There is no persisted, labelled regime history to train on. The daily forecast therefore reports
+    `feature_loader_unimplemented` rather than `insufficient_data`, so a task that can never run is
+    not mistaken for one that merely needs a longer history.
+    """
     return None
 
 
 def train_regime_transition_model(features: pd.DataFrame) -> LGBMClassifier:
-    """Train Gradient Boosting model for regime transition"""
+    """Train Gradient Boosting model for regime transition.
+
+    Not walk-forward: it fits every row and the caller then predicts the *last* row, which is in its
+    own training set, so the resulting "forecast" is memorised rather than out-of-sample. Fixing this
+    needs a held-out final row at minimum and purged walk-forward folds properly — left flagged
+    rather than papered over, since the loader above means this path cannot run yet.
+    """
 
     # Prepare data
     X = features.drop(['regime', 'timestamp'], axis=1)
     y = features['regime']
 
     # Time series split for training
-    tscv = TimeSeriesSplit(n_splits=5)
 
     model = LGBMClassifier(
         n_estimators=100,
@@ -295,8 +295,12 @@ def train_regime_transition_model(features: pd.DataFrame) -> LGBMClassifier:
 
 
 def store_transition_forecast(forecast: Dict[str, Any]):
-    """Store regime transition forecast"""
-    logger.info(f"Storing regime transition forecast")
+    """Persist a regime-transition forecast — **not implemented**: logs and writes nothing.
+
+    No table stores these, so a forecast is not readable after the task returns. Anything downstream
+    that needs the transition probabilities must call the task, not query a history.
+    """
+    logger.info("Storing regime transition forecast")
 
 
 @app.task
@@ -306,7 +310,7 @@ def snapshot_portfolio() -> Dict[str, Any]:
     Runs every 5 minutes during market hours
     """
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "snapshots_created": 0,
     }
 

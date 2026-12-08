@@ -29,7 +29,7 @@ Based on:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -198,9 +198,11 @@ class FinancialConditionsModel:
                 drivers={"nfci": "Using Chicago Fed NFCI directly"},
             )
 
-        # Compute individual components
+        # Compute individual components (track availability explicitly so genuine 0.0 neutral readings are retained)
+        available_keys = set()
         if nominal_yield is not None:
             components["real_yield"] = self._compute_real_yield_impulse(nominal_yield)
+            available_keys.add("real_yield")
             drivers["real_yield"] = f"Real yield: {nominal_yield:.2f}%"
         else:
             components["real_yield"] = 0.0
@@ -208,6 +210,7 @@ class FinancialConditionsModel:
 
         if credit_spread is not None:
             components["credit_spread"] = self._compute_credit_spread_impulse(credit_spread)
+            available_keys.add("credit_spread")
             drivers["credit_spread"] = f"Credit spread: {credit_spread:.0f} bps"
         else:
             components["credit_spread"] = 0.0
@@ -215,6 +218,7 @@ class FinancialConditionsModel:
 
         if equity_momentum_3m is not None:
             components["equity_momentum"] = self._compute_equity_momentum_impulse(equity_momentum_3m)
+            available_keys.add("equity_momentum")
             drivers["equity_momentum"] = f"3M equity return: {equity_momentum_3m:.1%}"
         else:
             components["equity_momentum"] = 0.0
@@ -222,6 +226,7 @@ class FinancialConditionsModel:
 
         if dollar_index is not None:
             components["dollar_index"] = self._compute_dollar_impulse(dollar_index)
+            available_keys.add("dollar_index")
             drivers["dollar_index"] = f"DXY: {dollar_index:.1f}"
         else:
             components["dollar_index"] = 0.0
@@ -229,13 +234,14 @@ class FinancialConditionsModel:
 
         if vix is not None:
             components["vix"] = self._compute_vix_impulse(vix)
+            available_keys.add("vix")
             drivers["vix"] = f"VIX: {vix:.1f}"
         else:
             components["vix"] = 0.0
             drivers["vix"] = "Missing - assuming neutral"
 
-        # Calculate weighted impulse
-        available_components = {k: v for k, v in components.items() if v != 0.0}
+        # Calculate weighted impulse over explicitly provided components
+        available_components = {k: components[k] for k in available_keys}
 
         if available_components:
             # Re-normalize weights for available components

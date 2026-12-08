@@ -15,9 +15,8 @@ Output: Which assumptions change the model conclusion?
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Tuple, Any
+from typing import Dict, List, Any, Callable
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)

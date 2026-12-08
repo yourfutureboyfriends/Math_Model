@@ -1,0 +1,13 @@
+{
+  "id": "ml-autopilot-v1",
+  "mode": "advise",
+  "cusum": {
+    "k": 0.5,
+    "h": 5.0,
+    "min_months": 6
+  },
+  "max_promotions_per_month": 2,
+  "cooldown_days": 30,
+  "changed_by": null,
+  "changed_at": null
+}

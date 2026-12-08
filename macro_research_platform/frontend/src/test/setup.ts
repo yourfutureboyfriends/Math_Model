@@ -1,7 +1,7 @@
 // Vitest Test Setup — Phase 4D
 // Configures test environment
 
-import { expect, afterEach } from 'vitest';
+import { afterEach, expect } from 'vitest';
 
 // Clean up after each test
 afterEach(() => {

@@ -39,7 +39,6 @@ import logging
 import numpy as np
 import pandas as pd
 from dataclasses import dataclass
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -179,7 +178,6 @@ class CreditImpulseModel:
         composite_z = composite_z.fillna(0).rename("credit_impulse")
 
         current_z = float(composite_z.iloc[-1])
-        current_raw = float(composite.iloc[-1])
 
         # ---- Direction: 3-month trend in impulse ----
         if len(composite_z) >= 4:

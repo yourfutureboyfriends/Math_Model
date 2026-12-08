@@ -5,8 +5,7 @@ China macroeconomic model with unique regime labels.
 """
 
 import logging
-from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Tuple
 
 import pandas as pd
 

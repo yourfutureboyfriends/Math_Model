@@ -17,9 +17,8 @@ Implementation:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)

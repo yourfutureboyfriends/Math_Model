@@ -1,12 +1,14 @@
+"""Celery tasks: daily and weekly report generation."""
 # ═══════════════════════════════════════════════════════════════════════════════
 # Celery Report Tasks — Daily/Weekly report generation
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import logging
-from datetime import datetime, timedelta
-from typing import Dict, Any, Optional
+from datetime import datetime
+from typing import Dict, Any
 
-from celery_app import app
+from api.celery_app import app
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +20,7 @@ def generate_daily_report(self) -> Dict[str, Any]:
     Runs at 8 AM ET
     """
     results = {
-        "report_date": datetime.utcnow().strftime("%Y-%m-%d"),
+        "report_date": utcnow().strftime("%Y-%m-%d"),
         "report_type": "daily",
         "sections_generated": [],
         "errors": [],
@@ -60,7 +62,7 @@ def generate_weekly_report(self) -> Dict[str, Any]:
     Runs Monday at 9 AM ET
     """
     results = {
-        "report_date": datetime.utcnow().strftime("%Y-%m-%d"),
+        "report_date": utcnow().strftime("%Y-%m-%d"),
         "report_type": "weekly",
         "sections_generated": [],
         "errors": [],

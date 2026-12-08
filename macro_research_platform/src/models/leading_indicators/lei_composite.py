@@ -43,7 +43,7 @@ Conference Board: https://www.conference-board.org/data/bci/
 import logging
 import numpy as np
 import pandas as pd
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)

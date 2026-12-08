@@ -1,3 +1,4 @@
+"""Celery tasks: news analysis and sentiment with a local Ollama model."""
 # ═══════════════════════════════════════════════════════════════════════════════
 # Celery LLM Tasks — Phase 13A
 # Ollama integration for news sentiment analysis
@@ -11,8 +12,8 @@ from typing import Dict, Any, List, Optional
 
 import feedparser
 import requests
-from bs4 import BeautifulSoup
-from celery_app import app
+from api.celery_app import app
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ def analyze_recent_news(self, sources: Optional[List[str]] = None, hours: int = 
         ]
 
     results = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "articles_analyzed": 0,
         "articles_failed": 0,
         "aggregate_sentiment": None,
@@ -60,7 +61,7 @@ def analyze_recent_news(self, sources: Optional[List[str]] = None, hours: int = 
                 published = entry.get('published_parsed') or entry.get('updated_parsed')
                 if published:
                     published_dt = datetime(*published[:6])
-                    cutoff = datetime.utcnow() - timedelta(hours=hours)
+                    cutoff = utcnow() - timedelta(hours=hours)
 
                     if published_dt > cutoff:
                         article = {
@@ -175,7 +176,7 @@ Respond ONLY with the JSON, no other text."""
                         "sentiment_explanation": analysis.get("explanation"),
                         "analysis_confidence": analysis.get("confidence"),
                         "llm_model": OLLAMA_MODEL,
-                        "analyzed_at": datetime.utcnow().isoformat(),
+                        "analyzed_at": utcnow().isoformat(),
                     })
 
                     analyzed.append(article)

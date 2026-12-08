@@ -12,7 +12,6 @@ import logging
 from datetime import datetime
 from typing import Dict, List, Optional
 
-import numpy as np
 import pandas as pd
 
 from .signal_base import MacroSignal, SignalConfidence, SignalDirection, SignalOutput
@@ -78,8 +77,6 @@ class GrowthInflationRegimeSignal(MacroSignal):
         Returns signal based on which regime we're in.
         """
         # Get latest data
-        growth = data.get("growth", pd.Series()).iloc[-1] if "growth" in data else 0
-        inflation = data.get("inflation", pd.Series()).iloc[-1] if "inflation" in data else 0
 
         # Calculate z-scores vs expectations
         growth_z = self._calculate_zscore(data.get("growth"))

@@ -10,16 +10,15 @@ Scheduled times:
 Keeps last 30 days of reports, purges older ones.
 """
 
-import os
 import json
-import shutil
 import logging
 import threading
 import requests
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, Optional, List, Callable
+from typing import Dict, Optional, List
 from dataclasses import dataclass
+from api.core.clock import utcnow
 
 # Setup logging
 logger = logging.getLogger(__name__)
@@ -28,29 +27,24 @@ logger = logging.getLogger(__name__)
 REPORTS_DIR = Path(__file__).parent.parent / "reports" / "archive"
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
+# The route reports are rendered through. Pinned against the router's own route
+# table by a test: this was once /api/report/export, which no route served, so
+# every scheduled run 404'd and the failure only ever reached the log.
+REPORT_PATH = "/api/report/generate"
+
 # Schedule configuration
+# /api/report/generate ignores `type` and always renders the same daily brief, so a
+# single slot is scheduled; a second and third would only archive duplicates of it.
 SCHEDULE = {
-    "morning_briefing": "07:00",
-    "midday_update": "12:00",
     "eod_summary": "17:00",
 }
 
 # Report type to endpoint mapping
 REPORT_TYPES = {
-    "morning_briefing": {
-        "name": "Morning Briefing",
-        "type": "morning-briefing",
-        "description": "Full 4-page institutional morning briefing",
-    },
-    "midday_update": {
-        "name": "Midday Update",
-        "type": "risk-summary",
-        "description": "Risk indicators and signal update",
-    },
     "eod_summary": {
         "name": "End of Day Summary",
-        "type": "global-macro",
-        "description": "Global macro summary and daily wrap",
+        "type": "full",
+        "description": "Macro Terminal daily brief: regime, signal scores, flagged anomalies",
     },
 }
 
@@ -73,7 +67,7 @@ class ScheduledReport:
 
     def _calculate_next_run(self):
         """Calculate next run time based on schedule."""
-        now = datetime.utcnow()
+        now = utcnow()
         hour, minute = map(int, self.schedule_time.split(':'))
         next_run = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
         if next_run <= now:
@@ -84,11 +78,11 @@ class ScheduledReport:
         """Check if report should run now."""
         if self.next_run is None:
             return False
-        return datetime.utcnow() >= self.next_run
+        return utcnow() >= self.next_run
 
     def mark_run(self):
         """Mark report as run and calculate next run."""
-        self.last_run = datetime.utcnow()
+        self.last_run = utcnow()
         self._calculate_next_run()
 
 
@@ -150,7 +144,7 @@ class ReportScheduler:
                         report.mark_run()
 
                 # Cleanup old reports daily
-                if datetime.utcnow().hour == 3:  # 3 AM UTC cleanup
+                if utcnow().hour == 3:  # 3 AM UTC cleanup
                     self._cleanup_old_reports()
 
             except Exception as e:
@@ -175,19 +169,19 @@ class ReportScheduler:
             logger.error(f"[Scheduler] Unknown report type: {report_type}")
             return None
 
-        now = datetime.utcnow()
+        now = utcnow()
         date_str = now.strftime("%Y-%m-%d")
         time_str = now.strftime("%H%M")
 
         # Generate filename
-        filename = f"{report_type}_{date_str}_{time_str}.html"
+        filename = f"{report_type}_{date_str}_{time_str}.pdf"
         filepath = self.reports_dir / filename
 
         try:
             # Fetch report from API
-            url = f"{self.api_base_url}/api/report/export"
+            url = f"{self.api_base_url}{REPORT_PATH}"
             params = {
-                "format": "html",
+                "format": "pdf",
                 "type": config["type"],
             }
 
@@ -196,9 +190,8 @@ class ReportScheduler:
             response.raise_for_status()
 
             # Save report
-            html_content = response.text
-            with open(filepath, "w") as f:
-                f.write(html_content)
+            with open(filepath, "wb") as f:
+                f.write(response.content)
 
             logger.info(f"[Scheduler] Saved {report_type} to {filepath}")
 
@@ -223,14 +216,14 @@ class ReportScheduler:
     def _cleanup_old_reports(self):
         """Purge reports older than RETENTION_DAYS."""
         try:
-            cutoff = datetime.utcnow() - timedelta(days=RETENTION_DAYS)
+            cutoff = utcnow() - timedelta(days=RETENTION_DAYS)
             count = 0
 
             for file in self.reports_dir.iterdir():
                 if file.is_file():
                     # Try to parse date from filename
                     try:
-                        # Format: {type}_{date}_{time}.html
+                        # Format: {type}_{date}_{time}.pdf
                         parts = file.stem.split("_")
                         if len(parts) >= 2:
                             date_str = parts[1]
@@ -258,7 +251,7 @@ class ReportScheduler:
             List of report metadata dictionaries
         """
         try:
-            cutoff = datetime.utcnow() - timedelta(days=days)
+            cutoff = utcnow() - timedelta(days=days)
             reports = []
 
             for file in self.reports_dir.glob("*.json"):
@@ -305,7 +298,7 @@ class ReportScheduler:
                 }
                 for name, report in self.reports.items()
             },
-            "archiveCount": len(list(self.reports_dir.glob("*.html"))),
+            "archiveCount": len(list(self.reports_dir.glob("*.pdf"))),
             "retentionDays": RETENTION_DAYS,
         }
 
@@ -337,10 +330,22 @@ def stop_scheduler():
         _scheduler = None
 
 
+def get_scheduler_info() -> Dict:
+    """Report on the global scheduler without constructing or starting it.
+
+    A status read must not create the scheduler it is describing, otherwise an
+    unstarted scheduler becomes indistinguishable from one that was built on
+    demand by the diagnostics call itself.
+    """
+    if _scheduler is None:
+        return {"started": False, "running": False, "reports": {}}
+    return {"started": True, **_scheduler.get_status()}
+
+
 def get_archive_stats() -> Dict:
     """Get archive statistics for display."""
     try:
-        reports = list(REPORTS_DIR.glob("*.html"))
+        reports = list(REPORTS_DIR.glob("*.pdf"))
         if not reports:
             return {
                 "totalReports": 0,
@@ -387,7 +392,7 @@ if __name__ == "__main__":
 
     scheduler = ReportScheduler()
     print(f"Reports directory: {REPORTS_DIR}")
-    print(f"Scheduled reports:")
+    print("Scheduled reports:")
     for name, report in scheduler.reports.items():
         print(f"  {name}: {report.schedule_time} (next: {report.next_run})")
 

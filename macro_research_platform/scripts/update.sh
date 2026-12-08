@@ -29,11 +29,17 @@ echo "💾 Creating pre-update backup..."
 ./scripts/backup.sh || true
 
 # Rebuild and restart
+if docker compose version &> /dev/null; then
+    COMPOSE_CMD=(docker compose)
+else
+    COMPOSE_CMD=(docker-compose)
+fi
+
 echo "🔨 Rebuilding containers..."
-docker-compose build --no-cache backend
+"${COMPOSE_CMD[@]}" build --no-cache api frontend
 
 echo "🚀 Restarting services..."
-docker-compose up -d
+"${COMPOSE_CMD[@]}" up -d
 
 echo ""
 echo -e "${GREEN}╔════════════════════════════════════════════════════════════════╗${NC}"

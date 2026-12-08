@@ -1,0 +1,8 @@
+export function parseCSV(text: string, holdings = true) {
+  const rows: string[][] = []; let row: string[] = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) { const c = text[i]; if (c === '"') { if (quoted && text[i + 1] === '"') { cell += '"'; i++; } else quoted = !quoted; } else if (c === ',' && !quoted) { row.push(cell.trim()); cell = ''; } else if (c === '\n' && !quoted) { row.push(cell.trim()); if (row.some(Boolean)) rows.push(row); row = []; cell = ''; } else if (c !== '\r') cell += c; }
+  if (quoted) throw Error('Unclosed CSV quote.'); row.push(cell.trim()); if (row.some(Boolean)) rows.push(row);
+  const headers = (rows.shift() ?? []).map(s => s.replace(/^\uFEFF/, '').toLowerCase()); const required = holdings ? ['symbol', 'quantity', 'currency'] : ['issued_at', 'actual_at', 'trained_through', 'probability', 'actual'];
+  if (required.some(h => !headers.includes(h)) || new Set(headers).size !== headers.length) throw Error(`CSV requires unique headers: ${required.join(', ')}.`);
+  return rows.map((r, i) => { if (r.length !== headers.length) throw Error(`CSV row ${i + 2} has the wrong number of fields.`); return Object.fromEntries(headers.map((h, j) => { if (['quantity', 'cash', 'price', 'market_value', 'fx_rate', 'probability', 'actual', 'benchmark_probability'].includes(h)) { if (r[j] === '') { if (['cash', 'price', 'market_value', 'fx_rate', 'benchmark_probability'].includes(h)) return [h, undefined]; throw Error(`Missing numeric value on row ${i + 2}.`); } const v = Number(r[j]); if (!Number.isFinite(v)) throw Error(`Invalid number on row ${i + 2}.`); return [h, v]; } return [h, r[j]]; })); });
+}

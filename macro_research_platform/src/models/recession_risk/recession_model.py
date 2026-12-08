@@ -33,7 +33,6 @@ Calibration notes:
 
 import pandas as pd
 import numpy as np
-from datetime import datetime
 from typing import Optional, Tuple
 import logging
 
@@ -200,44 +199,51 @@ class RecessionModel:
             logger.warning("Insufficient data for calibration, using defaults")
             return self.intercept, self.yield_curve_coef, self.spread_coef
 
-        # Simple logistic regression via gradient descent
-        X = df[["yield_curve", "hy_spreads"]].values
-        y = df["actual"].values
+        # Regularized logistic MLE on standardized features (prevents gradient explosion across
+        # mismatched scales like yield curve in pp vs HY spreads in bps)
+        from scipy.optimize import minimize
 
-        # Initialize coefficients
-        intercept = self.intercept
-        coefs = np.array([self.yield_curve_coef, self.spread_coef])
+        X_raw = df[["yield_curve", "hy_spreads"]].values.astype(float)
+        y = df["actual"].values.astype(float)
 
-        # Gradient descent parameters
-        learning_rate = 0.001
-        n_iter = 1000
+        means = X_raw.mean(axis=0)
+        stds = np.where(X_raw.std(axis=0) > 1e-12, X_raw.std(axis=0), 1.0)
+        X_std = (X_raw - means) / stds
+        l2_reg = 1e-2
 
-        for _ in range(n_iter):
-            # Forward pass
-            z = intercept + X @ coefs
-            z = np.clip(z, -500, 500)
-            proba = 1 / (1 + np.exp(-z))
+        def neg_log_lik(params: np.ndarray) -> Tuple[float, np.ndarray]:
+            b0 = params[0]
+            w = params[1:]
+            z = np.clip(b0 + X_std @ w, -35.0, 35.0)
+            p = 1.0 / (1.0 + np.exp(-z))
+            nll = -np.mean(y * np.log(np.clip(p, 1e-12, 1.0)) + (1.0 - y) * np.log(np.clip(1.0 - p, 1e-12, 1.0)))
+            nll += 0.5 * l2_reg * float(np.dot(w, w))
+            err = (p - y) / len(y)
+            g_b0 = float(err.sum())
+            g_w = X_std.T @ err + l2_reg * w
+            return float(nll), np.concatenate([[g_b0], g_w])
 
-            # Compute gradients
-            error = proba - y
-            grad_intercept = error.mean()
-            grad_coefs = X.T @ error / len(X)
+        init_w = np.array([self.yield_curve_coef * stds[0], self.spread_coef * stds[1]], dtype=float)
+        init_b0 = float(self.intercept + self.yield_curve_coef * means[0] + self.spread_coef * means[1])
+        res = minimize(neg_log_lik, np.concatenate([[init_b0], init_w]), method="L-BFGS-B", jac=True)
 
-            # Update
-            intercept -= learning_rate * grad_intercept
-            coefs -= learning_rate * grad_coefs
+        b0_std = float(res.x[0])
+        w_std = res.x[1:]
+        # Transform standardized parameters back into raw feature units
+        coefs = w_std / stds
+        intercept = float(b0_std - np.dot(coefs, means))
 
         # Update instance coefficients
         self.intercept = intercept
-        self.yield_curve_coef = coefs[0]
-        self.spread_coef = coefs[1]
+        self.yield_curve_coef = float(coefs[0])
+        self.spread_coef = float(coefs[1])
 
         logger.info(
-            f"Model calibrated: intercept={intercept:.3f}, "
+            f"Model calibrated (L-BFGS-B): intercept={intercept:.3f}, "
             f"yield_coef={coefs[0]:.3f}, spread_coef={coefs[1]:.6f}"
         )
 
-        return intercept, coefs[0], coefs[1]
+        return intercept, float(coefs[0]), float(coefs[1])
 
 
 # =============================================================================

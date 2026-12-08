@@ -34,36 +34,41 @@ if ! command -v docker &> /dev/null; then
     exit 1
 fi
 
-if ! command -v docker-compose &> /dev/null; then
+# Resolve Docker Compose v2 (`docker compose`) with fallback to v1 (`docker-compose`)
+if docker compose version &> /dev/null; then
+    COMPOSE_CMD=(docker compose)
+elif command -v docker-compose &> /dev/null; then
+    COMPOSE_CMD=(docker-compose)
+else
     echo "❌ Docker Compose is not installed. Please install Docker Compose first."
     exit 1
 fi
 
 # Build and start services
 echo "🔨 Building containers..."
-docker-compose build --no-cache backend
+"${COMPOSE_CMD[@]}" build api frontend
 
 echo "🚀 Starting services..."
-docker-compose up -d
+"${COMPOSE_CMD[@]}" up -d
 
 echo ""
 echo "⏳ Waiting for health checks..."
-sleep 15
+sleep 10
 
 echo ""
 echo "🔍 Checking service health..."
 
-# Check backend health
-if curl -s http://localhost:5000/api/health/full > /dev/null 2>&1; then
-    echo -e "${GREEN}✓ Backend is healthy${NC}"
-    HEALTH_STATUS=$(curl -s http://localhost:5000/api/health/full | python3 -m json.tool 2>/dev/null || echo "Health check response received")
+# Check API health
+if curl -fsS http://localhost:8000/health > /dev/null 2>&1; then
+    echo -e "${GREEN}✓ API is healthy${NC}"
+    HEALTH_STATUS=$(curl -s http://localhost:8000/health | python3 -m json.tool 2>/dev/null || echo "Health check response received")
     echo "$HEALTH_STATUS"
 else
-    echo -e "${YELLOW}⚠ Backend health check pending (may need more time)${NC}"
+    echo -e "${YELLOW}⚠ API health check pending (may need more time)${NC}"
 fi
 
 # Check frontend
-if curl -s http://localhost:3002 > /dev/null 2>&1; then
+if curl -fsS http://localhost:3000 > /dev/null 2>&1; then
     echo -e "${GREEN}✓ Frontend is responding${NC}"
 else
     echo -e "${YELLOW}⚠ Frontend may still be starting${NC}"
@@ -72,8 +77,9 @@ fi
 echo ""
 echo -e "${GREEN}╔════════════════════════════════════════════════════════════════╗${NC}"
 echo -e "${GREEN}║  Platform running successfully!                              ║${NC}"
-echo -e "${GREEN}║  • Frontend: http://localhost:3002                           ║${NC}"
-echo -e "${GREEN}║  • API:     http://localhost:5000                          ║${NC}"
+echo -e "${GREEN}║  • Frontend: http://localhost:3000                           ║${NC}"
+echo -e "${GREEN}║  • API:      http://localhost:8000                           ║${NC}"
+echo -e "${GREEN}║  • Swagger:  http://localhost:8000/docs                      ║${NC}"
 echo -e "${GREEN}╚════════════════════════════════════════════════════════════════╝${NC}"
 echo ""
 echo "Useful commands:"

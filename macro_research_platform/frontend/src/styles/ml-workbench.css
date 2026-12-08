@@ -1,0 +1,96 @@
+.ml-shell { gap:18px; padding:20px 22px 36px; font-variant-numeric:tabular-nums; }
+.ml-shell .ml-toolbar { border-radius:12px; box-shadow:0 6px 24px #0000000f; }
+.ml-shell .ml-toolbar-title h1 { font-size:21px; letter-spacing:-.035em; }
+.ml-shell .ml-toolbar-title h1::before { animation:none; }
+.ml-shell .ml-tabs { width:100%; padding:6px; scrollbar-width:thin; }
+.ml-shell .ml-tabs button { padding:9px 14px; }
+.ml-shell .ml-panel-head h3 { font-size:14px; letter-spacing:-.015em; }
+.ml-shell .ml-panel-head p { max-width:100ch; line-height:1.65; }
+.ml-shell .ml-stat-value { font-size:28px; font-weight:600; letter-spacing:-.035em; }
+.ml-shell .ml-btn { min-height:32px; height:auto; padding:6px 10px; }
+.ml-shell :is(button,select,[tabindex="0"]):focus-visible { outline:2px solid rgb(var(--ml-accent)); outline-offset:3px; }
+.ml-playback-controls,.ml-analysis-controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:14px; background:var(--surface-2); border:1px solid var(--border); }
+.ml-playback-controls { border-radius:10px 10px 0 0; }
+.ml-analysis-controls { border-top:0; border-radius:0 0 10px 10px; margin-bottom:18px; font-size:11px; }
+.ml-analysis-controls label { display:flex; align-items:center; gap:6px; color:var(--text-secondary); }
+.ml-timeline-caption { display:flex; justify-content:space-between; gap:12px; align-items:center; font-size:10px; color:var(--text-secondary); letter-spacing:.06em; }
+.ml-timeline-caption strong { font-size:16px; color:var(--text-primary); }
+.ml-canvas-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; margin-top:16px; border:1px solid rgb(var(--c-border) / 0.9); border-bottom:0; border-radius:12px 12px 0 0; background:linear-gradient(90deg, rgb(56 189 248 / 0.08), rgb(var(--c-surface-2) / 0.85)); font-size:12px; }
+.ml-canvas-toolbar i { display:inline-block; width:7px; height:7px; border-radius:50%; background:rgb(56 189 248); box-shadow:0 0 10px rgb(56 189 248 / 0.85); margin-right:8px; }
+.ml-canvas-frame { border:1px solid rgb(var(--c-border) / 0.9); border-radius:0 0 12px 12px; overflow:hidden; }
+.ml-shell .ml-flow { border:0; overflow:hidden; background:radial-gradient(ellipse at 50% 45%,rgb(56 189 248 / 0.09),transparent 65%),radial-gradient(ellipse at 85% 20%,rgb(var(--c-bloomberg) / 0.06),transparent 60%),var(--surface-1); }
+.ml-shell .ml-flow-floor { inset:0; height:auto; transform:none; opacity:.26; background-image:linear-gradient(rgb(56 189 248 / 0.08) 1px, transparent 1px), linear-gradient(90deg, rgb(56 189 248 / 0.08) 1px, transparent 1px); background-size:28px 28px; }
+.ml-stage-labels { font-size:10px; letter-spacing:.09em; }
+.ml-inspection-card { border:1px solid rgb(var(--c-border) / 0.85); border-left:3px solid rgb(56 189 248); background:linear-gradient(135deg, rgb(var(--c-surface-2) / 0.85), rgb(var(--c-surface-1) / 0.95)); border-radius:10px; padding:14px 16px; margin-top:12px; font-size:12px; line-height:1.6; box-shadow:inset 0 1px 0 rgb(255 255 255 / 0.05); }
+.ml-value-row { margin-top:14px; }
+.ml-value-row > div:first-child { display:flex; justify-content:space-between; gap:12px; margin-bottom:6px; }
+.ml-value-track { height:6px; background:rgb(var(--ml-accent) / .11); border-radius:999px; overflow:hidden; }
+.ml-value-track span { display:block; height:100%; background:linear-gradient(90deg, rgb(56 189 248), rgb(var(--ml-accent))); border-radius:inherit; transition:width 250ms ease; box-shadow:0 0 10px rgb(56 189 248 / 0.45); }
+.ml-output-row .ml-value-track span { background:linear-gradient(90deg, rgb(var(--c-bloomberg)), rgb(244 63 94)); box-shadow:0 0 10px rgb(var(--c-bloomberg) / 0.5); }
+@media(max-width:640px) { .ml-shell { padding:12px 8px 24px; gap:12px; } .ml-playback-controls,.ml-analysis-controls { padding:10px; } .ml-analysis-controls label { flex-wrap:wrap; } }
+@media(prefers-reduced-motion:reduce) { .ml-value-track span { transition:none; } }
+.terminal-reduce-motion .ml-value-track span { transition:none; }
+
+/* Long panels (job history, lifecycle, readiness, factor lab) scroll inside a bounded body instead of stretching the
+   page to 5–13k px; table headers stay visible and a fade marks that more content follows. */
+.ml-shell .ml-panel-body.ml-scroll { max-height: min(72vh, 760px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 28px; }
+.ml-shell .ml-panel-body.ml-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); }
+
+/* Sticky header: one slim row once the page scrolls, so it never covers a fifth of the screen. */
+.ml-shell .ml-toolbar { transition: padding .18s ease; }
+.ml-shell .ml-toolbar[data-compact="true"] { padding-top: 6px; padding-bottom: 6px; }
+.ml-shell .ml-toolbar[data-compact="true"] .ml-toolbar-title span,
+.ml-shell .ml-toolbar[data-compact="true"] .ml-toolbar-chips { display: none; }
+.ml-shell .ml-toolbar[data-compact="true"] .ml-toolbar-title h1 { font-size: 15px; }
+.ml-shell .ml-toolbar-controls { flex-wrap: nowrap; }
+@media (max-width: 900px) { .ml-shell .ml-toolbar-controls { flex-wrap: wrap; } }
+
+/* Chart tools appear on hover or focus only; the charts read cleaner and the legend never collides with them. */
+.ml-chart { position: relative; }
+@media (prefers-reduced-motion: reduce) { .ml-shell .ml-toolbar { transition: none; } }
+.ml-shell .ml-toolbar .ml-btn { white-space: nowrap; }
+
+/* Elevated visual polish across all 20 ML Workbench tabs (Overview, Lab, Quant NN, Visualizer, Monitoring, Registry). */
+.ml-shell .ml-panel {
+  border-radius: 12px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.ml-shell .ml-panel-head {
+  background: linear-gradient(90deg, rgb(var(--c-surface-2) / .7), transparent);
+  border-radius: 12px 12px 0 0;
+}
+.ml-shell .ml-card {
+  border-radius: 10px;
+  transition: border-color .15s ease, transform .15s ease, box-shadow .15s ease;
+}
+.ml-shell .ml-card:hover {
+  transform: translateY(-1px);
+  border-color: rgb(var(--ml-accent) / .45);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .12);
+}
+.ml-shell .ml-card[data-selected="true"] {
+  border-color: rgb(var(--ml-accent));
+  box-shadow: 0 0 0 1px rgb(var(--ml-accent) / .35);
+}
+.ml-shell .ml-stat,
+.ml-shell .ml-kpi {
+  border-radius: 10px;
+  transition: border-color .15s ease;
+}
+.ml-shell .ml-stat:hover,
+.ml-shell .ml-kpi:hover {
+  border-color: rgb(var(--ml-accent) / .4);
+}
+.ml-shell .ml-hero {
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgb(var(--c-surface-2) / .75), rgb(var(--c-surface-1)));
+}
+.ml-shell .ml-gauge {
+  border-radius: 999px;
+  overflow: hidden;
+}
+.ml-shell .ml-tabs button[aria-selected="true"] {
+  border-radius: 7px;
+  font-weight: 600;
+}

@@ -10,7 +10,7 @@ Provides access to:
 
 import os
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 import pandas as pd
 
@@ -86,16 +86,8 @@ class BlsClient(BaseDataClient):
         if start_year is None:
             start_year = end_year - 10
 
-        headers = {"Content-type": "application/json"}
-        data = {
-            "seriesid": [series_id],
-            "startyear": str(start_year),
-            "endyear": str(end_year),
-            "registrationkey": self.api_key,
-        }
 
         try:
-            import json
             response_data, _ = self._make_request(
                 "",
                 params={},  # Data goes in body for POST
@@ -131,7 +123,7 @@ class BlsClient(BaseDataClient):
         """Generate sample BLS data."""
         import numpy as np
 
-        dates = pd.date_range(end=datetime.now(), periods=120, freq="M")
+        dates = pd.date_range(end=datetime.now(), periods=120, freq="ME")
 
         # Generate appropriate values based on series type
         if "UNRATE" in series_id or "UNEMPLOYMENT" in series_id.upper():

@@ -6,14 +6,18 @@ so Signal Health Tracker and Model Accuracy have data immediately.
 Only inserts rows if signal_performance is empty to avoid duplication.
 """
 
+from api.core.app_db import connect as connect_db
 import sqlite3
 import logging
 from datetime import datetime
 from pathlib import Path
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = Path(__file__).parent.parent.parent / "macro_terminal.db"
+from api.core.app_db import app_db_path
+
+DB_PATH = Path(app_db_path())   # the application DB (not a stale copy at the project root)
 
 
 def bootstrap_signal_performance_from_backtest():
@@ -22,7 +26,7 @@ def bootstrap_signal_performance_from_backtest():
     Only runs if signal_performance is empty to avoid duplication.
     """
     try:
-        conn = sqlite3.connect(str(DB_PATH))
+        conn = connect_db(str(DB_PATH))
         conn.row_factory = sqlite3.Row
 
         # Check if already populated
@@ -161,7 +165,7 @@ def bootstrap_signal_performance_from_backtest():
                      correct_signals, avg_confidence, calibration_error, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                datetime.utcnow().isoformat(),
+                utcnow().isoformat(),
                 sp_module,
                 '1m',  # Default window
                 accuracy,
@@ -187,7 +191,7 @@ def bootstrap_signal_performance_from_backtest():
                      correct_signals, avg_confidence, calibration_error, status)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
-                datetime.utcnow().isoformat(),
+                utcnow().isoformat(),
                 module,
                 '1m',
                 0.0, 0.0, 0.0, 0.0,
@@ -211,7 +215,7 @@ def backfill_signal_predictions():
     Generates synthetic predictions based on historical regime data.
     """
     try:
-        conn = sqlite3.connect(str(DB_PATH))
+        conn = connect_db(str(DB_PATH))
         conn.row_factory = sqlite3.Row
 
         # Check current counts per module
@@ -236,7 +240,7 @@ def backfill_signal_predictions():
         macro_platform_db = Path(__file__).parent.parent.parent / "database" / "macro_platform.db"
         regime_rows = []
         try:
-            regime_conn = sqlite3.connect(str(macro_platform_db))
+            regime_conn = connect_db(str(macro_platform_db))
             regime_rows = regime_conn.execute('''
                 SELECT date_label, regime FROM regime_history
                 ORDER BY date_label DESC
@@ -332,7 +336,7 @@ def get_backtest_metrics_for_module(module: str) -> dict:
     Returns metrics dict with data_source='backtest'.
     """
     try:
-        conn = sqlite3.connect(str(DB_PATH))
+        conn = connect_db(str(DB_PATH))
         conn.row_factory = sqlite3.Row
 
         # Map module names

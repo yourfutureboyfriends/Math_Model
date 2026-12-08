@@ -1,0 +1,23 @@
+# Dependencies — restored by `npm install` (frontend/package-lock.json is tracked)
+node_modules/
+
+# Python virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Runtime logs, PIDs, and local ports
+*.log
+*.pid
+.api_port
+
+# Local tool / editor / OS state
+.claude/
+.qwen_checklist.md
+.DS_Store
+.vscode/
+.idea/

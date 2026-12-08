@@ -7,7 +7,7 @@ Provides command-line interface for data operations.
 
 import logging
 import argparse
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Any
 
@@ -16,11 +16,9 @@ import pandas as pd
 from .fred_client import FredClient
 from .base_client import DataSourceStatus
 from .data_freshness import (
-    check_series_freshness,
     generate_freshness_report,
     ModelFreshnessReport,
     save_freshness_report,
-    SeriesFreshness,
 )
 
 logger = logging.getLogger(__name__)
@@ -331,7 +329,7 @@ def main():
 
         report = updater.refresh_all_live_data(configs)
 
-        print(f"\nRefresh complete!")
+        print("\nRefresh complete!")
         print(f"Overall status: {report.overall_status}")
         print(f"Latest model date: {report.latest_model_date}")
         print(f"Fresh: {report.fresh_count}, Stale: {report.stale_count}, Sample: {report.sample_count}")
@@ -345,8 +343,8 @@ def main():
         configs = create_indicator_configs()
         report = updater.check_freshness(configs)
 
-        print(f"\nData Freshness Check")
-        print(f"====================")
+        print("\nData Freshness Check")
+        print("====================")
         print(f"Overall status: {report.overall_status}")
         print(f"Latest model date: {report.latest_model_date}")
         print(f"Can generate current allocation: {report.can_generate_current_allocation}")
@@ -358,7 +356,7 @@ def main():
 
         # Save report
         md_path, csv_path = save_freshness_report(report, args.output)
-        print(f"\nReports saved:")
+        print("\nReports saved:")
         print(f"  - {md_path}")
         print(f"  - {csv_path}")
 

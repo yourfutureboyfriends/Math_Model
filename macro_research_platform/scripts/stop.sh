@@ -20,7 +20,11 @@ echo -e "${BLUE}╚════════════════════�
 echo ""
 
 # Stop services
-docker-compose down
+if docker compose version &> /dev/null; then
+    docker compose down
+else
+    docker-compose down
+fi
 
 echo ""
 echo -e "${GREEN}✓ Platform stopped. Data preserved in Docker volumes.${NC}"

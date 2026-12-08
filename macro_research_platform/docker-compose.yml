@@ -10,12 +10,13 @@ services:
   # PostgreSQL with TimescaleDB extension for time-series data
   # ═════════════════════════════════════════════════════════════════════════════
   timescaledb:
+    profiles: ["legacy-postgres"]
     image: timescale/timescaledb:latest-pg15
     container_name: macro-timescaledb
     restart: unless-stopped
     environment:
       POSTGRES_USER: macro
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-macro_terminal_secure_2024}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (no default password)}
       POSTGRES_DB: macro_terminal
       TZ: America/New_York
     ports:
@@ -47,7 +48,7 @@ services:
     container_name: macro-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru --appendonly yes
     volumes:
       - redis_data:/data
@@ -64,32 +65,33 @@ services:
   # ═════════════════════════════════════════════════════════════════════════════
   api:
     build:
-      context: ./api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api/Dockerfile
+      target: production
     container_name: macro-api
     restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql+asyncpg://macro:${DB_PASSWORD:-macro_terminal_secure_2024}@timescaledb:5432/macro_terminal
+      - DATABASE_URL=sqlite:////app/data/macro_terminal.db
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - JWT_SECRET=${JWT_SECRET:-change-this-in-production-change-this-in-production}
+      - MFA_ENCRYPTION_KEY=${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY must be set}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - ENVIRONMENT=production
       - PYTHONUNBUFFERED=1
       - OLLAMA_HOST=http://ollama:11434
     env_file:
       - .env
     volumes:
-      - ./api:/app
+      - ./api:/app/api
+      - ./src:/app/src
       - api_logs:/app/logs
       - api_data:/app/data
     networks:
       - macro-network
     depends_on:
-      timescaledb:
-        condition: service_healthy
       redis:
         condition: service_healthy
     healthcheck:
@@ -110,26 +112,60 @@ services:
   # ═════════════════════════════════════════════════════════════════════════════
   # Celery Worker for background tasks
   # ═════════════════════════════════════════════════════════════════════════════
-  celery-worker:
+  scheduler:
     build:
-      context: ./api
-      dockerfile: Dockerfile
-    container_name: macro-celery-worker
+      context: .
+      dockerfile: api/Dockerfile
+      target: production
+    container_name: macro-scheduler
     restart: unless-stopped
-    command: celery -A celery_app worker --loglevel=info --concurrency=4 -Q pipeline,signals,reports,default
+    command: python -m api.scheduler_worker
     environment:
-      - DATABASE_URL=postgresql+asyncpg://macro:${DB_PASSWORD:-macro_terminal_secure_2024}@timescaledb:5432/macro_terminal
+      - DATABASE_URL=sqlite:////app/data/macro_terminal.db
+      - SCHEDULER_API_URL=http://api:8000
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - JWT_SECRET=${JWT_SECRET:-change-this-in-production-change-this-in-production}
+      - MFA_ENCRYPTION_KEY=${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY must be set}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - ENVIRONMENT=production
       - PYTHONUNBUFFERED=1
       - OLLAMA_HOST=http://ollama:11434
     env_file:
       - .env
     volumes:
-      - ./api:/app
+      - ./api:/app/api
+      - ./src:/app/src
+      - celery_logs:/app/logs
+      - api_data:/app/data
+    networks:
+      - macro-network
+    depends_on:
+      - redis
+
+  celery-worker:
+    profiles: ["legacy-celery"]
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: macro-celery-worker
+    restart: unless-stopped
+    command: celery -A api.celery_app worker --loglevel=info --concurrency=4 -Q pipeline,signals,reports,default
+    environment:
+      - DATABASE_URL=sqlite:////app/data/macro_terminal.db
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - MFA_ENCRYPTION_KEY=${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY must be set}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
+      - ENVIRONMENT=production
+      - PYTHONUNBUFFERED=1
+      - OLLAMA_HOST=http://ollama:11434
+    env_file:
+      - .env
+    volumes:
+      - ./api:/app/api
+      - ./src:/app/src
       - celery_logs:/app/logs
       - api_data:/app/data
     networks:
@@ -150,25 +186,29 @@ services:
   # Celery Beat for scheduled tasks
   # ═════════════════════════════════════════════════════════════════════════════
   celery-beat:
+    profiles: ["legacy-celery"]
     build:
-      context: ./api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api/Dockerfile
     container_name: macro-celery-beat
     restart: unless-stopped
-    command: celery -A celery_app beat --loglevel=info --scheduler redbeat.RedBeatScheduler
+    command: celery -A api.celery_app beat --loglevel=info --scheduler redbeat.RedBeatScheduler
     environment:
-      - DATABASE_URL=postgresql+asyncpg://macro:${DB_PASSWORD:-macro_terminal_secure_2024}@timescaledb:5432/macro_terminal
+      - DATABASE_URL=sqlite:////app/data/macro_terminal.db
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
-      - JWT_SECRET=${JWT_SECRET:-change-this-in-production-change-this-in-production}
+      - MFA_ENCRYPTION_KEY=${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY must be set}
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - ENVIRONMENT=production
       - PYTHONUNBUFFERED=1
     env_file:
       - .env
     volumes:
-      - ./api:/app
+      - ./api:/app/api
+      - ./src:/app/src
       - celery_logs:/app/logs
+      - api_data:/app/data
     networks:
       - macro-network
     depends_on:
@@ -179,12 +219,13 @@ services:
   # Flower - Celery monitoring dashboard
   # ═════════════════════════════════════════════════════════════════════════════
   flower:
+    profiles: ["legacy-celery"]
     build:
-      context: ./api
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: api/Dockerfile
     container_name: macro-flower
     restart: unless-stopped
-    command: celery -A celery_app flower --port=5555
+    command: celery -A api.celery_app flower --port=5555
     ports:
       - "5555:5555"
     environment:

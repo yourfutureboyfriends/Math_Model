@@ -1,0 +1,5 @@
+{"kind":"search#advanced-search","hits":3,"items":[
+ {"company_name":"EXAMPLE ENGINEERING LIMITED","company_number":"09999901","company_status":"active","company_type":"ltd","date_of_creation":"2016-02-03","kind":"search-results#company","registered_office_address":{"address_line_1":"1 Test Street","locality":"Leeds","postal_code":"LS1 1AA","country":"England"},"sic_codes":["28990"]},
+ {"company_name":"EXAMPLE HOLDINGS PLC","company_number":"09999902","company_status":"active","company_type":"plc","date_of_creation":"2010-05-01","registered_office_address":{"locality":"London"},"sic_codes":["70100"]},
+ {"company_name":"EXAMPLE TRADING LTD","company_number":"SC999903","company_status":"liquidation","company_type":"ltd","date_of_creation":"2012-07-09","registered_office_address":{"locality":"Glasgow"},"sic_codes":["46900"]}
+]}

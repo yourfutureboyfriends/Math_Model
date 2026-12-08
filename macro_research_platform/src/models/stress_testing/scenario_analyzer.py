@@ -18,11 +18,9 @@ Based on:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 from enum import Enum
 
-import numpy as np
-import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -412,7 +410,7 @@ class StressTestingModel:
 
         lines.extend([
             "",
-            f"### Position Sizing",
+            "### Position Sizing",
             f"Consider reducing exposure by {report.position_sizing_adjustment:.0%} based on stress results."
         ])
 

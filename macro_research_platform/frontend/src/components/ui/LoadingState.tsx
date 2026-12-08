@@ -10,9 +10,9 @@ interface LoadingStateProps {
 
 export function LoadingState({ message = 'Loading...', className = '' }: LoadingStateProps) {
   return (
-    <div className={`h-64 bg-surface-1 border border-border flex flex-col items-center justify-center gap-3 ${className}`}>
-      <Loader2 className="w-6 h-6 text-bloomberg animate-spin" />
-      <span className="text-text-secondary font-mono text-sm">{message}</span>
+    <div role="status" aria-live="polite" className={`workspace-loading h-64 bg-surface-1 border border-border flex flex-col items-center justify-center gap-3 ${className}`}>
+      <Loader2 className="w-6 h-6 text-bloomberg animate-spin" aria-hidden="true" />
+      <span className="workspace-loading-text text-text-secondary text-sm">{message}</span>
     </div>
   );
 }
@@ -20,9 +20,9 @@ export function LoadingState({ message = 'Loading...', className = '' }: Loading
 // Compact version for inline loading
 export function LoadingSpinner({ className = '' }: { className?: string }) {
   return (
-    <div className={`flex items-center justify-center gap-2 ${className}`}>
-      <Loader2 className="w-4 h-4 text-bloomberg animate-spin" />
-      <span className="text-text-secondary font-mono text-xs">Loading</span>
+    <div role="status" className={`flex items-center justify-center gap-2 ${className}`}>
+      <Loader2 className="w-4 h-4 text-bloomberg animate-spin" aria-hidden="true" />
+      <span className="workspace-loading-text text-text-secondary text-xs">Loading</span>
     </div>
   );
 }

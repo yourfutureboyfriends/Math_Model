@@ -25,27 +25,47 @@ echo ""
 
 mkdir -p "$BACKUP_DIR"
 
-# Check if container is running
-if docker ps | grep -q "macro-backend"; then
-    echo "📦 Backing up database..."
-    # Create SQLite backup inside container
-    docker exec macro-backend sqlite3 /app/database/macro_platform.db ".backup /tmp/backup.db"
-    # Copy to host
-    docker cp macro-backend:/tmp/backup.db "$BACKUP_DIR/macro_platform.db"
+# Check if API container is running
+if command -v docker >/dev/null 2>&1 && docker ps --format '{{.Names}}' | grep -qx "macro-api"; then
+    echo "📦 Backing up database from macro-api container..."
+    # Create an online WAL-safe SQLite backup inside the container
+    docker exec macro-api sqlite3 /app/data/macro_terminal.db ".backup '/tmp/macro_terminal_backup.db'"
+    docker cp macro-api:/tmp/macro_terminal_backup.db "$BACKUP_DIR/macro_terminal.db"
+    docker exec macro-api rm -f /tmp/macro_terminal_backup.db
     echo -e "${GREEN}✓ Database backed up${NC}"
 
     echo "📄 Backing up reports..."
-    if docker exec macro-backend test -d /app/reports/archive; then
-        docker cp macro-backend:/app/reports/archive "$BACKUP_DIR/reports"
+    if docker exec macro-api test -d /app/reports/archive; then
+        docker cp macro-api:/app/reports/archive "$BACKUP_DIR/reports"
         echo -e "${GREEN}✓ Reports backed up${NC}"
     else
-        echo -e "${YELLOW}⚠ No reports directory found${NC}"
+        echo -e "${YELLOW}⚠ No reports archive found in container${NC}"
     fi
 else
-    echo -e "${YELLOW}⚠ Backend container not running, attempting direct backup...${NC}"
-    if [ -f "database/macro_platform.db" ]; then
-        cp database/macro_platform.db "$BACKUP_DIR/macro_platform.db"
-        echo -e "${GREEN}✓ Database backed up (direct copy)${NC}"
+    echo -e "${YELLOW}⚠ macro-api container not running, attempting local backup...${NC}"
+    LOCAL_DB=""
+    for candidate in "data/macro_terminal.db" "macro_terminal.db" "database/macro_platform.db"; do
+        if [ -f "$candidate" ]; then
+            LOCAL_DB="$candidate"
+            break
+        fi
+    done
+
+    if [ -n "$LOCAL_DB" ]; then
+        if command -v sqlite3 >/dev/null 2>&1; then
+            sqlite3 "$LOCAL_DB" ".backup '$BACKUP_DIR/macro_terminal.db'"
+            echo -e "${GREEN}✓ Local database backed up via sqlite3 .backup ($LOCAL_DB)${NC}"
+        else
+            cp "$LOCAL_DB" "$BACKUP_DIR/macro_terminal.db"
+            echo -e "${GREEN}✓ Local database copied ($LOCAL_DB)${NC}"
+        fi
+    else
+        echo -e "${YELLOW}⚠ No local SQLite database found to back up${NC}"
+    fi
+
+    if [ -d "reports/archive" ]; then
+        cp -R "reports/archive" "$BACKUP_DIR/reports"
+        echo -e "${GREEN}✓ Local reports backed up${NC}"
     fi
 fi
 
@@ -57,8 +77,8 @@ Hostname: $(hostname)
 User: $(whoami)
 
 Contents:
-- macro_platform.db: SQLite database
-- reports/: Archived reports
+- macro_terminal.db: SQLite database (WAL-safe snapshot)
+- reports/: Archived reports (if present)
 EOF
 
 echo ""
@@ -67,12 +87,14 @@ echo -e "${GREEN}║  Backup complete!                                          
 echo -e "${GREEN}║  Location: $BACKUP_DIR              ║${NC}"
 echo -e "${GREEN}╚════════════════════════════════════════════════════════════════╝${NC}"
 
-# Cleanup old backups (keep last 30)
+# Cleanup old backups (keep last 30 — POSIX/macOS & Linux compatible)
 echo ""
 echo "🧹 Cleaning up old backups..."
-BACKUP_COUNT=$(find ./backups -maxdepth 1 -type d | wc -l)
-if [ "$BACKUP_COUNT" -gt 31 ]; then  # +1 for the backups directory itself
-    find ./backups -maxdepth 1 -type d -printf '%T@ %p\n' | sort -n | head -n -30 | cut -d' ' -f2- | xargs -r rm -rf
+OLD_BACKUPS=$(ls -1dt ./backups/*/ 2>/dev/null | tail -n +31 || true)
+if [ -n "$OLD_BACKUPS" ]; then
+    echo "$OLD_BACKUPS" | while IFS= read -r dir; do
+        [ -n "$dir" ] && rm -rf "$dir"
+    done
     echo -e "${GREEN}✓ Kept 30 most recent backups${NC}"
 fi
 

@@ -10,7 +10,7 @@ Section F: Fund-Grade Risk Analytics
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any, Tuple
 import numpy as np
@@ -292,7 +292,6 @@ class HedgeFundAnalytics:
         except:
             rf_annual = 0.05
 
-        rf_daily = rf_annual / 252
 
         # Annualized metrics
         annual_return = np.mean(portfolio_returns) * 252 * 100
@@ -471,7 +470,6 @@ class HedgeFundAnalytics:
 
             stock = yf.Ticker(asset)
             hist = stock.history(period="21d")
-            info = stock.info
 
             if hist.empty:
                 return PositionSizing(asset=asset, signal=signal, conviction=conviction)

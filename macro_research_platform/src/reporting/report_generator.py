@@ -9,15 +9,12 @@ Generates:
 """
 
 import pandas as pd
-import numpy as np
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 from pathlib import Path
 from datetime import datetime
-import json
 
 from src.reporting.hedge_fund_style import (
     generate_executive_summary,
-    get_data_to_watch,
     get_research_backing,
     get_transmission_analysis,
 )

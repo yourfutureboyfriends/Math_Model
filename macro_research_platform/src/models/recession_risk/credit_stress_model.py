@@ -15,7 +15,7 @@ Based on:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -173,10 +173,12 @@ class CreditStressModel:
             CreditStressResult with stress assessment
         """
         components = {}
+        available_keys = set()
         drivers = []
 
         # 1. Spread level
         components["spread_level"] = self._calculate_spread_level_score(current_spread)
+        available_keys.add("spread_level")
         drivers.append(f"Spread level: {current_spread:.0f} bps")
 
         # 2. Spread change (if history available)
@@ -185,6 +187,7 @@ class CreditStressModel:
             components["spread_change"] = self._calculate_spread_change_score(
                 current_spread, past_3m, months=3
             )
+            available_keys.add("spread_change")
             change = current_spread - past_3m
             drivers.append(f"3-month change: {change:+.0f} bps")
         else:
@@ -196,6 +199,7 @@ class CreditStressModel:
             components["spread_zscore"] = self._calculate_spread_zscore(
                 current_spread, spread_history
             )
+            available_keys.add("spread_zscore")
             z = (current_spread - spread_history.mean()) / spread_history.std() if spread_history.std() > 0 else 0
             drivers.append(f"Z-score: {z:+.2f}")
         else:
@@ -207,6 +211,7 @@ class CreditStressModel:
             components["hy_ig_divergence"] = self._calculate_hy_ig_divergence(
                 hy_spread, ig_spread
             )
+            available_keys.add("hy_ig_divergence")
             ratio = hy_spread / ig_spread if ig_spread > 0 else 0
             drivers.append(f"HY/IG ratio: {ratio:.2f}")
         else:
@@ -216,13 +221,14 @@ class CreditStressModel:
         # 5. Momentum
         if spread_history is not None:
             components["momentum"] = self._calculate_momentum_score(spread_history)
+            available_keys.add("momentum")
             drivers.append(f"Momentum: {'rising' if components['momentum'] > 0.3 else 'stable'}")
         else:
             components["momentum"] = 0.0
             drivers.append("Momentum: insufficient history")
 
-        # Calculate weighted stress score
-        available_components = {k: v for k, v in components.items() if v > 0}
+        # Calculate weighted stress score using explicitly available inputs (preserves genuine 0.0 calm readings)
+        available_components = {k: components[k] for k in available_keys}
 
         if available_components:
             available_weight = sum(

@@ -10,7 +10,7 @@ Research backing:
 """
 
 import logging
-from typing import Dict, List, Optional
+from typing import Dict
 
 import numpy as np
 import pandas as pd
@@ -248,7 +248,7 @@ class DollarCarrySignal(Signal):
             direction = SignalDirection.SHORT
             strength = min(1.0, abs(rate_diff) / 3)
             confidence = SignalConfidence.MEDIUM
-            rationale = f"US rates below DM - negative carry"
+            rationale = "US rates below DM - negative carry"
         else:
             direction = SignalDirection.NEUTRAL
             strength = 0.5
@@ -418,7 +418,7 @@ class DollarEMStressSignal(Signal):
                 direction = SignalDirection.NEUTRAL
                 strength = 0.6
                 confidence = SignalConfidence.MEDIUM
-                rationale = f"Strong dollar but EM debt manageable"
+                rationale = "Strong dollar but EM debt manageable"
         elif dxy < threshold * 0.9:
             direction = SignalDirection.LONG  # EM relief rally
             strength = min(1.0, (threshold - dxy) / 20)

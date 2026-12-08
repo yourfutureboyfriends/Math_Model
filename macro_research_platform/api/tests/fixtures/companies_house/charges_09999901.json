@@ -1,0 +1,1 @@
+{"total_count":2,"items":[{"status":"outstanding","created_on":"2024-06-01","persons_entitled":[{"name":"Example Bank PLC"}],"classification":{"description":"A registered charge"}},{"status":"fully-satisfied","created_on":"2019-01-15","persons_entitled":[{"name":"Old Lender Ltd"}],"classification":{"description":"Debenture"}}]}

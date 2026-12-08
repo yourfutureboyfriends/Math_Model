@@ -31,9 +31,7 @@ Intermediate/Mixed Regimes:
   - Mixed/Transition: Conflicting signals or unstable direction
 """
 
-import pandas as pd
-import numpy as np
-from typing import Dict, Tuple, List, Optional
+from typing import Tuple, List, Optional
 from dataclasses import dataclass
 from datetime import datetime
 import logging

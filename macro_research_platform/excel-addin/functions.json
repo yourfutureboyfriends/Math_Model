@@ -1,0 +1,33 @@
+{
+  "functions": [
+    {"id": "FIELD", "name": "FIELD", "description": "Fields for one or more symbols, like BDP. Returns a table: symbol plus one column per field.",
+     "parameters": [{"name": "symbols", "description": "Symbols, comma-separated (AAPL,MSFT) or a range", "type": "any", "dimensionality": "matrix"},
+                    {"name": "fields", "description": "Fields, comma-separated: price, change_pct, market_cap, pe, forward_pe, div_yield, beta …", "type": "string", "optional": true},
+                    {"name": "headers", "description": "TRUE to include the header row (default TRUE)", "type": "boolean", "optional": true}],
+     "result": {"type": "any", "dimensionality": "matrix"}},
+    {"id": "PRICE", "name": "PRICE", "description": "The latest price of one symbol.",
+     "parameters": [{"name": "symbol", "description": "A symbol, e.g. AAPL", "type": "string"}],
+     "result": {"type": "number"}},
+    {"id": "HISTORY", "name": "HISTORY", "description": "Price history between two dates, like BDH: date plus the fields asked, oldest first.",
+     "parameters": [{"name": "symbol", "description": "A symbol, e.g. AAPL", "type": "string"},
+                    {"name": "start", "description": "Start date (YYYY-MM-DD or an Excel date)", "type": "any"},
+                    {"name": "end", "description": "End date (default today)", "type": "any", "optional": true},
+                    {"name": "fields", "description": "open, high, low, close, volume (default close)", "type": "string", "optional": true},
+                    {"name": "interval", "description": "1d, 1wk or 1mo (default 1d)", "type": "string", "optional": true}],
+     "result": {"type": "any", "dimensionality": "matrix"}},
+    {"id": "SERIES", "name": "SERIES", "description": "A FRED macro series (CPIAUCSL, UNRATE, DGS10 …) from a date.",
+     "parameters": [{"name": "id", "description": "FRED series id", "type": "string"},
+                    {"name": "start", "description": "Start date (optional)", "type": "any", "optional": true}],
+     "result": {"type": "any", "dimensionality": "matrix"}},
+    {"id": "POSITIONS", "name": "POSITIONS", "description": "Your fund's positions with value and unrealised P&L.", "parameters": [],
+     "result": {"type": "any", "dimensionality": "matrix"}},
+    {"id": "PNL", "name": "PNL", "description": "Your fund's P&L today, explained by position (market, sector, specific, FX).", "parameters": [],
+     "result": {"type": "any", "dimensionality": "matrix"}},
+    {"id": "RISK", "name": "RISK", "description": "Your fund's factor risk model, one row per factor.", "parameters": [],
+     "result": {"type": "any", "dimensionality": "matrix"}},
+    {"id": "BASKET", "name": "BASKET", "description": "A saved custom basket's index level by day.",
+     "parameters": [{"name": "id", "description": "Basket number (BSKT-<id>)", "type": "number"},
+                    {"name": "period", "description": "1y, 2y, 3y, 5y or 10y (default 1y)", "type": "string", "optional": true}],
+     "result": {"type": "any", "dimensionality": "matrix"}}
+  ]
+}

@@ -370,7 +370,7 @@ def create_macro_hypothesis(
         ],
         "testable_predictions": [
             f"Correlation between {cause_variable} and future {effect_variable}",
-            f"Granger causality test significant at 5%",
+            "Granger causality test significant at 5%",
         ],
         "required_data": [cause_variable, effect_variable],
         "transmission_mechanism": transmission_mechanism,

@@ -7,7 +7,7 @@ Checks for: missing values, outliers, stale data, duplicates, etc.
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional, Tuple, Any
 
 import numpy as np
@@ -289,12 +289,12 @@ class DataValidator:
         """Generate a validation report as markdown."""
         lines = [
             "# Data Validation Report",
-            f"",
+            "",
             f"**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M')}",
             f"**Series Validated:** {len(results)}",
-            f"",
+            "",
             "## Summary",
-            f"",
+            "",
         ]
 
         valid_count = sum(1 for r in results.values() if r.is_valid)
@@ -303,19 +303,19 @@ class DataValidator:
         low_quality = sum(1 for r in results.values() if r.quality_level == "low")
 
         lines.extend([
-            f"| Metric | Count |",
-            f"|--------|-------|",
+            "| Metric | Count |",
+            "|--------|-------|",
             f"| Total Series | {len(results)} |",
             f"| Valid | {valid_count} |",
             f"| Invalid | {len(results) - valid_count} |",
             f"| High Quality | {high_quality} |",
             f"| Medium Quality | {medium_quality} |",
             f"| Low Quality | {low_quality} |",
-            f"",
+            "",
             "## Series Details",
-            f"",
-            f"| Series | Valid | Quality | Score | Issues | Warnings |",
-            f"|--------|-------|---------|-------|--------|----------|",
+            "",
+            "| Series | Valid | Quality | Score | Issues | Warnings |",
+            "|--------|-------|---------|-------|--------|----------|",
         ])
 
         for series_id, result in sorted(results.items()):
@@ -330,9 +330,9 @@ class DataValidator:
             )
 
         lines.extend([
-            f"",
+            "",
             "## Recommendations",
-            f"",
+            "",
         ])
 
         if low_quality > len(results) * 0.3:

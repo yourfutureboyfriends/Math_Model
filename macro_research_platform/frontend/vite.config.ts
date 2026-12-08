@@ -30,14 +30,37 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: { "@": path.resolve(__dirname, "./src") },
     },
+    build: {
+      emptyOutDir: false,  // Don't delete old dist files — avoids EPERM on macOS-mounted folders
+    },
     server: {
       port: parseInt(process.env.VITE_PORT ?? "5173", 10),
       proxy: {
+        // During a rolling local update only workbook requests need the new API.
+        ...(env.VITE_DCF_EXPORT_PORT ? {
+          "^/api/v1/mkt/dcf/[^/?]+/xlsx(?:\\?|$)": {
+            target: `http://127.0.0.1:${Number(env.VITE_DCF_EXPORT_PORT)}`,
+            changeOrigin: true,
+          },
+        } : {}),
+        // Optional local connector instance when the main API cannot be restarted.
+        ...(env.VITE_CHINA_API_PORT ? {
+          "/api/v1/mkt/tracking/china": {
+            target: `http://127.0.0.1:${parseInt(env.VITE_CHINA_API_PORT, 10)}`,
+            changeOrigin: true,
+          },
+        } : {}),
         "/api": {
           target: `http://${apiHost}:${apiPort}`,
           changeOrigin: true,
           secure: false,
           ws: true,   // FIXED (Fix 1): Proxy WebSocket upgrades
+        },
+        // The price stream follows /api to the SAME backend (an isolated frontend must not stream from the live one).
+        "/ws": {
+          target: `ws://${apiHost}:${apiPort}`,
+          ws: true,
+          changeOrigin: true,
         },
         "/socket.io": {
           target: `http://${apiHost}:${apiPort}`,

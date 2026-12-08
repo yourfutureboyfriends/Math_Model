@@ -1,7 +1,7 @@
 // Macro Store Unit Tests — Phase 4D
 // Tests for Zustand store actions and selectors
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMacroStore } from '../macroStore';
 
 // Reset store before each test
@@ -48,6 +48,7 @@ beforeEach(() => {
       conviction: null,
       agreement: null,
       riskBudget: null,
+      mode: null,
     },
     meta: {
       latestDate: null,
@@ -163,6 +164,25 @@ describe('macroStore', () => {
     it('tracks error messages', () => {
       useMacroStore.setState({ wsError: 'Connection failed' });
       expect(useMacroStore.getState().wsError).toBe('Connection failed');
+    });
+  });
+
+  describe('data status across a failed refresh', () => {
+    it('a price-socket connection does not turn a failed dashboard load back into LIVE', () => {
+      type Handler = ((e?: unknown) => void) | null;
+      const sockets: { onopen: Handler; onmessage: Handler; onclose: Handler; onerror: Handler; readyState: number }[] = [];
+      vi.stubGlobal('WebSocket', class { static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3; onopen: Handler = null; onmessage: Handler = null; onclose: Handler = null; onerror: Handler = null; readyState = 0; constructor() { sockets.push(this); } close() {} send() {} });
+      try {
+        useMacroStore.setState({ meta: { ...useMacroStore.getState().meta, dataStatus: 'error' } });
+        useMacroStore.getState().startWebSocket();
+        expect(sockets.length).toBe(1);                              // a socket really was opened
+        sockets[sockets.length - 1]?.onopen?.();
+        expect(useMacroStore.getState().meta.dataStatus).toBe('error');
+        useMacroStore.setState({ meta: { ...useMacroStore.getState().meta, dataStatus: 'loading' } });
+        sockets[sockets.length - 1]?.onopen?.();                                  // nor does it mark a load in progress live:
+        expect(useMacroStore.getState().meta.dataStatus).toBe('loading');  // only a current server response does
+        expect(useMacroStore.getState().health.connection).toBe('connected');
+      } finally { useMacroStore.getState().stopWebSocket(); vi.unstubAllGlobals(); }
     });
   });
 });

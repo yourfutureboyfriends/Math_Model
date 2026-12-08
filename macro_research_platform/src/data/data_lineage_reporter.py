@@ -8,7 +8,6 @@ import pandas as pd
 import json
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, List, Any, Optional
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 
@@ -56,7 +55,6 @@ def generate_data_lineage_report() -> pd.DataFrame:
     # ==========================================================================
 
     scores = model_results.get("scores", {})
-    directions = model_results.get("directions", {})
     regime_class = model_results.get("regime_classification", {})
 
     # Growth Score
@@ -109,7 +107,6 @@ def generate_data_lineage_report() -> pd.DataFrame:
 
     # Financial Conditions Score
     liquidity_score = scores.get("liquidity", 0)
-    fin_conditions = model_results.get("financial_conditions", {})
     lineage_records.append({
         "dashboard_metric_name": "Financial Conditions Ease",
         "value_displayed": f"{liquidity_score:+.2f}",
@@ -410,7 +407,7 @@ def save_lineage_report():
 
 if __name__ == "__main__":
     df, meta = save_lineage_report()
-    print(f"\nReport Summary:")
+    print("\nReport Summary:")
     print(f"  Total metrics: {meta['total_metrics_tracked']}")
     print(f"  Issues found: {meta['issues_found']}")
     print(f"  Data mode: {meta['data_mode']}")

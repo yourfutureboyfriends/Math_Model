@@ -22,7 +22,7 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Dict, Any, Tuple
+from typing import Dict, Any
 import os
 import pandas as pd
 
@@ -81,20 +81,20 @@ def print_data_status():
     print("=" * 60)
 
     if status["live_processed_exists"]:
-        print(f"Live processed data: YES")
+        print("Live processed data: YES")
         if "live_latest_date" in status:
             latest = status["live_latest_date"]
             days_since = (datetime.now() - latest).days
             print(f"  Latest date: {latest.strftime('%Y-%m-%d')}")
             print(f"  Days since update: {days_since}")
             if days_since <= 45:
-                print(f"  Status: CURRENT")
+                print("  Status: CURRENT")
             elif days_since <= 90:
-                print(f"  Status: ACCEPTABLE")
+                print("  Status: ACCEPTABLE")
             else:
-                print(f"  Status: STALE")
+                print("  Status: STALE")
     else:
-        print(f"Live processed data: NO")
+        print("Live processed data: NO")
         if status["live_raw_files"] > 0:
             print(f"  Raw files: {status['live_raw_files']} files")
 
@@ -111,9 +111,9 @@ class Pipeline:
     def __init__(self, mode: str = "sample"):
         self.mode = mode
         self.run_timestamp = datetime.now()
-        logger.info(f"=" * 60)
+        logger.info("=" * 60)
         logger.info(f"PIPELINE INITIALIZED - MODE: {mode.upper()}")
-        logger.info(f"=" * 60)
+        logger.info("=" * 60)
 
     def step_refresh_live_data(self) -> bool:
         """Step 1: Refresh data from FRED API."""
@@ -232,13 +232,13 @@ class Pipeline:
         try:
             from src.features.macro_features import compute_all_transforms
             from src.models.macro_regime.regime_model import compute_group_scores, compute_score_directions, get_current_scores
-            from src.models.macro_regime.classifier import classify_regime, get_regime_history
+            from src.models.macro_regime.classifier import classify_regime, get_regime_history  # noqa: F401 — availability probe
             from src.models.macro_regime.financial_conditions_model import compute_financial_conditions_from_data
-            from src.models.macro_regime.inflation_shock_model import InflationShockModel
+            from src.models.macro_regime.inflation_shock_model import InflationShockModel  # noqa: F401 — availability probe
             from src.models.portfolio_construction.sector_allocation_model import ConfigDrivenSectorModel
             from src.models.business_conditions.business_conditions_model import BusinessConditionsModel
-            from src.models.recession_risk.recession_model import RecessionModel
-            from src.models.recession_risk.credit_stress_model import CreditStressModel
+            from src.models.recession_risk.recession_model import RecessionModel  # noqa: F401 — availability probe
+            from src.models.recession_risk.credit_stress_model import CreditStressModel  # noqa: F401 — availability probe
             from src.models.market_confirmation.trend_confirmation_model import MarketConfirmationModel
             from src.models.valuation_risk_premium.valuation_model import ValuationRiskPremiumModel
             from src.models.stress_testing.scenario_analyzer import StressTestingModel
@@ -271,7 +271,6 @@ class Pipeline:
             logger.info("[2/9] Computing business conditions nowcast...")
             bc_model = BusinessConditionsModel()
             bc_result = bc_model.nowcast(df)
-            confidence_val = 0.9 if bc_result.confidence == "high" else 0.7 if bc_result.confidence == "moderate" else 0.5
             logger.info(f"    Business conditions score: {bc_result.score:+.2f} ({bc_result.direction}, conf: {bc_result.confidence})")
 
             # 3. Recession risk
@@ -303,7 +302,6 @@ class Pipeline:
             from src.models.macro_regime.inflation_shock_model import compute_inflation_shock_from_data
             inf_result = compute_inflation_shock_from_data(df)
             if inf_result:
-                is_shock = 1.0 if inf_result.regime == "shock" else 0.3 if inf_result.regime == "supply_led" else 0.0
                 logger.info(f"    Inflation regime: {inf_result.regime} (core pressure: {inf_result.core_pressure:.2f})")
             else:
                 logger.info("    Inflation shock: No data available")
@@ -775,8 +773,8 @@ class Pipeline:
             logger.info(f"Recommendations generated: {len(recommendations)}")
             logger.info(f"Expected return scores: {len(expected_returns)}")
             logger.info(f"Position sizes calculated: {len(position_sizes)}")
-            logger.info(f"IC pack generated: yes")
-            logger.info(f"Decision log updated: yes")
+            logger.info("IC pack generated: yes")
+            logger.info("Decision log updated: yes")
 
             return True
 
@@ -968,8 +966,6 @@ class Pipeline:
         """Generate all outputs (legacy + business layer)."""
         from src.reporting.memo_generator import generate_detailed_memo
         from src.reporting.report_generator import export_all_reports
-        from src.reporting.hedge_fund_style import generate_executive_summary
-        from src.models.portfolio_construction.sector_allocation_model import get_sector_allocation_table as get_sector_table
 
         outputs_dir = ROOT_DIR / "outputs"
         outputs_dir.mkdir(exist_ok=True)

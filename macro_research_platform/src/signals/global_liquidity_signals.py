@@ -10,9 +10,8 @@ Research backing:
 """
 
 import logging
-from typing import Dict, List, Optional
+from typing import Dict
 
-import numpy as np
 import pandas as pd
 
 from .signal_base import Signal, SignalDirection, SignalOutput, SignalConfidence
@@ -260,7 +259,6 @@ class GlobalRiskCycleSignal(Signal):
 
         # VIX (inverse - lower = more risk-on)
         if 'vix' in data and len(data['vix']) > 0:
-            vix = data['vix'].iloc[-1]
             vix_z = self._zscore(data['vix'])
             # Higher VIX = lower risk score
             vix_contrib = 0.5 - vix_z / 4  # Normalize

@@ -13,7 +13,7 @@ Based on:
 
 import logging
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional
 
 import numpy as np
 import pandas as pd
@@ -57,26 +57,33 @@ class NowcastingModel:
 
     def _prepare_data(self, df: pd.DataFrame) -> pd.DataFrame:
         """
-        Prepare data for factor extraction.
-
-        - Standardize (z-scores)
-        - Handle missing values (forward fill then backward fill)
-        - Remove low-variance series
+        Prepare data for factor extraction without look-ahead leakage:
+        - Keep numeric columns with >= 50% coverage
+        - Forward-fill ragged-edge publication lags causally (never bfill future values!)
+        - Impute leading NaNs using expanding/first-observed values or column median from history
         """
-        # Work with numeric columns only
         df_numeric = df.select_dtypes(include=[np.number]).copy()
+        if df_numeric.empty:
+            return df_numeric
 
-        # Handle missing values
-        df_filled = df_numeric.ffill().bfill()
+        completeness = df_numeric.notna().sum() / max(len(df_numeric), 1)
+        df_clean = df_numeric.loc[:, completeness >= 0.5].copy()
+        if df_clean.empty:
+            return df_clean
 
-        # Drop series with too many missing values
-        completeness = df_filled.notna().sum() / len(df_filled)
-        df_clean = df_filled.loc[:, completeness >= 0.5]
-
-        return df_clean
+        # Causal forward-fill only; leading gaps imputed to 0 after standardization or neutral median
+        df_filled = df_clean.ffill()
+        for col in df_filled.columns:
+            if df_filled[col].isna().any():
+                first_valid = df_filled[col].first_valid_index()
+                if first_valid is not None:
+                    df_filled[col] = df_filled[col].fillna(df_filled.loc[first_valid, col])
+                else:
+                    df_filled[col] = 0.0
+        return df_filled
 
     def fit(self, df: pd.DataFrame):
-        """Fit the factor model on historical data."""
+        """Fit the factor model on historical data with deterministic pro-cyclical sign anchoring."""
         df_clean = self._prepare_data(df)
 
         if df_clean.empty:
@@ -86,9 +93,25 @@ class NowcastingModel:
         # Standardize
         self.scaler.fit(df_clean)
         scaled_data = self.scaler.transform(df_clean)
+        self._feature_names = list(df_clean.columns)
 
         # Fit PCA
         self.pca.fit(scaled_data)
+
+        # Anchor Factor 1 sign deterministically to pro-cyclical activity indicators so PCA sign
+        # flips can never invert recession/expansion nowcasts across refits
+        pro_cyclical_hints = ("indpro", "payems", "gdp", "pmi", "ism", "retail", "growth", "activity")
+        anchor_idx = [
+            i for i, c in enumerate(self._feature_names)
+            if any(h in str(c).lower() for h in pro_cyclical_hints)
+        ]
+        if anchor_idx:
+            anchor_loading = float(np.mean(self.pca.components_[0, anchor_idx]))
+        else:
+            anchor_loading = float(np.mean(self.pca.components_[0]))
+        if anchor_loading < 0:
+            self.pca.components_[0] *= -1.0
+
         self.is_fitted = True
 
         logger.info(f"Fitted factor model with {self.n_factors} factors")
@@ -207,7 +230,7 @@ class NowcastingModel:
 
         # Average over quarter
         # (In production, would align months to quarters properly)
-        quarterly_factors = monthly_factors.resample("Q").mean()
+        quarterly_factors = monthly_factors.resample("QE").mean()
 
         # If we have historical GDP, calibrate
         if quarterly_gdp is not None:

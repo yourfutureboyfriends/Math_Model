@@ -9,9 +9,9 @@ Section D: FX & Commodities Dashboard
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any
 import numpy as np
 
 logger = logging.getLogger(__name__)
@@ -402,7 +402,6 @@ class FXCommoditiesTerminal:
     def calculate_cross_asset_heatmap(self) -> List[List[Dict[str, Any]]]:
         """Calculate cross-asset return heatmap."""
         timeframes = ["1D", "1W", "1M", "3M", "6M", "1Y"]
-        days_map = {"1D": 2, "1W": 6, "1M": 22, "3M": 66, "6M": 132, "1Y": 252}
 
         heatmap = []
 

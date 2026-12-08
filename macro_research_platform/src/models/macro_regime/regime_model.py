@@ -24,8 +24,7 @@ Financial context:
 """
 
 import pandas as pd
-import numpy as np
-from typing import Dict, Optional
+from typing import Dict
 
 # Import from data_loader for indicator config
 from src.data.data_loader import INDICATOR_CONFIG, INDICATORS_BY_GROUP, GROUPS

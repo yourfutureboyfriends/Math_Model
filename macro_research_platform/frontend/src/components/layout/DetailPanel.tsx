@@ -3,18 +3,21 @@
 
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
+import { fixedDp } from '@/lib/format';
+import type { DashboardData } from '@/types/dashboard';
 
 interface DetailPanelProps {
   isOpen: boolean;
   onClose: () => void;
   activeSection?: string;
-  data?: any;
+  /** The dashboard payload; the detail panel reads its ensemble model breakdown. */
+  data?: Pick<DashboardData, 'ensembleSignal'> | null;
 }
 
 export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPanelProps) {
   // Default view: Model Breakdown when Master Signal is active
   const renderDefaultContent = () => {
-    const modelBreakdown = data?.ensembleSignal?.modelBreakdown || [];
+    const modelBreakdown = data?.ensembleSignal?.modelBreakdown ?? [];
 
     return (
       <>
@@ -30,10 +33,10 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
           ) : (
             <div className="space-y-1">
               {modelBreakdown
-                .sort((a: any, b: any) =>
+                .sort((a, b) =>
                   Math.abs(b.weightedContribution) - Math.abs(a.weightedContribution)
                 )
-                .map((model: any) => (
+                .map((model) => (
                   <div
                     key={model.model}
                     className="flex items-center gap-2 py-1.5 hover:bg-surface-3 px-2 -mx-2 rounded-sm cursor-pointer transition-colors"
@@ -63,7 +66,7 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
                       )}
                     >
                       {model.weightedContribution > 0 ? '+' : ''}
-                      {(model.weightedContribution * 100).toFixed(0)}%
+                      {fixedDp((model.weightedContribution * 100), 0)}%
                     </span>
                   </div>
                 ))}
@@ -133,7 +136,7 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
         className={cn(
           'hidden lg:block fixed top-16 right-0 bottom-0 w-72 bg-surface-1 border-l border-border z-30',
           'transform transition-transform duration-200',
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+          isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
         )}
       >
         <div className="h-full overflow-y-auto">{renderContent()}</div>
@@ -149,14 +152,15 @@ export function DetailPanel({ isOpen, onClose, activeSection, data }: DetailPane
         )}
         <div
           className={cn(
-            'lg:hidden fixed top-16 right-0 bottom-0 w-80 bg-surface-1 border-l border-border z-50',
-            'transform transition-transform duration-200',
-            isOpen ? 'translate-x-0' : 'translate-x-full'
+            'lg:hidden fixed top-16 right-0 bottom-0 w-80 max-w-full bg-surface-1 border-l border-border z-50',
+            'transform transition-[transform,visibility] duration-200',
+            // closed: off-screen and invisible — a translated-away fixed panel still widened the phone layout
+            isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
           )}
         >
           <div className="h-12 flex items-center justify-between px-4 border-b border-border">
             <span className="text-sm font-medium text-text-primary">Details</span>
-            <button onClick={onClose} className="p-1 text-text-tertiary hover:text-text-primary">
+            <button aria-label="Close details" onClick={onClose} className="p-1 text-text-tertiary hover:text-text-primary">
               <X className="w-4 h-4" />
             </button>
           </div>

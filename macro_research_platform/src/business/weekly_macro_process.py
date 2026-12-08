@@ -24,18 +24,15 @@ the core platform functionality.
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Dict, List, TYPE_CHECKING
 
-from ..models.global_macro import GlobalMacroOrchestrator
-from ..portfolio.expected_return_engine import ExpectedReturnEngine
-from ..signals.signal_registry import SignalRegistry
 from .business_objectives import Recommendation, PlatformEffectiveness
 from .recommendation_engine import RecommendationEngine
 from .decision_log import DecisionLog
 from .investment_committee_pack import InvestmentCommitteePackGenerator
 
 if TYPE_CHECKING:
-    from ..core.platform import MacroResearchPlatform
+    pass
 
 logger = logging.getLogger(__name__)
 
@@ -333,10 +330,9 @@ class WeeklyMacroProcess:
     ) -> Dict[str, str]:
         """Generate all output files."""
         outputs = {}
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
         # Generate recommendation summary
-        rec_path = self.output_dir / f"latest_recommendation_summary.md"
+        rec_path = self.output_dir / "latest_recommendation_summary.md"
         with open(rec_path, "w") as f:
             f.write("# Latest Recommendation Summary\n\n")
             f.write(f"Generated: {datetime.now().isoformat()}\n\n")
@@ -349,7 +345,7 @@ class WeeklyMacroProcess:
         outputs["recommendation_summary"] = str(rec_path)
 
         # Generate signal scorecard CSV
-        scorecard_path = self.output_dir / f"latest_signal_scorecard.csv"
+        scorecard_path = self.output_dir / "latest_signal_scorecard.csv"
         with open(scorecard_path, "w", newline="") as f:
             import csv
             writer = csv.writer(f)
@@ -359,7 +355,7 @@ class WeeklyMacroProcess:
         outputs["signal_scorecard"] = str(scorecard_path)
 
         # Generate expected returns CSV
-        er_path = self.output_dir / f"latest_expected_return_scores.csv"
+        er_path = self.output_dir / "latest_expected_return_scores.csv"
         with open(er_path, "w", newline="") as f:
             import csv
             writer = csv.writer(f)

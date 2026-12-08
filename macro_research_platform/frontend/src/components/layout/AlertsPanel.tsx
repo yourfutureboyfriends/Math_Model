@@ -1,8 +1,10 @@
 // Phase 8 Alerts Panel
 // Slide-out panel from right side
 
-import { X, AlertTriangle, AlertCircle, Info } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertCircle, AlertTriangle, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { BackendAlert } from '@/types/macro';
 
 interface Alert {
   id: string;
@@ -22,33 +24,40 @@ interface AlertsPanelProps {
   onViewSection?: (section: string) => void;
 }
 
-const mockAlerts: Alert[] = [
-  {
-    id: '1',
-    severity: 'warning',
-    timestamp: '2026-05-01T14:30:00Z',
-    title: 'Geopolitical Risk Elevated',
-    description: 'GPR at 1.24σ — widen position sizing',
-    action: 'risk-indicators',
-    acknowledged: false,
-  },
-  {
-    id: '2',
-    severity: 'info',
-    timestamp: '2026-05-01T12:15:00Z',
-    title: 'Model Weight Adapted',
-    description: 'Momentum model weight reduced due to anomaly detection',
-    acknowledged: false,
-  },
-];
+// Live alerts from /api/alerts (rule-based on real market conditions). This panel used to
+// show two hard-coded "mock" alerts (e.g. "GPR at 1.24σ", dated May 2026) on every open.
+const SEVERITY: Record<string, Alert['severity']> = { High: 'critical', Critical: 'critical', Medium: 'warning', Low: 'info' };
+const ACTION: Record<string, string> = { Rates: 'yield-curve', Recession: 'regime', Volatility: 'risk-indicators' };
+
+function useLiveAlerts(enabled: boolean): Alert[] | null {
+  const [alerts, setAlerts] = useState<Alert[] | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    fetch('/api/alerts')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { alerts?: BackendAlert[] } | null) => {
+        if (cancelled || !j) return;
+        setAlerts((j.alerts ?? []).filter((a) => a.active !== false && a.id !== 'alert-normal').map((a) => ({
+          id: a.id, severity: SEVERITY[a.severity] ?? 'info', timestamp: a.timestamp,
+          title: a.type ?? 'Alert', description: a.message, action: ACTION[a.type ?? ''], acknowledged: false,
+        })));
+      })
+      .catch(() => { if (!cancelled) setAlerts([]); });
+    return () => { cancelled = true; };
+  }, [enabled]);
+  return alerts;
+}
 
 export function AlertsPanel({
   isOpen,
   onClose,
-  alerts = mockAlerts,
+  alerts: alertsProp,
   onAcknowledge,
   onViewSection,
 }: AlertsPanelProps) {
+  const live = useLiveAlerts(isOpen && !alertsProp);
+  const alerts: Alert[] = alertsProp ?? live ?? [];
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case 'critical':
@@ -96,9 +105,9 @@ export function AlertsPanel({
       {/* Panel */}
       <div
         className={cn(
-          'fixed top-16 right-0 bottom-0 w-80 bg-surface-1 border-l border-border z-50',
+          'fixed top-16 right-0 bottom-0 w-80 max-w-full bg-surface-1 border-l border-border z-50',
           'transform transition-transform duration-200 ease-out',
-          isOpen ? 'translate-x-0' : 'translate-x-full'
+          isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
         )}
       >
         {/* Header */}
@@ -169,7 +178,7 @@ export function AlertsPanel({
                         onClick={() => onViewSection?.(alert.action!)}
                         className="px-2 py-1 text-2xs font-medium text-bloomberg border border-bloomberg/30 rounded-sm hover:bg-bloomberg-muted transition-colors"
                       >
-                        VIEW SECTION
+                        View section
                       </button>
                     )}
                     {!alert.acknowledged && (
@@ -177,7 +186,7 @@ export function AlertsPanel({
                         onClick={() => onAcknowledge?.(alert.id)}
                         className="px-2 py-1 text-2xs font-medium text-text-secondary hover:text-text-primary transition-colors"
                       >
-                        DISMISS
+                        Dismiss
                       </button>
                     )}
                   </div>

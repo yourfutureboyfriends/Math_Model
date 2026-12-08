@@ -7,7 +7,7 @@ Each output has a clear business purpose, target audience, and decision support 
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 from enum import Enum
 
 

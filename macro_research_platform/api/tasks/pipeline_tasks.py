@@ -1,22 +1,27 @@
+"""Celery tasks: market data, economic indicators, COT and volatility-surface refreshes."""
 # ═══════════════════════════════════════════════════════════════════════════════
 # Celery Pipeline Tasks — Data ingestion and updates
 # ═══════════════════════════════════════════════════════════════════════════════
 
 import logging
 import os
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Optional, Dict, Any
 
 import asyncpg
 import yfinance as yf
 from fredapi import Fred
-from celery_app import app
+from api.celery_app import app
+from api.core.clock import utcnow
 
 logger = logging.getLogger(__name__)
 
-# Environment
-FRED_API_KEY = os.getenv("FRED_API_KEY", "")
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://macro:macro_terminal_secure_2024@localhost:5432/macro_terminal")
+# Import from centralized config
+from api.config import FRED_API_KEY, DATABASE_URL
+
+# Fallback for backward compatibility
+if not FRED_API_KEY:
+    FRED_API_KEY = os.getenv("FRED_API_KEY", "")
 
 
 async def get_db_pool():
@@ -33,7 +38,7 @@ def refresh_market_data(self, symbols: Optional[list] = None) -> Dict[str, Any]:
     if symbols is None:
         symbols = ["SPY", "QQQ", "IWM", "VIXY", "TLT", "GLD", "USO", "DXY"]
 
-    results = {"success": [], "failed": [], "timestamp": datetime.utcnow().isoformat()}
+    results = {"success": [], "failed": [], "timestamp": utcnow().isoformat()}
 
     try:
         for symbol in symbols:
@@ -75,7 +80,7 @@ def update_economic_indicators(self) -> Dict[str, Any]:
         logger.warning("FRED_API_KEY not set, skipping economic indicators")
         return {"status": "skipped", "reason": "No FRED_API_KEY"}
 
-    results = {"success": [], "failed": [], "timestamp": datetime.utcnow().isoformat()}
+    results = {"success": [], "failed": [], "timestamp": utcnow().isoformat()}
 
     # Key FRED series
     series = {
@@ -129,7 +134,7 @@ def update_cot_data(self) -> Dict[str, Any]:
     Update CFTC Commitment of Traders data
     Runs Tuesdays after CFTC release (weekly)
     """
-    results = {"status": "pending", "timestamp": datetime.utcnow().isoformat()}
+    results = {"status": "pending", "timestamp": utcnow().isoformat()}
 
     try:
         # COT data requires CFTC API or scraping
@@ -156,7 +161,7 @@ def update_vol_surface(self) -> Dict[str, Any]:
     Update volatility surface data
     Runs every 15 minutes
     """
-    results = {"success": False, "timestamp": datetime.utcnow().isoformat()}
+    results = {"success": False, "timestamp": utcnow().isoformat()}
 
     try:
         # Fetch VIX data from Yahoo Finance
@@ -187,10 +192,9 @@ def check_system_health() -> Dict[str, Any]:
     Runs every minute
     """
     import psutil
-    import time
 
     metrics = {
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": utcnow().isoformat(),
         "cpu_percent": psutil.cpu_percent(interval=1),
         "memory": {
             "percent": psutil.virtual_memory().percent,

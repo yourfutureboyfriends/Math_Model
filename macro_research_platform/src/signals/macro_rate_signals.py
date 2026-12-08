@@ -12,9 +12,8 @@ Rate markets are driven by:
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, Optional
 
-import numpy as np
 import pandas as pd
 
 from .signal_base import MacroSignal, SignalConfidence, SignalDirection, SignalOutput
@@ -199,7 +198,6 @@ class CreditCycleSignal(MacroSignal):
         """Generate credit cycle signal."""
         spreads = data.get("credit_spreads", pd.Series())
         leverage = data.get("leverage_ratios", pd.Series())
-        defaults = data.get("default_rates", pd.Series())
         gdp = data.get("gdp_growth", pd.Series())
 
         if len(spreads) < 12:

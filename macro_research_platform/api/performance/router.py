@@ -2,12 +2,14 @@
 Performance API Router — Expose signal performance metrics
 """
 
+from api.core.app_db import connect as connect_db
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Optional
 from datetime import datetime
+import sqlite3
 
-from .signal_tracker import SignalPerformanceTracker, get_tracker, SIGNAL_MODULES
+from .signal_tracker import get_tracker, SIGNAL_MODULES
 
 router = APIRouter(prefix="/performance", tags=["performance"])
 
@@ -191,7 +193,7 @@ async def get_signal_history(
     """
     tracker = get_tracker()
     try:
-        with sqlite3.connect(tracker.db_path) as conn:
+        with connect_db(tracker.db_path) as conn:
             conn.row_factory = sqlite3.Row
             rows = conn.execute("""
                 SELECT * FROM signal_performance

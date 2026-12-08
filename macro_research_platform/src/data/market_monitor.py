@@ -11,7 +11,7 @@ Section A: Global Market Data
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any
 from zoneinfo import ZoneInfo
 import numpy as np
 
@@ -176,7 +176,6 @@ class GlobalMarketMonitor:
 
             stock = yf.Ticker(ticker)
             hist = stock.history(period="1y")
-            info = stock.info
 
             if hist.empty:
                 return {}

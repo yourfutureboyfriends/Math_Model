@@ -19,9 +19,7 @@ of model assumptions rather than automatic action.
 """
 
 import pandas as pd
-import numpy as np
-from typing import Dict, List, Optional, Tuple
-from datetime import datetime, timedelta
+from typing import Dict, List, Optional
 import logging
 
 from settings import REGIME_CHANGE_THRESHOLD, RAPID_SHIFT_THRESHOLD

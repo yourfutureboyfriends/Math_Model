@@ -1,0 +1,142 @@
+/* Markets information hierarchy: area, related pages, page heading, analysis. */
+.market-page-navigation {
+  min-width: 0; border: 1px solid rgb(var(--c-border) / 0.85); border-radius: 12px;
+  background: linear-gradient(160deg, rgb(var(--c-surface-2) / 0.72), rgb(var(--c-surface-1) / 0.94));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 8px 24px -14px rgb(0 0 0 / 0.45);
+  overflow: hidden;
+}
+.market-area-tabs {
+  display: flex; gap: 4px; padding: 6px; overflow-x: auto;
+  overscroll-behavior-x: contain; border-bottom: 1px solid rgb(var(--c-border-subtle));
+}
+.market-area-tabs button {
+  flex: 0 0 auto; padding: 7px 12px; border-radius: 7px;
+  font-size: 12px; color: rgb(var(--c-text-secondary)); white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.market-area-tabs button:hover { background: rgb(var(--c-surface-3) / 0.8); color: rgb(var(--c-text-primary)); }
+.market-area-tabs button[aria-current="true"] {
+  background: linear-gradient(135deg, rgb(var(--c-bloomberg) / 0.18), rgb(56 189 248 / 0.08));
+  color: rgb(var(--c-bloomberg));
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgb(var(--c-bloomberg) / 0.4), 0 0 14px -5px rgb(var(--c-bloomberg) / 0.5);
+}
+.market-related-pages { display: flex; align-items: center; gap: 10px; padding: 7px 10px; min-width: 0; }
+.market-area-label { display: none; }
+.market-page-links { display: flex; gap: 4px; min-width: 0; overflow-x: auto; flex: 1; }
+.market-page-links button {
+  flex: 0 0 auto; padding: 6px 9px; border: 1px solid transparent; border-radius: 5px;
+  color: rgb(var(--c-text-secondary)); font-size: 11px; white-space: nowrap;
+}
+.market-page-links button:hover { color: rgb(var(--c-text-primary)); background: rgb(var(--c-surface-2)); }
+.market-page-links button[aria-current="page"] {
+  color: rgb(var(--c-text-primary)); background: rgb(var(--c-surface-3));
+  border-color: rgb(var(--c-border)); font-weight: 600;
+}
+.market-more-pages { position: relative; flex-shrink: 0; }
+.market-more-pages summary {
+  display: flex; align-items: center; gap: 5px; cursor: pointer;
+  padding: 6px 8px; font-size: 11px; color: rgb(var(--c-text-secondary)); list-style: none;
+}
+.market-more-pages summary::-webkit-details-marker { display: none; }
+.market-more-pages summary span { color: rgb(var(--c-text-tertiary)); }
+.market-more-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 35; width: 290px;
+  max-height: min(420px, 55vh); overflow-y: auto; padding: 5px;
+  background: rgb(var(--c-surface-1)); border: 1px solid rgb(var(--c-border)); border-radius: 8px;
+  box-shadow: var(--ui-popover-shadow);
+}
+.market-more-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 9px; border-radius: 4px; text-align: left;
+  font-size: 12px; color: rgb(var(--c-text-primary));
+}
+.market-more-menu button:hover { background: rgb(var(--c-surface-3)); }
+.market-more-menu small { font-family: var(--font-data); color: rgb(var(--c-text-tertiary)); font-size: 10px; }
+.market-display-options { margin-left: auto; position: relative; flex-shrink: 0; }
+.market-display-options > summary {
+  cursor: pointer; font-size: 11px; color: rgb(var(--c-text-secondary));
+  padding: 7px 10px; border: 1px solid rgb(var(--c-border)); border-radius: 5px;
+  background: rgb(var(--c-surface-1));
+}
+.market-display-options > .mkt-view-tools {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  width: min(380px, calc(100vw - 90px)); flex-wrap: wrap;
+  box-shadow: var(--ui-popover-shadow);
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-root .workspace-hero.mkt-hero {
+  padding: 8px 4px 10px; margin: 0;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-root .mkt-toolbar-row {
+  align-items: center; gap: 10px; padding-bottom: 10px;
+  border-bottom: 1px solid rgb(var(--c-border-subtle));
+}
+.markets-navigation > * { flex-shrink: 0; }
+.markets-navigation .markets-nav-heading { margin: 0; padding: 7px 16px; min-height: 32px; }
+.markets-navigation .markets-nav-group { min-width: 0; }
+.markets-navigation:not(.is-collapsed) .markets-nav-function {
+  display: grid; grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center; gap: 8px; height: auto; min-height: 28px; padding-block: 4px;
+}
+.markets-nav-label { min-width: 0; text-align: left; line-height: 1.3; overflow-wrap: anywhere; }
+.markets-nav-code { font: 500 10px/1.2 monospace; color: rgb(var(--c-bloomberg)); }
+.markets-navigation.is-collapsed .markets-nav-code {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.markets-navigation .markets-nav-current { margin-bottom: 4px; }
+.markets-navigation .markets-nav-heading[aria-expanded="true"] { color: rgb(var(--c-text-primary)); }
+@media (max-width: 767px) {
+  .market-area-tabs button { padding: 8px 10px; }
+  .market-related-pages { gap: 4px; padding: 6px; }
+  .market-more-menu { width: min(290px, calc(100vw - 90px)); }
+  .market-display-options > .mkt-view-tools { right: 0; }
+}
+
+/* A single title/search row keeps the analysis near the top of the page. */
+:root:not([data-skin="terminal"]):not(#rd) .mkt-root .workspace-hero.mkt-hero {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1.1fr);
+  align-items: center; gap: 14px;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-root .mkt-hero .workspace-hero-tools {
+  margin: 0; padding: 0; width: 100%;
+}
+.mkt-hero .workspace-hero-tools > * { min-width: 0; width: 100%; }
+.mkt-hero .workspace-hero-intro { align-items: center; min-width: 0; }
+.mkt-hero .workspace-hero-intro > div { flex: 1; }
+.market-page-actions { position: relative; margin-left: auto; flex-shrink: 0; }
+.market-page-actions > summary {
+  padding: 6px 8px; font-size: 11px; color: rgb(var(--c-text-secondary)); cursor: pointer;
+  border: 1px solid rgb(var(--c-border)); border-radius: 5px;
+}
+.market-page-actions-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 40;
+  display: flex; flex-direction: column; gap: 14px; padding: 14px;
+  width: 280px; max-width: calc(100vw - 90px); border-radius: 8px;
+  background: rgb(var(--c-surface-1)); border: 1px solid rgb(var(--c-border));
+  box-shadow: var(--ui-popover-shadow);
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-root .mkt-hero h1 { white-space: normal; }
+@media (max-width: 1100px) {
+  :root:not([data-skin="terminal"]):not(#rd) .mkt-root .workspace-hero.mkt-hero { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
+/* Visual polish for modern Markets cards, stat boxes and tables (classic terminal skin unaffected). */
+:root:not([data-skin="terminal"]):not(#rd) .mkt-stat-card {
+  border-radius: 8px;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-stat-card:hover {
+  border-color: rgb(var(--c-bloomberg) / .38);
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-panel .panel-hdr {
+  background: linear-gradient(90deg, rgb(var(--c-surface-2) / .75), rgb(var(--c-surface-1)));
+  border-radius: var(--ui-panel-radius, 10px) var(--ui-panel-radius, 10px) 0 0;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-quick-functions button {
+  border-radius: 8px;
+  transition: border-color .15s ease, transform .15s ease, background-color .15s ease;
+}
+:root:not([data-skin="terminal"]):not(#rd) .mkt-quick-functions button:hover {
+  transform: translateY(-1px);
+  border-color: rgb(var(--c-bloomberg) / .5);
+}

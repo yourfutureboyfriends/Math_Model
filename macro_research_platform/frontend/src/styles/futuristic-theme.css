@@ -1,0 +1,484 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   MACRO TERMINAL — FUTURISTIC GLASS-OBSIDIAN & TELEMETRY DESIGN LAYER
+   Elevates every workspace (Macro, Markets, ML Studio, Trading, Risk, Quant, PE)
+   with ambient depth, luminous hairline surfaces, frosted-glass chrome, dynamic
+   hover elevation, holographic 3D stage framing, and live pulse beacons.
+   Respects dark, light, terminal skin, fund brands, and prefers-reduced-motion.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --fx-glow-accent: rgb(var(--c-bloomberg) / 0.28);
+  --fx-glow-cyan: rgb(56 189 248 / 0.22);
+  --fx-glow-emerald: rgb(var(--c-green) / 0.24);
+  --fx-bevel: rgb(255 255 255 / 0.06);
+  --fx-glass-bg: rgb(var(--c-surface-1) / 0.78);
+  --fx-glass-strong: rgb(var(--c-surface-1) / 0.88);
+  --fx-grid-line: rgb(var(--c-blue) / 0.045);
+}
+
+:root[data-theme="light"]:not([data-skin="terminal"]) {
+  --fx-glow-accent: rgb(var(--c-bloomberg) / 0.16);
+  --fx-glow-cyan: rgb(14 165 233 / 0.16);
+  --fx-glow-emerald: rgb(var(--c-green) / 0.16);
+  --fx-bevel: rgb(255 255 255 / 0.85);
+  --fx-glass-bg: rgb(var(--c-surface-1) / 0.84);
+  --fx-glass-strong: rgb(var(--c-surface-1) / 0.94);
+  --fx-grid-line: rgb(14 116 144 / 0.055);
+}
+
+/* ── Ambient Telemetry Canvas Background (Dark & Terminal) ─────────────────── */
+:root:not([data-theme="light"]) body,
+:root[data-theme="dark"] body {
+  background-color: rgb(var(--c-bg));
+  background-image:
+    radial-gradient(900px 460px at 14% -8%, rgb(var(--c-blue) / 0.09), transparent 62%),
+    radial-gradient(840px 440px at 88% -4%, rgb(var(--c-bloomberg) / 0.085), transparent 60%),
+    radial-gradient(700px 400px at 52% 108%, rgb(var(--c-purple) / 0.065), transparent 64%),
+    linear-gradient(var(--fx-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fx-grid-line) 1px, transparent 1px);
+  background-size: auto, auto, auto, 44px 44px, 44px 44px;
+  background-attachment: fixed;
+}
+
+/* ── Frosted-Glass Chrome: Topbar, Sidebar, Bottom Dock, Modals ────────────── */
+.app-header,
+.terminal-topbar,
+header.topbar,
+header[class*="border-b"][class*="bg-surface-1"] {
+  background: var(--fx-glass-strong) !important;
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  box-shadow:
+    inset 0 -1px 0 rgb(var(--c-border) / 0.72),
+    0 8px 28px -12px rgb(0 0 0 / 0.42);
+}
+
+.app-header::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(var(--c-blue) / 0.45) 20%,
+    rgb(var(--c-bloomberg) / 0.6) 52%,
+    rgb(var(--c-purple) / 0.4) 82%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+aside.terminal-sidebar,
+aside[class*="border-r"][class*="bg-surface-1"] {
+  background: var(--fx-glass-bg) !important;
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+}
+
+/* ── Luminous Glass Panels & Workspace Cards ───────────────────────────────── */
+:root:not(#rd) :is(.workspace-surface, .workspace-card, .ml-panel, .mkt-panel, .glance) {
+  position: relative;
+  background-image: linear-gradient(
+    165deg,
+    rgb(var(--c-surface-2) / 0.62) 0%,
+    rgb(var(--c-surface-1) / 0.94) 52%,
+    rgb(var(--c-surface-1) / 0.98) 100%
+  );
+  border-color: rgb(var(--c-border) / 0.82);
+  box-shadow:
+    inset 0 1px 0 var(--fx-bevel),
+    0 8px 26px -14px rgb(0 0 0 / 0.48),
+    0 1px 3px rgb(0 0 0 / 0.16);
+  transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.2s ease;
+}
+
+:root[data-theme="light"]:not([data-skin="terminal"]):not(#rd) :is(.workspace-surface, .workspace-card, .ml-panel, .mkt-panel, .glance) {
+  background-image: linear-gradient(
+    165deg,
+    rgb(255 255 255 / 0.96) 0%,
+    rgb(248 251 255 / 0.92) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    0 6px 22px -12px rgb(15 76 129 / 0.16),
+    0 1px 2px rgb(15 23 42 / 0.05);
+}
+
+:root:not(#rd) :is(.workspace-card, .ml-panel, .mkt-panel):hover {
+  border-color: rgb(var(--c-bloomberg) / 0.42);
+  box-shadow:
+    inset 0 1px 0 var(--fx-bevel),
+    0 12px 32px -14px rgb(0 0 0 / 0.52),
+    0 0 0 1px rgb(var(--c-bloomberg) / 0.09);
+}
+
+/* Luminous accent top hairline on Workspace Heroes & Major Headers */
+:root:not(#rd) .workspace-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(var(--c-border) / 0.85);
+  background:
+    radial-gradient(520px 180px at 96% -20%, rgb(var(--c-bloomberg) / 0.14), transparent 65%),
+    radial-gradient(440px 160px at 8% -30%, rgb(var(--c-blue) / 0.12), transparent 65%),
+    linear-gradient(135deg, rgb(var(--c-surface-2) / 0.78), rgb(var(--c-surface-1) / 0.94));
+  box-shadow:
+    inset 0 1px 0 var(--fx-bevel),
+    0 10px 30px -16px rgb(0 0 0 / 0.45);
+}
+
+:root:not(#rd) .workspace-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(var(--c-blue) / 0.75) 22%,
+    rgb(var(--c-bloomberg) / 0.9) 55%,
+    rgb(var(--c-purple) / 0.65) 82%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+/* ── Dynamic KPI & Stat Tiles with Luminous Micro-Lift ─────────────────────── */
+:root:not(#rd) :is(.workspace-stat, .ml-stat, .ml-kpi, .glance-tile) {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(155deg, rgb(var(--c-surface-2) / 0.72), rgb(var(--c-surface-1) / 0.95));
+  border-color: rgb(var(--c-border) / 0.78);
+  box-shadow: inset 0 1px 0 var(--fx-bevel);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.22s ease;
+}
+
+:root:not(#rd) :is(.workspace-stat, .ml-stat, .ml-kpi, .glance-tile)::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(var(--c-bloomberg) / 0.55), rgb(var(--c-blue) / 0.35), transparent 82%);
+  opacity: 0.65;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+:root:not(#rd) :is(.workspace-stat, .ml-stat, .ml-kpi, .glance-tile):hover {
+  transform: translateY(-1.5px);
+  border-color: rgb(var(--c-bloomberg) / 0.48);
+  box-shadow:
+    inset 0 1px 0 var(--fx-bevel),
+    0 10px 24px -12px rgb(0 0 0 / 0.45),
+    0 0 18px -6px var(--fx-glow-accent);
+}
+
+:root:not(#rd) :is(.workspace-stat, .ml-stat, .ml-kpi, .glance-tile):hover::after {
+  opacity: 1;
+}
+
+/* ── Futuristic Buttons & Active Pill Glow ─────────────────────────────────── */
+:root:not(#rd) :is(.terminal-btn-primary, .ml-btn[data-variant="primary"]) {
+  background-image: linear-gradient(135deg, rgb(var(--c-bloomberg)), rgb(var(--c-bloomberg) / 0.82));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 4px 16px -4px rgb(var(--c-bloomberg) / 0.52);
+  transition: transform 0.14s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+:root:not(#rd) :is(.terminal-btn-primary, .ml-btn[data-variant="primary"]):hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 6px 22px -4px rgb(var(--c-bloomberg) / 0.68);
+}
+
+/* ── 3D Holographic Viewport Frame ─────────────────────────────────────────── */
+.stage-3d-shell {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--c-border) / 0.9);
+  background:
+    radial-gradient(75% 65% at 50% 42%, rgb(var(--c-blue) / 0.11), transparent 72%),
+    radial-gradient(50% 45% at 88% 12%, rgb(var(--c-bloomberg) / 0.09), transparent 68%),
+    linear-gradient(180deg, rgb(var(--c-surface-2) / 0.72), rgb(var(--c-bg) / 0.96));
+  box-shadow:
+    inset 0 1px 0 var(--fx-bevel),
+    inset 0 0 42px -18px rgb(var(--c-blue) / 0.22),
+    0 14px 36px -16px rgb(0 0 0 / 0.55);
+}
+
+:root[data-theme="light"]:not([data-skin="terminal"]) .stage-3d-shell {
+  background:
+    radial-gradient(75% 65% at 50% 42%, rgb(14 165 233 / 0.12), transparent 72%),
+    radial-gradient(50% 45% at 88% 12%, rgb(var(--c-bloomberg) / 0.08), transparent 68%),
+    linear-gradient(180deg, rgb(248 252 255), rgb(236 244 252));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255),
+    0 10px 28px -14px rgb(15 76 129 / 0.2);
+}
+
+.stage-3d-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(56 189 248 / 0.75) 28%,
+    rgb(var(--c-bloomberg) / 0.85) 58%,
+    transparent
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Corner HUD brackets on 3D stages */
+.stage-3d-hud-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgb(var(--c-border-strong) / 0.65);
+  background: rgb(var(--c-surface-1) / 0.78);
+  color: rgb(var(--c-text-secondary));
+}
+
+.stage-3d-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 1px solid rgb(var(--c-border) / 0.9);
+  background: rgb(var(--c-surface-1) / 0.76);
+  color: rgb(var(--c-text-secondary));
+  backdrop-filter: blur(8px);
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stage-3d-btn:hover {
+  border-color: rgb(var(--c-bloomberg) / 0.6);
+  color: rgb(var(--c-text-primary));
+  background: rgb(var(--c-surface-2) / 0.92);
+}
+
+.stage-3d-btn[data-active="true"] {
+  border-color: rgb(var(--c-bloomberg) / 0.75);
+  background: rgb(var(--c-bloomberg) / 0.16);
+  color: rgb(var(--c-bloomberg));
+  box-shadow: 0 0 12px -3px rgb(var(--c-bloomberg) / 0.55);
+}
+
+/* ── Live Breathing Telemetry Beacon ───────────────────────────────────────── */
+.fx-beacon {
+  position: relative;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgb(var(--c-green));
+  box-shadow: 0 0 8px rgb(var(--c-green) / 0.8);
+}
+
+.fx-beacon::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 1.5px solid rgb(var(--c-green) / 0.7);
+  animation: fx-beacon-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+.fx-beacon-amber {
+  background: rgb(var(--c-bloomberg));
+  box-shadow: 0 0 8px rgb(var(--c-bloomberg) / 0.8);
+}
+.fx-beacon-amber::after {
+  border-color: rgb(var(--c-bloomberg) / 0.7);
+}
+
+.fx-beacon-cyan {
+  background: rgb(56 189 248);
+  box-shadow: 0 0 8px rgb(56 189 248 / 0.8);
+}
+.fx-beacon-cyan::after {
+  border-color: rgb(56 189 248 / 0.7);
+}
+
+@keyframes fx-beacon-ring {
+  0% { transform: scale(0.8); opacity: 0.9; }
+  75%, 100% { transform: scale(2.1); opacity: 0; }
+}
+
+/* ── Futuristic Subtle Fade-In Entrance for Active Panels ──────────────────── */
+@keyframes fx-panel-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fx-enter {
+  animation: fx-panel-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ── Sleek Scrollbars Everywhere ───────────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--c-border-strong) / 0.55);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--c-bloomberg) / 0.65);
+}
+
+/* ── Global Futuristic Shell HUD: Sidebar, Bottom Dock, Ticker, Section Headers ── */
+.workspace-navigation,
+.markets-navigation {
+  background: var(--fx-glass-bg) !important;
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  border-right: 1px solid rgb(var(--c-border) / 0.78);
+}
+
+.workspace-navigation button[aria-current="page"],
+.markets-navigation button[aria-current="page"] {
+  position: relative;
+  background: linear-gradient(90deg, rgb(var(--c-bloomberg) / 0.16), rgb(56 189 248 / 0.06)) !important;
+  box-shadow: inset 2px 0 0 rgb(var(--c-bloomberg)), 0 0 16px -8px rgb(var(--c-bloomberg) / 0.65);
+}
+
+.nav-dot.is-active {
+  background: rgb(var(--c-bloomberg)) !important;
+  box-shadow: 0 0 10px rgb(var(--c-bloomberg) / 0.85), 0 0 4px rgb(255 255 255 / 0.6);
+}
+
+/* Frosted-Glass Bottom Telemetry Dock & Glowing World Session LEDs */
+.bottom-dock {
+  background: var(--fx-glass-strong) !important;
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-top: 1px solid rgb(var(--c-border) / 0.85) !important;
+  box-shadow: 0 -8px 28px -12px rgb(0 0 0 / 0.45);
+}
+
+.bottom-dock::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(56 189 248 / 0.55) 28%, rgb(var(--c-bloomberg) / 0.65) 64%, transparent);
+  pointer-events: none;
+}
+
+.status-light.open {
+  box-shadow: 0 0 8px rgb(var(--c-green) / 0.85) !important;
+}
+.status-light.warn,
+.status-light.lunch {
+  box-shadow: 0 0 8px rgb(var(--c-amber) / 0.8) !important;
+}
+.status-light.breach {
+  box-shadow: 0 0 9px rgb(var(--c-red) / 0.9) !important;
+}
+
+.status-account {
+  border-radius: 6px;
+  border: 1px solid rgb(var(--c-border) / 0.85);
+  background: rgb(var(--c-surface-2) / 0.65);
+  padding: 2px 8px;
+  transition: border-color 0.16s ease, box-shadow 0.18s ease;
+}
+.status-account:hover {
+  border-color: rgb(var(--c-bloomberg) / 0.65);
+  box-shadow: 0 0 14px -4px rgb(var(--c-bloomberg) / 0.45);
+}
+
+/* Futuristic Luminous Section Headers across Dashboard, Risk, Quant & PE */
+.terminal-section {
+  position: relative;
+}
+.terminal-section > .section-header {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid rgb(var(--c-border) / 0.72);
+  background: linear-gradient(90deg, rgb(var(--c-surface-2) / 0.82), rgb(var(--c-surface-1) / 0.92));
+  box-shadow: inset 0 1px 0 var(--fx-bevel);
+}
+.terminal-section > .section-header .section-tag {
+  background: linear-gradient(135deg, rgb(var(--c-bloomberg) / 0.2), rgb(56 189 248 / 0.16));
+  border: 1px solid rgb(var(--c-bloomberg) / 0.42);
+  color: rgb(var(--c-bloomberg));
+  box-shadow: 0 0 12px -4px rgb(var(--c-bloomberg) / 0.55);
+}
+
+/* Topbar Mode Switcher & Futuristic Pill Controls */
+.topbar-hubs button[aria-pressed="true"],
+.topbar-hubs button[data-active="true"] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 16px -4px rgb(var(--c-bloomberg) / 0.55);
+}
+
+/* Futuristic Command Palette & Modals */
+.workspace-dialog,
+[role="dialog"] > div[class*="bg-surface-1"] {
+  border: 1px solid rgb(var(--c-border-strong) / 0.8);
+  background: var(--fx-glass-strong);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 var(--fx-bevel),
+    0 24px 64px -16px rgb(0 0 0 / 0.65),
+    0 0 0 1px rgb(56 189 248 / 0.12);
+}
+
+/* Futuristic Keycap Chips */
+kbd {
+  border-radius: 4px;
+  border: 1px solid rgb(var(--c-border-strong) / 0.7);
+  background: linear-gradient(180deg, rgb(var(--c-surface-3) / 0.8), rgb(var(--c-surface-2) / 0.9));
+  box-shadow: inset 0 1px 0 var(--fx-bevel), 0 1px 2px rgb(0 0 0 / 0.25);
+  padding: 0 4px;
+}
+
+/* Luminous Data Table Hover & Sticky Headers */
+:root:not(#rd) table thead th {
+  letter-spacing: 0.04em;
+}
+:root:not(#rd) tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+/* Futuristic Inputs & Selects Glow */
+:root:not(#rd) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+  border-color: rgb(56 189 248 / 0.7);
+  box-shadow: 0 0 0 3px rgb(56 189 248 / 0.15), 0 0 14px -4px rgb(56 189 248 / 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-beacon::after,
+  .fx-enter {
+    animation: none !important;
+  }
+}
+:root.terminal-reduce-motion .fx-beacon::after,
+:root.terminal-reduce-motion .fx-enter {
+  animation: none !important;
+}

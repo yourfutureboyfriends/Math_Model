@@ -1,0 +1,19 @@
+{
+  "version": "ml-operations-v1",
+  "note": "Operating thresholds and targets for in-app incidents and reliability reporting. Not part of the statistical promotion policy.",
+  "data_stale_days": 3,
+  "worker_failures_24h": 3,
+  "verification_max_age_days": 8,
+  "max_fallback_rate": 0.2,
+  "storage_warning_share": 0.8,
+  "backup_max_age_hours": 36,
+  "backup_keep": 7,
+  "targets": {
+    "scheduled_success_rate": 0.95,
+    "queue_delay_seconds_p95": 300,
+    "provider_availability": 0.9,
+    "inference_fallback_rate": 0.05,
+    "minimum_observation_days": 30,
+    "minimum_scheduled_runs": 20
+  }
+}
