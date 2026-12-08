@@ -2,6 +2,7 @@
 import * as Slider from '@radix-ui/react-slider';
 import * as ToggleGroup from '@radix-ui/react-toggle-group';
 import * as Tip from '@radix-ui/react-tooltip';
+import { AnimatedText } from './AnimatedText';
 
 export function RangeSlider({ value, min, max, step, onChange, label }: { value: number; min: number; max: number; step?: number; onChange: (v: number) => void; label: string }) {
   return (
@@ -48,7 +49,7 @@ export function Stat({ label, value, delta, tone, hint }: { label: string; value
   return (
     <div className="ml-stat" title={hint}>
       <div className="ml-stat-label">{label}</div>
-      <div className={`ml-stat-value ${tone ? `ml-tone-${tone}` : ''}`}>{value}</div>
+      <div className={`ml-stat-value ${tone ? `ml-tone-${tone}` : ''}`}>{typeof value === 'string' || typeof value === 'number' ? <AnimatedText value={String(value)} /> : value}</div>
       {delta && <div className="ml-stat-delta">{delta}</div>}
     </div>
   );

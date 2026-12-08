@@ -4,6 +4,7 @@
  *    shallow networks' range, the serving model and its out-of-sample skill; tasks being fitted say so.
  *  - TaskHero: the selected task's served signal as a header strip on the per-task tabs.
  */
+import { AnimatedText } from './ui/AnimatedText';
 import { pct } from '@/lib/format';
 import { Hint } from './ui/Controls';
 import { KNOWN_TASKS, setMlTab, setMlTask, skillText, useMlTask } from './mlShared';
@@ -60,7 +61,7 @@ export function SignalBoard({ tasks }: { tasks: MlTaskRow[] | undefined }) {
             <div className="ml-card-title">{t.title}</div>
             {t.ready && s ? <>
               <div className="flex items-end justify-between gap-2">
-                <span className="ml-card-value">{pct(s.probability)}</span>
+                <span className="ml-card-value"><AnimatedText value={pct(s.probability)} /></span>
                 <span className={`font-mono text-[11px] ${tone(s.skill_vs_base_rate)}`}>skill {skillText(s.skill_vs_base_rate)}</span>
               </div>
               <Gauge p={s.probability} range={t.network_range} base={t.base_rate} />
@@ -95,7 +96,7 @@ export function TaskHero({ tasks }: { tasks: MlTaskRow[] | undefined }) {
       </div>
       {s ? (
         <div className="ml-hero-figs">
-          <div className="ml-hero-fig"><b>{pct(s.probability)}</b><span>served</span></div>
+          <div className="ml-hero-fig"><b><AnimatedText value={pct(s.probability)} /></b><span>served</span></div>
           <div className="ml-hero-fig"><b className={tone(s.skill_vs_base_rate)}>{skillText(s.skill_vs_base_rate)}</b><span>skill vs base</span></div>
           <div className="ml-hero-fig"><b className="text-[15px]">{modelLabel(s.model)}</b><span>{s.model === 'autonomous_tft' ? 'no sign-off' : 'serving'}</span></div>
           {t.as_of && <div className="ml-hero-fig"><b className="text-[15px]">{t.as_of}</b><span>inputs as of</span></div>}

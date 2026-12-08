@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type SystemResponse, flowOption, frameCount, frameLabel, isNow, membersAt, modelAt, modelOrder, servedAt, summaryAt, timelineOption } from './systemFlowLib';
+import { type SystemResponse, flowOption, flowParts, frameCount, frameLabel, isNow, membersAt, modelAt, modelOrder, servedAt, summaryAt, timelineOption } from './systemFlowLib';
 
 const theme = { series: ['#3987e5', '#d95926', '#199e70', '#c98500'], muted: 'rgba(190,190,190,.28)', outcome: 'rgba(200,200,200,.1)', text: '#9aa0a6',
   textStrong: '#e5e7eb', mutedText: '#6b7280', border: '#2a2f37', borderStrong: '#2f3640', surface: '#15181d', surface1: '#0f1216',
@@ -42,41 +42,58 @@ describe('system flow', () => {
     expect(summaryAt(sys, 2).outcome).toBe('unknown');
   });
 
-  it('wires inputs, best-five membership and the served path into the graph', () => {
+  it('wires inputs, best-five membership and the served path into the diagram', () => {
     const opt = flowOption(sys, 1, theme, null, false);
-    const g = opt.series[0];
-    const ids = g.data.map((n) => n.id);
+    const { nodes, edges } = flowParts(opt);
+    const ids = nodes.map((n) => n.id);
     expect(ids).toEqual(expect.arrayContaining(['in:core', 'in:panel', 'in:activity', 'm:champion', 'm:forest', 'm:regime_switch', 'c:average', 'c:top5', 'served']));
-    const has = (a: string, b: string) => g.links.some((l) => l.source === a && l.target === b);
+    const has = (a: string, b: string) => edges.some((l) => l.source === a && l.target === b);
     expect(has('in:panel', 'in:activity') && has('in:activity', 'm:regime_switch') && has('m:champion', 'served')).toBe(true);
     expect(has('m:forest', 'c:top5') && !has('m:regime_switch', 'c:top5')).toBe(true);
     expect(has('m:regime_switch', 'c:average')).toBe(true);
-    expect(g.data.find((n) => n.id === 'm:regime_switch')!.itemStyle.borderType).toBe('dashed');   // worse than the best
-    expect(flowOption(sys, 1, theme, null, true).animation).toBe(false);
+    expect(nodes.find((n) => n.id === 'm:regime_switch')!.itemStyle.borderType).toBe('dashed');   // worse than the best
+    const e = edges.find((l) => l.source === 'm:champion' && l.target === 'served')!;
+    const from = nodes.find((n) => n.id === 'm:champion')!, to = nodes.find((n) => n.id === 'served')!;
+    expect(e.coords[0][0]).toBeGreaterThan(from.value[0]) && expect(e.coords[1][0]).toBeLessThan(to.value[0]);   // box edge to box edge
   });
 
-  it('dims other models when one is selected and draws its line on the timeline', () => {
-    const g = flowOption(sys, 1, theme, 'forest', false).series[0];
-    const op = (a: string, b: string) => g.links.find((l) => l.source === a && l.target === b)!.lineStyle.opacity as number;
+  it('moves signal along the links, faster on the served path, and stops it for reduced motion', () => {
+    const moving = flowOption(sys, 1, theme, null, false);
+    const speed = (o: typeof moving, name: string) => (o.series.find((x) => x.name === name) as unknown as { effect: { show: boolean; constantSpeed: number } }).effect;
+    expect(speed(moving, 'Served path').show && speed(moving, 'Inputs').show).toBe(true);
+    expect(speed(moving, 'Served path').constantSpeed).toBeGreaterThan(speed(moving, 'Into the best five').constantSpeed);
+    expect(speed(moving, 'Into the best five').constantSpeed).toBeGreaterThan(speed(moving, 'Inputs').constantSpeed);
+    const still = flowOption(sys, 1, theme, null, true);
+    expect(still.series.filter((x) => x.type === 'lines').every((x) => !(x as unknown as { effect: { show: boolean } }).effect.show)).toBe(true);
+    expect((still.series.find((x) => x.name === 'Served pulse') as { data: unknown[] }).data).toEqual([]);
+    expect(still.animation).toBe(false);
+    // numbers count to their new value unless motion is reduced
+    const label = (o: typeof moving) => flowParts(o).nodes.find((n) => n.id === 'm:forest')!.label;
+    expect(label(moving).valueAnimation).toBe(true) && expect(label(still).valueAnimation).toBe(false);
+    expect((label(moving).formatter as (p: { value: [number, number, number] }) => string)({ value: [0, 0, 0.5] })).toContain('50.0%');
+  });
+
+  it('dims other models when one is followed, moves signal only on its inputs, and draws its line on the timeline', () => {
+    const opt = flowOption(sys, 1, theme, 'forest', false);
+    const { edges } = flowParts(opt);
+    const op = (a: string, b: string) => edges.find((l) => l.source === a && l.target === b)!.lineStyle.opacity as number;
     expect(op('in:core', 'm:forest')).toBeGreaterThan(op('in:core', 'm:champion'));
+    const followed = opt.series.find((x) => x.name === 'Followed model inputs') as unknown as { data: { target: string }[]; effect: { show: boolean } };
+    expect(followed.effect.show && followed.data.every((e) => e.target === 'm:forest')).toBe(true);
     const tl = timelineOption(sys, 1, theme, 'forest');
     expect(tl.series.map((x) => x.name)).toContain('Forest');
     const spread = tl.series.find((x) => x.name === 'Model spread')!.data as number[];   // max − min of the models each month
     [0.15, 0.5, 0.5].forEach((v, k) => expect(spread[k]).toBeCloseTo(v, 9));
   });
 
-  it('places nodes in pixel coordinates so boxes keep their size at any width', () => {
-    const narrow = flowOption(sys, 1, theme, null, false, { w: 700, h: 440 }).series[0].data;
-    const wide = flowOption(sys, 1, theme, null, false, { w: 1280, h: 440 }).series[0].data;
-    const served = (d: typeof narrow) => d.find((n) => n.id === 'served')!;
-    expect(served(wide).x).toBeCloseTo(1280 * 0.95) && expect(served(narrow).x).toBeCloseTo(700 * 0.95);
-    expect(served(wide).y).toBe(served(narrow).y);
+  it('keeps box sizes fixed in pixels and compacts them on narrow panels', () => {
+    const narrow = flowParts(flowOption(sys, 1, theme, null, false, { w: 700, h: 440 })).nodes;
+    const wide = flowParts(flowOption(sys, 1, theme, null, false, { w: 1280, h: 440 })).nodes;
     const m = (d: typeof narrow) => d.find((n) => n.id === 'm:forest')!;
-    expect(m(wide).symbolSize[0]).toBeGreaterThan(m(narrow).symbolSize[0]);              // compact boxes when narrow
-    expect(String(m(narrow).label.formatter)).toContain('\n');                         // name and value on two lines
-    expect(String(m(wide).label.formatter)).not.toContain('\n');
-    expect(flowOption(sys, 1, theme, null, false, { w: 1100, h: 440 }).series[0].data.find((n) => n.id === 'm:forest')!.symbolSize)
-      .toEqual(m(wide).symbolSize);                                                      // fixed size above the breakpoint
+    expect(m(wide).value.slice(0, 2)).toEqual(m(narrow).value.slice(0, 2));            // same grid position
+    expect(m(wide).symbolSize[0]).toBeGreaterThan(m(narrow).symbolSize[0]);
+    const text = (n: ReturnType<typeof m>) => (n.label.formatter as (p: { value: [number, number, number] }) => string)({ value: [0, 0, 0.3] });
+    expect(text(m(narrow))).toContain('\n') && expect(text(m(wide))).not.toContain('\n');
   });
 
   it('draws frequent outcomes as a bottom strip and rare ones as full-height shading', () => {

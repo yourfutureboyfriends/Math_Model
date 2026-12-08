@@ -1,10 +1,10 @@
 /** Whole-system visualizer: how one task's forecast is made, month by month — inputs, every model, the combinations
  *  and the served forecast (api/ml/system_view.py). */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fixedDp, pct } from '@/lib/format';
 import { EChart } from '@/components/ml/ui/EChart';
 import { useChartTheme } from '@/components/ml/ui/chartHelpers';
-import { Panel, RangeSlider } from '@/components/ml/ui/Controls';
+import { Panel, RangeSlider, Segmented } from '@/components/ml/ui/Controls';
 import { useMlTask } from '@/components/ml/mlShared';
 import { flowOption, frameCount, frameLabel, isNow, membersAt, modelAt, modelOrder, summaryAt, timelineOption, useSystemQ } from './systemFlowLib';
 
@@ -32,18 +32,28 @@ export function SystemFlow() {
   const [frame, setFrame] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [speed, setSpeed] = useState<'1' | '4' | '12'>('4');
+  const [loop, setLoop] = useState(false);
   const n = s ? frameCount(s) : 0;
   const i = frame == null ? n - 1 : Math.min(frame, n - 1);
   useEffect(() => { setFrame(null); setPlaying(false); setSelected(null); }, [task]);
+  // One orchestrated moment: the first time a task's system is shown, replay its last three years quickly and settle
+  // on now. Never with reduced motion, and only once per task per page visit.
+  const introduced = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!s || still || introduced.current.has(task) || n < 40) return;
+    introduced.current.add(task);
+    setSpeed('12'); setFrame(n - 37); setPlaying(true);
+  }, [s, still, task, n]);
   useEffect(() => {
     if (!playing || !s) return;
     const id = window.setInterval(() => setFrame((f) => {
       const next = (f ?? n - 1) + 1;
-      if (next >= n) { setPlaying(false); return n - 1; }
+      if (next >= n) { if (loop) return 0; setPlaying(false); return n - 1; }
       return next;
-    }), still ? 400 : 160);
+    }), still ? 400 : Math.max(40, 520 / Number(speed)));
     return () => window.clearInterval(id);
-  }, [playing, s, n, still]);
+  }, [playing, s, n, still, speed, loop]);
   useEffect(() => { const stop = () => { if (document.visibilityState === 'hidden') setPlaying(false); }; document.addEventListener('visibilitychange', stop); return () => document.removeEventListener('visibilitychange', stop); }, []);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(1000);
@@ -75,6 +85,8 @@ export function SystemFlow() {
         <button className="ml-btn" disabled={i === 0} onClick={() => seek(i - 1)} aria-label="Previous month">Previous</button>
         <button className="ml-btn" disabled={i >= n - 1} onClick={() => seek(i + 1)} aria-label="Next month">Next</button>
         <button className="ml-btn" disabled={i >= n - 1} onClick={() => seek(n - 1)}>Now</button>
+        <Segmented label="Playback speed" value={speed} onChange={(v) => setSpeed(v)} options={[{ value: '1', label: '1×' }, { value: '4', label: '4×' }, { value: '12', label: '12×' }]} />
+        <label className="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> Loop</label>
         <label className="ml-auto">Follow a model{' '}
           <select className="ml-btn" aria-label="Model to follow" value={selected ?? ''} onChange={(e) => setSelected(e.target.value || null)}>
             <option value="">All models</option>

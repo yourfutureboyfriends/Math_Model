@@ -70,81 +70,135 @@ const SHORT: Record<string, string> = { champion: 'Logistic', network: 'Neural n
   autonomous_tft: 'Autonomous TFT', average: 'Average', top5: 'Best five' };
 export const shortName = (key: string, fallback: string) => SHORT[key] ?? fallback;
 
-type Node = { id: string; name: string; x: number; y: number; symbol: string; symbolSize: number[]; itemStyle: Record<string, unknown>;
-  label: Record<string, unknown>; tip: string; kind: string };
+type Node = { id: string; name: string; value: [number, number, number | null]; symbol: string; symbolSize: number[];
+  itemStyle: Record<string, unknown>; label: Record<string, unknown>; tip: string; kind: string; half: number };
+export type FlowEdge = { source: string; target: string; tip: string; coords: [number, number][]; lineStyle: Record<string, unknown> };
 
-/** ECharts graph option for frame i. `selected` highlights one model's paths; `still` disables transitions. */
-/** `size` is the chart's pixel size. Nodes are placed in pixel coordinates so the graph view scales both axes
- *  equally: with 0–100 coordinates ECharts stretches x and y differently but scales node symbols by the x stretch
- *  alone, which flattened the boxes into slivers on wide screens. */
+const GRID = { left: 62, right: 62, top: 30, bottom: 30 };
+
+/** The whole-system diagram for frame i, drawn on a fixed 0–100 grid (so boxes keep their pixel size at any width):
+ *  boxes are a scatter series whose numbers count to each new value, links are `lines` series along which small
+ *  pulses travel — fastest and brightest on the served path, gold along this year's best-five links, faint on input
+ *  links — and the served box carries a slow ripple. `selected` lights one model's paths; `still` (reduced motion)
+ *  removes every moving effect. `size` is the chart's pixel size. */
 export function flowOption(s: SystemResponse, i: number, t: ChartTheme, selected: string | null, still: boolean,
-  size: { w: number; h: number } = { w: 1000, h: 430 }) {
+  size: { w: number; h: number } = { w: 1000, h: 440 }) {
   const order = modelOrder(s);
   const members = new Set(membersAt(s, i));
   // Narrow panels: smaller boxes with the name and probability on two lines, so columns never overlap.
   const compact = size.w < 900;
   const W = compact ? { raw: 96, der: 128, model: 112, combo: 96, served: 96, h: 36 } : { raw: 112, der: 142, model: 150, combo: 130, served: 112, h: 30 };
   const sep = compact ? '\n' : '  ';
+  const gridW = Math.max(200, size.w - GRID.left - GRID.right);
   const served = s.served.model;
   const nodes: Node[] = [];
-  const box = (id: string, name: string, x: number, y: number, w: number, fill: string, border: string, text: string, tip: string, kind: string, dashed = false, h = W.h): Node => ({
-    id, name, x: (x * size.w) / 100, y: (y * size.h) / 100, symbol: 'roundRect', symbolSize: [w, h], kind, tip,
+  const rich = { n: { color: t.text, fontSize: compact ? 10 : 10.5 }, p: { color: t.textStrong, fontSize: 11, fontWeight: 600, fontFamily: t.mono },
+    big: { color: t.textStrong, fontSize: 17, fontWeight: 600, fontFamily: t.mono, lineHeight: 24 } };
+  const box = (id: string, name: string, x: number, y: number, w: number, fill: string, border: string,
+    text: (p: number | null) => string, p: number | null, tip: string, kind: string, dashed = false, h = W.h): Node => ({
+    id, name, value: [x, y, p], symbol: 'roundRect', symbolSize: [w, h], kind, tip, half: ((w / 2 + 2) / gridW) * 100,
     // opaque fill (the tint flattened onto the panel) so connecting lines never show through the labels
     itemStyle: { color: fill.startsWith('rgba') ? over(fill, t.surface) : fill, borderColor: border, borderWidth: 1.2, borderType: dashed ? 'dashed' : 'solid' },
-    label: { show: true, position: 'inside', align: 'center', color: t.textStrong, fontSize: compact ? 10 : 11, fontFamily: t.sans, formatter: text, overflow: 'truncate', width: w - 12, lineHeight: 14 },
+    label: { show: true, position: 'inside', align: 'center', color: t.textStrong, fontSize: compact ? 10 : 11, fontFamily: t.sans,
+      overflow: 'truncate', width: w - 12, lineHeight: 14, rich, valueAnimation: !still,
+      // counts to the new value as the month changes (ECharts interpolates the value it passes in)
+      formatter: (params: { value: [number, number, number | null] }) => text(params.value[2]) },
   });
   const raw = s.inputs.filter((x) => x.kind === 'raw'), der = s.inputs.filter((x) => x.kind === 'derived');
   raw.forEach((inp, k) => nodes.push(box(`in:${inp.id}`, inp.label, POS.raw, 20 + k * 30, W.raw, t.surface1, t.border,
-    `${inp.label}${inp.size ? ` (${inp.size})` : ''}`, `${inp.label}${inp.size ? `: ${inp.size} series` : ''}`, 'input')));
+    () => `${inp.label}${inp.size ? ` (${inp.size})` : ''}`, null, `${inp.label}${inp.size ? `: ${inp.size} series` : ''}`, 'input')));
   der.forEach((inp, k) => nodes.push(box(`in:${inp.id}`, inp.label, POS.derived, 35 + k * 30, W.der, t.surface1, t.border,
-    `${inp.label}${inp.size ? ` (${inp.size})` : ''}`, `${inp.label}, built from the data panel`, 'input')));
+    () => `${inp.label}${inp.size ? ` (${inp.size})` : ''}`, null, `${inp.label}, built from the data panel`, 'input')));
   const ys = (n: number, k: number) => 6 + (88 * (k + 0.5)) / n;
   order.forEach((key, k) => {
     const m = s.models[key], p = modelAt(s, key, i);
     const strength = p == null ? 0.08 : 0.12 + 0.6 * p;
     const dim = selected != null && selected !== key;
+    const label = shortName(key, m.name);
     nodes.push(box(`m:${key}`, m.name, POS.model, ys(order.length, k), W.model, rgba(t.series[0], dim ? 0.06 : strength),
-      m.in_mcs === false ? t.mutedText : t.series[0], `{n|${shortName(key, m.name)}}${sep}{p|${pctText(p)}}`,
+      m.in_mcs === false ? t.mutedText : t.series[0], (v) => `{n|${label}}${sep}{p|${pctText(v)}}`, p,
       `${m.name}: ${pctText(p)}<br/>Skill ${m.skill == null ? '—' : fixedDp(m.skill, 3)} · ${m.in_mcs == null ? 'not tested' : m.in_mcs ? 'tied for best (MCS)' : 'statistically worse than the best'}${members.has(key) ? '<br/>In this year’s best five' : ''}`,
       'model', m.in_mcs === false));
   });
   const comboY: Record<string, number> = { average: 36, top5: 64 };
   Object.entries(s.combos).forEach(([key, c]) => {
-    const p = modelAt(s, key, i);
+    const p = modelAt(s, key, i), label = shortName(key, c.name);
     nodes.push(box(`c:${key}`, c.name, POS.combo, comboY[key] ?? 50, W.combo, rgba(t.series[3], 0.12 + 0.6 * (p ?? 0)), t.series[3],
-      `{n|${shortName(key, c.name)}}${sep}{p|${pctText(p)}}`, `${c.name}: ${pctText(p)}${key === 'top5' ? `<br/>Members: ${[...members].map((k) => s.models[k]?.name ?? k).join(', ')}` : '<br/>Every model, equal weights'}`, 'combo'));
+      (v) => `{n|${label}}${sep}{p|${pctText(v)}}`, p,
+      `${c.name}: ${pctText(p)}${key === 'top5' ? `<br/>Members: ${[...members].map((k) => s.models[k]?.name ?? k).join(', ')}` : '<br/>Every model, equal weights'}`, 'combo'));
   });
   const sp = servedAt(s, i), sum = summaryAt(s, i);
   const servedName = served ? (s.models[served]?.name ?? s.combos[served]?.name ?? served) : '—';
-  nodes.push({ ...box('served', 'Served forecast', POS.served, 50, W.served, rgba(t.accent, 0.18 + 0.6 * (sp ?? 0)), t.accent,
-    `{n|Served: ${shortName(served ?? '', servedName)}}\n{big|${pctText(sp)}}\n{n|${sum.outcome === 'unknown' ? (compact ? 'pending' : 'outcome pending') : `answer: ${sum.outcome}`}}`,
-    `Served forecast from ${servedName}: ${pctText(sp)}`, 'served', false, 74) });
-  const rich = { n: { color: t.text, fontSize: 10.5 }, p: { color: t.textStrong, fontSize: 11, fontWeight: 600, fontFamily: t.mono },
-    big: { color: t.textStrong, fontSize: 17, fontWeight: 600, fontFamily: t.mono, lineHeight: 24 } };
-  nodes.forEach((n) => { n.label.rich = rich; });
+  const outcomeText = sum.outcome === 'unknown' ? (compact ? 'pending' : 'outcome pending') : `answer: ${sum.outcome}`;
+  const servedBox = box('served', 'Served forecast', POS.served, 50, W.served, rgba(t.accent, 0.18 + 0.6 * (sp ?? 0)), t.accent,
+    (v) => `{n|Served: ${shortName(served ?? '', servedName)}}\n{big|${pctText(v)}}\n{n|${outcomeText}}`, sp,
+    `Served forecast from ${servedName}: ${pctText(sp)}`, 'served', false, 74);
+  nodes.push(servedBox);
 
-  const links: { source: string; target: string; lineStyle: Record<string, unknown>; tip: string }[] = [];
-  const link = (a: string, b: string, color: string, width: number, opacity: number, tip: string, curve = 0.15) =>
-    links.push({ source: a, target: b, tip, lineStyle: { color, width, opacity, curveness: curve } });
-  der.forEach((inp) => link(`in:${inp.from}`, `in:${inp.id}`, t.mutedText, 1, 0.5, `${inp.label} is built from the panel`));
-  order.forEach((key) => {
-    const m = s.models[key], on = selected == null || selected === key;
-    // input lines stay faint until a model is selected (hover highlights them too), so the combination layer reads first
-    m.inputs.forEach((inp) => link(`in:${inp}`, `m:${key}`, t.series[0], on && selected ? 1.6 : 0.7, on ? (selected ? 0.75 : 0.12) : 0.04, `${m.name} reads ${inp}`));
-    link(`m:${key}`, 'c:average', t.mutedText, 0.8, on ? 0.3 : 0.05, `${m.name} → average`, 0.08);
-    if (members.has(key)) link(`m:${key}`, 'c:top5', t.series[3], 2.4, on ? 0.85 : 0.15, `${m.name} is in this year’s best five`, 0.08);
-  });
-  if (served) link(s.models[served] ? `m:${served}` : `c:${served}`, 'served', t.accent, 3, 0.95, `${servedName} is the served model`, 0.05);
-
-  return {
-    animation: !still, animationDurationUpdate: still ? 0 : 350, animationEasingUpdate: 'cubicOut' as const,
-    tooltip: { trigger: 'item', confine: true, formatter: (p: { data?: { tip?: string } }) => p.data?.tip ?? '' },
-    series: [{
-      type: 'graph', layout: 'none', roam: false, left: 64, right: 64, top: 24, bottom: 24,
-      edgeSymbol: ['none', 'arrow'], edgeSymbolSize: 5, emphasis: { focus: 'adjacency', lineStyle: { width: 2.5 } },
-      data: nodes, links,
-    }],
+  const at = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  // links run from the right edge of one box to the left edge of the next, so arrowheads stay visible
+  const edge = (a: string, b: string, tip: string, lineStyle: Record<string, unknown>): FlowEdge | null => {
+    const A = at[a], B = at[b];
+    if (!A || !B) return null;
+    return { source: a, target: b, tip, lineStyle, coords: [[A.value[0] + A.half, A.value[1]], [B.value[0] - B.half, B.value[1]]] };
   };
+  const keep = (e: FlowEdge | null): e is FlowEdge => e != null;
+  const derived = der.map((inp) => edge(`in:${inp.from}`, `in:${inp.id}`, `${inp.label} is built from the panel`,
+    { color: t.mutedText, width: 1, opacity: 0.45, curveness: 0.2 })).filter(keep);
+  const inputs = order.flatMap((key) => {
+    const m = s.models[key], on = selected == null || selected === key;
+    // input lines stay faint until a model is followed, so the combination layer reads first
+    return m.inputs.map((inp) => edge(`in:${inp}`, `m:${key}`, `${m.name} reads ${inp}`,
+      { color: t.series[0], width: on && selected ? 1.6 : 0.7, opacity: on ? (selected ? 0.8 : 0.14) : 0.04, curveness: 0.12 }));
+  }).filter(keep);
+  const toAverage = order.map((key) => {
+    const p = modelAt(s, key, i) ?? 0, on = selected == null || selected === key;
+    return edge(`m:${key}`, 'c:average', `${s.models[key].name} → average`, { color: t.mutedText, width: 0.6 + 1.6 * p, opacity: on ? 0.35 : 0.06, curveness: 0.06 });
+  }).filter(keep);
+  const toTop5 = order.filter((k) => members.has(k)).map((key) => {
+    const p = modelAt(s, key, i) ?? 0, on = selected == null || selected === key;
+    return edge(`m:${key}`, 'c:top5', `${s.models[key].name} is in this year’s best five`, { color: t.series[3], width: 1.2 + 3 * p, opacity: on ? 0.85 : 0.15, curveness: 0.06 });
+  }).filter(keep);
+  const servedEdge = served ? [edge(s.models[served] ? `m:${served}` : `c:${served}`, 'served', `${servedName} is the served model`,
+    { color: t.accent, width: 2 + 3 * (sp ?? 0), opacity: 0.95, curveness: 0.04 })].filter(keep) : [];
+  const selectedInputs = selected ? inputs.filter((e) => e.target === `m:${selected}`) : [];
+
+  // Trails are kept short and only on the paths that matter: a trail draws onto a layer that accumulates along every
+  // link, which turned the many faint input links bright.
+  const flow = (name: string, data: FlowEdge[], speed: number, dot: number, color: string, trail = 0, z = 1) => ({
+    id: name, name, type: 'lines', coordinateSystem: 'cartesian2d', z, silent: false, data,
+    symbol: ['none', 'arrow'], symbolSize: 6,
+    effect: { show: !still && data.length > 0, constantSpeed: speed, symbol: 'circle', symbolSize: dot, trailLength: trail, color, loop: true },
+  });
+  const quiet = (name: string, data: FlowEdge[]) => ({ ...flow(name, data, 1, 0, t.mutedText), effect: { show: false } });
+  return {
+    animation: !still, animationDurationUpdate: still ? 0 : 450, animationEasingUpdate: 'cubicOut' as const,
+    grid: { ...GRID }, legend: { show: false },
+    xAxis: { type: 'value', min: 0, max: 100, show: false }, yAxis: { type: 'value', min: 0, max: 100, inverse: true, show: false },
+    tooltip: { trigger: 'item', confine: true, formatter: (p: { data?: { tip?: string } }) => p.data?.tip ?? '' },
+    series: [
+      // every layer is always present (empty when unused) with a fixed id: the chart updates in merge mode, which
+      // would otherwise keep a layer that a later frame leaves out
+      quiet('Built from the panel', derived),
+      selected ? quiet('Inputs', inputs.filter((e) => e.target !== `m:${selected}`)) : flow('Inputs', inputs, 26, 1.4, alpha(t.series[0], 0.45), 0),
+      flow('Followed model inputs', selectedInputs, 55, 2.6, t.series[0], 0.08, 2),
+      flow('Into the average', toAverage, 34, 1.6, alpha(t.textStrong, 0.4), 0),
+      flow('Into the best five', toTop5, 60, 2.6, t.series[3], 0.08, 2),
+      flow('Served path', servedEdge, 95, 3.6, t.accent, 0.14, 3),
+      { id: 'Served pulse', name: 'Served pulse', type: 'effectScatter', coordinateSystem: 'cartesian2d', z: 3, silent: true,
+        data: still ? [] : [{ value: servedBox.value, symbol: 'roundRect', symbolSize: servedBox.symbolSize }],
+        showEffectOn: 'render', rippleEffect: { brushType: 'stroke', scale: 1.12, period: 3.2, number: 2, color: t.accent },
+        itemStyle: { color: 'transparent', borderColor: 'transparent' } },
+      { id: 'Boxes', name: 'Boxes', type: 'scatter', z: 4, data: nodes, animationDurationUpdate: still ? 0 : 450 },
+    ],
+  };
+}
+
+/** Boxes and links of a flow option (for tests and the click handler). */
+export function flowParts(opt: ReturnType<typeof flowOption>) {
+  const nodes = (opt.series.find((x) => x.name === 'Boxes') as { data: Node[] }).data;
+  const edges = opt.series.filter((x) => x.type === 'lines').flatMap((x) => (x as { data: FlowEdge[] }).data);
+  return { nodes, edges };
 }
 
 /** Timeline strip: served forecast, average, best five, a selected model and the spread of all models, with yes-months shaded. */
